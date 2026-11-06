@@ -7,7 +7,7 @@ import {
   validateSharedMotionBinding, validateSharedMotionLibrary,
   DEFAULT_MOTION_TRANSITION_SEC,
   type AssetMeta, type AnimClip, type AnimTrack, type SkeletonData,
-  type SharedMotionBinding, type SharedMotionLibrary, type SharedMotionClip,
+  type SharedMotionBinding, type SharedMotionLibrary, type SharedMotionClip, type PoseLayerPreset,
 } from '@aether/scene';
 import { RetargetSession } from './binding/retarget-session';
 import { parseBvh } from './binding/bvh-parser';
@@ -21,6 +21,8 @@ export interface ResolvedMotion {
   key: string;
   clips: AnimClip[];
   states: Record<string, { loop: boolean; nominalSpeedMps?: number }>;
+  /** Library pose-layer mask profiles; attached by resolve() and keyed with the solve fingerprint. */
+  presets?: Record<string, PoseLayerPreset>;
   reports: { state: string; status: string; diagnostics: RetargetDiagnostic[]; metrics: RetargetMetrics | null }[];
 }
 export class SharedMotionError extends Error {
@@ -63,6 +65,14 @@ export class SharedMotionRuntime {
     }
     return meta;
   }
+  /** Named pose-layer mask profiles for authoring UI; cached reads share the Play solve cache. */
+  async libraryPresets(path: string): Promise<Record<string, PoseLayerPreset>> {
+    if (!path) return {};
+    const library = JSON.parse(await this.text(path)) as SharedMotionLibrary;
+    const errors = validateSharedMotionLibrary(library);
+    if (errors.length) throw new SharedMotionError('MOTION_LIBRARY', errors.join('; '));
+    return library.presets ?? {};
+  }
   async resolve(sk: SkeletonData, binding: SharedMotionBinding, meta: AssetMeta | null = null): Promise<ResolvedMotion> {
     const bindingErrors = validateSharedMotionBinding(binding);
     if (bindingErrors.length) throw new SharedMotionError('MOTION_BINDING', bindingErrors.join('; '));
@@ -73,6 +83,8 @@ export class SharedMotionRuntime {
     if (library.id !== binding.library.guid) throw new SharedMotionError('MOTION_IDENTITY', 'Library guid does not match binding');
     const profile = library.profiles[binding.profile];
     if (!profile || !profile[binding.defaultState]) throw new SharedMotionError('MOTION_PROFILE', `${binding.profile}.${binding.defaultState} is missing`);
+    const presetName = binding.poseLayer?.preset;
+    if (presetName && !library.presets?.[presetName]) throw new SharedMotionError('MOTION_PRESET', `Pose layer preset '${presetName}' is missing from library`);
     const sources = await Promise.all(Object.entries(profile).map(async ([state, id]) => {
       const config = library.clips[id]!;
       const [text, sourceMetaText] = await Promise.all([this.text(config.source.path), this.text(`${config.source.path}.meta.json`)]);
@@ -90,7 +102,8 @@ export class SharedMotionRuntime {
     const transitionSec = binding.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC;
     const present = (result: ResolvedMotion): ResolvedMotion => result.transitionSec === transitionSec ? result : { ...result, transitionSec };
     if (cached) { this.stats.cacheHits++; return present(await cached); }
-    const result = this.generate(sk, key, sources, meta).then(r => ({ ...r, transitionSec: DEFAULT_MOTION_TRANSITION_SEC }));
+    const result = this.generate(sk, key, sources, meta)
+      .then(r => ({ ...r, transitionSec: DEFAULT_MOTION_TRANSITION_SEC, presets: library.presets ?? {} }));
     this.results.set(key, result);
     result.catch(() => { if (this.results.get(key) === result) this.results.delete(key); this.stats.failures++; });
     return present(await result);

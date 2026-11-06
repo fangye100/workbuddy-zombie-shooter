@@ -101,4 +101,28 @@ describe('player weapon pose consumed by HumanIK',()=>{
     expect(ik.binding).toEqual(before);expect(f.binding).toEqual(before);
     f.service.stop();expect(f.object.skinState).toBe(f.original);expect(f.original.bodyIk).toBeUndefined();
   });
+  it('keeps IK hands when the preset mask excludes them and fades proportionally to hand-bone weight',()=>{
+    const presets={upperNoHands:{roots:['Spine'],exclude:['LeftHand','RightHand']},upperSoftHands:{roots:['Spine'],bones:{LeftHand:.25,RightHand:.5}}};
+    const build=(preset:string)=>{ const f=fixture();f.doc.playerStart='actor';const mesh=f.doc.nodes.at(-1)!.components[0]!;
+      if(mesh.kind!=='MeshRenderer')throw new Error('fixture');mesh.playBinding='player';
+      f.binding.controls.push(newBodyIkControl('leftHand'),newBodyIkControl('rightHand'));
+      f.original.poseLayer=createPoseLayerState(f.sk,{preset,transitionSec:0},presets);
+      f.original.clips=[{name:'reload',duration:1,tracks:[]}];f.original.poseLayer.clip=0;
+      const weapons=new WeaponSystem(legacyWeaponArsenal({magazineSize:5,reserveRounds:10,reloadSec:1}));
+      const rt=(tick:number)=>({tick,fixedStep:1/30,weapons,weaponMount:{position:[5,2,3]},player:()=>({runId:1,sourceNodeId:'actor',yaw:0})}) as unknown as RuntimeSession;
+      return {f,weapons,rt}; };
+    const excluded=build('upperNoHands');excluded.f.service.start(excluded.f.doc);excluded.f.service.sync(excluded.rt(0));
+    const ik=excluded.f.object.skinState.bodyIk!;
+    expect(excluded.weapons.beginFire()).toBe(true);excluded.weapons.advance(.1,3);expect(excluded.weapons.reload()).toBe(true);
+    excluded.f.service.sync(excluded.rt(3));
+    expect(ik.controlWeights!.rightHand).toBe(1); // 手骨不在遮罩内：换弹片段不接管程序化手
+    excluded.f.service.stop();
+    const soft=build('upperSoftHands');soft.f.service.start(soft.f.doc);soft.f.service.sync(soft.rt(0));
+    const softIk=soft.f.object.skinState.bodyIk!;
+    expect(soft.weapons.beginFire()).toBe(true);soft.weapons.advance(.1,3);expect(soft.weapons.reload()).toBe(true);
+    soft.f.service.sync(soft.rt(3));
+    expect(softIk.controlWeights!.rightHand).toBeCloseTo(.5); // 手层权重取 max(.25,.5)=.5；程序化手单值一起淡出到 .5
+    expect(softIk.controlWeights!.leftHand).toBeCloseTo(.5);
+    soft.f.service.stop();
+  });
 });

@@ -55,7 +55,7 @@ const reader=`(async()=>{
   const q=o.quat,visualYaw=Math.atan2(1-2*(q[0]*q[0]+q[1]*q[1]),2*(q[0]*q[2]+q[3]*q[1]));
   return {state:e.playCtl.state,tick:rt?.tick??0,runId:rt?.runId??null,player:player?{x:player.x,z:player.z,yaw:player.yaw,hp:player.hp}:null,
     outcome:rt?.outcome??null,choosing:rt?.progress?.choosing??null,weaponEvents:rt?.weapons.events.map(e=>({...e}))??[],equippedId:rt?.weapons.equippedId??null,definitions:rt?.weapons.definitions.map(d=>d.id)??[],switching:rt?.weapons.switching??false,visualYaw,base:clip?{name:clip.name,time:s.time,duration:clip.duration}:null,
-    upper:upper?{name:upper.name,time:layer.time,duration:upper.duration}:null,mask:layer?[...layer.nodes]:null,weight:layer?.binding.weight??null,
+    upper:upper?{name:upper.name,time:layer.time,duration:upper.duration}:null,mask:layer?[...layer.nodes]:null,weight:layer?(layer.binding.weight??1):null,
     layerDiagnostics:layer?[...layer.diagnostics]:[],motion:e.motions.summary(),ik:e.bodyIk.summary(),weapon:rt?.weapons.animation??null,
     magazine:rt?.weapons.state.magazine??null,legError,legs:legs.map(x=>({name:x.name,node:x.node,local:locals[x.node],matrix:Array.from(o.skinScratch.slice(x.index*16,x.index*16+16))})),
     upperPose:o.skeleton.jointNames.map((n,i)=>({name:n,index:i,node:o.skeleton.joints[i]})).filter(x=>/Spine|Arm|Hand|Head/i.test(x.name||'')).map(x=>({name:x.name,local:locals[x.node],matrix:Array.from(o.skinScratch.slice(x.index*16,x.index*16+16))})),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SCHEMA_VERSION, createEmptySceneDocument, migrateToLatest, validateSharedMotionBinding, createDefaultAssetMeta, validateAssetMeta } from '@aether/scene';
+import { SCHEMA_VERSION, createEmptySceneDocument, migrateToLatest, validateSharedMotionBinding, validateSharedMotionLibrary,
+  createDefaultAssetMeta, validateAssetMeta, MOTION_LIBRARY_VERSION } from '@aether/scene';
 const binding = { library: { path:'assets/motion.json',guid:'as_motion' },profile:'npc',defaultState:'idle',speed:1 };
 describe('authored motion transition contract', () => {
   it('accepts defaults/zero duration and rejects invalid durations in bindings and asset metadata', () => {
@@ -30,5 +31,33 @@ describe('optional generic pose layer persistence', () => {
   it('rejects unsafe or incomplete masks, weights and durations',()=>{
     for(const invalid of [{...poseLayer,roots:[]},{...poseLayer,roots:['Spine','Spine']},{...poseLayer,exclude:null},{...poseLayer,weight:NaN},{...poseLayer,weight:1.1},{...poseLayer,transitionSec:-1}])
       expect(validateSharedMotionBinding({...binding,poseLayer:invalid}).length).toBeGreaterThan(0);
+  });
+});
+
+describe('pose layer preset bindings', () => {
+  it('accepts the preset form with gradual bone weights and rejects mixed or missing mask sources', () => {
+    expect(validateSharedMotionBinding({ ...binding, poseLayer: { preset: 'upperBody', transitionSec: .16 } })).toEqual([]);
+    expect(validateSharedMotionBinding({ ...binding, poseLayer: { preset: 'upperBody', weight: .8, bones: { Spine: .5 }, transitionSec: .16 } })).toEqual([]);
+    for (const invalid of [
+      { preset: 'upperBody', roots: ['Spine'], transitionSec: .16 },
+      { transitionSec: .16 },
+      { preset: '   ', transitionSec: .16 },
+      { preset: 'upperBody', bones: { Spine: 1.5 }, transitionSec: .16 },
+      { preset: 'upperBody', bones: { Spine: Number.NaN }, transitionSec: .16 },
+      { roots: ['Spine'], bones: { Spine: -0.1 }, transitionSec: .16 },
+    ]) expect(validateSharedMotionBinding({ ...binding, poseLayer: invalid }).length).toBeGreaterThan(0);
+  });
+  it('validates library presets while libraries without presets stay legal', () => {
+    const clip = { source: { path: 'assets/x.bvh', guid: 'g' }, loop: true, rootPolicy: 'in-place' as const };
+    const lib = { schemaVersion: MOTION_LIBRARY_VERSION, id: 'as_motion', clips: { a: clip }, profiles: { npc: { idle: 'a' } } };
+    expect(validateSharedMotionLibrary(lib)).toEqual([]);
+    expect(validateSharedMotionLibrary({ ...lib, presets: { upperBody: { roots: ['Spine'], bones: { Spine1: .75 } } } })).toEqual([]);
+    for (const presets of [
+      { upperBody: { roots: [] } },
+      { upperBody: { roots: ['Spine'], exclude: ['Spine', 'Spine'] } },
+      { upperBody: { roots: ['Spine'], bones: { Spine: 2 } } },
+      { '': { roots: ['Spine'] } },
+      { upperBody: null },
+    ]) expect(validateSharedMotionLibrary({ ...lib, presets: presets as never }).length).toBeGreaterThan(0);
   });
 });

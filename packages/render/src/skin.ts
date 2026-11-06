@@ -239,15 +239,15 @@ export function advancePoseLayerTransition(state: SkinState, dt: number): void {
 /** Both playback layers are sampled before the one procedural IK pass. */
 export function sampleAnimationPose(state: SkinState): NodeLocal[] {
   const locals = sampleBaseAnimationPose(state), layer = state.poseLayer;
-  if (!layer || layer.binding.weight <= 0 || layer.diagnostics.length || !layer.nodes.length) return locals;
+  if (!layer || !layer.nodes.length || layer.diagnostics.length) return locals;
   const clip = layer.clip >= 0 ? state.clips[layer.clip] : null;
-  const mask = new Set(layer.nodes);
-  if (clip && layer.binding.weight > 0) {
+  if (clip) {
     // Missing channels retain base; no bind-pose overwrite of absent tracks.
     for (const track of clip.tracks) {
-      if (!mask.has(track.node)) continue;
+      const weight = layer.weights[track.node] ?? 0;
+      if (weight <= 0) continue;
       const { value, ok } = sampleTrack(track, layer.time); if (!ok) continue;
-      const local = locals[track.node]!, weight = layer.binding.weight;
+      const local = locals[track.node]!;
       if (track.path === 'rotation') local.r = slerp(local.r, value, weight, 0, 0);
       else {
         const field = track.path === 'translation' ? 't' : 's';

@@ -445,7 +445,7 @@ describe('RuntimeBridge pose transition packing', () => {
   });
   it('honors zero transition duration without allocating pose snapshots', () => {
     const f=animatedBridge(),actor=f.actor,base=f.bridge.entities.find(e=>e.characterId==='E-01')!;
-    actor.motion={key:'instant',clips:[],states:{},reports:[],transitionSec:0};
+    actor.motion={key:'instant',clips:[],states:{},presets:{},reports:[],transitionSec:0};
     const entities=[{...base,behavior:0}],rt={combatEvents:[],tick:0,fixedStep:1/30,view:()=>entities} as unknown as RuntimeSession;
     const bridge=new RuntimeBridge({get:()=>actor}); bridge.attach(rt); entities[0]!.behavior=1; bridge.refresh();
     expect(bridge.batches()![0]!.instances[16]).toBe(1); expect(bridge.batches()![0]!.poseTransitions).toBeUndefined();
@@ -500,7 +500,7 @@ describe('RuntimeBridge —— 动画相位打包（docs/20 M3，inst[11]/[12]/[
   it('anchored Broodmother in chase advances idle animation while its position stays fixed', () => {
     const doc = structuredClone((Object.values(GALLERY)[0] as { default: SceneDocument }).default);
     const actor = animatedActorMesh(0); actor.characterId = 'B-02'; actor.meshId = 'actor:B-02';
-    actor.motion = { key: 'broodmother', clips: [], states: { walk: { loop: true, nominalSpeedMps: .4 } }, reports: [] };
+    actor.motion = { key: 'broodmother', clips: [], states: { walk: { loop: true, nominalSpeedMps: .4 } }, presets: {}, reports: [] };
     const play = new PlaySession(); expect(play.play(doc).ok).toBe(true);
     const bridge = new RuntimeBridge({ get: id => id === 'B-02' ? actor : null }); bridge.attach(play.runtime);
     const before = { ...bridge.entities.find(e => e.characterId === 'B-02')! };
@@ -529,7 +529,7 @@ describe('RuntimeBridge —— 动画相位打包（docs/20 M3，inst[11]/[12]/[
   });
   it('advances shared gait by actual displacement and packs the actor joint stride', () => {
     const { bridge, play, actor } = animatedBridge();
-    actor.motion = { key: 'shared', clips: [], states: { walk: { loop: true, nominalSpeedMps: .8 } }, reports: [] };
+    actor.motion = { key: 'shared', clips: [], states: { walk: { loop: true, nominalSpeedMps: .8 } }, presets: {}, reports: [] };
     bridge.refresh();
     const beforeEntities = bridge.entities.filter(e => e.characterId === 'E-01').map(e => ({ ...e }));
     const before = bridge.batches()!.find(b => b.meshId === 'actor:E-01')!.instances.slice();

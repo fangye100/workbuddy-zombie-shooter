@@ -33,7 +33,7 @@ function connectedFixture(doc: SceneDocument, sharedPlayer = false, motionNodeId
   if (sharedPlayer) {
     const names = ['idle', 'walk', 'run', 'shoot', 'attack', 'reload', 'equip'];
     const result: ResolvedMotion = { key: 'loaded-player', clips: names.map(name => ({ name, duration: 1, tracks: [] })),
-      states: Object.fromEntries(names.map(name => [name, { loop: ['idle', 'walk', 'run'].includes(name) }])), reports: [] };
+      states: Object.fromEntries(names.map(name => [name, { loop: ['idle', 'walk', 'run'].includes(name) }])), presets: {}, reports: [] };
     vi.spyOn(library, 'assetMeta').mockResolvedValue(null); vi.spyOn(library, 'resolve').mockResolvedValue(result);
   }
   const motions = new RuntimeSceneMotion(library, id => sharedPlayer && id === motionNodeId ? object : null);

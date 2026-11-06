@@ -357,11 +357,7 @@
             "defaultState": "idle",
             "speed": 1,
             "poseLayer": {
-              "roots": [
-                "Spine"
-              ],
-              "exclude": [],
-              "weight": 1,
+              "preset": "upperBody",
               "transitionSec": 0.16
             }
           },

@@ -1,5 +1,5 @@
 /** Structured author form. Draft input is local; only Apply enters the shared document/history. */
-import type { SceneDocument, SceneNode, RunRulesComponent } from '@aether/scene';
+import type { PoseLayerBinding, SceneDocument, SceneNode, RunRulesComponent } from '@aether/scene';
 import { BODY_IK_PARTS, DEFAULT_MOTION_TRANSITION_SEC, newBodyIkControl } from '@aether/scene';
 import { newAuthorNode, newRunRules, removeNodeTree, type EditResult } from '@aether/runtime';
 import { t } from '../i18n';
@@ -35,6 +35,8 @@ export class SceneAuthorPanel {
   constructor(private host: HTMLElement, private port: {
     document(): SceneDocument | null; locked(): boolean;
     edit(label: string, mutate: (nodes: SceneNode[]) => void, rebuild: boolean): EditResult;
+    /** Optional shared-library pose presets for the mask authoring controls. */
+    posePresets?(libraryPath: string): Promise<Record<string, unknown>> | null;
   }) { host.id = 'scene-author-panel'; }
 
   render(selected?: string | null, draftOverride?: SceneNode): void {
@@ -155,6 +157,72 @@ export class SceneAuthorPanel {
           input.setAttribute('aria-label', 'MeshRenderer.sharedMotion.transitionSec');
           input.oninput = () => { mesh.sharedMotion!.transitionSec = input.value.trim() ? Number(input.value) : NaN; dirty(); };
           label.append(input); section.append(label);
+          // Pose-layer mask authoring: named library presets or a custom weighted subtree mask.
+          const layerSection = document.createElement('fieldset'), layerLegend = document.createElement('legend');
+          layerLegend.textContent = '动作分层遮罩（上半身动作区域与逐骨权重）'; layerSection.append(layerLegend); section.append(layerSection);
+          const layer = mesh.sharedMotion.poseLayer;
+          const mode = document.createElement('select'); mode.setAttribute('aria-label', 'MeshRenderer.sharedMotion.poseLayer.mode');
+          mode.add(new Option('无动作层（全身选择）', ''));
+          mode.add(new Option('自定义遮罩（骨骼子树）', 'custom'));
+          mode.value = !layer ? '' : layer.preset ? `preset:${layer.preset}` : 'custom';
+          mode.onchange = () => {
+            const previous: PoseLayerBinding | undefined = mesh.sharedMotion?.poseLayer;
+            if (mode.value === '') delete mesh.sharedMotion!.poseLayer;
+            else if (mode.value === 'custom') mesh.sharedMotion!.poseLayer = { roots: previous?.roots ?? ['Spine'], transitionSec: previous?.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC };
+            else mesh.sharedMotion!.poseLayer = { preset: mode.value.slice('preset:'.length), transitionSec: previous?.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC };
+            redrawDraft();
+          };
+          const modeLabel = document.createElement('label'); modeLabel.textContent = '遮罩模式';
+          modeLabel.append(mode); layerSection.append(modeLabel);
+          // Library presets arrive asynchronously; restore the selection once options exist.
+          const presetsPromise = this.port.posePresets?.(mesh.sharedMotion.library.path) ?? null;
+          if (presetsPromise) presetsPromise.then(list => {
+            for (const name of Object.keys(list)) mode.add(new Option(`库 preset · ${name}`, `preset:${name}`));
+            mode.value = mesh.sharedMotion?.poseLayer?.preset ? `preset:${mesh.sharedMotion.poseLayer.preset}` : mode.value;
+          }).catch(() => { status.textContent = t('动作库 preset 读取失败，可改用自定义遮罩'); });
+          const pl = mesh.sharedMotion.poseLayer;
+          if (pl) {
+            const numberField = (legend: string, value: number, apply: (v: number | undefined) => void): void => {
+              const l = document.createElement('label'); l.textContent = legend;
+              const i = document.createElement('input'); i.type = 'number'; i.min = '0'; i.max = '1'; i.step = '.01';
+              i.value = String(value); i.setAttribute('aria-label', `MeshRenderer.sharedMotion.poseLayer.${legend}`);
+              i.oninput = () => apply(i.value.trim() ? Number(i.value) : undefined);
+              l.append(i); layerSection.append(l);
+            };
+            numberField('全局强度倍率 (0–1，空 = 1)', pl.weight ?? 1, v => { if (v === undefined || v === 1) delete pl.weight; else pl.weight = v; dirty(); });
+            const transitionLabel = document.createElement('label'); transitionLabel.textContent = '层过渡时长 (秒)';
+            const transitionInput = document.createElement('input'); transitionInput.type = 'number'; transitionInput.min = '0'; transitionInput.max = '5'; transitionInput.step = '.01';
+            transitionInput.value = String(pl.transitionSec);
+            transitionInput.setAttribute('aria-label', 'MeshRenderer.sharedMotion.poseLayer.transitionSec');
+            transitionInput.oninput = () => { pl.transitionSec = transitionInput.value.trim() ? Number(transitionInput.value) : NaN; dirty(); };
+            transitionLabel.append(transitionInput); layerSection.append(transitionLabel);
+            if (!pl.preset) {
+              const jointList = (text: string): string[] => text.split(',').map(s => s.trim()).filter(Boolean);
+              const listField = (legend: string, values: string[], apply: (list: string[]) => void): void => {
+                const l = document.createElement('label'); l.textContent = legend;
+                const i = document.createElement('input'); i.type = 'text'; i.value = values.join(', ');
+                i.setAttribute('aria-label', `MeshRenderer.sharedMotion.poseLayer.${legend}`);
+                i.oninput = () => apply(jointList(i.value));
+                l.append(i); layerSection.append(l);
+              };
+              listField('遮罩根骨骼（逗号分隔）', pl.roots ?? [], list => { pl.roots = list; dirty(); });
+              listField('排除子树（逗号分隔）', pl.exclude ?? [], list => { pl.exclude = list; dirty(); });
+              if (!pl.bones) pl.bones = {};
+              for (const [bone, weight] of Object.entries(pl.bones)) {
+                const row = document.createElement('div');
+                const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.value = bone;
+                const weightInput = document.createElement('input'); weightInput.type = 'number'; weightInput.min = '0'; weightInput.max = '1'; weightInput.step = '.01'; weightInput.value = String(weight);
+                nameInput.setAttribute('aria-label', `MeshRenderer.sharedMotion.poseLayer.bones.${bone}.name`);
+                weightInput.setAttribute('aria-label', `MeshRenderer.sharedMotion.poseLayer.bones.${bone}.weight`);
+                nameInput.onchange = () => { const next = nameInput.value.trim(); if (next && next !== bone) { delete pl.bones![bone]; pl.bones![next] = weightInput.value.trim() ? Number(weightInput.value) : weight; dirty(); } };
+                weightInput.oninput = () => { pl.bones![bone] = weightInput.value.trim() ? Number(weightInput.value) : NaN; dirty(); };
+                row.append(nameInput, weightInput);
+                button(`移除 ${bone}`, () => { delete pl.bones![bone]; redrawDraft(); }, row);
+                layerSection.append(row);
+              }
+              button('添加骨骼权重覆写', () => { pl.bones!.Spine = 1; redrawDraft(); }, layerSection);
+            }
+          }
         }
         button('绑定共享动作库', () => {
           mesh.sharedMotion = { library: { path: '', guid: '' }, profile: '', defaultState: 'idle', speed: 1 }; redrawDraft();

@@ -16,7 +16,7 @@ function fixture() {
   const object = { skeleton: sk, animations: oldClips, skinState: createSkinState(sk, oldClips), loadedAssetPath: 'assets/target.glb', removed: false, scale: 1 };
   object.skinState.time = .25;
   const result: ResolvedMotion = { key: 'target-specific', clips: ['idle', 'walk', 'run'].map(name => ({ name, duration: 1, tracks: [] })),
-    states: { idle: { loop: true }, walk: { loop: true }, run: { loop: true } }, reports: [] };
+    states: { idle: { loop: true }, walk: { loop: true }, run: { loop: true } }, presets: {}, reports: [] };
   const library = new SharedMotionRuntime(async () => '{}');
   const resolve = vi.spyOn(library, 'resolve').mockResolvedValue(result);
   const motion = new RuntimeSceneMotion(library, () => object);
@@ -193,5 +193,37 @@ describe('player base plus weapon region assembly',()=>{
     gait.poseLayer!.binding.weight=0;f.motion.sync(rt(7,'reload',.5));expect(gait.clips[gait.clip]!.name).toBe('run');
     f.motion.sync(f.rt(0,0,2));expect(gait.clips[gait.poseLayer!.clip]!.name).toBe('ready');expect(gait.poseLayer!.time).toBe(0);expect(gait.poseLayer!.transition?.elapsed).toBe(0);
     f.motion.stop();expect(f.object.skinState).toBe(original);expect(original.poseLayer).toBeUndefined();
+  });
+});
+
+describe('library preset pose layers',()=>{
+  it('expands per-bone preset weights through the Play pipeline and reports them in debug snapshots',async()=>{
+    const f=fixture(),mesh=f.doc.nodes.at(-1)!.components[0]!;if(mesh.kind!=='MeshRenderer')throw new Error('fixture');
+    mesh.sharedMotion={...binding,poseLayer:{preset:'upperBodyBlend',transitionSec:.16}};
+    f.result.presets={upperBodyBlend:{roots:['Spine'],bones:{Spine:.5}}};
+    for(const name of ['shoot','ready']) { f.result.states[name]={loop:name==='ready'};f.result.clips.push({name,duration:2,tracks:[]}); }
+    const joint=(bone:string)=>f.object.skeleton.joints[f.object.skeleton.jointNames.indexOf(bone)]!;
+    const spine=joint('Spine'),leg=joint('LeftUpLeg');
+    f.motion.start(f.doc);await vi.waitFor(()=>expect(f.motion.summary().pending).toBe(0));
+    const layer=f.object.skinState.poseLayer!;
+    expect(layer.preset).toBe('upperBodyBlend');expect(layer.nodes).toContain(spine);expect(layer.nodes).not.toContain(leg);
+    expect(layer.weights[spine]).toBeCloseTo(.5);expect(layer.weights[leg]).toBe(0);
+    f.motion.sync(f.rt(0,0));
+    const rt=(tick:number)=>({...f.rt(tick,tick*.2),runId:1,weapons:{animation:{action:'fire',clip:'pistol-fire',fallback:'idle',phase:.8,startTick:tick,weaponId:'pistol'}}}) as unknown as RuntimeSession;
+    f.motion.sync(rt(1));
+    const snapshot=f.motion.debugSnapshot('player')!;
+    expect(snapshot.layer!.preset).toBe('upperBodyBlend');expect(snapshot.layer!.roots).toEqual(['Spine']);
+    expect(snapshot.layer!.weights[layer.nodes.indexOf(spine)]).toBeCloseTo(.5);
+    f.motion.stop();
+  });
+  it('treats an explicit zero-strength preset layer as disabled without diagnostics',async()=>{
+    const f=fixture(),mesh=f.doc.nodes.at(-1)!.components[0]!;if(mesh.kind!=='MeshRenderer')throw new Error('fixture');
+    mesh.sharedMotion={...binding,poseLayer:{preset:'upperBody',weight:0,transitionSec:.16}};
+    f.result.presets={upperBody:{roots:['Spine']}};
+    f.motion.start(f.doc);await vi.waitFor(()=>expect(f.motion.summary().pending).toBe(0));
+    const layer=f.object.skinState.poseLayer!;
+    expect(layer.nodes).toEqual([]);expect(layer.diagnostics).toEqual([]);
+    expect(f.motion.debugSnapshot('player')!.layer!.status).toBe('disabled');
+    f.motion.stop();
   });
 });

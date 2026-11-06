@@ -519,5 +519,30 @@
       "slam": "game_b01_slam_windup",
       "slam_recover": "game_b01_slam_recover"
     }
+  },
+  "presets": {
+    "upperBody": {
+      "roots": [
+        "Spine"
+      ]
+    },
+    "armsOnly": {
+      "roots": [
+        "LeftShoulder",
+        "RightShoulder"
+      ]
+    },
+    "upperBodyBlend": {
+      "roots": [
+        "Spine"
+      ],
+      "bones": {
+        "Spine": 0.5,
+        "Spine1": 0.75,
+        "Spine2": 1,
+        "LeftShoulder": 0.9,
+        "RightShoulder": 0.9
+      }
+    }
   }
 }

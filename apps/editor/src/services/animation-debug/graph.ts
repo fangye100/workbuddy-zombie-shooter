@@ -31,8 +31,9 @@ export function poseGraph(s: AnimationSnapshot): DebugGraph {
     layer.status === 'ready' && (!!layer.clip || !!layer.transition), layer.status === 'invalid' || !!layer.fallback,
     [`${layer.requested} → ${layer.clip?.name ?? 'base only'}; action=${layer.action}; ${layer.fallback ?? '直接命中'}`,
       layer.clip ? `time=${layer.clip.time.toFixed(3)}s; phase=${layer.clip.phase.toFixed(3)}; loop=${layer.clip.loop}` : '无区域片段',
-      `roots=${layer.roots.join(',')}; exclude=${layer.exclude.join(',') || 'none'}; ${layer.nodes.length} nodes`,
-      `mask=${layer.bones.join(', ')}`, `status=${layer.status}; weight=${layer.weight.toFixed(2)}`,
+      `preset=${layer.preset ?? 'inline'}; roots=${layer.roots.join(',')}; exclude=${layer.exclude.join(',') || 'none'}; ${layer.nodes.length} nodes`,
+      `mask=${layer.bones.map((b, i) => `${b}:${layer.weights?.[i]?.toFixed(2) ?? '?'}`).join(', ')}`,
+      `status=${layer.status}; 全局倍率=${layer.weight.toFixed(2)}`,
       layer.transition ? `过渡 ${layer.transition.from} → ${layer.transition.to}; ${layer.transition.elapsed.toFixed(3)}/${layer.transition.duration.toFixed(3)}s; target=${layer.transition.weight.toFixed(3)}` : '无区域过渡',
       '基础与区域时钟独立；此图仅读取生产状态', ...layer.diagnostics]));
   s.ik.controls.forEach((c, i) => nodes.push(n(`control:${c.id}`, c.part, `有效权重 ${c.effectiveWeight.toFixed(2)} · 目标${c.valid ? '有效' : '无效'}`,

@@ -23,10 +23,13 @@ export interface DebugPoseLayer {
   action: string;
   fallback: string | null;
   clip: { name: string; index: number; time: number; duration: number; phase: number; loop: boolean } | null;
+  preset: string | null;
   roots: string[];
   exclude: string[];
   nodes: number[];
   bones: string[];
+  /** Expanded per-joint weights, same order as nodes/bones; 0 joints are filtered out. */
+  weights: number[];
   weight: number;
   transition: DebugTransition | null;
   diagnostics: string[];

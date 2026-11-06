@@ -1362,6 +1362,7 @@ async function boot(): Promise<void> {
     document: () => spawnStore?.document ?? null,
     locked: () => playCtl.isPlaying || authorProjectionBusy,
     edit: editAuthorNodes,
+    posePresets: libraryPath => sharedMotionLibrary.libraryPresets(libraryPath),
   });
   const atmosphereHost = document.createElement('div'); authorHost.before(atmosphereHost);
   const fractureHost=document.createElement('div');atmosphereHost.before(fractureHost);

@@ -77,11 +77,12 @@ export class RuntimeSceneMotion {
         weight: poseTransitionWeight(skin.transition.elapsed, skin.transition.duration), source: 'local-pose-snapshot' } : null,
       layer: skin?.poseLayer ? (() => {
         const layer = skin.poseLayer!, upper = skin.clips[layer.clip];
-        return { status: layer.diagnostics.length ? 'invalid' as const : layer.binding.weight <= 0 ? 'disabled' as const : 'ready' as const,
+        return { status: layer.diagnostics.length ? 'invalid' as const : layer.nodes.length ? 'ready' as const : 'disabled' as const,
           requested: e.composite?.requested ?? 'manual/base', action: e.composite?.action ?? 'manual', fallback: e.composite?.fallback ?? null,
           clip: upper ? { name: upper.name, index: layer.clip, time: layer.time, duration: upper.duration, phase: upper.duration > 0 ? layer.time / upper.duration : 0, loop: layer.loop } : null,
-          roots: [...layer.binding.roots], exclude: [...layer.binding.exclude], nodes: [...layer.nodes],
-          bones: layer.nodes.map(n => skin.skeleton.jointNames[skin.skeleton.joints.indexOf(n)] ?? `node:${n}`), weight: layer.binding.weight,
+          preset: layer.preset, roots: [...layer.mask.roots], exclude: [...layer.mask.exclude], nodes: [...layer.nodes],
+          bones: layer.nodes.map(n => skin.skeleton.jointNames[skin.skeleton.joints.indexOf(n)] ?? `node:${n}`),
+          weights: layer.nodes.map(n => layer.weights[n] ?? 0), weight: layer.binding.weight ?? 1,
           transition: layer.transition ? { from: skin.clips[layer.fromClip ?? -1]?.name ?? 'base', to: upper?.name ?? 'base', elapsed: layer.transition.elapsed,
             duration: layer.transition.duration, weight: poseTransitionWeight(layer.transition.elapsed, layer.transition.duration), source: 'local-pose-snapshot' as const } : null,
           diagnostics: [...layer.diagnostics, ...(e.composite?.diagnostics ?? [])] };
@@ -124,7 +125,7 @@ export class RuntimeSceneMotion {
             object.animations = authorAnimations; object.skinState = authorSkin;
           });
           object.animations = result.clips; object.skinState = createSkinState(object.skeleton!, result.clips);
-          if (binding.poseLayer) object.skinState.poseLayer = createPoseLayerState(object.skeleton!, binding.poseLayer);
+          if (binding.poseLayer) object.skinState.poseLayer = createPoseLayerState(object.skeleton!, binding.poseLayer, result.presets);
           const entry: Entry = { nodeId: node.id, name: node.name, object, player: node.id === doc.playerStart && mesh.playBinding === 'player',
             speed: binding.speed, defaultState: binding.defaultState, result, state: '', startTick: this.tick, manual: false, elapsed: 0, lastTick: this.tick, revision: 0, fromState: '' };
           this.entries.set(node.id, entry); this.select(entry, binding.defaultState, false); this.changed();
@@ -237,7 +238,7 @@ export class RuntimeSceneMotion {
       nodeId: e.nodeId, name: e.name, key: e.result.key, state: e.state, time: e.object.skinState?.time,
       transition: e.object.skinState?.transition ? { elapsed: e.object.skinState.transition.elapsed, duration: e.object.skinState.transition.duration } : null,
       layer: e.object.skinState?.poseLayer ? { clip: e.object.skinState.clips[e.object.skinState.poseLayer.clip]?.name ?? null,
-        time: e.object.skinState.poseLayer.time, weight: e.object.skinState.poseLayer.binding.weight,
+        time: e.object.skinState.poseLayer.time, weight: e.object.skinState.poseLayer.binding.weight ?? 1,
         nodes: [...e.object.skinState.poseLayer.nodes], diagnostics: [...e.object.skinState.poseLayer.diagnostics, ...(e.composite?.diagnostics ?? [])] } : null,
       clips: e.result.clips.map(c => c.name), joints: e.object.skeleton?.joints.length,
       reports: e.result.reports.map(r => ({ state: r.state, status: r.status, warnings: [...new Set(r.diagnostics.filter(d => d.severity !== 'info').map(d => d.code))], metrics: r.metrics })),

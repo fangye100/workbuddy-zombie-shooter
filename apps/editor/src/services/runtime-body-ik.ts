@@ -2,7 +2,7 @@
  * gameplay targets into normalized actor space and owns only transient CPU state. */
 import { type Vec3 } from '@aether/core';
 import { SceneGraph, validateBodyIkBinding, type SceneDocument, type AssetMeta } from '@aether/scene';
-import { createBodyIkState, rotateVec3, type BodyIkState, type SkinState } from '@aether/render';
+import { createBodyIkState, poseLayerHandWeight, rotateVec3, type BodyIkState, type SkinState } from '@aether/render';
 import type { RuntimeSession } from '@aether/zombie-game';
 import { weaponHandGoals } from '@aether/zombie-game/presentation/player-motion';
 import type { SceneObject } from '../renderer';
@@ -121,9 +121,11 @@ export class RuntimeBodyIk {
         const mount = runtime.weaponMount;
         const goals = weaponHandGoals(pose, mount.position, player.yaw);
         const layer = skin.poseLayer, clip = layer && skin.clips[layer.clip];
-        const authoredReload = pose.action === 'reload' && !!clip && ['reload', runtime.weapons.animation.clip].includes(clip.name) && layer!.binding.weight > 0;
+        // Per-joint hand weight: the layer only owns the hands when its mask actually reaches them.
+        const handLayerWeight = layer ? poseLayerHandWeight(layer, skin.skeleton) : 1;
+        const authoredReload = pose.action === 'reload' && !!clip && ['reload', runtime.weapons.animation.clip].includes(clip.name) && handLayerWeight > 0;
         if (e.runId !== player.runId) { e.handWeight = 1; e.lastTick = runtime.tick; e.runId = player.runId; }
-        const desired = authoredReload ? 1 - layer!.binding.weight : 1;
+        const desired = authoredReload ? 1 - handLayerWeight : 1;
         const dt = Math.max(0, runtime.tick - (e.lastTick ?? runtime.tick)) * runtime.fixedStep;
         const maxChange = layer!.binding.transitionSec > 0 ? dt / layer!.binding.transitionSec : 1;
         const previous = e.handWeight ?? 1;
