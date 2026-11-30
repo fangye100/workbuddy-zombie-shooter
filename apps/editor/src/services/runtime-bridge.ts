@@ -17,13 +17,24 @@
 import { createCapsule, DEFAULT_MOTION_TRANSITION_SEC } from '@aether/scene';
 import { rayCapsuleY } from '@aether/gameplay';
 import { lookupCharacterStats } from '@aether/content';
-import type { RuntimeSession, EntityView } from '@aether/zombie-game';
+import type { RuntimeSession, EntityView, NpcPartIdentity } from '@aether/zombie-game';
 import { NpcMotionPresentation } from '@aether/zombie-game/presentation/npc-motion';
-import { DYNAMIC_INSTANCE_FLOATS, PalettePoseTransitions, poseIndexAt, type CoreDynamicBatch } from '@aether/render';
+import { DYNAMIC_INSTANCE_FLOATS, PalettePoseTransitions, poseIndexAt, readPalettePose, type CoreDynamicBatch } from '@aether/render';
 import type { ActorMesh, ActorClipMeta } from './runtime-actors';
 import { characterYaw } from './character-facing';
 import { behaviorClipIndex, paletteChoice, type WeaponMotion } from './animation-debug/selection';
 import { deliver, noIk, type AnimationIdentity, type AnimationSink, type AnimationSnapshot } from './animation-debug/contracts';
+
+export interface PresentedNpcPose {
+  characterId: string;
+  actor: ActorMesh;
+  poseIndex: number;
+  from: Float32Array<ArrayBuffer> | null;
+  weight: number;
+  position: [number, number, number];
+  yaw: number;
+  tick: number;
+}
 
 /**
  * Bridge 对装配库的全部依赖（窄接口）：只问「这个角色有没有真模型」。
@@ -123,7 +134,7 @@ export class RuntimeBridge {
   private readonly poseTransitions = new PalettePoseTransitions();
   private readonly npcMotion = new NpcMotionPresentation();
   /** WU-07：每个 NPC 身份最近一次呈现的姿态行（杀死瞬间读取 = 最后可见姿态）。 */
-  private readonly lastPoses = new Map<string, { characterId: string; actor: ActorMesh; poseIndex: number; from: Float32Array<ArrayBuffer> | null; weight: number; position: [number,number,number]; yaw: number; tick: number }>();
+  private readonly lastPoses = new Map<string, PresentedNpcPose>();
   private gait = new Map<string, { x: number; z: number; clip: string; cycles: number }>();
   private presentedPlayerSource: string | null = null;
   get presentedPlayerNodeId(): string | null { return this.presentedPlayerSource; }
@@ -299,18 +310,18 @@ export class RuntimeBridge {
    * 在 kill 消费时（advance 之后、下一次 refresh 之前）读取，得到的即击杀瞬间
    * 实体最后的可见姿态，而非死亡尾部/下一代实体的姿态。
    */
-  deathPoseSnapshot(identity: { runId: number; id: number; generation: number }):
+  presentedNpcPose({ runId, id, generation }: NpcPartIdentity): PresentedNpcPose | null {
+    return this.lastPoses.get(`${runId}:${id}:${generation}`) ?? null;
+  }
+
+  deathPoseSnapshot(identity: NpcPartIdentity):
     { characterId: string; feetOffset: number; jointNames: (string | null)[]; jointCount: number; matrices: Float32Array<ArrayBuffer>; normalization: Float32Array<ArrayBuffer>; position: [number,number,number]; yaw: number; tick: number } | null {
-    const rec = this.lastPoses.get(identity.runId + ':' + identity.id + ':' + identity.generation);
+    const rec = this.presentedNpcPose(identity);
     if (!rec) return null;
     const p = rec.actor.palette;
     const count = p.jointCount;
-    const out = new Float32Array(count * 16);
-    const base = rec.poseIndex * count * 16;
-    for (let i = 0; i < count * 16; i++) {
-      const target = p.data[base + i]!;
-      out[i] = rec.from !== null ? rec.from[i]! * (1 - rec.weight) + target * rec.weight : target;
-    }
+    const out = readPalettePose(p, rec.poseIndex, rec.from, rec.weight);
+    if (!out) return null;
     return { characterId: rec.characterId, feetOffset: rec.actor.feetOffset, jointNames: [...rec.actor.jointNames], jointCount: count, matrices: out,
       normalization: rec.actor.normalization ? new Float32Array(rec.actor.normalization) : new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]),
       position: [...rec.position], yaw: rec.yaw, tick: rec.tick };
@@ -523,7 +534,7 @@ export class RuntimeBridge {
           // WU-07：记录该身份本帧呈现的姿态行（快照在 kill 消费时按需混合读取）。
           lastPoseKeys.add(poseKey);
           if (e.kind === 'npc') {
-            this.lastPoses.set(poseKey, { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: transition.weight,
+            this.lastPoses.set(poseKey, { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: Math.fround(transition.weight),
               position: [inst[o]!,inst[o+1]!,inst[o+2]!], yaw: inst[o+3]!, tick });
           }
           inst[o + 16] = transition.weight;

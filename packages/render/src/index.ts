@@ -4,6 +4,7 @@ export * from './materials';
 export * from './binding';
 export * from './shaders';
 export * from './skin';
+export * from './skin-surface';
 export * from './body-ik';
 export * from './attachment-transform';
 export * from './model-draw';

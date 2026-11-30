@@ -24,6 +24,7 @@ import { EnemyAttacks, type EnemyAttackWorld } from './enemy-attacks';
  */
 
 import { CharacterTable, rayCapsuleY, updateLod, type LodThresholds } from '@aether/gameplay';
+import { NpcPartCombat, type NpcPartSurfacePort } from './npc-part-combat';
 import { AttackTokenPool } from '@aether/ai';
 import { ZombieCrowdNavigation, type ZombieNavigationPolicy } from './crowd-navigation';
 import { ZombieSurfaceCrowdNavigation } from './surface-crowd-navigation';
@@ -135,6 +136,7 @@ export interface EntityView {
    * （2026-10-02 审查发现）。
    */
   hitFlash: number;
+  detachedPart?: string;
   /**
    * LOD 档位（P4 M4）：0 = Full（真模型蒙皮）、1 = Vat、2 = Proxy（退胶囊）。
    * 由宿主每帧调 `refreshLod()` 按相机距离更新 —— runtime 本身不知道相机在哪。
@@ -157,6 +159,8 @@ export interface SpawnRejection {
  * 统计据此派生，不需要每步扫表。
  */
 export interface CombatEvent {
+  readonly hitPart?: string;
+  readonly detachedPart?: string;
   readonly impact?: { readonly origin:readonly [number,number,number]; readonly contact:readonly [number,number,number] };
   readonly weaponId?:string;
   readonly weaponEvent?:number;
@@ -383,6 +387,9 @@ export class RuntimeSession {
   }
 
   readonly desc: LevelRuntimeDesc;
+  private readonly npcParts: NpcPartCombat;
+
+  bindNpcPartSurfaces(port: NpcPartSurfacePort | null): void { this.npcParts.port = port; }
   readonly seed: number;
   readonly fixedStep: number;
 
@@ -597,6 +604,7 @@ export class RuntimeSession {
 
   constructor(opts: SessionOptions) {
     this.desc = opts.desc;
+    this.npcParts = new NpcPartCombat(this.desc.spawns);
     this.seed = opts.seed ?? 1;
     this.weapons=this.createWeapons();this.weaponCombat=new WeaponCombat(this.seed);
     this.progress = opts.desc.runRules ? new RunProgress(opts.desc.runRules, this.seed,this.weapons) : null;
@@ -687,6 +695,7 @@ export class RuntimeSession {
     const slam = bossSource && this.sourceOf[i] === bossSource ? this.enemyAttacks.effects.find(e => e.kind === 'slam' && e.source === i && e.generation === this.table.generation[i]) : null;
     const cue = bossSource && this.sourceOf[i] === bossSource && this.danger ? { state: 'slam' as const, phase: 1-this.danger.remaining/Math.max(.001,this.danger.duration) }
       : slam ? { state: 'slam_recover' as const, phase: (this.tickCount-slam.startTick)*this.fixedStep/Math.max(.001,slam.duration) } : null;
+    const detachedPart = this.npcParts.part(i, this.table.generation[i]!);
     return {
       id: i,
       generation: this.table.generation[i]!,
@@ -707,6 +716,7 @@ export class RuntimeSession {
       hp: this.table.health[i]!,
       maxHp: this.table.maxHp[i]!,
       hitFlash: this.table.hitFlash[i]!,
+      ...(detachedPart === undefined ? {} : { detachedPart }),
       lodTier: this.table.lodTier[i]!,
     };
   }
@@ -772,7 +782,12 @@ export class RuntimeSession {
     this.tbl.hitFlash[targetSlot] = 0.15;
     const characterId = this.characterIdOf(targetSlot);
     const died = hpAfter <= 0;
+    const partFacts = weapon?.part ? this.npcParts.hit(
+      { runId: this.runId, id: targetSlot, generation: this.tbl.generation[targetSlot]! },
+      this.sourceOf[targetSlot] ?? null, weapon, !died, this.tickCount, this.tbl.posY[targetSlot]!,
+    ) : {};
     this.combatEventBuf.push(Object.freeze({
+      ...partFacts,
       ...(weapon?.origin && weapon.contact ? {impact:Object.freeze({origin:Object.freeze([...weapon.origin]) as readonly [number,number,number],contact:Object.freeze([...weapon.contact]) as readonly [number,number,number]})}:{}),
       ...(died && this.kindOf[targetSlot] === 1 ? { defeated: Object.freeze(this.viewAt(targetSlot)) } : {}),
       type: died ? 'kill' : 'damage',
@@ -815,6 +830,7 @@ export class RuntimeSession {
   private kill(slot: number): void {
     if (this.kindOf[slot] === 0) return; // 玩家：见上，槽位与 alive 标记都保留
     this.decRoomAlive(slot, -1);
+    this.npcParts.retire(slot);
     this.tbl.destroy(slot);
   }
 
@@ -1028,6 +1044,7 @@ export class RuntimeSession {
     this.tbl = new CharacterTable(this.capacity);
     this.sourceOf.fill(null);
     this.kindOf.fill(0);
+    this.npcParts.reset();
     this.triggered.clear();
     this.interactedRooms.clear();
     this.tickCount = 0;
@@ -1567,16 +1584,20 @@ export class RuntimeSession {
     const actor=(id:number)=>t.isAlive(id) && this.kindOf[id]===1?{id,generation:t.generation[id]!,x:t.posX[id]!,y:t.posY[id]!,height:this.defIdToStats.get(t.defId[id]!)?.capsuleHeight??1.8,z:t.posZ[id]!,radius:t.radius[id]!,hp:t.health[id]!}:null;
     const blocked:WeaponWorld['blocked']=(from,to)=>{const l=Math.hypot(to[0]-from[0],to[1]-from[1],to[2]-from[2]);return l>1e-6 && nearestSolidHit(from,[(to[0]-from[0])/l,(to[1]-from[1])/l,(to[2]-from[2])/l],this.liveSolids,l)!==null;};
     return {actor,actors:()=>{const out=[];for(let i=0;i<t.capacity;i++){const a=actor(i);if(a)out.push(a);}return out;},blocked,
-      trace:(from,direction,range,ignore,radius=0)=>{
+      trace:(from,direction,range,ignore,radius=0,directBullet=false)=>{
         const surface=nearestSolidContact(from,direction,this.liveSolids,range,radius);
-        let distance=nearestSolidHit(from,direction,this.liveSolids,range,radius)??range, target=null;
+        let distance=nearestSolidHit(from,direction,this.liveSolids,range,radius)??range, target=null, part:string|undefined;
         for(let i=0;i<t.capacity;i++){const a=actor(i);if(!a || ignore.has(i))continue;
           const stats=this.defIdToStats.get(t.defId[i]!);if(!stats)continue;
           const h=rayCapsuleY([from[0],from[1]-a.y+radius,from[2]],direction,a.x,a.z,a.radius+radius,stats.capsuleHeight+radius*2);
-          if(h!==null && h<distance){distance=h;target=a;}
+          const precise = directBullet
+            ? this.npcParts.trace(this.runId,a,this.sourceOf[i]??null,from,direction,distance,h)
+            : undefined;
+          const hit = precise === undefined ? h : precise?.distance;
+          if(hit != null && hit < distance){distance=hit;target=a;part=precise?.part;}
         }
         const point: [number,number,number]=[from[0]+direction[0]*distance,from[1]+direction[1]*distance,from[2]+direction[2]*distance];
-        return {actor:target,distance,point,kind:target?'entity':surface?'scene':'miss',nodeId:target?undefined:surface?.nodeId,...(!target&&surface?{surface}:{}),normal:target?[-direction[0],-direction[1],-direction[2]]:surface?.normal};
+        return {actor:target,distance,point,kind:target?'entity':surface?'scene':'miss',nodeId:target?undefined:surface?.nodeId,...(!target&&surface?{surface}:{}),...(part===undefined?{}:{part}),normal:target?[-direction[0],-direction[1],-direction[2]]:surface?.normal};
       },
       solidImpact:(hit,from,direction,w,tick)=>{if(!['hitscan','pellets','piercing'].includes(w.behavior)&&(w.behavior!=='projectile'||w.effects.blastRadiusM>0))return;if(hit.surface)this.decalEvents.append(this.runId,{event:"weapon-solid-impact",tick,receiver:hit.surface.nodeId,point:[...hit.surface.point],normal:[...hit.surface.normal],from:[...from],direction:[...direction],weaponId:w.id});},
       sceneTargets:()=>this.sceneTargets(),

@@ -3,7 +3,7 @@ import type { WeaponDefinition, WeaponBehavior } from '@aether/scene';
 import type { SolidContact } from './solid-ray';
 export type WeaponPoint=[number,number,number];
 export interface WeaponActor { id:number;generation:number;x:number;y?:number;height?:number;z:number;radius:number;hp:number }
-export interface WeaponHit { actor:WeaponActor|null; point:WeaponPoint; distance:number; surface?:SolidContact; kind?:'entity'|'scene'|'miss'; nodeId?:string|undefined; normal?:WeaponPoint|undefined }
+export interface WeaponHit { actor:WeaponActor|null; point:WeaponPoint; distance:number; surface?:SolidContact; kind?:'entity'|'scene'|'miss'; nodeId?:string|undefined; normal?:WeaponPoint|undefined; part?:string }
 /** 场景物体伤害来源：沿同一武器事实链，DOT 明确标 burn，不借直接命中序号。 */
 export type WeaponSceneDamageKind='direct'|'projectile'|'explosion'|'burn';
 export interface WeaponSceneTarget { readonly nodeId:string; readonly position:WeaponPoint; readonly radius:number;
@@ -19,10 +19,10 @@ function sceneContactPoint(s:WeaponSceneTarget,from:WeaponPoint):WeaponPoint {
   return [s.position[0]+dx/l*s.radius,s.position[1]+dy/l*s.radius,s.position[2]+dz/l*s.radius];
 }
 export interface WeaponVfxEvent { readonly sequence:number; readonly tick:number; readonly weaponId:string; readonly kind:'fire'|'trace'|'impact'|'projectile'|'projectile-end'; readonly effectId?:number; readonly from:readonly number[]; readonly to:readonly number[]; readonly contact:'entity'|'scene'|'miss'; readonly actor:Readonly<WeaponActor>|null; readonly nodeId:string|null; readonly normal:readonly number[]|null }
-export interface WeaponDamageFacts {readonly weaponId:string;readonly vfxSequence?:number;readonly damageKind?:'burn';readonly origin?:readonly [number,number,number];readonly contact?:readonly [number,number,number]}
+export interface WeaponDamageFacts {readonly weaponId:string;readonly vfxSequence?:number;readonly damageKind?:'burn';readonly origin?:readonly [number,number,number];readonly contact?:readonly [number,number,number];readonly part?:string}
 export interface WeaponWorld {
   actors():WeaponActor[]; actor(id:number):WeaponActor|null;
-  trace(from:WeaponPoint,direction:WeaponPoint,range:number,ignore:ReadonlySet<number>,radius?:number):WeaponHit;
+  trace(from:WeaponPoint,direction:WeaponPoint,range:number,ignore:ReadonlySet<number>,radius?:number,directBullet?:boolean):WeaponHit;
   blocked(from:WeaponPoint,to:WeaponPoint):boolean;
   damage(id:number,damage:number,facts?:WeaponDamageFacts):number;
   displace(id:number,from:WeaponPoint,distance:number):void;
@@ -51,13 +51,13 @@ class RayWeapon implements WeaponImplementation {
       const d:WeaponPoint=[c.direction[0]*Math.cos(angle)-c.direction[2]*Math.sin(angle),0,c.direction[0]*Math.sin(angle)+c.direction[2]*Math.cos(angle)];
       const ignore=new Set<number>();let end:WeaponPoint=[c.from[0]+d[0]*w.rangeM,c.from[1],c.from[2]+d[2]*w.rangeM],hit=false;
       for(let p=0;p<(this.pierce?w.penetration:1);p++){
-        const result=c.world.trace(c.from,d,w.rangeM,ignore);end=result.point;const traceSeq=c.combat.recordTrace(w,c.from,result,c.tick);
+        const result=c.world.trace(c.from,d,w.rangeM,ignore,0,true);end=result.point;const traceSeq=c.combat.recordTrace(w,c.from,result,c.tick);
         if(!result.actor){
           if(result.nodeId)c.world.damageScene?.(result.nodeId,c.damage,{weaponId:w.id,vfxSequence:traceSeq},'direct',result.surface?.point,result.normal);
           if(result.surface)c.world.solidImpact?.(result,c.from,d,w,c.tick);
           break;
         }
-        hit=true;ignore.add(result.actor.id);c.combat.impact(c.weapon,result.actor,c.damage,c.tick,c.world,c.from,result.point);
+        hit=true;ignore.add(result.actor.id);c.combat.impact(c.weapon,result.actor,c.damage,c.tick,c.world,c.from,result.point,result.part);
       }
       c.combat.effect(w,this.pellets?'pellet':this.pierce?'pierce':'shot',c.from,end,c.tick,.12,0,hit);
     }
@@ -146,9 +146,9 @@ export class WeaponCombat {
     const e:WeaponEffect={id:++this.sequence,tick,weaponId:w.id,kind,from:[...from],to:[...to],position:[...from],duration,radius,spreadDeg:w.spreadDeg,color:w.presentation.color,hit};
     this.effects.push(e);const snapshot=structuredClone(e);Object.freeze(snapshot.from);Object.freeze(snapshot.to);Object.freeze(snapshot.position);if(this.presentationEvents.length>=2048){this.presentationEvents.shift();this.presentationDropped++;}this.presentationEvents.push(Object.freeze(snapshot));return e;
   }
-  impact(w:WeaponDefinition,actor:WeaponActor,damage:number,tick:number,world:WeaponWorld,origin:WeaponPoint,contact:WeaponPoint=[actor.x,(actor.y??0)+(actor.height??1.8)*.55,actor.z]):void {
+  impact(w:WeaponDefinition,actor:WeaponActor,damage:number,tick:number,world:WeaponWorld,origin:WeaponPoint,contact:WeaponPoint=[actor.x,(actor.y??0)+(actor.height??1.8)*.55,actor.z],part?:string):void {
     const vfxSequence=this.recordVfx(w,'impact',origin,{actor,point:contact,distance:0,kind:'entity'},tick);
-    world.damage(actor.id,damage,{weaponId:w.id,vfxSequence,origin:[...origin],contact:[...contact]});
+    world.damage(actor.id,damage,{weaponId:w.id,vfxSequence,origin:[...origin],contact:[...contact],...(part === undefined ? {} : {part})});
     if(w.effects.blastRadiusM>0 && w.behavior!=='projectile')this.explode(w,[actor.x,origin[1],actor.z],damage/2,tick,world,new Set([actor.id]));
     const live=world.actor(actor.id);if(!live || live.generation!==actor.generation || live.hp<=0)return;
     const e=w.effects;

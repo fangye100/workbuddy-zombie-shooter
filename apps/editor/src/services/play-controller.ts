@@ -48,6 +48,7 @@ import { characterYaw } from './character-facing';
 import { PlayVfx } from './play-vfx';
 import { syncGatePresentation } from './gate-presentation';
 import type {RuntimeDecals} from './runtime-decals';
+import { NpcPartSurfaces } from './npc-part-surfaces';
 
 export interface PlayControllerOptions {
   /** 碎片资产 IO（默认走编辑器 /__fs/file；测试注入内存实现）。 */
@@ -233,6 +234,12 @@ export class PlayController {
     }
 
     this.bridge.attach(this.session.runtime);
+    const runtime = this.session.runtime;
+    if (runtime?.desc.spawns.some(s => s.liveFracture)) {
+      const surfaces = new NpcPartSurfaces(this.fractureIO, identity => this.bridge.presentedNpcPose(identity));
+      surfaces.start(runtime);
+      this.session.registerResource('npc-part-surfaces', () => surfaces.dispose(runtime));
+    }
     this.decals?.start(this.session.runtime);
     if(this.decals)this.session.registerResource('procedural-decals',()=>this.decals?.stop());
     this.syncGates();

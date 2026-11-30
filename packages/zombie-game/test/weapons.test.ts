@@ -5,6 +5,7 @@ import { validWeaponArsenal,migrateToLatest,validateSceneDocument,type WeaponArs
 import { rayCapsuleY } from '@aether/gameplay';
 const files=import.meta.glob("../../../assets/weapons/*.json",{eager:true,import:'default'});
 const scenes=import.meta.glob("../../../assets/scenes/act1/*.scene.json",{eager:true,import:'default'});
+const partScene=import.meta.glob("../../../assets/scenes/sandbox/fracture-wu07.scene.json",{eager:true,import:'default'});
 const arsenal=()=>structuredClone(files['../../../assets/weapons/prototype.weapons.json'] as WeaponArsenal);
 const definition=(id:string)=>arsenal().definitions.find(w=>w.id===id)!;
 function fixture(points:number[]=[3,5,7]) {
@@ -83,6 +84,39 @@ describe('single equipment/ammo/timing owner',()=>{
   });
 });
 describe('concrete ballistics and damage effects',()=>{
+  it('routes the formal direct shot with its current identity, keeps damage, and closes the part for the next shot',()=>{
+    const doc = structuredClone(Object.values(partScene)[0]) as SceneDocument;
+    const spawn = doc.nodes.find(n => n.id === 'nd_w7_spawn_e04')!.components.find(c => c.kind === 'SpawnPoint')!;
+    if (spawn.kind !== 'SpawnPoint') throw new Error('missing SpawnPoint');
+    spawn.liveFracture = { profile: spawn.deathFracture!.profile, chunkId: 'arm-l-forearm' };
+    const loaded = loadLevelRuntime(doc);
+    const rt = new RuntimeSession({ desc: loaded.desc! });
+    const calls: boolean[] = [];
+    let admitted = 0;
+    rt.bindNpcPartSurfaces({
+      trace(identity, source, _from, _direction, limit, _capsule, detached) {
+        expect(identity.runId).toBe(rt.runId);
+        expect(source).toBe('nd_w7_spawn_e04');
+        calls.push(detached);
+        return detached || limit <= 0.1 ? null : { distance: 0.1, part: 'arm-l-forearm' };
+      },
+      detach() { admitted++; return true; },
+    });
+    for (let i = 0; i < 25; i++) rt.step();
+    const npc = rt.view().find(e => e.characterId === 'E-04')!;
+    rt.setAim(npc.x, npc.z);
+    rt.setFire(true);
+    for (let i = 0; i < 15; i++) rt.step();
+    const damage = rt.combatEvents.filter(e => e.characterId === 'E-04');
+    expect(calls).toContain(true);
+    expect(admitted).toBe(1);
+    expect(damage).toHaveLength(1);
+    expect(damage[0]).toMatchObject({ weaponId: 'pistol', hpAfter: npc.hp - 12,
+      hitPart: 'arm-l-forearm', detachedPart: 'arm-l-forearm', generation: npc.generation });
+    expect(rt.view().find(e => e.id === npc.id)?.detachedPart).toBe('arm-l-forearm');
+    rt.reset();
+    expect(rt.view().every(e => e.detachedPart === undefined)).toBe(true);
+  });
   it('hitscan stops at the nearest actor; piercing hits several but stops at walls',()=>{
     const f=fixture(),c=new WeaponCombat(7);
     c.fire(definition('pistol'),[0,1,0],[1,0,0],12,0,f.world);expect(f.actors.map(a=>a.hp)).toEqual([488,500,500]);

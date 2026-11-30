@@ -50,6 +50,22 @@ export interface BakeOptions {
   clipNames?: string[];
 }
 
+/** Read the same model-space matrices as dynamic.wgsl's poseMatrix. */
+export function readPalettePose(palette: BakedPalette, poseIndex: number, from: Float32Array | null,
+  weight: number): Float32Array<ArrayBuffer> | null {
+  const stride = palette.jointCount * 16, base = poseIndex * stride;
+  if (!Number.isInteger(poseIndex) || base < 0 || stride <= 0 || base + stride > palette.data.length
+    || !Number.isFinite(weight) || (weight < 1 && from?.length !== stride)) return null;
+  const t = Math.max(0, Math.min(1, weight));
+  const out = new Float32Array(stride);
+  for (let i = 0; i < stride; i++) {
+    const target = palette.data[base + i]!;
+    out[i] = t < 1 ? from![i]! * (1 - t) + target * t : target;
+    if (!Number.isFinite(out[i])) return null;
+  }
+  return out;
+}
+
 /**
  * 烘焙一个角色的全部（或指定）动画片段。
  *

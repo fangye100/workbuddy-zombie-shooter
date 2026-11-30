@@ -354,6 +354,13 @@ export interface SpawnPointComponent extends ComponentBase {
    * 可复用选择即资产引用本身（跨场景共享同一 profile）；场景特有覆盖落在本组件。
    */
   deathFracture?: { profile: AssetRef & { guid: string } } | null;
+  /** Opt-in to one pre-cut NPC part on direct bullet hits. */
+  liveFracture?: LiveFractureConfig | null;
+}
+
+export interface LiveFractureConfig {
+  profile: AssetRef & { guid: string };
+  chunkId: string;
 }
 
 /** 房间语义体（对应 GDD §4.2 房间池 / §4.3 楼层主题） */
@@ -1082,6 +1089,10 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         }
         if (s.deathFracture !== undefined && s.deathFracture !== null && !validFractureProfileRef(s.deathFracture.profile)) {
           err(`${at}/deathFracture/profile`, 'E_SPAWN_DEATH_FRACTURE', 'NPC 致死碎裂引用必须是带 GUID 的 .fracture.json 资产');
+        }
+        if (s.liveFracture != null && (!validFractureProfileRef(s.liveFracture.profile)
+          || typeof s.liveFracture.chunkId !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(s.liveFracture.chunkId))) {
+          err(`${at}/liveFracture`, 'E_SPAWN_LIVE_FRACTURE', '部位配置需要带 GUID 的碎裂配方和有效的 chunkId');
         }
       }
       if (c.kind === ComponentKind.RoomVolume) {

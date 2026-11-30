@@ -6,3 +6,4 @@ export * from './spawn-ab';
 export * from './run-progress';
 export * from './enemy-attacks';
 export * from './audio-frame';
+export type { NpcPartIdentity, NpcPartSurfacePort } from './npc-part-combat';

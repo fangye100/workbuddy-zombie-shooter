@@ -337,6 +337,24 @@ export async function readAcceptedFractureProfile(ref:{readonly path:string;read
   return {ok:true,profile};
 }
 
+/** Live detachment needs one authored skinned piece, using the existing reference admission. */
+export async function readAcceptedNpcPart(ref: { path: string; guid: string }, chunkId: string, io: FractureAssetIO) {
+  const admitted = await readAcceptedFractureProfile(ref, io);
+  if (!admitted.ok) throw new Error(admitted.failure.detail);
+  const { profile } = admitted;
+  const chunk = profile.chunks.find(c => c.chunkId === chunkId);
+  if (profile.kind !== 'npc' || profile.npc?.mode !== 'skinned' || !chunk) {
+    throw new Error('部位必须引用已批准的 NPC 蒙皮碎块');
+  }
+  const fail = checkStaticProfile(profile)
+    ?? await checkRefMeta(io, profile.source.model.path, profile.source.model.guid, 'gltf', '源模型')
+    ?? await checkRefMeta(io, chunk.mesh.path, chunk.mesh.guid, 'gltf', '部位');
+  if (fail) throw new Error(fail.detail);
+  const part = await checkRefBinary(io, chunk.mesh.path, true);
+  if ('stage' in part) throw new Error(part.detail);
+  return { profile, chunk, model: part.parsed };
+}
+
 /** 当前profile、草稿和全部引用准入。Apply/Preview/Play共用，不分配GPU/物理资源。 */
 export async function admitFractureProfile(ref:{readonly path:string;readonly guid:string},io:FractureAssetIO,draftProfile?:FractureAsset,resolveConvexPoints?:ConvexPointsResolver):Promise<
   {readonly ok:true;readonly profile:FractureAsset;readonly binaries:Map<string,ArrayBuffer>|undefined;readonly convexPoints:Map<string,Float32Array>}|{readonly ok:false;readonly failure:FractureAdmissionFailure}> {

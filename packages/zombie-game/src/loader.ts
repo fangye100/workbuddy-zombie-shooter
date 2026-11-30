@@ -87,6 +87,7 @@ export interface SpawnDesc {
   roomNodeId: NodeId | null;
   /** NPC 致死碎裂配置（WU-07）：该刷怪点产出的 NPC 死亡时走 kind='npc' 的 fracture 资产；null = 普通死亡 */
   deathFracture: { profile: { path: string; guid: string } } | null;
+  liveFracture?: NonNullable<SpawnPointComponent['liveFracture']>;
 }
 
 /**
@@ -451,6 +452,7 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
           deathFracture: s.deathFracture === undefined || s.deathFracture === null
             ? null
             : { profile: { path: s.deathFracture.profile.path, guid: s.deathFracture.profile.guid } },
+          ...(s.liveFracture ? { liveFracture: { profile: { ...s.liveFracture.profile }, chunkId: s.liveFracture.chunkId } } : {}),
         });
       } else if (c.kind === 'Collider') {
         const col = c as ColliderComponent;
