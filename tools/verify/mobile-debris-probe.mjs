@@ -58,19 +58,34 @@ const result=await runGameProbe({name:'mobile-debris',outDir,scene,results,check
   check('首帧废片在碰撞盒底部，手机只读取小 GLB、未加载 Rapier WASM',state.mesh?.at.every(x=>Math.abs(x)<1e-4)&&state.resources.some(n=>n.endsWith('/mobile-debris.glb'))&&!state.resources.some(n=>/chunk-.*glb|dimforge|.wasm/i.test(n)),JSON.stringify(state.resources));
   const drawn=await waitFor(()=>cdp.eval("(()=>{const c=window.__editor.playCtl;return window.__editor.renderer.core.dynamicBatchState(c.fractureBatches)==='ready';})()"),{label:'首帧原 GPU 绘制回执'});
   check('实际 GPU 绘制废片',drawn);
-  const diagnostic=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,core=e.renderer.core,draw=core.dynamicInstSlot,pass={};try{core.dynamicInstSlot=()=>null;core.drawDynamicBatches(pass,c.fractureBatches,false);return c.destructibleError;}finally{core.dynamicInstSlot=draw;}})()');
-  check('注入 GPU 实例分配失败后，播放器可读取绘制失败诊断',diagnostic?.includes('移动废片绘制失败'),diagnostic);
-  const recovered=await waitFor(()=>cdp.eval('window.__editor.playCtl.destructibleError===null'),{label:'下一正常 GPU 帧清除诊断'});
-  check('原绘制恢复后清除废片失败诊断',recovered);
+  await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,slots=e.renderer.core.dynamicOwnedInstSlots,key=c.fractureBatches[0].meshId;const old=slots.get(key);if(!old)throw new Error("无预建实例槽");slots.delete(key);window.__restoreDebrisSlot=()=>slots.set(key,old);})()');
+  const diagnostic=await waitFor(()=>cdp.eval('document.querySelector(".scene-status").textContent.includes("移动废片绘制失败")'),{label:'顶栏显示废片绘制故障'});
+  check('GPU 批次失败显示顶栏诊断',diagnostic);
+  await cdp.eval('window.__restoreDebrisSlot()');
+  const recovered=await waitFor(()=>cdp.eval('window.__editor.playCtl.destructibleError===null&&!document.querySelector(".scene-status").textContent.includes("移动废片绘制失败")'),{label:'正常 GPU 帧清除顶栏诊断'});
+  check('原绘制恢复后清除顶栏失败诊断',recovered);
   await shot(cdp,'after');
   const unchanged=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl;const b=c.fractureBatches[0];for(let i=0;i<20;i++)c.step();return c.fractureBatches[0]===b&&c.mobileDebrisStats.active===1;})()');
   check('固定步推进后废片保持静止',unchanged);
+  const paletteSafe=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,core=e.renderer.core,key=c.fractureBatches[0].meshId,before=core.dynamicOwnedInstSlots.get(key)?.[0];const palette=e.actorLib.buildPalette();core.setDynamicPalette(palette);return !!before&&core.dynamicOwnedInstSlots.get(key)?.[0]===before&&core.dynamicMaterials.has(key+":solid");})()');
+  check('角色调色板更新不会清除预建的静态废片资源',paletteSafe);
   await cdp.eval('(()=>{const e=window.__editor;e.camera.target=[0,0,0];e.camera.distance=3.2;e.camera.yaw=-.8;e.params.cameraElevation=64;document.querySelector(".game-hud")?.style.setProperty("display","none","important");})()');
   await shot(cdp,'debris-detail');
   const reset=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl;c.reset();return {stats:c.mobileDebrisStats,b:c.fractureBatches.length,visible:e.renderer.state.objects[e.renderer.findObjectIndexByNodeId("nd_fr_barrel")].visible};})()');
   check('Reset 恢复完整桶、清空废片并复用预载',reset.visible&&reset.b===0&&reset.stats.ready===1&&reset.stats.active===0,JSON.stringify(reset));
   await stopProbe(cdp,check);
   check('Stop 后预载 GPU 网格确实释放',await cdp.eval('window.__editor.renderer.core.dynamicMeshes.size===0'));
+
+  await cdp.eval('(()=>{const core=window.__editor.renderer.core,preload=core.preloadStaticDynamicBatch;core.preloadStaticDynamicBatch=function(b,n){'+
+    'const d=this.device,pop=d.popErrorScope;let calls=0;d.popErrorScope=function(){const result=pop.call(this);return ++calls===2?result.then(e=>e??new GPUOutOfMemoryError("probe asynchronous debris OOM")):result;};'+
+    'try{return preload.call(this,b,n);}finally{d.popErrorScope=pop;core.preloadStaticDynamicBatch=preload;}};})()');
+  await playPaused(cdp);
+  const failed=await waitFor(()=>cdp.eval('(()=>{const e=window.__editor,c=e.playCtl;return !c.preparingMobileDebris&&e.renderer.core.dynamicError?.includes("probe asynchronous debris OOM");})()'),{label:'异步首绘分配失败'});
+  if(!failed)throw new Error('未观察到预载错误域回执');
+  const localError=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,r=c.session.runtime;r.damageSceneObject("nd_fr_barrel",40,undefined,"direct");c.step();return {broken:r.destructibleSnapshot()[0].broken,batches:c.fractureBatches.length,error:c.destructibleError,ready:c.mobileDebrisStats.ready};})()');
+  check('首次绘制前异步 OOM 走局部诊断，玩法继续，无无效废片批次',localError.broken&&localError.batches===0&&localError.ready===0&&localError.error.includes('probe asynchronous debris OOM'),JSON.stringify(localError));
+  check('异步 OOM 收回废片网格、材质和实例，无残留分配',await cdp.eval('(()=>{const k=window.__editor.renderer.core,match=n=>n.includes("mobile-debris.glb");return ![...k.dynamicMeshes.keys(),...k.dynamicMaterials.keys(),...k.dynamicOwnedInstSlots.keys()].some(match);})()'));
+  await stopProbe(cdp,check);
 
   await navigateProbeScene(cdp,url,'assets/scenes/sandbox/fracture-wu07.scene.json');
   await playPaused(cdp);

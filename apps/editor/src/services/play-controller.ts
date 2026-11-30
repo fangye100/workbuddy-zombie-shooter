@@ -278,8 +278,7 @@ export class PlayController {
       // 仍是关闭位置。binding ready 后、接受首个碎片 tick 前把当前门姿态灌进镜像，
       // 否则启动瞬间的静态可观察状态是错的（要等第一帧才纠正）。
       if (this.useMobileDebris) {
-        this.mobileDebris = new MobileDebris(this.fractureRenderer, this.fractureIO,
-          batches => this.renderer.core.preloadDynamicMeshes(batches));
+        this.mobileDebris = new MobileDebris(this.fractureRenderer, this.fractureIO, this.renderer.core);
         const debris = this.mobileDebris;
         void debris.preload(doc, graph).then(() => {
           if (this.mobileDebris === debris) this.notify();

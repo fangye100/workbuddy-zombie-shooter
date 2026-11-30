@@ -453,12 +453,17 @@ async function boot(): Promise<void> {
     // 破坏表现失败必须有可见保底反馈：玩法事实不回滚，但用户要看到诊断。
     const destructibleError = playCtl.destructibleError;
     if (destructibleError !== lastDestructibleErrorShown) {
+      const previous = lastDestructibleErrorShown;
       lastDestructibleErrorShown = destructibleError;
       if (destructibleError !== null) {
         spawnMsg = { text: '破坏表现失败：' + destructibleError, kind: 'warn' };
         editorMenu.message(spawnMsg.text);
         refreshSpawnPanel();
         hudDirty = true;
+      } else if (previous !== null) {
+        const text = '破坏表现失败：' + previous;
+        editorMenu.clearMessage(text);
+        if (spawnMsg?.text === text) { spawnMsg = null; refreshSpawnPanel(); hudDirty = true; }
       }
     }
   }

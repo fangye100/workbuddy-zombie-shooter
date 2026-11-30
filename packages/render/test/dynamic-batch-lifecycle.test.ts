@@ -7,6 +7,7 @@ function host() {
   const gpu=core as unknown as Record<string,any>;
   const resources=new Map<string,any>();
   gpu.dynamicMeshes=resources;gpu.dynamicErrors=new Map();gpu.dynamicBatchResults=new Map();gpu.dynamicFailureCount=0;
+  gpu.staticDynamicPreloads=new Map();gpu.dynamicOwnedInstSlots=new Map();gpu.dynamicMaterials=new Map();
   gpu.device={queue:{writeBuffer:vi.fn()}};
   const slot={buf:{label:'instances'},rigidBuf:{label:'rigid'},poseBuf:{},bg:{}};
   gpu.dynamicInstSlot=vi.fn(()=>slot);
@@ -21,6 +22,29 @@ function host() {
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
+  it('静态首绘前等待异步 OOM 回执，失败只释放本批资源',async()=>{
+    const {core,gpu,resources,draw}=host();
+    const b={...batch('fracture:mobile'),preloadedStatic:true as const};
+    const other=gpu.dynamicMesh(batch('actor:unrelated'));
+    let complete!: (error:{message:string})=>void;
+    const oom=new Promise(r=>{complete=r;});
+    gpu.device.pushErrorScope=vi.fn();
+    gpu.device.popErrorScope=vi.fn().mockResolvedValueOnce(null).mockReturnValueOnce(oom);
+    const slot={buf:{destroy:vi.fn()},poseBuf:{destroy:vi.fn()},rigidBuf:{destroy:vi.fn()},cap:4096,rigidCap:768};
+    const texture={destroy:vi.fn()};
+    gpu.dynamicInstSlot.mockImplementation((_:number,_n:number,_bytes:number,key:string)=>{gpu.dynamicOwnedInstSlots.set(key,[slot]);return slot;});
+    gpu.solidDynamicMaterial=(key:string)=>{gpu.dynamicMaterials.set(key+':solid',{texture,material:{}});return {};};
+    const preload=core.preloadStaticDynamicBatch(b,16),mesh=resources.get(b.meshId);
+    expect(gpu.device.pushErrorScope.mock.calls).toEqual([['out-of-memory'],['validation']]);
+    expect(gpu.device.popErrorScope).toHaveBeenCalledTimes(2);
+    expect(draw([b])).toBe(0);
+    complete({message:'asynchronous instance allocation failure'});
+    await expect(preload).resolves.toBe(false);
+    expect(core.dynamicError).toContain('asynchronous instance allocation failure');
+    for(const value of [slot.buf,slot.poseBuf,slot.rigidBuf,texture,mesh.vbuf,mesh.ibuf,mesh.skinVb])expect(value.destroy).toHaveBeenCalledOnce();
+    expect(other.vbuf.destroy).not.toHaveBeenCalled();
+    expect(resources.has(b.meshId)).toBe(false);
+  });
   it('Preview原实例分配中途失败回收半成品；关闭只清自己的诊断，不污染下一代',()=>{
     const {core,gpu}=host();gpu.dynamicInstSlots=[];gpu.dynamicOwnedInstSlots=new Map();gpu.dynamicMaterials=new Map();
     gpu.dynamicErrors.set('actor:E-04','unrelated actor diagnostic');const created:{size:number;destroy:ReturnType<typeof vi.fn>}[]=[];

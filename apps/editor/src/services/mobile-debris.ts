@@ -1,7 +1,7 @@
 import { MOBILE_DEBRIS_BUDGET, validateAssetMeta, type AssetMeta, type ColliderComponent, type SceneDocument, type SceneGraph } from '@aether/scene';
 import { colliderWorldAabb } from '@aether/zombie-game';
 import { readAcceptedFractureProfile, type FractureAssetIO, type FractureEvent, type FractureProfileRef } from '@aether/runtime';
-import type { CoreDynamicBatch } from '@aether/render';
+import type { RendererCore } from '@aether/render';
 import type { FractureRenderPose, PlayFractureRenderer } from './fracture-renderer';
 
 /** 与触控 HUD 适配独立：触屏笔记本仍走桌面；iPad 桌面 UA 由触点数补足。 */
@@ -36,7 +36,7 @@ export class MobileDebris {
   private readonly preloadAbort = new AbortController();
 
   constructor(private readonly renderer: PlayFractureRenderer, private readonly io: FractureAssetIO,
-    private readonly upload: (batches: readonly CoreDynamicBatch[]) => boolean) {}
+    private readonly core: Pick<RendererCore, 'preloadStaticDynamicBatch' | 'releaseDynamicOwner' | 'dynamicError'>) {}
 
   get stats() {
     return { pending: this.pending, ready: [...this.profiles.values()].filter(v => v.path !== null).length, active: this.active.length };
@@ -89,7 +89,16 @@ export class MobileDebris {
             if (hash !== meta.sourceHash) throw new Error('移动废片字节与 sidecar 不匹配');
             const decoded = await abortable(signal, () => this.renderer.preloadDebris(asset.path, bytes));
             if (this.disposed) return;
-            if (!decoded || !this.renderer.prepareDebris(asset.path, this.upload)) throw new Error(this.renderer.error ?? '移动废片 GPU 预载失败');
+            const batch = decoded ? this.renderer.prepareDebris(asset.path) : null;
+            if (!batch) throw new Error(this.renderer.error ?? '移动废片无法生成绘制批次');
+            let uploaded: boolean;
+            try {
+              uploaded = await abortable(signal, () => this.core.preloadStaticDynamicBatch(batch, MAX_SETS));
+            } catch (e) {
+              if (!this.disposed) this.core.releaseDynamicOwner(batch.meshId);
+              throw e;
+            }
+            if (!uploaded) throw new Error(this.core.dynamicError ?? '移动废片 GPU 预载失败');
             meshes.set(meshKey, asset.path);
           }
           this.profiles.set(key, { path: meshes.get(meshKey)! });

@@ -114,7 +114,7 @@ function fakeRenderer(doc: SceneDocument | null) {
     // Play 期渲染侧 GPU 资源的释放入口（动态实例 buffer + 代理网格缓存）。
     // PlayController 必须把它登记进 PlaySession 的账目，否则账目显示 pending = 0
     // 而 GPU 上仍留着 Play 期分配物（PR #3 review）。
-    core: { releaseDynamicResources: vi.fn(), dynamicBatchState:vi.fn(():'pending'|'ready'|'failed'=>'ready'), releaseDynamicMeshesWithPrefix:vi.fn(), preloadDynamicMeshes:vi.fn(()=>true), dynamicError:null as string|null },
+    core: { releaseDynamicResources: vi.fn(), dynamicBatchState:vi.fn(():'pending'|'ready'|'failed'=>'ready'), releaseDynamicMeshesWithPrefix:vi.fn(), preloadStaticDynamicBatch:vi.fn(async()=>true), releaseDynamicOwner:vi.fn(), dynamicError:null as string|null },
     read: () => ({ count: objects.length, names: objects.map((o) => o.name), visible: objects.map(o => o.visible), selectedIndex }),
   };
 }
@@ -971,7 +971,7 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
       expect(ctl.start()).toBe(true);
       await vi.waitFor(() => expect(ctl.mobileDebrisStats).toEqual({pending:0,ready:1,active:0}));
       expect(ctl.fracture).toBeNull();
-      expect(r.core.preloadDynamicMeshes).toHaveBeenCalledTimes(1);
+      expect(r.core.preloadStaticDynamicBatch).toHaveBeenCalledTimes(1);
       expect(ctl.fractureBatches).toEqual([]);
       fire(ctl);
       expect(barrelVisible(ctl,r)).toBe(false);
@@ -997,7 +997,7 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
       expect(ctl.session.runtime!.collisionSnapshot().solids).toContain('nd_fr_barrel');
       fire(ctl);
       expect(ctl.fractureBatches).toHaveLength(1);
-      expect(r.core.preloadDynamicMeshes).toHaveBeenCalledTimes(1);
+      expect(r.core.preloadStaticDynamicBatch).toHaveBeenCalledTimes(1);
     } finally {ctl.stop();}
     expect(ctl.mobileDebrisStats).toBeNull();
     expect(ctl.fractureBatches).toEqual([]);
@@ -1027,7 +1027,7 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
       expect(barrelVisible(ctl,r)).toBe(false);
       expect(ctl.destructibleError).toContain('sidecar 不匹配');
       expect(ctl.fracture).toBeNull();
-      expect(r.core.preloadDynamicMeshes).not.toHaveBeenCalled();
+      expect(r.core.preloadStaticDynamicBatch).not.toHaveBeenCalled();
     } finally {release();ctl.stop();}
   });
 
@@ -1049,7 +1049,7 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
       expect(barrelVisible(ctl,r)).toBe(false);
       release();await vi.advanceTimersByTimeAsync(1);
       expect(ctl.fractureBatches).toEqual([]);
-      expect(r.core.preloadDynamicMeshes).not.toHaveBeenCalled();
+      expect(r.core.preloadStaticDynamicBatch).not.toHaveBeenCalled();
     } finally { release();ctl.stop();vi.useRealTimers(); }
   });
 

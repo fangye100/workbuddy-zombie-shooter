@@ -215,6 +215,8 @@ export const RIGID_INSTANCE_FLOATS = 12;
 export interface CoreDynamicBatch {
   /** 独立Preview资源域；缺省保持原Play/角色资源owner。 */
   owner?: string;
+  /** 静态无纹理批次：缓存网格、材质与实例槽都通过 preload 后才能绘制。 */
+  preloadedStatic?: true;
   /** Interrupted/current pose snapshots, revised only when a source or row changes. */
   poseTransitions?: { data: Float32Array<ArrayBuffer>; revision: number };
   albedo?: ImageBitmap | null;
@@ -413,6 +415,7 @@ export class RendererCore {
    */
   private dynamicPaletteBuf: GPUBuffer | null = null;
   private readonly dynamicOwnedInstSlots = new Map<string, typeof this.dynamicInstSlots>();
+  private readonly staticDynamicPreloads = new Map<string, { ready: boolean }>();
   /** 哑调色板（单个恒等 mat4）：palette 未设置时让 bind group 始终可建 */
   private readonly dummyPaletteBuf: GPUBuffer;
   /** 诊断：setDynamicPalette 实际上传次数（探针断言「重传已发生」的可观测信号） */
@@ -840,9 +843,36 @@ export class RendererCore {
     return batches.length>0 && batches.every(b=>this.dynamicBatchResults.get(b.meshId)==='ready') ? 'ready' : 'pending';
   }
 
-  /** 只准备共享网格与材质，不提交可见实例；仍由原 Play GPU owner 释放。 */
-  preloadDynamicMeshes(batches: readonly CoreDynamicBatch[]): boolean {
-    return batches.length > 0 && batches.every(b => this.dynamicMesh(b) !== null && this.materialFor(b) !== null);
+  /** 预建一组静态实例的所有 GPU 资源。错误域只包住同步创建命令；await 前先全部弹栈。 */
+  async preloadStaticDynamicBatch(b: CoreDynamicBatch, capacity: number): Promise<boolean> {
+    if (this.destroyed || !b.preloadedStatic || b.skin !== null || b.albedo || b.poseTransitions) return false;
+    const key = b.meshId;
+    const existing = this.staticDynamicPreloads.get(key);
+    if (existing) return existing.ready;
+    const state = { ready: false };
+    this.staticDynamicPreloads.set(key, state);
+    const d = this.device;
+    d.pushErrorScope('out-of-memory');
+    d.pushErrorScope('validation');
+    let created = false, failure: string | null = null;
+    try {
+      created = this.dynamicMesh(b) !== null && this.solidDynamicMaterial(key) !== null
+        && this.dynamicInstSlot(0, capacity, 64, key, true) !== null;
+    } catch (e) { failure = e instanceof Error ? e.message : String(e); }
+    const validation = d.popErrorScope(), outOfMemory = d.popErrorScope();
+    const errors = await Promise.allSettled([validation, outOfMemory]);
+    if (this.staticDynamicPreloads.get(key) !== state) return false;
+    for (const error of errors) {
+      if (error.status === 'rejected') failure ??= String(error.reason);
+      else if (error.value) failure ??= error.value.message;
+    }
+    if (!created || failure !== null) {
+      this.releaseDynamicOwner(key);
+      this.recordDynamicFailure(key, failure ?? '静态实例资源分配失败');
+      return false;
+    }
+    state.ready = true;
+    return true;
   }
   /** 当前仍处于失败状态的网格诊断（无失败为 null）。 */
   /** 本会话累计的 GPU 网格构建失败次数（诊断观察；成功不归零）。 */
@@ -924,8 +954,12 @@ export class RendererCore {
   /** 共享白色材质（无 albedo 的批次用；颜色由实例 color 提供）。懒创建。 */
   private solidDynamicMaterialCache: GPUBindGroup | null = null;
   private solidDynamicTexture: GPUTexture | null = null;
-  private solidDynamicMaterial(): GPUBindGroup | null {
-    if (this.solidDynamicMaterialCache !== null) return this.solidDynamicMaterialCache;
+  private solidDynamicMaterial(owner?: string): GPUBindGroup | null {
+    const key = owner ? owner + ':solid' : null;
+    if (key) {
+      const hit = this.dynamicMaterials.get(key);
+      if (hit) return hit.material;
+    } else if (this.solidDynamicMaterialCache !== null) return this.solidDynamicMaterialCache;
     const tex = this.device.createTexture({ label: 'dyn-solid', size: [1, 1], format: 'rgba8unorm',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     try {
@@ -934,8 +968,8 @@ export class RendererCore {
         label: 'dyn-solid-material', layout: this.dynamicMaterialLayout,
         entries: [{ binding: 0, resource: tex.createView() }, { binding: 1, resource: this.sampler }],
       });
-      this.solidDynamicTexture = tex;
-      this.solidDynamicMaterialCache = material;
+      if (key) this.dynamicMaterials.set(key, { texture: tex, material });
+      else { this.solidDynamicTexture = tex; this.solidDynamicMaterialCache = material; }
       this.dynamicErrors.delete('dynamic-solid-material');
       return material;
     } catch (e) {
@@ -948,6 +982,7 @@ export class RendererCore {
 
   /** 丢弃全部已缓存的动态代理网格（换关卡 / 代理体参数变了时调用） */
   clearDynamicMeshes(): void {
+    for (const key of this.staticDynamicPreloads.keys()) this.releaseDynamicOwner(key);
     for (const m of this.dynamicMeshes.values()) {
       m.vbuf.destroy();
       m.ibuf.destroy();
@@ -961,19 +996,24 @@ export class RendererCore {
   releaseDynamicMeshesWithPrefix(prefix: string, keep: ReadonlySet<string> = new Set()): void {
     for (const [id, m] of [...this.dynamicMeshes]) {
       if (!id.startsWith(prefix) || keep.has(id)) continue;
-      m.vbuf.destroy();
-      m.ibuf.destroy();
-      m.skinVb.destroy();
-      this.dynamicMeshes.delete(id);
-      this.dynamicErrors.delete(id);
-      this.dynamicBatchResults.delete(id);
+      this.removeDynamicMesh(id, m);
     }
+  }
+
+  private removeDynamicMesh(id: string, m: { vbuf: GPUBuffer; ibuf: GPUBuffer; skinVb: GPUBuffer }): void {
+    m.vbuf.destroy(); m.ibuf.destroy(); m.skinVb.destroy();
+    this.dynamicMeshes.delete(id);
+    this.dynamicErrors.delete(id);
+    this.dynamicBatchResults.delete(id);
   }
 
   /** Preview仅释放自己命名的几何/材质/实例槽，不撤下共享角色palette或Editor资源。 */
   releaseDynamicOwner(owner: string): void {
     if (!owner) throw new Error('动态资源 owner 不能为空');
-    this.releaseDynamicMeshesWithPrefix(owner + ':');
+    if (this.staticDynamicPreloads?.delete(owner)) {
+      const mesh = this.dynamicMeshes.get(owner);
+      if (mesh) this.removeDynamicMesh(owner, mesh);
+    } else this.releaseDynamicMeshesWithPrefix(owner + ':');
     for (const [key, value] of this.dynamicMaterials) if (key.startsWith(owner + ':')) {
       value.texture.destroy(); this.dynamicMaterials.delete(key); this.dynamicErrors.delete('dynamic-material:' + key);
     }
@@ -1007,8 +1047,11 @@ export class RendererCore {
     this.solidDynamicTexture = null;
     this.solidDynamicMaterialCache = null;
     this.dynamicInstSlots = [];
-    for (const slots of this.dynamicOwnedInstSlots.values()) for (const s of slots) if (s) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
-    this.dynamicOwnedInstSlots.clear();
+    for (const [owner,slots] of this.dynamicOwnedInstSlots) {
+      if (this.staticDynamicPreloads?.has(owner)) continue; // 静态槽只绑定永久哑调色板。
+      for (const s of slots) if (s) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
+      this.dynamicOwnedInstSlots.delete(owner);
+    }
     this.dynamicPaletteBuf?.destroy();
     this.dynamicPaletteBuf = null;
     if (data === null || data.length === 0) return;
@@ -1033,7 +1076,9 @@ export class RendererCore {
     for (let bi = 0; bi < batches.length; bi++) {
       const b = batches[bi];
       if (b === undefined || b.count <= 0) continue;
-      const mesh = this.dynamicMesh(b);
+      const staticKey = b.preloadedStatic ? b.meshId : null;
+      if (staticKey && this.staticDynamicPreloads.get(staticKey)?.ready === false) continue;
+      const mesh = staticKey ? this.dynamicMeshes.get(staticKey) ?? null : this.dynamicMesh(b);
       if (mesh === null) { this.dynamicBatchResults.set(b.meshId,'failed'); continue; }
       // 防御：调用方给的 count 大于实际打包的实例数时按后者截断，不越界读
       const n = Math.min(b.count, Math.floor(b.instances.length / DYNAMIC_INSTANCE_FLOATS));
@@ -1041,8 +1086,12 @@ export class RendererCore {
       // 每批次写进自己的 buffer：共用一份则所有 draw 都会读到最后一次上传（见字段注释）
       // 局部资源构建/绘制失败只降级当前批次：记录诊断、跳过 draw，不让异常冲进主帧。
       try {
-        const slot = this.dynamicInstSlot(bi, n, b.poseTransitions?.data.byteLength ?? 64, b.owner);
-        if (slot === null) { this.dynamicBatchResults.set(b.meshId,'failed'); continue; }
+        const slot = staticKey
+          ? (this.staticDynamicPreloads.get(staticKey)?.ready ? this.dynamicOwnedInstSlots.get(staticKey)?.[0] ?? null : null)
+          : this.dynamicInstSlot(bi, n, b.poseTransitions?.data.byteLength ?? 64, b.owner);
+        if (slot === null || (staticKey && (slot.cap < n * DYNAMIC_INSTANCE_FLOATS * 4 || slot.rigidCap < n * RIGID_INSTANCE_FLOATS * 4))) {
+          this.dynamicBatchResults.set(b.meshId,'failed'); continue;
+        }
         this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
         if (b.rigid !== undefined && b.rigid.length > 0) {
           const nRigid = Math.min(n, Math.floor(b.rigid.length / RIGID_INSTANCE_FLOATS));
@@ -1052,7 +1101,7 @@ export class RendererCore {
           this.device.queue.writeBuffer(slot.poseBuf, 0, b.poseTransitions.data);
           slot.poseData = b.poseTransitions.data; slot.poseRevision = b.poseTransitions.revision;
         }
-        const material = this.materialFor(b);
+        const material = staticKey ? this.dynamicMaterials.get(staticKey + ':solid')?.material ?? null : this.materialFor(b);
         if (material === null) { this.dynamicBatchResults.set(b.meshId,'failed'); continue; }
         pass.setBindGroup(0, slot.bg);
         // 无 albedo 的批次（如切口纯色材质）用共享白色材质，颜色由实例 color 携带，
@@ -1083,7 +1132,7 @@ export class RendererCore {
   }
 
   /** 取（或按需扩容）第 `i` 个批次的实例 buffer + bind group。容量只增不减，避免每帧重建。 */
-  private dynamicInstSlot(i: number, count: number, poseBytes: number, owner?: string): (typeof this.dynamicInstSlots)[number] | null {
+  private dynamicInstSlot(i: number, count: number, poseBytes: number, owner?: string, staticOnly = false): (typeof this.dynamicInstSlots)[number] | null {
     const errorKey=(owner ? owner + ':' : '') + 'dynamic-instances-' + i;
     const need = Math.max(count * DYNAMIC_INSTANCE_FLOATS * 4, 4096);
     const slots = owner ? (this.dynamicOwnedInstSlots.get(owner) ?? []) : this.dynamicInstSlots;
@@ -1124,7 +1173,7 @@ export class RendererCore {
           { binding: 3, resource: { buffer: buf } },
           // palette 未上传时绑哑 buffer：validation 要求 binding 4 存在，
           // flags bit0=0 的实例不会真的读它
-          { binding: 4, resource: { buffer: this.dynamicPaletteBuf ?? this.dummyPaletteBuf } },
+          { binding: 4, resource: { buffer: staticOnly ? this.dummyPaletteBuf : this.dynamicPaletteBuf ?? this.dummyPaletteBuf } },
           { binding: 5, resource: { buffer: poseBuf } },
           { binding: 6, resource: { buffer: rigidBuf } },
         ],

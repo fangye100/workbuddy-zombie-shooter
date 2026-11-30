@@ -167,11 +167,11 @@ export class PlayFractureRenderer {
     return !this.disposed && this.meshes.has(path);
   }
 
-  prepareDebris(path: string, upload: (batches: readonly CoreDynamicBatch[]) => boolean): boolean {
+  prepareDebris(path: string): CoreDynamicBatch | null {
     const visible = this.batches, { instances, triangles, instanceBytes } = this.stats;
     try {
       this.syncPoses([{ path, position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: 1 }], false);
-      return upload(this.batches);
+      return this.batches[0] ?? null;
     } finally {
       this.batches = visible;
       Object.assign(this.stats, { instances, triangles, instanceBytes });
@@ -239,6 +239,7 @@ export class PlayFractureRenderer {
           groups.set(key, {
             batch: {
               ...(this.opts.owner ? { owner: this.opts.owner } : {}),
+              ...(!lazyLoad ? { preloadedStatic: true as const } : {}),
               meshId: (this.opts.owner ? this.opts.owner + ':' : 'fracture:') + chunk.path + '#' + geometryKey,
               vertices,
               indices: entry.indices,

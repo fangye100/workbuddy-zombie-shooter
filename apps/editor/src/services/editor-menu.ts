@@ -77,6 +77,7 @@ export class EditorMenu {
     this.sceneLabel.title = s?.path ?? t('打开项目场景');
   }
   message(text: string): void { this.status.textContent = t(text); this.status.title = t(text); this.refresh(); }
+  clearMessage(text: string): void { if (this.status.textContent === t(text)) this.message(''); }
   private async save(): Promise<void> { await this.actions.save(); this.refresh(); }
   private createScene(copy: boolean): void {
     if (this.actions.playing()) { this.message(t('请先停止运行')); return; }
