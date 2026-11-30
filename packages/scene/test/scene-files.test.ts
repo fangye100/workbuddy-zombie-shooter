@@ -87,10 +87,18 @@ it('fracture profiles validate and all typed refs resolve real sidecar identitie
     if(!a || a.status!=='accepted' || a.kind!=='object')failures.push(`${path}: invalid destructible profile ${node.id}`);
   }
   for(const [path,data] of Object.entries(sceneModules))for(const node of (data as SceneDocument).nodes)for(const c of node.components){
-    if(c.kind!=='SpawnPoint' || c.deathFracture===undefined || c.deathFracture===null)continue;
-    check(`${path}:${node.id}`,c.deathFracture.profile,'fracture');
-    const a=resolved[`/${c.deathFracture.profile.path}`];
-    if(!a || a.status!=='accepted' || a.kind!=='npc')failures.push(`${path}: invalid NPC death fracture profile ${node.id}`);
+    if(c.kind!=='SpawnPoint')continue;
+    if(c.deathFracture){
+      check(`${path}:${node.id}`,c.deathFracture.profile,'fracture');
+      const a=resolved[`/${c.deathFracture.profile.path}`];
+      if(!a || a.status!=='accepted' || a.kind!=='npc')failures.push(`${path}: invalid NPC death fracture profile ${node.id}`);
+    }
+    if(c.liveFracture){
+      check(`${path}:${node.id}`,c.liveFracture.profile,'fracture');
+      const a=resolved[`/${c.liveFracture.profile.path}`];
+      if(a?.status!=='accepted' || a.npc?.actorId!==c.characterId || a.liveReplay?.chunkId!==c.liveFracture.chunkId)
+        failures.push(`${path}: invalid NPC live part profile ${node.id}`);
+    }
   }
   expect(failures).toEqual([]);
 });

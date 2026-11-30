@@ -2433,6 +2433,13 @@
               "path": "assets/fracture/e04-bulwark/e04-bulwark.fracture.json",
               "guid": "as_e04frct"
             }
+          },
+          "liveFracture": {
+            "profile": {
+              "path": "assets/fracture/e04-bulwark/e04-bulwark.fracture.json",
+              "guid": "as_e04frct"
+            },
+            "chunkId": "arm-l-forearm"
           }
         }
       ]

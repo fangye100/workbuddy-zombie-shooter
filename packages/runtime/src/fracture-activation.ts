@@ -455,9 +455,11 @@ export async function prepareFractureActivation(
   if (wantNpc && (!event.npcPose || !event.npcNormalization)) {
     return { ok: false, failure: { stage: 'pose-missing', detail: 'NPC 事件缺少完整 npcPose 或源 actor 的 npcNormalization' } };
   }
+  const selected = wantNpc ? profile.chunks.filter(c => c.chunkId !== event.npcExcludedChunkId) : profile.chunks;
+  if (selected.length === 0) return { ok: false, failure: { stage: 'pose-invalid', detail: 'NPC 没有可激活的剩余碎块' } };
   const rng = makeRng(event.seed);
   const chunks: FractureChunkInput[] = [];
-  for (const c of profile.chunks) {
+  for (const c of selected) {
     let bakedVertices: Float32Array<ArrayBuffer> | undefined;
     let posedHalfExtents: FractureVec3 | undefined;
     let pivot: FractureVec3 = [c.pivot[0], c.pivot[1], c.pivot[2]];

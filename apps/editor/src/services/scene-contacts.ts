@@ -1,4 +1,4 @@
-import { DYNAMIC_INSTANCE_FLOATS, type CoreDynamicBatch } from '@aether/render';
+import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, type CoreDynamicBatch } from '@aether/render';
 
 interface ContactObject {
   visible:boolean; background:boolean; localMin:readonly number[]; localMax:readonly number[];
@@ -27,6 +27,13 @@ export class SceneContacts {
       put(m[0]!*x+m[4]!*y+m[8]!*z+m[12]!,m[1]!*x+m[5]!*y+m[9]!*z+m[13]!,m[2]!*x+m[6]!*y+m[10]!*z+m[14]!,Math.atan2(m[8]!,m[10]!),rx,rz);
     }
     for(const b of batches??[]){
+      if (b.contactBoxes) {
+        for (let i = 0; i < b.count; i++) {
+          const p = i * 6, c = b.contactBoxes;
+          put(c[p]!, c[p+1]!, c[p+2]!, c[p+3]!, c[p+4]!, c[p+5]!);
+        }
+        continue;
+      }
       let bounds=this.bounds.get(b.vertices);
       if(!bounds){
         let minY=Infinity,minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
@@ -35,6 +42,14 @@ export class SceneContacts {
       }
       for(let i=0;i<Math.min(b.count,Math.floor(b.instances.length/DYNAMIC_INSTANCE_FLOATS));i++){
         const a=i*DYNAMIC_INSTANCE_FLOATS,v=b.instances;
+        if (b.detachedBounds && ((v[a+14]! & DYNAMIC_PART_DETACHED) !== 0)) {
+          const { min, max } = b.detachedBounds, yaw = v[a+3]!;
+          const x = (min[0]! + max[0]!) * v[a+4]! / 2, z = (min[2]! + max[2]!) * v[a+6]! / 2;
+          const c = Math.cos(yaw), s = Math.sin(yaw);
+          put(v[a]! + c*x + s*z, v[a+1]! + min[1]!*v[a+5]!, v[a+2]! - s*x + c*z, yaw,
+            (max[0]!-min[0]!)*v[a+4]!/2, (max[2]!-min[2]!)*v[a+6]!/2);
+          continue;
+        }
         put(v[a]!,v[a+1]!+bounds[0]!*v[a+5]!,v[a+2]!,v[a+3]!,bounds[1]!*v[a+4]!,bounds[2]!*v[a+6]!);
       }
     }

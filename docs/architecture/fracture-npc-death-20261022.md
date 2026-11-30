@@ -17,6 +17,30 @@ Play/Pause 点“观察视角”或按 V：左拖环绕、右/中键平移、滚
 原夹具错写 `yawOffset` 导致相机 attach 失败，已改为 schema 字段 `yawOffsetDeg`。
 强化选择面板会按原规则阻止战斗输入，测试通过真实点击完成选择，不绕过此规则。
 
+## 2026-12-01 · E-04 左前臂存活脱离
+
+在同一已登记场景中，只有 `nd_w7_spawn_e04` 启用
+`SpawnPoint.liveFracture = { profile: { path, guid }, chunkId: "arm-l-forearm" }`。
+保存仍走原场景保存链。去掉该字段或写 `null` 可关闭，E-01 继续走原胶囊命中。
+该引用复用 E-04 预拆 GLB，配方的 `liveReplay` 保存离线 Rapier 的平移与旋转。
+在仓库根运行 `node tools/fracture/bake-e04-forearm-replay.mjs` 可重新烘焙。
+
+Play 的直接子弹读取上一已打包帧的 palette 索引、过渡矩阵、权重和同一身份的根变换。
+碰撞先过原胶囊或伸出包围盒，再比较身体、部位、其他目标和场景遮挡的最近交点。
+准备失败时沿原胶囊扣血、保持原网格。一次非致死的有效前臂直击沿原伤害触发切换。
+剩余身体继续用原蒙皮批次，掉件范围共享同一套顶点/蒙皮缓冲。正式颜色、描边和接触阴影都随掩码更新。
+桌面死亡碎裂只生成剩余部位，手机仍播放原 NPC 死亡动画。掉件在两端复用离线采样，预算最多 16 件。
+
+手动从场景选择器进入，Play 后用原手枪（1）和鼠标/J 瞄准走动 E-04 的左前臂。
+暂停后可用观察视角检查切口、阴影、飞行和贴地，再通过 Reset 或 Stop 检查回收。
+若需要相同姿态和射线的复验，下面的探针使用项目 DISPLAY1 门禁、实际 GPU 和正式 Play 单步开火。
+第二条通过 Android UA 验证手机分支。
+
+```powershell
+node tools/verify/npc-part-live-probe.mjs --headed --window-position 1920,80 --display-bounds 1920,0,1920,1080 --out .workbuddy/tmp/npc-part-audit-desktop
+node tools/verify/npc-part-live-probe.mjs --headed --window-position 1920,80 --display-bounds 1920,0,1920,1080 --mobile --out .workbuddy/tmp/npc-part-audit-mobile
+```
+
 ## 责任与数据流
 
 | 责任 | 原模块及本次接线 |

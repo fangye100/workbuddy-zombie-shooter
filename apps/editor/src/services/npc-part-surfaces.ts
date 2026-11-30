@@ -1,10 +1,11 @@
 import { rayAabb } from '@aether/core';
-import { VERTEX_FLOATS, type LiveFractureConfig, type NodeId } from '@aether/scene';
+import { NPC_PART_REPLAY_BUDGET, VERTEX_FLOATS, type LiveFractureConfig, type NodeId } from '@aether/scene';
 import { posedSkinPositions, readPalettePose, skinBindingPoint, skinPaletteBounds } from '@aether/render';
 import { nearestTriangleHit, readAcceptedNpcPart, type FractureAssetIO, type WeaponPoint } from '@aether/runtime';
 import type { NpcPartIdentity, NpcPartSurfacePort, RuntimeSession } from '@aether/zombie-game';
 import type { ActorMesh } from './runtime-actors';
 import type { PresentedNpcPose } from './runtime-bridge';
+import { buildNpcPartGeometry, type NpcPartGeometry } from './npc-part-geometry';
 
 export type NpcPartAsset = Awaited<ReturnType<typeof readAcceptedNpcPart>>;
 
@@ -12,6 +13,7 @@ export interface NpcPartTopology {
   body: Uint32Array<ArrayBuffer>;
   part: Uint32Array<ArrayBuffer>;
   bounds: ReturnType<typeof skinPaletteBounds>;
+  geometry: NpcPartGeometry;
 }
 
 /** Match the authored open surface to triangles in the original actor draw.
@@ -26,6 +28,7 @@ export function bindNpcPart(actor: ActorMesh, asset: NpcPartAsset): NpcPartTopol
     || model.subMeshes.length !== 2 || !outer?.indexCount || !cap?.indexCount) {
     throw new Error('部位配方与当前角色骨架或预拆网格不匹配');
   }
+  if (model.triangles > NPC_PART_REPLAY_BUDGET.partTriangles) throw new Error('预拆部位超出三角形预算');
   const vertexKeys = (vertices: Float32Array, bind: boolean) => {
     const keys: string[] = [];
     for (let i = 0; i < vertices.length; i += VERTEX_FLOATS) {
@@ -53,7 +56,9 @@ export function bindNpcPart(actor: ActorMesh, asset: NpcPartAsset): NpcPartTopol
     dest.push(actor.indices[i]!, actor.indices[i + 1]!, actor.indices[i + 2]!);
   }
   if (part.length !== outer.indexCount || body.length === 0) throw new Error('预拆外表面与当前角色拓扑不匹配');
-  return { body: Uint32Array.from(body), part: Uint32Array.from(part), bounds: skinPaletteBounds(actor, actor.palette) };
+  const bodyIndices = Uint32Array.from(body), partIndices = Uint32Array.from(part);
+  const geometry = buildNpcPartGeometry(actor, asset, bodyIndices, partIndices);
+  return { body: bodyIndices, part: partIndices, geometry, bounds: skinPaletteBounds(geometry.mesh, actor.palette) };
 }
 
 export function toPoseSpace(pose: PresentedNpcPose, point: WeaponPoint, vector = false): WeaponPoint {
@@ -67,10 +72,11 @@ export function toPoseSpace(pose: PresentedNpcPose, point: WeaponPoint, vector =
 /** Play scoped. A burst or catch-up step reads the latest packed presentation as a
  * unit, including its root. Gameplay can retire a part immediately within that burst. */
 export class NpcPartSurfaces implements NpcPartSurfacePort {
-  private readonly assets = new Map<NodeId, NpcPartAsset>();
+  protected readonly assets = new Map<NodeId, NpcPartAsset>();
   private readonly topology = new WeakMap<ActorMesh, Map<NpcPartAsset, NpcPartTopology | null>>();
-  private readonly positions = new WeakMap<PresentedNpcPose, Float32Array>();
-  private closed = false;
+  private readonly positions = new WeakMap<PresentedNpcPose, Map<NpcPartTopology, { xyz: Float32Array; matrices: Float32Array<ArrayBuffer> }>>();
+  private readonly reads = new AbortController();
+  protected closed = false;
 
   constructor(private readonly io: FractureAssetIO,
     protected readonly present: (identity: NpcPartIdentity) => PresentedNpcPose | null) {}
@@ -96,11 +102,16 @@ export class NpcPartSurfaces implements NpcPartSurfacePort {
   }
 
   protected load(config: LiveFractureConfig): Promise<NpcPartAsset> {
-    return readAcceptedNpcPart(config.profile, config.chunkId, this.io);
+    const { signal } = this.reads;
+    return readAcceptedNpcPart(config.profile, config.chunkId, {
+      readText: path => this.io.readText(path, signal),
+      readBinary: path => this.io.readBinary(path, signal),
+    });
   }
 
   dispose(runtime: RuntimeSession): void {
     this.closed = true;
+    this.reads.abort();
     runtime.bindNpcPartSurfaces(null);
     this.assets.clear();
   }
@@ -123,6 +134,21 @@ export class NpcPartSurfaces implements NpcPartSurfacePort {
 
   protected asset(source: NodeId): NpcPartAsset | undefined { return this.assets.get(source); }
 
+  protected poseGeometry(pose: PresentedNpcPose, surface: NpcPartTopology) {
+    let cached = this.positions.get(pose);
+    if (!cached) this.positions.set(pose, cached = new Map());
+    let result = cached.get(surface);
+    if (!result) {
+      const matrices = readPalettePose(pose.actor.palette, pose.poseIndex, pose.from, pose.weight);
+      if (!matrices) return undefined;
+      const xyz = posedSkinPositions(surface.geometry.mesh, matrices);
+      if (xyz.some(v => !Number.isFinite(v))) return undefined;
+      result = { xyz, matrices };
+      cached.set(surface, result);
+    }
+    return result;
+  }
+
   trace(identity: NpcPartIdentity, source: NodeId, from: WeaponPoint, direction: WeaponPoint,
     limit: number, capsuleHit: number | null, detached: boolean): { distance: number; part?: string } | null | undefined {
     const asset = this.asset(source), pose = this.present(identity);
@@ -134,15 +160,11 @@ export class NpcPartSurfaces implements NpcPartSurfacePort {
       const t = rayAabb(...origin, ...ray, surface.bounds.min, surface.bounds.max);
       if (t < 0 || t >= limit) return null;
     }
-    let positions = this.positions.get(pose);
-    if (!positions) {
-      const matrices = readPalettePose(pose.actor.palette, pose.poseIndex, pose.from, pose.weight);
-      if (!matrices) return undefined;
-      positions = posedSkinPositions(pose.actor, matrices);
-      this.positions.set(pose, positions);
-    }
-    const body = nearestTriangleHit(positions, surface.body, origin, ray, limit);
-    const part = detached ? null : nearestTriangleHit(positions, surface.part, origin, ray, body ?? limit);
+    const sampled = this.poseGeometry(pose, surface);
+    if (!sampled) return undefined;
+    let body = nearestTriangleHit(sampled.xyz, surface.body, origin, ray, limit);
+    if (detached) body = nearestTriangleHit(sampled.xyz, surface.geometry.stump, origin, ray, body ?? limit) ?? body;
+    const part = detached ? null : nearestTriangleHit(sampled.xyz, surface.part, origin, ray, body ?? limit);
     if (part !== null) return { distance: part, part: asset.chunk.chunkId };
     return body === null ? null : { distance: body };
   }

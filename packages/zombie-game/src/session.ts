@@ -410,6 +410,10 @@ export class RuntimeSession {
   destructibleSnapshot(){return [...this.destructibleStates.values()].map(s=>({nodeId:s.desc.nodeId,hp:s.hp,broken:s.broken}));}
   /** 当前实际参与射线/导航的 collision 身份（测试/探针观察，不暴露可写引用）。 */
   collisionSnapshot(){return {solids:this.liveSolids.map(s=>s.nodeId),dynamicObstacles:this.destructibleObstacles().map(o=>o.id)};}
+  debrisFloor(x: number, z: number, fromY: number, fallback: number): number {
+    const hit = nearestSolidContact([x, fromY, z], [0, -1, 0], this.liveSolids, Math.max(0, fromY - fallback + 2));
+    return hit && hit.normal[1] > 0.5 ? hit.point[1] : fallback;
+  }
   /** 取走本步产生的破坏事实；每次只交付一次，表现层按稳定 NodeId 消费。 */
   takeDestructibleEvents():FractureEvent[]{const e=this.destructibleEventBuf;this.destructibleEventBuf=[];return e;}
   private sceneTargets():WeaponSceneTarget[]{

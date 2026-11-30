@@ -484,6 +484,9 @@ describe('WU-04 生产准入与激活准备（R1）', () => {
     if (!r.ok) return;
     expect(r.activation.chunks.filter((c) => c.cls === 'large').length).toBe(3);
     expect(r.activation.chunks.filter((c) => c.cls === 'small').length).toBe(7);
+    const remaining = await prepareFractureActivation({ ...event, npcExcludedChunkId: 'arm-l-forearm' }, { io });
+    expect(remaining.ok && remaining.activation.chunks.map(c => c.chunkId)).toEqual(
+      r.activation.chunks.map(c => c.chunkId).filter(id => id !== 'arm-l-forearm'));
   }, 30000);
 
   it('WU-07：NPC 事件缺姿态快照在分配前显式拒绝（不回退 bind/T-pose）', async () => {

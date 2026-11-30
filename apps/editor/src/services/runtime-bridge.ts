@@ -19,11 +19,12 @@ import { rayCapsuleY } from '@aether/gameplay';
 import { lookupCharacterStats } from '@aether/content';
 import type { RuntimeSession, EntityView, NpcPartIdentity } from '@aether/zombie-game';
 import { NpcMotionPresentation } from '@aether/zombie-game/presentation/npc-motion';
-import { DYNAMIC_INSTANCE_FLOATS, PalettePoseTransitions, poseIndexAt, readPalettePose, type CoreDynamicBatch } from '@aether/render';
+import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, DYNAMIC_PART_MASK, PalettePoseTransitions, poseIndexAt, readPalettePose, type CoreDynamicBatch } from '@aether/render';
 import type { ActorMesh, ActorClipMeta } from './runtime-actors';
 import { characterYaw } from './character-facing';
 import { behaviorClipIndex, paletteChoice, type WeaponMotion } from './animation-debug/selection';
 import { deliver, noIk, type AnimationIdentity, type AnimationSink, type AnimationSnapshot } from './animation-debug/contracts';
+import type { NpcPartPlayback } from './npc-part-playback';
 
 export interface PresentedNpcPose {
   characterId: string;
@@ -135,6 +136,9 @@ export class RuntimeBridge {
   private readonly npcMotion = new NpcMotionPresentation();
   /** WU-07：每个 NPC 身份最近一次呈现的姿态行（杀死瞬间读取 = 最后可见姿态）。 */
   private readonly lastPoses = new Map<string, PresentedNpcPose>();
+  private partGeometry: Pick<NpcPartPlayback, 'body'> | null = null;
+
+  bindNpcPartGeometry(parts: Pick<NpcPartPlayback, 'body'> | null): void { this.partGeometry = parts; }
   private gait = new Map<string, { x: number; z: number; clip: string; cycles: number }>();
   private presentedPlayerSource: string | null = null;
   get presentedPlayerNodeId(): string | null { return this.presentedPlayerSource; }
@@ -278,6 +282,12 @@ export class RuntimeBridge {
     const out: CoreDynamicBatch[] = [];
     for (const s of this.slots.values()) {
       if (s.count <= 0) continue;
+      const part = s.actor && this.partGeometry?.body(s.actor);
+      if (part) {
+        for (let i = 0; i < s.count; i++) {
+          s.instances[i * F + 14] = FLAG_SKINNED | DYNAMIC_PART_MASK | (s.entities[i]?.detachedPart ? DYNAMIC_PART_DETACHED : 0);
+        }
+      }
       out.push({
         meshId: s.meshId,
         vertices: s.vertices,
@@ -288,6 +298,7 @@ export class RuntimeBridge {
         count: s.count,
         outline: true,
         ...(s.poseTransitions ? { poseTransitions: s.poseTransitions } : {}),
+        ...part,
       });
     }
     return out.length > 0 ? out : null;
@@ -419,7 +430,7 @@ export class RuntimeBridge {
       // 是 200 只压测能不能跑的决定项，而 60m 外的僵尸玩家根本分辨不出模型。
       // 胶囊 key 按**体型**（不是 characterId）：同体型的落同一批，draw call 不涨。
       const capsuleKey = `capsule:r${radius.toFixed(3)}:h${height.toFixed(3)}`;
-      const proxy = this.lodEnabled && e.lodTier >= LOD_TIER_PROXY;
+      const proxy = this.lodEnabled && e.lodTier >= LOD_TIER_PROXY && !e.detachedPart;
       const key = proxy ? capsuleKey : e.characterId;
       let slot = this.slots.get(key);
       if (slot === undefined) {

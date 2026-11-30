@@ -76,6 +76,16 @@ export interface FracturePlayback {
 /** 移动端刚体动画制品预算；GLB 原点在完整对象的碰撞体底部。 */
 export const MOBILE_DEBRIS_BUDGET = { bytes: 32 * 1024, triangles: 256, pieces: 4, frames: 151, durationSec: 5 } as const;
 
+/** Relative-to-launch translation followed by unit quaternion, sampled at a fixed rate. */
+export type NpcPartReplayFrame = [number, number, number, number, number, number, number];
+export interface NpcPartReplay {
+  chunkId: string;
+  fps: number;
+  contactFrame: number;
+  frames: NpcPartReplayFrame[];
+}
+export const NPC_PART_REPLAY_BUDGET = { frames: 151, durationSec: 5, active: 16, partTriangles: 2048 } as const;
+
 export interface FractureAsset {
   version: number;
   /** 必须等于 sidecar `.meta.json` 的 guid（与 VFX 资产同约定）。 */
@@ -92,6 +102,8 @@ export interface FractureAsset {
   playback: FracturePlayback;
   /** 可选的移动碎裂动画（小型 GLB，逐块位移和旋转），桌面继续走原配方。 */
   mobileDebris?: AssetRef & { guid: string };
+  /** Shared offline rigid-body trajectory for a single live detachment. */
+  liveReplay?: NpcPartReplay;
 }
 
 const CHUNK_ID_RE = /^[a-z][a-z0-9-]{0,63}$/;
@@ -106,6 +118,16 @@ const vec3 = (v: unknown, min: number, max: number): boolean =>
   Array.isArray(v) && v.length === 3 && v.every(n => finite(n, min, max));
 const quat = (v: unknown): boolean =>
   Array.isArray(v) && v.length === 4 && v.every(n => finite(n, -1, 1)) && Math.abs(Math.hypot(...v as number[]) - 1) <= 0.001;
+
+function validLiveReplay(replay: NpcPartReplay, chunks: Set<string>): boolean {
+  return !!replay && chunks.has(replay.chunkId) && Number.isInteger(replay.fps) && finite(replay.fps, 1, 60)
+    && Array.isArray(replay.frames) && replay.frames.length >= 2 && replay.frames.length <= NPC_PART_REPLAY_BUDGET.frames
+    && Number.isInteger(replay.contactFrame) && finite(replay.contactFrame, 1, replay.frames.length - 1)
+    && (replay.frames.length - 1) / replay.fps <= NPC_PART_REPLAY_BUDGET.durationSec
+    && replay.frames.every(frame => Array.isArray(frame) && frame.length === 7
+      && vec3(frame.slice(0, 3), -12, 12) && quat(frame.slice(3)))
+    && replay.frames[0]!.every((v, i) => v === (i === 6 ? 1 : 0));
+}
 
 function validProxyShape(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
@@ -188,6 +210,8 @@ export function validateFractureAsset(value: unknown): string[] {
   if (a.mobileDebris !== undefined && (a.kind !== 'object' || !validAssetGuidRef(a.mobileDebris)
     || !a.mobileDebris.path.endsWith('.glb') || a.mobileDebris.sub !== undefined))
     errors.push('移动废片必须是物体专用、带 GUID 的整组 GLB');
+  if (a.liveReplay !== undefined && (a.kind !== 'npc' || a.npc?.mode !== 'skinned' || !validLiveReplay(a.liveReplay, seen)))
+    errors.push('部位离线轨迹必须引用已声明的蒙皮碎块，含恒等起点及有界位移/单位旋转帧');
   return errors;
 }
 

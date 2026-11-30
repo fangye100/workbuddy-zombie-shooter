@@ -192,13 +192,16 @@ export interface CoreCylinderOverlay {
  *   [0..3]   posX, posY, posZ, yaw(弧度)
  *   [4..7]   scaleX, scaleY, scaleZ, paletteBase(global matrix offset)
  *   [8..11]  albedoR, albedoG, albedoB, poseIndex(local pose index)
- *   [12..15] clipFrameCount, phase01, flags(bit0=蒙皮), jointStride
+ *   [12..15] clipFrameCount, phase01, flags(蒙皮/刚体/脱离/部位标记), jointStride
  *   [16..19] transitionWeight, snapshotMatrixBase, impactPulse, burnClock (0=off; 1+simulationSeconds=on)
  *
  * 与 `dynamic.wgsl.ts` 的 `struct DInst`（5 × vec4f）一一对应；改一边必须改另一边
  * （三处同步的第三处在 runtime-bridge 的打包循环）。
  */
 export const DYNAMIC_INSTANCE_FLOATS = 20;
+/** Dynamic.wgsl partClip shares these instance bits. */
+export const DYNAMIC_PART_DETACHED = 4;
+export const DYNAMIC_PART_MASK = 8;
 /** 刚体模式每实例 12 float（3×vec4 基向量）；与 20-float 实例行并存。 */
 export const RIGID_INSTANCE_FLOATS = 12;
 
@@ -215,6 +218,8 @@ export const RIGID_INSTANCE_FLOATS = 12;
 export interface CoreDynamicBatch {
   /** 独立Preview资源域；缺省保持原Play/角色资源owner。 */
   owner?: string;
+  /** Explicit slot within a private owner for a batch whose global draw order can shift. */
+  instanceSlot?: number;
   /** 静态无纹理批次：缓存网格、材质与实例槽都通过 preload 后才能绘制。 */
   preloadedStatic?: true;
   /** Interrupted/current pose snapshots, revised only when a source or row changes. */
@@ -225,6 +230,8 @@ export interface CoreDynamicBatch {
    * 建议带参数（如 `capsule:r0.35:h1.8`），改参数即换 key，避免旧网格阴魂不散。
    */
   meshId: string;
+  /** Different draw ranges can share one uploaded geometry. */
+  geometryKey?: string;
   /** 交错顶点数组，stride = 15 floats（60 B），与 VERTEX_LAYOUT 一致 */
   vertices: Float32Array<ArrayBuffer>;
   indices: Uint32Array<ArrayBuffer>;
@@ -255,6 +262,10 @@ export interface CoreDynamicBatch {
    * 与 20-float 行并存，不改动 palette/transition/impactPulse/burnClock 语义。
    */
   rigid?: Float32Array<ArrayBuffer>;
+  /** Local footprint for instances with DYNAMIC_PART_DETACHED. */
+  detachedBounds?: { min: readonly number[]; max: readonly number[] };
+  /** Optional exact world footprint per instance: x,y,z,yaw,rx,rz. */
+  contactBoxes?: Float32Array<ArrayBuffer>;
   /** 是否画 inverted-hull 描边（默认风格的动态实体建议开） */
   outline: boolean;
 }
@@ -818,7 +829,7 @@ export class RendererCore {
   private dynamicMesh(
     b: CoreDynamicBatch,
   ): { vbuf: GPUBuffer; ibuf: GPUBuffer; skinVb: GPUBuffer; indexCount: number } | null {
-    const hit = this.dynamicMeshes.get(b.meshId);
+    const hit = this.dynamicMeshes.get(b.geometryKey ?? b.meshId);
     if (hit !== undefined) return hit;
     if (b.vertices.length === 0 || b.indices.length === 0) return null;
     // 部分分配失败要原子回收：任何 createBuffer 抛错都销毁已建 buffer 并记录诊断，
@@ -841,6 +852,31 @@ export class RendererCore {
   dynamicBatchState(batches: readonly CoreDynamicBatch[]): 'pending' | 'ready' | 'failed' {
     if (batches.some(b=>this.dynamicBatchResults.get(b.meshId)==='failed')) return 'failed';
     return batches.length>0 && batches.every(b=>this.dynamicBatchResults.get(b.meshId)==='ready') ? 'ready' : 'pending';
+  }
+
+  /** Preflight shared geometry and its material before a draw can hide any source geometry. */
+  async preloadDynamicGeometry(b: CoreDynamicBatch, instance?: { owner: string; count: number; poseBytes: number }): Promise<boolean> {
+    if (this.destroyed) return false;
+    const key = b.geometryKey ?? b.meshId;
+    const d = this.device;
+    d.pushErrorScope('out-of-memory');
+    d.pushErrorScope('validation');
+    let mesh: ReturnType<RendererCore['dynamicMesh']> = null;
+    let ready = false;
+    try {
+      mesh = this.dynamicMesh(b);
+      ready = mesh !== null && this.materialFor(b) !== null &&
+        (!instance || this.dynamicInstSlot(0, instance.count, instance.poseBytes, instance.owner) !== null);
+    } catch (error) { this.recordDynamicFailure(key, error); }
+    const results = await Promise.allSettled([d.popErrorScope(), d.popErrorScope()]);
+    if (!mesh || this.dynamicMeshes.get(key) !== mesh) return false;
+    const error = results.find(r => r.status === 'rejected' || r.value !== null);
+    if (!ready || error) {
+      this.removeDynamicMesh(key, mesh);
+      this.recordDynamicFailure(key, error?.status === 'fulfilled' ? error.value?.message : '动态资源预载失败');
+      return false;
+    }
+    return true;
   }
 
   /** 预建一组静态实例的所有 GPU 资源。错误域只包住同步创建命令；await 前先全部弹栈。 */
@@ -915,7 +951,7 @@ export class RendererCore {
     );
     // 几何与材质分离：材质按 textureKey（或 meshId）共享，避免同图重复建 GPUTexture。
     const mesh = { vbuf, ibuf, skinVb, indexCount: b.indices.length };
-    this.dynamicMeshes.set(b.meshId, mesh);
+    this.dynamicMeshes.set(b.geometryKey ?? b.meshId, mesh);
     this.dynamicErrors.delete(b.meshId);
     return mesh;
   }
@@ -1088,7 +1124,7 @@ export class RendererCore {
       try {
         const slot = staticKey
           ? (this.staticDynamicPreloads.get(staticKey)?.ready ? this.dynamicOwnedInstSlots.get(staticKey)?.[0] ?? null : null)
-          : this.dynamicInstSlot(bi, n, b.poseTransitions?.data.byteLength ?? 64, b.owner);
+          : this.dynamicInstSlot(b.instanceSlot ?? bi, n, b.poseTransitions?.data.byteLength ?? 64, b.owner);
         if (slot === null || (staticKey && (slot.cap < n * DYNAMIC_INSTANCE_FLOATS * 4 || slot.rigidCap < n * RIGID_INSTANCE_FLOATS * 4))) {
           this.dynamicBatchResults.set(b.meshId,'failed'); continue;
         }

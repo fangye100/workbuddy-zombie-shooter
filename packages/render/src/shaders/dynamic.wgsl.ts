@@ -102,6 +102,7 @@ struct VSOut {
   @location(5) effects : vec2f,
   /** 实例透明度（刚体模式取自基向量 m0.w；旧角色恒为 1）。 */
   @location(6) alpha : f32,
+  @location(7) cap : vec4f,
 };
 
 struct FragOut {
@@ -112,6 +113,7 @@ struct FragOut {
 const OUTLINE_REF_DIST : f32 = 6.0;
 
 fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
+  if (i.blend.x <= 0.0) { return snapshots[u32(i.blend.y) + joint]; }
   let poseB = palette[u32(i.scale.w) + u32(i.color.w) * u32(i.anim.w) + joint];
   if (i.blend.x >= 1.0) { return poseB; }
   let poseA = snapshots[u32(i.blend.y) + joint];
@@ -122,6 +124,14 @@ fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
 
 fn isRigid(i : DInst) -> bool {
   return (u32(i.anim.z) & 2u) != 0u;
+}
+
+fn partClip(i : DInst, part : f32, p : vec4f) -> vec4f {
+  let flags = u32(i.anim.z);
+  if ((flags & 8u) == 0u || isRigid(i)) { return p; }
+  let detached = (flags & 4u) != 0u;
+  if ((part > 0.5 && detached) || (part < -0.5 && !detached)) { return vec4f(2.0, 2.0, 2.0, 1.0); }
+  return p;
 }
 
 /** 刚体模式：p 先过 3x3 基（含旋转与尺度），再加实例位置。 */
@@ -185,6 +195,7 @@ fn vs_main(
   @location(0) position : vec3f,
   @location(1) normal : vec3f,
   @location(3) uv : vec2f,
+  @location(4) vertexColor : vec4f,
   @location(5) joints : vec4u,
   @location(6) weights : vec4f,
   @builtin(instance_index) ii : u32,
@@ -193,21 +204,23 @@ fn vs_main(
   var out : VSOut;
   // 先蒙皮再放置：蒙皮在「实例本地空间」做（调色板矩阵已是模型空间），
   // place() 的 yaw/缩放/平移随后叠加 —— 与静态通道「蒙皮矩阵 → 世界矩阵」同序
-  let worldPos = select(place(i, skinPos(i, position, joints, weights)),
-                        rigidPos(ii, position), isRigid(i));
+  let p = skinPos(i, position, joints, weights);
+  let worldPos = select(place(i, p), rigidPos(ii, p), isRigid(i));
   out.worldPos = worldPos;
   // 非均匀缩放下的正确法线要乘逆转置；这里缩放只来自「胶囊半径 / 身高」两个标量，
   // 直接除以缩放再归一化就够（且能自动处理负值退化）
-  let n = normalize(skinDir(i, normal, joints, weights) / max(vec3f(1e-4), abs(i.scale.xyz)));
+  let sn = skinDir(i, normal, joints, weights);
+  let n = normalize(sn / max(vec3f(1e-4), abs(i.scale.xyz)));
   let c = cos(i.posYaw.w);
   let s = sin(i.posYaw.w);
   let yawN = normalize(vec3f(n.x * c + n.z * s, n.y, -n.x * s + n.z * c));
-  out.normal = select(yawN, rigidDir(ii, normal), isRigid(i));
+  out.normal = select(yawN, rigidDir(ii, sn), isRigid(i));
   out.albedo = i.color.rgb;
   out.uv = uv;
   out.local=position;out.effects=i.blend.zw;
   out.alpha = select(1.0, rigid[ii].m0.w, isRigid(i));
-  out.clip = frame.viewProj * vec4f(worldPos, 1.0);
+  out.cap = vec4f(vertexColor.rgb, select(0.0, 1.0, (u32(i.anim.z) & 8u) != 0u && vertexColor.a < -0.5));
+  out.clip = partClip(i, vertexColor.a, frame.viewProj * vec4f(worldPos, 1.0));
   return out;
 }
 
@@ -216,23 +229,25 @@ fn vs_outline(
   @location(0) position : vec3f,
   @location(1) normal : vec3f,
   @location(2) smoothNormal : vec3f,
+  @location(4) vertexColor : vec4f,
   @location(5) joints : vec4u,
   @location(6) weights : vec4f,
   @builtin(instance_index) ii : u32,
 ) -> VSOut {
   let i = inst[ii];
   var out : VSOut;
-  let worldPos = select(place(i, skinPos(i, position, joints, weights)),
-                        rigidPos(ii, position), isRigid(i));
+  let p = skinPos(i, position, joints, weights);
+  let worldPos = select(place(i, p), rigidPos(ii, p), isRigid(i));
 
   // 与 scene.wgsl 的 vs_outline 同理由：外扩必须用 smoothNormal，
   // 硬边几何的着色法线在棱角处不连续，拿去外扩会让描边裂开。
   // smoothNormal 与 position 同过蒙皮（docs/20 §4：描边壳跟着姿态走）
-  let n0 = normalize(skinDir(i, smoothNormal, joints, weights) / max(vec3f(1e-4), abs(i.scale.xyz)));
+  let sn = skinDir(i, smoothNormal, joints, weights);
+  let n0 = normalize(sn / max(vec3f(1e-4), abs(i.scale.xyz)));
   let c = cos(i.posYaw.w);
   let s = sin(i.posYaw.w);
   let yawN = normalize(vec3f(n0.x * c + n0.z * s, n0.y, -n0.x * s + n0.z * c));
-  let n = select(yawN, rigidDir(ii, smoothNormal), isRigid(i));
+  let n = select(yawN, rigidDir(ii, sn), isRigid(i));
 
   let dist = length(frame.cameraPos.xyz - worldPos);
   let pxHere = 2.0 * dist / max(1.0, frame.screen.y * frame.screen.z);
@@ -245,7 +260,8 @@ fn vs_outline(
   out.albedo = i.color.rgb;
   out.uv = vec2f(0);
   out.local=position;out.effects=i.blend.zw;
-  out.clip = frame.viewProj * vec4f(expanded, 1.0);
+  out.cap = vec4f(0.0);
+  out.clip = partClip(i, vertexColor.a, frame.viewProj * vec4f(expanded, 1.0));
   out.alpha = select(1.0, rigid[ii].m0.w, isRigid(i));
   return out;
 }
@@ -263,7 +279,7 @@ fn fs_main(in : VSOut) -> FragOut {
   let V = normalize(frame.cameraPos.xyz - in.worldPos);
   let L = normalize(lights.keyDir.xyz);
 
-  let albedo = srgbToLinear(textureSample(albedoTex, albedoSampler, in.uv).rgb * in.albedo);
+  let albedo = mix(srgbToLinear(textureSample(albedoTex, albedoSampler, in.uv).rgb * in.albedo), in.cap.rgb, in.cap.a);
 
   // 与 scene.wgsl 同一套分阶参数，保证动态实体和静态关卡看起来是同一束光打的
   let shadowEnd = toon.params0.x;

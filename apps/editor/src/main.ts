@@ -4294,7 +4294,7 @@ async function boot(): Promise<void> {
       editorMenu.refresh();
     }
     // 角色批次（原动态路径）+ 碎片批次（WU-05 刚体模式）；两边各自打包，这里只合并。
-    renderer.setDynamicBatches([...(bridge.batches() ?? []), ...playCtl.fractureBatches, ...fracturePreview.batches]);
+    renderer.setDynamicBatches([...(bridge.batches() ?? []), ...playCtl.npcPartBatches, ...playCtl.fractureBatches, ...fracturePreview.batches]);
     // P5 C5 终态提示（一次性）：世界已由 runtime 冻结，这里只负责让玩家看见。
     // 🔴 不自动 Stop —— 让玩家看清死状/战果，何时退出由玩家决定（docs/23 §2.5）。
     if (playCtl.isPlaying) {

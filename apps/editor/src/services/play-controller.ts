@@ -48,7 +48,7 @@ import { characterYaw } from './character-facing';
 import { PlayVfx } from './play-vfx';
 import { syncGatePresentation } from './gate-presentation';
 import type {RuntimeDecals} from './runtime-decals';
-import { NpcPartSurfaces } from './npc-part-surfaces';
+import { NpcPartPlayback } from './npc-part-playback';
 
 export interface PlayControllerOptions {
   /** 碎片资产 IO（默认走编辑器 /__fs/file；测试注入内存实现）。 */
@@ -95,6 +95,7 @@ export class PlayController {
   /** 碎片动态渲染装配（WU-05）：ActiveChunk → 原 CoreDynamicBatch。 */
   private fractureRenderer: PlayFractureRenderer | null = null;
   private mobileDebris: MobileDebris | null = null;
+  private npcParts: NpcPartPlayback | null = null;
   private readonly useMobileDebris: boolean;
   /** 本 Play 内已破坏的稳定 NodeId（Reset/Stop 恢复完整显示）。 */
   private readonly brokenNodes = new Set<string>();
@@ -235,11 +236,12 @@ export class PlayController {
 
     this.bridge.attach(this.session.runtime);
     const runtime = this.session.runtime;
-    if (runtime?.desc.spawns.some(s => s.liveFracture)) {
-      const surfaces = new NpcPartSurfaces(this.fractureIO, identity => this.bridge.presentedNpcPose(identity));
-      surfaces.start(runtime);
-      this.session.registerResource('npc-part-surfaces', () => surfaces.dispose(runtime));
-    }
+    this.startNpcParts();
+    if (runtime && this.npcParts) this.session.registerResource('npc-part-surfaces', () => {
+      this.npcParts?.dispose(runtime);
+      this.npcParts = null;
+      this.bridge.bindNpcPartGeometry(null);
+    });
     this.decals?.start(this.session.runtime);
     if(this.decals)this.session.registerResource('procedural-decals',()=>this.decals?.stop());
     this.syncGates();
@@ -321,6 +323,18 @@ export class PlayController {
   /** 碎片动态批次（WU-05；main 每帧与角色批次合并后交给 renderer）。 */
   get fractureBatches() {
     return this.fractureRenderer?.dynamicBatches ?? [];
+  }
+
+  get npcPartBatches() { return this.npcParts?.batches() ?? []; }
+
+  private startNpcParts(): void {
+    const rt = this.session.runtime;
+    if (!rt?.desc.spawns.some(s => s.liveFracture) || !this.renderer.core.preloadDynamicGeometry) return;
+    this.npcParts?.dispose(rt);
+    const parts = new NpcPartPlayback(this.fractureIO, identity => this.bridge.presentedNpcPose(identity), this.renderer.core, rt);
+    this.npcParts = parts;
+    this.bridge.bindNpcPartGeometry(parts);
+    parts.start(rt);
   }
 
   /** 本 Play 会话累计的动态资源构建/绘制失败次数（新 Play 开始时清零）。 */
@@ -470,11 +484,12 @@ export class PlayController {
   }
 
   /** 每次读取当前 profile；坏资源恢复/同路径外改不信任旧路径缓存。 */
-  private async deathProfileInfo(path: string): Promise<{ actorId: string; boneMap: Record<string, string>; count:number } | null> {
+  private async deathProfileInfo(path: string): Promise<{ actorId: string; boneMap: Record<string, string>; count:number; chunkIds:string[] } | null> {
     try {
-      const raw = JSON.parse(await this.fractureIO.readText(path)) as { chunks?:unknown[]; npc?: { actorId?: string; boneMap?: Record<string, string> } | null };
+      const raw = JSON.parse(await this.fractureIO.readText(path)) as { chunks?:Array<{chunkId?:string}>; npc?: { actorId?: string; boneMap?: Record<string, string> } | null };
       const info = raw.npc !== null && raw.npc !== undefined && typeof raw.npc.actorId === 'string' && raw.npc.boneMap !== null && typeof raw.npc.boneMap === 'object' && !Array.isArray(raw.npc.boneMap) && Object.values(raw.npc.boneMap).every(v=>typeof v==='string')
-        ? { actorId: raw.npc.actorId, boneMap: raw.npc.boneMap, count:raw.chunks?.length??0 }
+        ? { actorId: raw.npc.actorId, boneMap: raw.npc.boneMap, count:raw.chunks?.length??0,
+          chunkIds: raw.chunks?.flatMap(c => typeof c?.chunkId === 'string' ? [c.chunkId] : []) ?? [] }
         : null;
       return info;
     } catch {
@@ -484,7 +499,7 @@ export class PlayController {
 
   private async playDeathFracture(
     profile: { path: string; guid: string },
-    defeated: { characterId: string; x: number; y?: number; z: number; yaw: number },
+    defeated: { characterId: string; x: number; y?: number; z: number; yaw: number; detachedPart?: string },
     ev: { weaponId?: string; weaponEvent?: number; damageKind?: 'burn'; tick: number; impact?: {readonly origin:readonly [number,number,number];readonly contact:readonly [number,number,number]} },
     identity: { runId: number; id: number; generation: number },
     label: string,
@@ -527,6 +542,7 @@ export class PlayController {
     const impulse: [number, number, number] | null = normal ? [normal[0]*2,normal[1]*2,normal[2]*2] : null;
     let h = 2166136261; const sid = identity.runId + ':' + identity.id + ':' + identity.generation + ':' + ev.tick;
     for (let i = 0; i < sid.length; i++) h = Math.imul(h ^ sid.charCodeAt(i), 16777619);
+    const excluded = defeated.detachedPart && info.chunkIds.includes(defeated.detachedPart) ? defeated.detachedPart : undefined;
     const event = frozenFractureEvent({
       sequence: identity.generation * 1000003 + identity.id,
       tick: ev.tick, seed: (h >>> 0) || 1,
@@ -541,11 +557,12 @@ export class PlayController {
       },
       npcPose,
       npcNormalization: Array.from(snapshot.normalization),
+      ...(excluded === undefined ? {} : { npcExcludedChunkId: excluded }),
     });
     const r = await this.spawnFracture(event);
     if (r.accepted && binding && this.fractureBinding === binding) {
       // accepted 仅代表入队；完整物理块、纹理与正式GPU资源可接管后才隐藏原death。
-      this.deathTakeovers.set(fractureEventKey(event), {identity,label,count:info.count,binding,request});
+      this.deathTakeovers.set(fractureEventKey(event), {identity,label,count:info.count-(excluded === undefined ? 0 : 1),binding,request});
     }
     return r.accepted
       ? { accepted: true, rejection: null }
@@ -773,6 +790,7 @@ export class PlayController {
     if (this.useMobileDebris) this.mobileDebris?.reset();
     else this.rebuildFractureBinding();
     this.session.reset();
+    this.startNpcParts();
     this.restoreBrokenNodes();
     this.decals?.start(this.session.runtime);
     this.syncGates();

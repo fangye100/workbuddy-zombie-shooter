@@ -58,6 +58,8 @@ export interface FractureEvent {
   readonly npcPose?: Readonly<Record<string, readonly number[]>>;
   /** 原可见 actor 的顶点规范化 T；与已经共轭的 palette 配对，只应用一次。 */
   readonly npcNormalization?: readonly number[];
+  /** A previously detached NPC chunk is absent from desktop death fracture. */
+  readonly npcExcludedChunkId?: string;
 }
 
 export function fractureTargetKey(target: FractureTarget): string {
