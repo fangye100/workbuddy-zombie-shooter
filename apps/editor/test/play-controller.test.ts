@@ -748,9 +748,8 @@ describe('PlayController —— 资源账目平衡（docs/17 §8-7 后半 + AGEN
     const { ctl, b, r } = make();
     for (let i = 0; i < 20; i++) {
       expect(ctl.start()).toBe(true);
-      // 每轮登记四项：Bridge 批次（CPU 侧）+ 渲染核心动态实例资源（GPU 侧）
-      // + 碎片运行时（WU-04 R3）+ 碎片渲染装配（WU-05）。
-      expect(ctl.ledger.pending).toBe(4);
+      // 每轮登记 Bridge 批次、动态实例、VFX Pass、碎片运行时和碎片渲染装配。
+      expect(ctl.ledger.pending).toBe(5);
       expect(b.attached).toBe(1);
       ctl.stop();
       // 🔴 判据不是"看着没泄漏"，是账目：登记数 == 释放数，且无未释放项
@@ -758,9 +757,8 @@ describe('PlayController —— 资源账目平衡（docs/17 §8-7 后半 + AGEN
       expect(ctl.ledger.registered).toBe(ctl.ledger.disposed);
       expect(b.attached).toBe(0);
     }
-    // 20 轮 × 4 项（Bridge 批次 + 动态实例 + 碎片运行时 + 碎片渲染装配）
-    expect(ctl.ledger.registered).toBe(80);
-    expect(ctl.ledger.disposed).toBe(80);
+    expect(ctl.ledger.registered).toBe(100);
+    expect(ctl.ledger.disposed).toBe(100);
     // 渲染侧的释放入口必须真的被调用过（登记了却不调 = 假账目）
     expect(r.core.releaseDynamicResources).toHaveBeenCalledTimes(20);
   });
@@ -839,8 +837,7 @@ describe('PlayController —— Play 相机（ADR-018 P6）', () => {
     const vc = fakeViewCamera();
     const { ctl } = make(scene(), { viewCamera: vc.view, worldPosOf: posOf(camPos) });
     ctl.start();
-    // 原四项（Bridge 批次 + 动态实例 + 碎片运行时 + 碎片渲染装配）+ 相机 = 5
-    expect(ctl.ledger.pending).toBe(5);
+    expect(ctl.ledger.pending).toBe(6);
     ctl.stop();
     expect(ctl.ledger.pending).toBe(0);
     expect(ctl.ledger.registered).toBe(ctl.ledger.disposed);
@@ -1035,6 +1032,34 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
     expect(intact(ctl)).toBe(true);
     ctl.stop();
     expect(ctl.ledger.pending).toBe(0);
+  }, 30000);
+
+  it('碎裂初始化失败终止等待，保留上一局已破坏状态并在重开时恢复', async () => {
+    const {ctl} = makeW6(realIO());
+    await ready(ctl);
+    const binding = ctl.fracture!;
+    let finish!: (ok: boolean) => void;
+    vi.spyOn(binding, 'backend').mockReturnValue(null);
+    (binding as {ready: Promise<boolean>}).ready = new Promise(resolve => { finish = resolve; });
+    try {
+      await fire(ctl);
+      const pending = () => (ctl as unknown as {pendingDestructibleEvents: unknown[]}).pendingDestructibleEvents.length;
+      expect(pending()).toBe(1);
+      Object.defineProperty(binding, 'failure', {value: {stage:'backend-init', detail:'WASM failed'}});
+      finish(false);
+      await binding.ready;
+      expect(pending()).toBe(0);
+      expect(ctl.destructibleError).toContain('backend-init — WASM failed');
+      expect(intact(ctl)).toBe(false);
+      ctl.update(0);
+      expect(pending()).toBe(0);
+      ctl.reset();
+      await ctl.fracture!.ready;
+      expect(intact(ctl)).toBe(true);
+      expect(ctl.destructibleError).toBeNull();
+    } finally {
+      ctl.stop();
+    }
   }, 30000);
 
   it('旧 ready retry 真正挂起：换代后释放不消费新代事件、不写诊断', async () => {

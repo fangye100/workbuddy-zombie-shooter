@@ -18,6 +18,16 @@ const cross=(a:V3,b:V3)=>[a[1]!*b[2]!-a[2]!*b[1]!,a[2]!*b[0]!-a[0]!*b[2]!,a[0]!*
 const unit=(v:V3)=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[1,0,0];};
 const scale=(v:V3,n:number)=>v.map(x=>x*n);
 
+function surfaceTangent(normal:V3, direction?:V3):number[] {
+  if(direction){
+    const project=(v:V3)=>sub(v,scale(normal,v.reduce((sum,value,axis)=>sum+value*normal[axis]!,0)));
+    const tangent=project(direction);
+    if(Math.hypot(...tangent)>1e-8)return unit(tangent);
+    return unit(project(Math.abs(normal[0]!)>.95?[0,0,1]:[1,0,0]));
+  }
+  return unit(cross(Math.abs(normal[1]!)>.95?[1,0,0]:[0,1,0],normal));
+}
+
 /** Fixed-capacity instancing. Covered pixels attenuate existing outline mask by (1-alpha). */
 export class VfxPass {
   private readonly uniform:GPUBuffer;
@@ -83,7 +93,7 @@ export class VfxPass {
       const facing=unit(sub(eye,position));let right=unit(cross([0,1,0],facing)),up=unit(cross(facing,right));
       if(e.kind==='trail' && p.end){position=p.position.map((n,k)=>(n+p.end![k]!)/2);right=sub(p.end,p.position);up=scale(unit(cross(right,sub(eye,position))),e.size[1]);}
       else {
-        if(p.normal && e.orientation!=='camera'){const n=unit(p.normal);right=p.direction?unit(p.direction.map((v,k)=>v-n[k]!*p.direction!.reduce((s,x,j)=>s+x*n[j]!,0))):unit(cross(Math.abs(n[1]!)>.95?[1,0,0]:[0,1,0],n));up=unit(cross(n,right));position=position.map((v,k)=>v+n[k]!*.008);}
+        if(p.normal && e.orientation!=='camera'){const n=unit(p.normal);right=surfaceTangent(n,p.direction);up=unit(cross(n,right));position=position.map((v,k)=>v+n[k]!*.008);}
         else if(e.flow){const velocity=(p.velocity??[0,1,0]).map((v,k)=>v+(e.emission?.acceleration?.[k]??0)*p.age),dot=velocity.reduce((s,v,k)=>s+v*facing[k]!,0),projected=velocity.map((v,k)=>v-dot*facing[k]!);if(Math.hypot(...projected)>.0001){up=unit(projected);right=unit(cross(up,facing));}}
         else {const angle=(p.seed%6283)/1000,c=Math.cos(angle),s=Math.sin(angle),r=right;right=r.map((v,k)=>v*c+up[k]!*s);up=up.map((v,k)=>v*c-r[k]!*s);}
         right=scale(right,e.size[0]*visual.size);up=scale(up,e.size[1]*visual.size);

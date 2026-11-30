@@ -245,6 +245,7 @@ export class PlayController {
     // 而 GPU 上仍留着 Play 期分配的实例 buffer 与代理网格缓存（由 renderer-core 持有）。
     // 见 PR #3 review / AGENTS.md §2.4「Play 期每次 GPU 分配都必须登记并在 Stop 释放」。
     this.session.registerResource('dynamic-instances', () => this.renderer.core.releaseDynamicResources());
+    this.session.registerResource('vfx-gpu-buffers-and-textures', () => this.vfx.stop());
     this.vfx.start(this.session,doc);
 
     // R3：碎片运行时接入真实 Play（装配→固定 tick 驱动→Stop 释放）。
@@ -355,12 +356,17 @@ export class PlayController {
         if (index !== null) this.renderer.setObjectVisible(index, false);
         this.syncBrokenMirrors();
       }
+      if (binding?.failure) {
+        this.brokenMirrorsDirty = false;
+        this.lastDestructibleError = nodeId + '：碎片运行时不可用（' + binding.failure.stage + ' — ' + binding.failure.detail + '）';
+        console.warn('[fracture] ' + this.lastDestructibleError);
+        continue;
+      }
       if (binding === null || binding.backend() === null) {
         this.pendingDestructibleEvents.push(ev);
         this.brokenMirrorsDirty = true;
         this.lastDestructibleError = nodeId + '：碎片运行时未就绪（等待重试）';
-        // 真实后端就绪后必须再按去掉 broken 的运行图 sync 一次，否则 ready 的初始
-        // author-graph sync 会把镜像重新加回来（幽灵 collider）。
+        // ready 完成时清理失败请求，或按去掉 broken 的运行图重同步并重试。
         if (binding !== null && this.readyRetryBinding !== binding) {
           this.readyRetryBinding = binding;
           void binding.ready.then(() => {
@@ -369,11 +375,6 @@ export class PlayController {
             this.consumeDestructibleEvents();
           });
         }
-        continue;
-      }
-      if (binding.failure !== null) {
-        this.lastDestructibleError = nodeId + '：碎片运行时不可用（' + binding.failure.stage + ' — ' + binding.failure.detail + '）';
-        console.warn('[fracture] ' + this.lastDestructibleError);
         continue;
       }
       this.syncBrokenMirrors();
@@ -625,7 +626,7 @@ export class PlayController {
     }
     return attachFixedTick(bindFractureToPlay(
       { fixedStepSec: this.session.fixedStep, registerResource: () => { /* 由上面的单一项统一登记 */ } },
-      { initialScene: graph },
+      { initialScene: graph, onCompanionVfx: (companion, event) => this.vfx.playFractureCompanion(this.session, companion, event) },
     ));
   }
 
@@ -657,6 +658,10 @@ export class PlayController {
    */
   async spawnFracture(event: FractureEvent): Promise<FracturePlayResult | { accepted: false; rejection: { reason: string; detail: string; eventKey: string }; activationGen: number }> {
     const binding = this.fractureBinding;
+    if (binding?.failure) {
+      const {stage, detail} = binding.failure;
+      return { accepted: false, rejection: { reason: stage, detail, eventKey: '' }, activationGen: 0 };
+    }
     if (binding === null || binding.backend() === null) {
       return { accepted: false, rejection: { reason: 'not-ready', detail: '碎片运行时未就绪', eventKey: '' }, activationGen: 0 };
     }
@@ -733,7 +738,7 @@ export class PlayController {
     this.optionsWeapons?.sync(this.session.runtime);
     this.syncPlayCamera();
     this.bridge.refresh();
-    this.vfx.stop();this.vfx.start(this.session,this.renderer.getDocument()??undefined);this.vfx.update(this.session);
+    this.vfx.start(this.session,this.renderer.getDocument()??undefined);this.vfx.update(this.session);
     this.notify();
   }
 

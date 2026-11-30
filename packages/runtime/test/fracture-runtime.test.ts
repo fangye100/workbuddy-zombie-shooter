@@ -50,6 +50,25 @@ function act(nodeId: string, chunks: FractureChunkInput[], opts: Partial<Fractur
 }
 
 describe('WU-04 两层播放与真实物理组合', () => {
+  it('伴随 VFX 只跟随真正生成的碎片，保留入队时的资源快照', () => {
+    const onCompanionVfx=vi.fn(), {rt}=makeRuntime({maxRigidBodies:1,onCompanionVfx});
+    const companion={resource:{path:'assets/vfx/comic-enemies.vfx.json',guid:'as_vfx_comic_enemies'},effectKey:'acid-flight'};
+    const first=act('companion',[chunk('hit','large')],{companionVfx:companion});
+    try {
+      expect(rt.play(first).accepted).toBe(true);
+      expect(rt.play(first).rejection?.reason).toBe('duplicate');
+      companion.effectKey='changed-after-queue';
+      expect(onCompanionVfx).not.toHaveBeenCalled();
+      rt.tick(0);
+      expect(onCompanionVfx).toHaveBeenCalledOnce();
+      expect(onCompanionVfx).toHaveBeenCalledWith({...companion,effectKey:'acid-flight'}, first.event);
+      expect(rt.play(act('over-budget',[chunk('other','large')],{priority:0,companionVfx:companion})).accepted).toBe(true);
+      rt.stepOnce();
+      expect(rt.stats.skipped).toBe(1);
+      expect(onCompanionVfx).toHaveBeenCalledOnce();
+    } finally { rt.dispose(); }
+  });
+
   it.each([0,-2])('简化块实际接触零高度/地下层地板（top=%s），不因世界坐标原点漏检',top=>{
     const {backend,rt}=makeRuntime();backend.removeStatic('ground');
     backend.upsertStatic('floor',{position:[0,top-.15,0],rotation:[0,0,0,1],shape:{type:'box',halfExtents:[10,.15,10]}});

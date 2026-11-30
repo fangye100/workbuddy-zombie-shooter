@@ -12,6 +12,7 @@
  */
 
 import { ObjectPool } from '@aether/core';
+import type { FractureAsset } from '@aether/scene';
 import type { RapierFractureBackend } from './fracture-rapier';
 import type { FractureEvent, FractureBodyHandle, FractureVec3, FractureQuat } from './fracture';
 import { fractureEventKey, frozenFractureEvent } from './fracture';
@@ -61,6 +62,8 @@ export interface FractureChunkInput {
 }
 
 /** 一次激活的全部输入（事件 + profile 解析后的碎块集合 + 播放策略）。 */
+export type FractureCompanion = NonNullable<FractureAsset['playback']['companionVfx']>;
+
 export interface FractureActivation {
   readonly event: FractureEvent;
   readonly chunks: readonly FractureChunkInput[];
@@ -68,6 +71,7 @@ export interface FractureActivation {
   readonly priority: number;
   readonly lifetimeSec: number;
   readonly fadeSec: number;
+  readonly companionVfx?: FractureCompanion;
 }
 
 /** 准入/激活拒绝的诊断（不静默丢块）。 */
@@ -163,6 +167,8 @@ export interface FractureRuntimeStats {
 }
 
 export interface FractureRuntimeOptions {
+  /** 已实际生成至少一块碎片时通知宿主播放装饰特效。 */
+  onCompanionVfx?(companion: FractureCompanion, event: FractureEvent): void;
   /** 活动真实刚体上限（默认 32，计划 §6.3 待测初值，非性能认证）。 */
   maxRigidBodies?: number;
   /** 活动简化块上限（默认 256）。 */
@@ -479,6 +485,7 @@ export function createFractureRuntime(
         ...(c.maxAngularSpeed !== undefined ? { maxAngularSpeed: c.maxAngularSpeed } : {}),
       })),
       priority: a.priority, lifetimeSec: a.lifetimeSec, fadeSec: a.fadeSec,
+      ...(a.companionVfx ? { companionVfx: structuredClone(a.companionVfx) } : {}),
     };
   }
 
@@ -636,6 +643,10 @@ export function createFractureRuntime(
       for (const c of built) retire(c, 'dispose');
       failedActivations++; // 显式诊断/计数，不裸异常穿透宿主而无观察
       throw e;
+    }
+    if (built.length > 0 && a.companionVfx && opts.onCompanionVfx) {
+      try { opts.onCompanionVfx(a.companionVfx, a.event); }
+      catch (error) { console.warn('[fracture] 伴随 VFX 通知失败', error); }
     }
   }
 

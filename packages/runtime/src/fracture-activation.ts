@@ -585,6 +585,7 @@ export async function prepareFractureActivation(
       priority: profile.playback.priority,
       lifetimeSec: profile.playback.lifetimeSec,
       fadeSec: profile.playback.fadeSec,
+      ...(profile.playback.companionVfx ? { companionVfx: profile.playback.companionVfx } : {}),
     },
   };
 }

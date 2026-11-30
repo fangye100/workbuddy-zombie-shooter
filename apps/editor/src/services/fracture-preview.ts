@@ -1,7 +1,8 @@
 import { SceneGraph, parseGlb, type FractureAsset, type SceneDocument } from '@aether/scene';
-import { bakeSkinVertices, paletteForNamedPose, poseIndexAt, type CoreDynamicBatch, type RendererCore } from '@aether/render';
+import { bakeSkinVertices, paletteForNamedPose, poseIndexAt, VfxPass, type CoreDynamicBatch, type RendererCore } from '@aether/render';
 import { admitFractureProfile, attachFixedTick, bindFractureToPlay, createGlbConvexResolver, frozenFractureEvent,
-  prepareFractureActivation, type FractureAssetIO, type FractureEvent, type FracturePlayBinding } from '@aether/runtime';
+  prepareFractureActivation, VfxPool, type FractureAssetIO, type FractureCompanion, type FractureEvent, type FracturePlayBinding } from '@aether/runtime';
+import { FractureCompanionVfx } from './fracture-companion-vfx';
 import { PlayFractureRenderer, basisFromQuat } from './fracture-renderer';
 import { ActorLibrary, type ActorMesh } from './runtime-actors';
 import { SharedMotionRuntime } from './shared-motion-runtime';
@@ -25,6 +26,10 @@ export class FracturePreview {
   private restore: (() => void) | null = null;
   private takingOver = false;
   private expected = 0;
+  private readonly companionPool = new VfxPool();
+  private readonly companion = new FractureCompanionVfx(this.companionPool);
+  private companionPass: VfxPass | null = null;
+  private pendingCompanion: FractureCompanion | null = null;
   ready = false; paused = true; triggered = false; tick = 0; diagnostic = '';
   lastReleased: unknown = null;
   constructor(private readonly core: RendererCore, private readonly io: FractureAssetIO,
@@ -127,6 +132,7 @@ export class FracturePreview {
     if(!prepared.ok){this.diagnostic=prepared.failure.stage+'：'+prepared.failure.detail;throw new Error(this.diagnostic);}
     const result=binding.runtime.play(prepared.activation);if(!result.accepted)throw new Error(result.rejection?.detail??'预览入队被拒绝');
     binding.runtime.tick(0);this.expected=prepared.activation.chunks.length;
+    this.pendingCompanion=prepared.activation.companionVfx??null;
     this.triggered=true;this.takingOver=true;this.sync();
   }
   update(dt:number):void {
@@ -135,7 +141,13 @@ export class FracturePreview {
     this.sync();
   }
   step():void { if(this.ready){this.paused=true;this.advance();this.sync();} }
-  private advance():void {this.tick++;if(this.triggered)this.binding?.onFixedTick(1/30);else{this.sampleActor();this.sourceFrame();}}
+  private advance():void {
+    this.tick++;
+    if(this.triggered){
+      this.binding?.onFixedTick(1/30);
+      if(this.companionPass){this.companionPool.advance(1/30);this.companionPass.instances=this.companionPool.active;}
+    }else{this.sampleActor();this.sourceFrame();}
+  }
   private sync():void {
     const binding=this.binding,renderer=this.meshRenderer;if(!binding || !renderer || !binding.backend())return;
     renderer.sync(binding.runtime,binding.backend());
@@ -146,15 +158,30 @@ export class FracturePreview {
       const state=batches.length?this.core.dynamicBatchState(batches):'pending';
       if(failure || state==='failed'){
         this.diagnostic=failure??this.core.dynamicError??'GPU预览接管失败';
+        this.pendingCompanion=null;
         this.binding?.runtime.cancel(binding.runtime.active[0]?.eventKey??'');renderer.sync(binding.runtime,binding.backend());this.takingOver=false;
       }else if(state==='ready'){
         this.sourceBatches=[];if(!this.restore)this.restore=this.port.hide(this.event!.target.kind==='scene-object'?this.event!.target.nodeId:'');this.takingOver=false;
+        const companion=this.pendingCompanion;
+        this.pendingCompanion=null;
+        if(companion)void this.companion.play(companion,this.event!,()=>{
+          if(this.core.vfx)throw new Error('其他播放正在使用 VFX Pass');
+          this.companionPass=new VfxPass(this.core.device);
+          this.core.vfx=this.companionPass;
+          return this.companionPass;
+        },message=>{this.diagnostic=message;});
       }
     }
     this.core.releaseDynamicMeshesWithPrefix(this.owner+':',new Set(this.batches.map(b=>b.meshId)));
   }
   stop():void {
     this.generation++;const binding=this.binding;this.binding=null;
+    this.companion.clear();this.pendingCompanion=null;this.companionPool.clear();
+    if(this.companionPass){
+      this.companionPass.destroy();
+      if(this.core.vfx===this.companionPass)this.core.vfx=null;
+      this.companionPass=null;
+    }
     const oldRuntime=binding?.backend()?binding.runtime:null;
     binding?.dispose();this.meshRenderer?.dispose();this.meshRenderer=null;
     this.actors?.clear();this.actors=null;this.actor=null;this.image?.close();this.image=null;

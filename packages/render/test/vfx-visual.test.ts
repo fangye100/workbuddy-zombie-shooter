@@ -1,5 +1,35 @@
-import {it,expect} from 'vitest';
+import {it,expect,vi} from 'vitest';
+import type {VfxInstance} from '@aether/runtime';
+import {VfxPass} from '../src/vfx-pass';
 import {sampleVfxVisual} from '../src/vfx-visual';
+
+it('rotating a default surface emitter keeps the uploaded quad tangent and nonzero',()=>{
+ vi.stubGlobal('GPUBufferUsage',{UNIFORM:1,COPY_DST:2,STORAGE:4});
+ vi.stubGlobal('GPUTextureUsage',{TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4});
+ vi.stubGlobal('GPUShaderStage',{VERTEX:1,FRAGMENT:2});
+ vi.stubGlobal('GPUColorWrite',{ALL:15,ALPHA:8});
+ const create=()=>({}), upload=vi.fn();
+ const device={
+  createBuffer:(d:GPUBufferDescriptor)=>d,createSampler:create,createBindGroupLayout:create,createPipelineLayout:create,
+  createShaderModule:create,createRenderPipeline:()=>({getBindGroupLayout:create}),createTexture:()=>({createView:create}),createBindGroup:create,
+  queue:{writeBuffer:upload,copyExternalImageToTexture:vi.fn()},
+ } as unknown as GPUDevice;
+ const encoder={beginRenderPass:()=>({setPipeline:vi.fn(),setBindGroup:vi.fn(),draw:vi.fn(),end:vi.fn()})} as unknown as GPUCommandEncoder;
+ try {
+  const pass=new VfxPass(device);
+  const instance:VfxInstance={key:'wall',position:[0,0,0],normal:[1,0,0],direction:[1,0,0],seed:7,priority:1,age:0,effect:{
+   kind:'sprite',orientation:'surface',texture:{path:'assets/vfx/a.svg',guid:'a'},frames:1,duration:1,size:[2,2],color:'#ffffff',blend:'alpha',
+  }};
+  pass.addTexture('a',{width:16,height:16} as ImageBitmap);
+  pass.instances=[instance];
+  const matrix=new Float32Array(16), view={} as GPUTextureView;
+  expect(pass.draw(encoder,view,view,view,matrix,[3,5,10],matrix,matrix)).toBe(1);
+  const data=upload.mock.calls.find(([buffer])=>buffer.label==='vfx-instances')![2] as Float32Array;
+  const right=data.slice(4,7),up=data.slice(8,11);
+  expect(right[0]).toBeCloseTo(0);expect(up[0]).toBeCloseTo(0);
+  expect(Math.abs(right[1]!*up[2]!-right[2]!*up[1]!)).toBeCloseTo(4);
+ } finally { vi.unstubAllGlobals(); }
+});
 it('flow curls continuously in simulation age, freezes without ticks and leaves original anchors/velocity intact',()=>{
  const p={key:'flow',seed:7,priority:1,position:[0,1,0] as const,velocity:[9,0,0] as const,age:.2,effect:{kind:'sprite' as const,texture:{path:'assets/a.svg',guid:'a'},frames:3,duration:.5,size:[.65,1.9] as [number,number],color:'#ffffff',blend:'alpha' as const,flow:{strength:.35,speed:2.3}}};
  const a=sampleVfxVisual(p);expect(sampleVfxVisual(p)).toEqual(a);expect(a.position[0]).toBeCloseTo(1.8);expect(a.position[2]).not.toBe(0);

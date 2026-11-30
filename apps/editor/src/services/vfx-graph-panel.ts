@@ -42,8 +42,10 @@ export class VfxGraphPanel {
  private button(label:string,fn:()=>unknown,host:HTMLElement=this.form){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>void this.run(fn);host.append(b);}
  private async run(fn:()=>unknown){try{if(this.port.locked())throw new Error('Play/场景写入期间图编辑锁定');await fn();}catch(error){this.status.textContent=String(error);}}
  private async open(path:string){
-  if(this.model?.dirty || this.parameterDraft)throw new Error('图有未保存草稿，请先保存或重载');const generation=++this.generation;
-  const [r,m]=await Promise.all([readProjectFile(path),readProjectFile(path+'.meta.json')]);if(generation!==this.generation)return;
+  if(this.model?.dirty || this.model?.busy || this.parameterDraft)throw new Error('图有未保存草稿或正在保存，请先完成当前编辑');const generation=++this.generation;
+  const [r,m]=await Promise.all([readProjectFile(path),readProjectFile(path+'.meta.json')]);
+  if(generation!==this.generation || this.port.locked())return;
+  if(this.model?.dirty || this.model?.busy || this.parameterDraft)throw new Error('读取期间当前图已有修改，草稿已保留');
   if(!r.ok || !m.ok)throw new Error('图资源/sidecar读取失败');const next=new VfxGraphDocument(path,r.json),meta=m.json as {guid:string;kind:string};if(next.value.id!==meta.guid || meta.kind!=='vfx')throw new Error('图sidecar GUID/kind不匹配');
   this.preview.stop();this.model=next;this.path.value=path;this.selected=next.value.graph.nodes[0]?.id??'';this.selectedEdge='';this.render();this.status.textContent+=`\n已加载图：源图v${next.sourceVersion}→编辑图v${next.value.graph.version}；磁盘仅在Save时升级`;
  }

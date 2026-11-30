@@ -1,0 +1,50 @@
+import { fractureEventKey, type FractureCompanion, type FractureEvent, type VfxPool } from '@aether/runtime';
+import type { VfxPass } from '@aether/render';
+import { readVfxAsset, readVfxTexture } from './vfx-assets';
+
+/** Play 和碎裂预览使用各自的原粒子池与 Pass。 */
+export class FractureCompanionVfx {
+  private readonly pending = new Set<symbol>();
+
+  constructor(private readonly pool: VfxPool) {}
+
+  async play(companion: FractureCompanion, event: FractureEvent, getPass: () => VfxPass,
+    diagnostic: (message: string) => void): Promise<void> {
+    const label = `碎裂伴随 VFX ${companion.resource.path}/${companion.effectKey}`;
+    if (this.pending.size >= 32) { diagnostic(label + '：加载预算已满'); return; }
+    const requestId = Symbol();
+    this.pending.add(requestId);
+    try {
+      const asset = await readVfxAsset(companion.resource);
+      if (!this.pending.has(requestId)) return;
+      const effect = asset.effects[companion.effectKey];
+      if (effect?.kind !== 'sprite' && effect?.kind !== 'impact' && effect?.kind !== 'muzzle') {
+        throw new Error('需要 sprite、impact 或 muzzle 效果');
+      }
+      const normal = event.normal;
+      if (effect.orientation === 'surface' && (!normal || Math.hypot(...normal) <= 1e-8)) {
+        throw new Error('贴面效果缺少接触法线');
+      }
+      const bitmap = await readVfxTexture(effect.texture);
+      try {
+        if (!this.pending.has(requestId)) return;
+        if (bitmap.width % effect.frames !== 0) throw new Error('图集宽度与帧数不匹配');
+        const pass = getPass();
+        pass.addTexture(effect.texture.guid, bitmap);
+        const request = {
+          key: 'fracture-companion:' + fractureEventKey(event), effect,
+          position: event.contact ?? event.position, ...(normal ? { normal } : {}),
+          seed: event.seed, priority: 1,
+        };
+        if (!pass.drawable({ ...request, age: 0 }) || !this.pool.spawn(request)) throw new Error('粒子预算不足或当前 Pass 不可绘制');
+        pass.instances = this.pool.active;
+      } finally { bitmap.close(); }
+    } catch (error) {
+      if (this.pending.has(requestId)) diagnostic(label + '：' + String(error));
+    } finally {
+      this.pending.delete(requestId);
+    }
+  }
+
+  clear(): void { this.pending.clear(); }
+}

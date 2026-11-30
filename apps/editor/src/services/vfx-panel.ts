@@ -36,6 +36,7 @@ export class VfxPanel {
   private readonly form=document.createElement('fieldset');
   private document:VfxDocument|null=null;
   private generation=0;
+  private openGeneration=0;
   private pass:VfxPass|null=null;
   private readonly pool=new VfxPool();private readonly emitters=new VfxEmitters(this.pool);
 
@@ -80,14 +81,22 @@ export class VfxPanel {
   private button(label:string,fn:()=>unknown){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>void this.run(fn);this.form.append(b);}
   private async run(fn:()=>unknown){try{await fn();}catch(e){this.status.textContent=String(e);} }
   private async open(path:string){
-    if(this.document?.dirty || this.formDirty)throw new Error('资源有未保存修改，请先保存或重载');
+    if(this.document?.dirty || this.document?.busy || this.formDirty)throw new Error('资源有未保存修改或正在保存，请先完成当前编辑');
+    const generation=++this.openGeneration;
     let asset:VfxAsset;
-    if(!path.startsWith('assets/') && /^[a-zA-Z0-9_./-]+\.vfx\.json$/.test(path) && !path.startsWith('/') && path.split('/').every(s=>s && s!=='.' && s!=='..')){
-      const r=await readProjectFile(path),meta=await readProjectFile(`${path}.meta.json`);if(!r.ok || !meta.ok)throw new Error('资源读取失败');
-      if(r.json && typeof r.json==='object' && Object.hasOwn(r.json,'graph'))throw new Error('此资源请使用“VFX · 可视节点图”编辑，图是唯一真源');
-      const errors=validateVfxAsset(r.json);if(errors.length)throw new Error(errors.join('；'));asset=r.json as VfxAsset;
-      if((meta.json as {guid?:string;kind?:string}).guid!==asset.id || (meta.json as {kind?:string}).kind!=='vfx')throw new Error('资源 sidecar 不匹配');
-    }else{const meta=await readProjectFile(`${path}.meta.json`);if(!meta.ok)throw new Error('找不到 VFX sidecar');asset=await readVfxAsset({path,guid:(meta.json as {guid:string}).guid},{allowGraph:false});}
+    try {
+      if(!path.startsWith('assets/') && /^[a-zA-Z0-9_./-]+\.vfx\.json$/.test(path) && !path.startsWith('/') && path.split('/').every(s=>s && s!=='.' && s!=='..')){
+        const r=await readProjectFile(path),meta=await readProjectFile(`${path}.meta.json`);if(!r.ok || !meta.ok)throw new Error('资源读取失败');
+        if(r.json && typeof r.json==='object' && Object.hasOwn(r.json,'graph'))throw new Error('此资源请使用“VFX · 可视节点图”编辑，图是唯一真源');
+        const errors=validateVfxAsset(r.json);if(errors.length)throw new Error(errors.join('；'));asset=r.json as VfxAsset;
+        if((meta.json as {guid?:string;kind?:string}).guid!==asset.id || (meta.json as {kind?:string}).kind!=='vfx')throw new Error('资源 sidecar 不匹配');
+      }else{const meta=await readProjectFile(`${path}.meta.json`);if(!meta.ok)throw new Error('找不到 VFX sidecar');asset=await readVfxAsset({path,guid:(meta.json as {guid:string}).guid},{allowGraph:false});}
+    } catch (error) {
+      if(generation!==this.openGeneration)return;
+      throw error;
+    }
+    if(generation!==this.openGeneration || this.port.locked())return;
+    if(this.document?.dirty || this.document?.busy || this.formDirty)throw new Error('读取期间当前资源已有修改，草稿已保留');
     this.stop();this.document=new VfxDocument(path,asset);this.path.value=path;this.kind.replaceChildren();for(const [key,e] of Object.entries(asset.effects))this.kind.add(new Option(`${e.kind} · ${key}`,key));this.fields();this.status.textContent=`已加载 VFX 源版本 ${asset.version} → 编辑版本 ${this.document.value.version}；仅保存时升级磁盘。参数保存与场景绑定分别管理`;
   }
   private fields(){const e=this.document?.value.effects[this.kind.value];if(!e)return;this.width.value=String(e.size[0]);this.height.value=String(e.size[1]);this.duration.value=String(e.duration);this.color.value=e.color;this.orientation.value=e.orientation??'camera';this.loop.checked=e.loop??false;this.backend.value=e.backend??'cpu';this.blend.value=e.blend;this.acceleration.value=JSON.stringify(e.emission?.acceleration??[0,0,0]);this.rate.value=String(e.emission?.rate??0);this.speed.value=String(e.emission?.speed??0);this.spread.value=String(e.emission?.spreadDeg??0);this.maxParticles.value=String(e.emission?.maxParticles??32);this.sizeCurve.value=e.sizeCurve?JSON.stringify(e.sizeCurve):'';this.colorCurve.value=e.colorCurve?JSON.stringify(e.colorCurve):'';this.alphaCurve.value=e.alphaCurve?JSON.stringify(e.alphaCurve):'';const ribbon=e.kind==='ribbon',decal=e.kind==='decal';this.decalDepth.value=String(e.decal?.depth??2);this.decalAngle.value=String(e.decal?.maxAngle??85);this.decalOffset.value=String(e.decal?.normalOffset??.002);for(const i of [this.decalDepth,this.decalAngle,this.decalOffset])i.disabled=!decal;this.ribbonMax.value=String(e.ribbon?.maxPoints??128);this.ribbonMin.value=String(e.ribbon?.minDistance??.025);this.ribbonBreak.value=String(e.ribbon?.breakDistance??2);this.ribbonUv.value=String(e.ribbon?.uvMetersPerTile??1);for(const input of [this.ribbonMax,this.ribbonMin,this.ribbonBreak,this.ribbonUv,this.ribbonNode])input.disabled=!ribbon;for(const input of [this.backend,this.orientation,this.rate,this.speed,this.spread,this.maxParticles,this.acceleration])input.disabled=ribbon || decal;this.height.disabled=this.loop.disabled=ribbon;this.softEnabled.checked=!!e.softParticle;this.softEnabled.disabled=ribbon || decal;this.softDistance.value=String(e.softParticle?.fadeDistance??.65);this.softBias.value=String(e.softParticle?.bias??.01);this.softDistance.disabled=this.softBias.disabled=ribbon || decal || !this.softEnabled.checked;this.flowStrength.value=String(e.flow?.strength??0);this.flowSpeed.value=String(e.flow?.speed??1);this.flowStrength.disabled=this.flowSpeed.disabled=e.kind!=='sprite';this.refreshRibbonNodes();this.formDirty=false;}
@@ -108,7 +117,7 @@ export class VfxPanel {
     try{for(const texture of new Map(Object.values(asset.effects).map(e=>[e.texture.guid,e.texture])).values()){
       const bitmap=await readVfxTexture(texture);try{if(generation!==this.generation)return;pass.addTexture(texture.guid,bitmap);}finally{bitmap.close();}}
       if(generation!==this.generation)return;this.previewTick=0;this.previewAccumulator=0;this.previewPaused=this.startPaused.checked;this.previewReady=true;this.status.textContent='GPU 循环预览中（场景深度遮挡；只读场景）';
-    }catch(e){this.stop();throw e;}
+    }catch(e){if(generation!==this.generation)return;this.stop();throw e;}
   }
   stop(){this.previewReady=false;this.generation++;this.pass?.destroy();if(this.core.vfx===this.pass)this.core.vfx=null;this.pass=null;this.pool.clear();this.emitters.clear();this.ribbonHistory.clear();this.ribbonCycles.clear();this.ribbonFinished.clear();this.decals.clear();this.decalStarted.clear();}
   frame(dt:number){
