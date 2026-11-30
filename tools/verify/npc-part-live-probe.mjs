@@ -146,9 +146,23 @@ const installGpuObservation = `(mode=>{
           return upload();
         },
         draw(...args){
-          if(!state.injected&&(mode==='execute'||mode==='replay-execute'&&replay())) {
-            state.injected=true;
-            fail();
+          if(!state.injected) {
+            if(mode==='execute') {
+              state.injected=true;
+              fail();
+            }
+            if(mode==='replay-execute'&&replay()) {
+              const c=e.playCtl, ready=c.npcParts?.loose[0]?.ready;
+              const front=ready?.front, staged=ready?.staged;
+              // A paused repaint of the front is still the previous sample.
+              if(staged?.batch===batch&&front?.batch.prepared?.valid()&&
+                front.batch.instanceSlot!==batch.instanceSlot&&staged.tick>front.tick) {
+                state.executeInjection={tick:c.tick,slot:batch.instanceSlot,stagedTick:staged.tick,
+                  frontSlot:front.batch.instanceSlot,frontTick:front.tick};
+                state.injected=true;
+                fail();
+              }
+            }
           }
           return slot.draw(...args);
         },
@@ -349,11 +363,19 @@ const summaryResult = await runGameProbe({
       if (fault.startsWith('replay-')) {
         await cdp.eval(`(()=>{window.__partGpu.start();document.querySelector('#btn-step').click();})()`);
         const failure = details.replayFailure = requireCondition(await waitFor(() => cdp.eval(`(()=>{
-          const {frames,injected,latest}=window.__partGpu;
+          const {frames,injected,latest,executeInjection}=window.__partGpu;
           const observed=[...frames,latest];
           return injected&&frames.length>=3&&observed.some(f=>f.loose?.preparedTick===${first.tick})&&
-            {frames:observed,stillAimable:!!window.__partProbe.plan('arm-l-forearm')};
+            {frames:observed,executeInjection,stillAimable:!!window.__partProbe.plan('arm-l-forearm')};
         })()`), { label: '回放故障后的自然绘制帧' }), '未触发回放故障');
+        if (fault === 'replay-execute') {
+          const injected = failure.executeInjection;
+          check('执行故障发生在新槽与新样本，故障帧仍绘制之前的前台槽',
+            injected?.frontTick === first.loose?.preparedTick && injected?.frontSlot === first.loose?.slot &&
+            injected?.stagedTick > injected?.frontTick && injected?.slot !== injected?.frontSlot &&
+            failure.frames.some(f=>f.tick===injected.tick && f.drawErrors?.includes('audit: snapshot replay-execute') &&
+              f.loose?.slot===injected.frontSlot && f.loose?.preparedTick===injected.frontTick && f.loose?.contactDrawn));
+        }
         check('回放故障后沿用上次快照，且所有正式帧保持切口和碰撞关闭',
           failure.frames.some(f=>f.loose?.preparedTick===first.tick) && !failure.stillAimable &&
           failure.frames.every(f=>f.npc?.detachedPart==='arm-l-forearm' && (f.body?.flags & 4) &&
