@@ -37,7 +37,8 @@ try {
     if (body.isSleeping() && contactFrame) break;
   }
   if (!contactFrame || !body.isSleeping()) throw new Error('offline proxy did not land and settle within the bake budget');
-  profile.liveReplay = { chunkId, fps, contactFrame, frames };
+  const geometry = profile.liveReplay?.chunkId === chunkId ? profile.liveReplay.geometry : undefined;
+  profile.liveReplay = { chunkId, fps, contactFrame, frames, ...(geometry ? { geometry } : {}) };
   writeFileSync(path, JSON.stringify(profile, null, 2) + '\n');
   writeSidecar(path, 'fracture', profile.id);
   process.stdout.write(`${chunkId}: Rapier ${solverHz}Hz, ${frames.length} samples at ${fps}Hz, first contact frame ${contactFrame}\n`);

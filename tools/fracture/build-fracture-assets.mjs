@@ -32,7 +32,8 @@ export function writeSidecar(absPath, kind, guid, buildRecord, builtBy = 'tools/
     meta = {
       schemaVersion: 1, guid, kind,
       importer: { normalizeHeightM: null, weldTolerance: 0.0001, upAxisFlip: false, aoBakeFloor: null, splitSubMeshes: true, maxSubMeshes: 8 },
-      bindings: [], rig: null, animations: null, userData: {},
+      bindings: [], rig: null, animations: null,
+      userData: { variant: path.basename(path.dirname(absPath)), file: path.basename(absPath) },
     };
   }
   const sourceHash = 'sha256:' + sha256Hex(bytes);
@@ -53,10 +54,10 @@ function sourceImage(doc) {
   return { name: image.name ?? 'baseColor', mimeType: image.mimeType ?? 'image/jpeg', bytes: Buffer.from(doc.bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength)) };
 }
 
-function writeSingleMeshGlb(file, generator, name, packed, image, skeleton) {
+export function writeSingleMeshGlb(file, generator, name, packed, image, skeleton) {
   const builder = new GlbBuilder(generator);
   const materials = [
-    { name: 'outer', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.1, roughnessFactor: 0.75 } },
+    { name: 'outer', pbrMetallicRoughness: { ...(image ? { baseColorTexture: { index: 0 } } : {}), metallicFactor: 0.1, roughnessFactor: 0.75 } },
     { name: 'inner', pbrMetallicRoughness: { baseColorFactor: [0.09, 0.062, 0.055, 1], metallicFactor: 0.05, roughnessFactor: 0.9 } },
   ];
   const pos = builder.vec3Float(packed.positions), nrm = builder.vec3Float(packed.normals), uv = builder.vec2Float(packed.uvs);
@@ -86,7 +87,7 @@ function writeSingleMeshGlb(file, generator, name, packed, image, skeleton) {
   return glb.length;
 }
 
-function packPart(pool, triangles) {
+export function packPart(pool, triangles) {
   const used = new Map();
   const remap = i => { if (!used.has(i)) used.set(i, used.size); return used.get(i); };
   const mapped = triangles.map(t => t.map(remap));

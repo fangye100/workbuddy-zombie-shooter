@@ -61,6 +61,8 @@ export interface ActorMesh {
   /** 骨骼显示名（与 skeleton.joints 同序；WU-07 死亡姿态快照按名取 boneMap 矩阵） */
   jointNames: (string | null)[];
   normalization?: Float32Array<ArrayBuffer>;
+  /** Raw source binding. Palette matrices already include normalization by conjugation. */
+  binding?: { path: string; inverseBind: Float32Array };
   /** Global matrix offset (instance [7]); pose stride is this actor's jointCount. */
   paletteBase: number;
   /** bind pose 相对 paletteBase 的下标（M2 静止姿态；M3 换 clip 帧时同样取相对量） */
@@ -379,6 +381,7 @@ export class ActorLibrary {
         weights: mesh.weights,
         jointNames: sk.jointNames,
         normalization: new Float32Array(sk.normalization),
+        binding: { path, inverseBind: sk.inverseBind },
         paletteBase: 0,
         // 🔴 bindPoseIndex 返回的是**本角色 palette 内**的局部下标（角色自身
         // pose 总数-1），不是全局——shader 端 matrix = base + pose * jointCount，

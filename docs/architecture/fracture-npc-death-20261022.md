@@ -22,8 +22,12 @@ Play/Pause 点“观察视角”或按 V：左拖环绕、右/中键平移、滚
 在同一已登记场景中，只有 `nd_w7_spawn_e04` 启用
 `SpawnPoint.liveFracture = { profile: { path, guid }, chunkId: "arm-l-forearm" }`。
 保存仍走原场景保存链。去掉该字段或写 `null` 可关闭，E-01 继续走原胶囊命中。
-该引用复用 E-04 预拆 GLB，配方的 `liveReplay` 保存离线 Rapier 的平移与旋转。
-在仓库根运行 `node tools/fracture/bake-e04-forearm-replay.mjs` 可重新烘焙。
+存活脱离复用原前臂的三角形分区。切口从正式 Play 的 27 骨
+`E04_Bulwark_1600_animation_ready.glb` 生成，沿用该 rig 的顶点、权重和逆绑定矩阵。
+配方的 `liveReplay.geometry` 记录同源模型和前臂 GLB。加载时校验来源和实际用到的关节逆绑定矩阵，
+按骨名映射到当前 palette，顶点位置只应用正式角色的运行时归一化一次。
+在仓库根运行 `node tools/fracture/build-e04-live-geometry.mjs` 可重建几何，
+`node tools/fracture/bake-e04-forearm-replay.mjs` 可重新烘焙 Rapier 平移和旋转。
 
 Play 的直接子弹读取上一已打包帧的 palette 索引、过渡矩阵、权重和同一身份的根变换。
 碰撞先过原胶囊或伸出包围盒，再比较身体、部位、其他目标和场景遮挡的最近交点。
@@ -34,11 +38,14 @@ Play 的直接子弹读取上一已打包帧的 palette 索引、过渡矩阵、
 手动从场景选择器进入，Play 后用原手枪（1）和鼠标/J 瞄准走动 E-04 的左前臂。
 暂停后可用观察视角检查切口、阴影、飞行和贴地，再通过 Reset 或 Stop 检查回收。
 若需要相同姿态和射线的复验，下面的探针使用项目 DISPLAY1 门禁、实际 GPU 和正式 Play 单步开火。
-第二条通过 Android UA 验证手机分支。
+先从本机显示器清单实测 DISPLAY1 的系统坐标和尺寸，选取能让窗口完全落在该屏幕内的起点。
+第二次通过 Android UA 验证手机分支。
 
 ```powershell
-node tools/verify/npc-part-live-probe.mjs --headed --window-position 1920,80 --display-bounds 1920,0,1920,1080 --out .workbuddy/tmp/npc-part-audit-desktop
-node tools/verify/npc-part-live-probe.mjs --headed --window-position 1920,80 --display-bounds 1920,0,1920,1080 --mobile --out .workbuddy/tmp/npc-part-audit-mobile
+$display1Bounds = Read-Host '实测 DISPLAY1 边界（x,y,width,height）'
+$display1Window = Read-Host 'DISPLAY1 内的窗口起点（x,y）'
+node tools/verify/npc-part-live-probe.mjs --headed --window-position $display1Window --display-bounds $display1Bounds --out .workbuddy/tmp/npc-part-audit-desktop
+node tools/verify/npc-part-live-probe.mjs --headed --window-position $display1Window --display-bounds $display1Bounds --mobile --out .workbuddy/tmp/npc-part-audit-mobile
 ```
 
 ## 责任与数据流

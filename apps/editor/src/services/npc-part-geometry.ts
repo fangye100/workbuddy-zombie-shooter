@@ -1,5 +1,5 @@
 import { skinBindingPoint } from '@aether/render';
-import { VERTEX_FLOATS, type MeshData } from '@aether/scene';
+import { VERTEX_FLOATS, type MeshData, type SkeletonData } from '@aether/scene';
 import type { ActorMesh } from './runtime-actors';
 import type { NpcPartAsset } from './npc-part-surfaces';
 
@@ -13,10 +13,38 @@ export interface NpcPartGeometry {
   detachedBounds: Bounds;
 }
 
+/** Only nonzero weights need a mapping. Compare raw inverse binds before using
+ * the active palette, which already contains the actor's normalization. */
+export function remapPartJoints(actor: ActorMesh, mesh: MeshData, skin: SkeletonData): Uint16Array {
+  const { joints, weights } = mesh;
+  const activeBind = actor.binding!.inverseBind;
+  const mapping = new Map<number, number>();
+  return Uint16Array.from(joints!, (source, i) => {
+    if (weights![i]! <= 0) return 0;
+    if (source === skin.jointNames.length) return actor.palette.jointCount - 1;
+    const known = mapping.get(source);
+    if (known !== undefined) return known;
+    const name = skin.jointNames[source];
+    if (!name) throw new Error('部位绑定关节名称缺失：' + source);
+    const target = actor.jointNames.indexOf(name);
+    if (target < 0 || actor.jointNames.lastIndexOf(name) !== target || skin.jointNames.lastIndexOf(name) !== source) {
+      throw new Error('部位绑定关节名称缺失或不唯一：' + name);
+    }
+    const from = skin.inverseBind.subarray(source * 16, (source + 1) * 16);
+    const to = activeBind.subarray(target * 16, (target + 1) * 16);
+    if (from.length !== 16 || to.length !== 16 || !from.every((v, k) => Number.isFinite(v) && Math.abs(v - to[k]!) <= 1e-5)) {
+      throw new Error('部位与当前角色的逆绑定矩阵不一致：' + name);
+    }
+    mapping.set(source, target);
+    return target;
+  });
+}
+
 /** Author cut caps are used in both directions. The exterior uses the original actor
  * vertices/weights verbatim, with split seam vertices for one tag per triangle. */
-export function buildNpcPartGeometry(actor: ActorMesh, asset: NpcPartAsset, body: Uint32Array, part: Uint32Array): NpcPartGeometry {
-  const { model } = asset, source = model.mesh;
+export function buildNpcPartGeometry(actor: ActorMesh, asset: NpcPartAsset, remappedJoints: Uint16Array,
+  body: Uint32Array, part: Uint32Array): NpcPartGeometry {
+  const { model } = asset, source = { ...model.mesh, joints: remappedJoints };
   const capRange = model.subMeshes[1]!;
   const cap = source.indices.subarray(capRange.indexStart, capRange.indexStart + capRange.indexCount);
   const color = capRange.baseColorFactor;

@@ -71,6 +71,8 @@ export function rewriteResourcePaths(json, kind, rewrite, maxSceneVersion) {
     }
     ref(json.playback?.companionVfx?.resource);
     ref(json.mobileDebris);
+    ref(json.liveReplay?.geometry?.source);
+    ref(json.liveReplay?.geometry?.mesh);
     unsupported(json.npc, 'fracture.npc');
   } else if (kind === 'meta') {
     for (const binding of json.bindings ?? []) for (const primitive of binding.prims ?? []) material(primitive.material);

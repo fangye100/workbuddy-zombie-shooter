@@ -1070,6 +1070,16 @@
         0.695511,
         0.127529
       ]
-    ]
+    ],
+    "geometry": {
+      "source": {
+        "path": "assets/characters/models/E-04/rigged/E04_Bulwark_1600_animation_ready.glb",
+        "guid": "as_08f37057b48bb7ee"
+      },
+      "mesh": {
+        "path": "assets/fracture/e04-bulwark/arm-l-forearm-live.glb",
+        "guid": "as_e04forearmlive"
+      }
+    }
   }
 }

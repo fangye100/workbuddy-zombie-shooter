@@ -5,7 +5,7 @@ import { nearestTriangleHit, readAcceptedNpcPart, type FractureAssetIO, type Wea
 import type { NpcPartIdentity, NpcPartSurfacePort, RuntimeSession } from '@aether/zombie-game';
 import type { ActorMesh } from './runtime-actors';
 import type { PresentedNpcPose } from './runtime-bridge';
-import { buildNpcPartGeometry, type NpcPartGeometry } from './npc-part-geometry';
+import { buildNpcPartGeometry, remapPartJoints, type NpcPartGeometry } from './npc-part-geometry';
 
 export type NpcPartAsset = Awaited<ReturnType<typeof readAcceptedNpcPart>>;
 
@@ -16,38 +16,42 @@ export interface NpcPartTopology {
   geometry: NpcPartGeometry;
 }
 
-/** Match the authored open surface to triangles in the original actor draw.
- * Both rig-only and embedded-motion sources may supply the active actor. */
+/** Match the authored open surface and weights in the active actor's bind space. */
 export function bindNpcPart(actor: ActorMesh, asset: NpcPartAsset): NpcPartTopology {
-  const { model, profile } = asset;
+  const { model, profile, bindingSource } = asset;
   const skin = model.skeleton;
   const normalization = actor.normalization;
   const [outer, cap] = model.subMeshes;
-  if (profile.npc?.actorId !== actor.characterId || !normalization || !skin
-    || skin.jointNames.length !== actor.jointNames.length || skin.jointNames.some((name, i) => name !== actor.jointNames[i])
+  if (profile.npc?.actorId !== actor.characterId || !normalization || !skin || actor.binding?.path !== bindingSource.path
     || model.subMeshes.length !== 2 || !outer?.indexCount || !cap?.indexCount) {
     throw new Error('部位配方与当前角色骨架或预拆网格不匹配');
   }
   if (model.triangles > NPC_PART_REPLAY_BUDGET.partTriangles) throw new Error('预拆部位超出三角形预算');
-  const vertexKeys = (vertices: Float32Array, bind: boolean) => {
+  const joints = remapPartJoints(actor, model.mesh, skin);
+  const vertexKeys = (vertices: Float32Array, skinJoints: Uint16Array, weights: Float32Array, bind: boolean) => {
     const keys: string[] = [];
     for (let i = 0; i < vertices.length; i += VERTEX_FLOATS) {
       const p = bind ? skinBindingPoint(normalization, vertices[i]!, vertices[i + 1]!, vertices[i + 2]!)
         : [vertices[i]!, vertices[i + 1]!, vertices[i + 2]!];
       p.push(vertices[i + 9]!, vertices[i + 10]!);
-      keys.push(p.map(v => Math.round(v * 100000)).join(','));
+      const skinStart = i / VERTEX_FLOATS * 4, influences: string[] = [];
+      for (let k = skinStart; k < skinStart + 4; k++) {
+        const w = Math.round(weights[k]! * 100000);
+        if (w > 0) influences.push(`${skinJoints[k]}:${w}`);
+      }
+      keys.push(p.map(v => Math.round(v * 100000)).join(',') + '|' + influences.sort().join(','));
     }
     return keys;
   };
   const key = (indices: Uint32Array, i: number, keys: string[]) =>
     [keys[indices[i]!], keys[indices[i + 1]!], keys[indices[i + 2]!]].sort().join('/');
   const cut = new Map<string, number>();
-  const chunkKeys = vertexKeys(model.mesh.vertices, true);
+  const chunkKeys = vertexKeys(model.mesh.vertices, joints, model.mesh.weights!, true);
   for (let i = outer.indexStart; i < outer.indexStart + outer.indexCount; i += 3) {
     const k = key(model.mesh.indices, i, chunkKeys);
     cut.set(k, (cut.get(k) ?? 0) + 1);
   }
-  const actorKeys = vertexKeys(actor.vertices, false);
+  const actorKeys = vertexKeys(actor.vertices, actor.joints, actor.weights, false);
   const body: number[] = [], part: number[] = [];
   for (let i = 0; i < actor.indices.length; i += 3) {
     const k = key(actor.indices, i, actorKeys), count = cut.get(k) ?? 0;
@@ -57,7 +61,7 @@ export function bindNpcPart(actor: ActorMesh, asset: NpcPartAsset): NpcPartTopol
   }
   if (part.length !== outer.indexCount || body.length === 0) throw new Error('预拆外表面与当前角色拓扑不匹配');
   const bodyIndices = Uint32Array.from(body), partIndices = Uint32Array.from(part);
-  const geometry = buildNpcPartGeometry(actor, asset, bodyIndices, partIndices);
+  const geometry = buildNpcPartGeometry(actor, asset, joints, bodyIndices, partIndices);
   return { body: bodyIndices, part: partIndices, geometry, bounds: skinPaletteBounds(geometry.mesh, actor.palette) };
 }
 

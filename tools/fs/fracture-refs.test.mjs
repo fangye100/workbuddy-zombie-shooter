@@ -43,3 +43,15 @@ test('FR-WU01-05 typed rename rewrites Destructible, SpawnPoint deathFracture an
   untouched.npc = { actorId: 'E-04', mode: 'skinned', boneMap: { 'chunk-0001': 'assets/fracture/crate/hidden-bone' }, normalizeHeightM: null, footOffsetM: 0 };
   assert.throws(() => rewriteResourcePaths(untouched, 'fracture', rewrite, 25), /不支持安全更新的引用/);
 });
+
+test('live replay renames both bind source and geometry references without changing GUIDs', () => {
+  const asset = { version: 1, chunks: [], liveReplay: { geometry: {
+    source: { path: 'assets/rig/body.glb', guid: 'rig' },
+    mesh: { path: 'assets/rig/forearm.glb', guid: 'forearm' },
+  } } };
+  assert.equal(rewriteResourcePaths(asset, 'fracture', pathRewriter('assets/rig', 'assets/new-rig', true), 25), true);
+  assert.deepEqual(asset.liveReplay.geometry, {
+    source: { path: 'assets/new-rig/body.glb', guid: 'rig' },
+    mesh: { path: 'assets/new-rig/forearm.glb', guid: 'forearm' },
+  });
+});

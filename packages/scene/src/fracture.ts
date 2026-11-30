@@ -83,6 +83,8 @@ export interface NpcPartReplay {
   fps: number;
   contactFrame: number;
   frames: NpcPartReplayFrame[];
+  /** Same triangle partition exported in the active Play model's bind space. */
+  geometry?: { source: AssetRef & { guid: string }; mesh: AssetRef & { guid: string } };
 }
 export const NPC_PART_REPLAY_BUDGET = { frames: 151, durationSec: 5, active: 16, partTriangles: 2048 } as const;
 
@@ -119,6 +121,8 @@ const vec3 = (v: unknown, min: number, max: number): boolean =>
 const quat = (v: unknown): boolean =>
   Array.isArray(v) && v.length === 4 && v.every(n => finite(n, -1, 1)) && Math.abs(Math.hypot(...v as number[]) - 1) <= 0.001;
 
+const validReplayGlb = (value: unknown) => validAssetGuidRef(value) && value.path.endsWith('.glb') && value.sub === undefined;
+
 function validLiveReplay(replay: NpcPartReplay, chunks: Set<string>): boolean {
   return !!replay && chunks.has(replay.chunkId) && Number.isInteger(replay.fps) && finite(replay.fps, 1, 60)
     && Array.isArray(replay.frames) && replay.frames.length >= 2 && replay.frames.length <= NPC_PART_REPLAY_BUDGET.frames
@@ -126,7 +130,9 @@ function validLiveReplay(replay: NpcPartReplay, chunks: Set<string>): boolean {
     && (replay.frames.length - 1) / replay.fps <= NPC_PART_REPLAY_BUDGET.durationSec
     && replay.frames.every(frame => Array.isArray(frame) && frame.length === 7
       && vec3(frame.slice(0, 3), -12, 12) && quat(frame.slice(3)))
-    && replay.frames[0]!.every((v, i) => v === (i === 6 ? 1 : 0));
+    && replay.frames[0]!.every((v, i) => v === (i === 6 ? 1 : 0))
+    && (replay.geometry === undefined || (!!replay.geometry
+      && validReplayGlb(replay.geometry.source) && validReplayGlb(replay.geometry.mesh)));
 }
 
 function validProxyShape(value: unknown): boolean {
@@ -231,6 +237,7 @@ export function fractureAssetRefs(asset: FractureAsset): Array<AssetRef & { guid
   }
   if (asset.playback.companionVfx) refs.push(asset.playback.companionVfx.resource);
   if (asset.mobileDebris) refs.push(asset.mobileDebris);
+  if (asset.liveReplay?.geometry) refs.push(asset.liveReplay.geometry.source, asset.liveReplay.geometry.mesh);
   return refs;
 }
 

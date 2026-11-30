@@ -346,13 +346,16 @@ export async function readAcceptedNpcPart(ref: { path: string; guid: string }, c
   if (profile.kind !== 'npc' || profile.npc?.mode !== 'skinned' || !chunk) {
     throw new Error('部位必须引用已批准的 NPC 蒙皮碎块');
   }
+  const geometry = profile.liveReplay?.chunkId === chunkId ? profile.liveReplay.geometry : undefined;
+  const bindingSource = geometry?.source ?? profile.source.model;
+  const mesh = geometry?.mesh ?? chunk.mesh;
   const fail = checkStaticProfile(profile)
-    ?? await checkRefMeta(io, profile.source.model.path, profile.source.model.guid, 'gltf', '源模型')
-    ?? await checkRefMeta(io, chunk.mesh.path, chunk.mesh.guid, 'gltf', '部位');
+    ?? await checkRefMeta(io, bindingSource.path, bindingSource.guid, 'gltf', '部位绑定源模型')
+    ?? await checkRefMeta(io, mesh.path, mesh.guid, 'gltf', '部位');
   if (fail) throw new Error(fail.detail);
-  const part = await checkRefBinary(io, chunk.mesh.path, true);
+  const part = await checkRefBinary(io, mesh.path, true);
   if ('stage' in part) throw new Error(part.detail);
-  return { profile, chunk, model: part.parsed };
+  return { profile, chunk, bindingSource, model: part.parsed };
 }
 
 /** 当前profile、草稿和全部引用准入。Apply/Preview/Play共用，不分配GPU/物理资源。 */
