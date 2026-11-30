@@ -93,6 +93,7 @@ describe('concrete ballistics and damage effects',()=>{
     const rt = new RuntimeSession({ desc: loaded.desc! });
     const calls: boolean[] = [];
     let admitted = 0;
+    let cancel: (() => boolean) | undefined;
     rt.bindNpcPartSurfaces({
       trace(identity, source, _from, _direction, limit, _capsule, detached) {
         expect(identity.runId).toBe(rt.runId);
@@ -100,7 +101,11 @@ describe('concrete ballistics and damage effects',()=>{
         calls.push(detached);
         return detached || limit <= 0.1 ? null : { distance: 0.1, part: 'arm-l-forearm' };
       },
-      detach(_identity, _source, _config, _shot, settle) { admitted++; return settle(true); },
+      detach(_identity, _source, _config, _shot, settle) {
+        admitted++;
+        cancel = () => settle(false);
+        return settle(true);
+      },
     });
     for (let i = 0; i < 25; i++) rt.step();
     const npc = rt.view().find(e => e.characterId === 'E-04')!;
@@ -108,12 +113,14 @@ describe('concrete ballistics and damage effects',()=>{
     rt.setFire(true);
     for (let i = 0; i < 15; i++) rt.step();
     const damage = rt.combatEvents.filter(e => e.characterId === 'E-04');
+    expect(cancel?.()).toBe(false);
     expect(calls).toContain(true);
     expect(admitted).toBe(1);
     expect(damage).toHaveLength(1);
     expect(damage[0]).toMatchObject({ weaponId: 'pistol', hpAfter: npc.hp - 12,
       hitPart: 'arm-l-forearm', detachedPart: 'arm-l-forearm', generation: npc.generation });
     expect(rt.view().find(e => e.id === npc.id)?.detachedPart).toBe('arm-l-forearm');
+    expect(rt.combatEvents.filter(e => e.characterId === 'E-04')).toEqual(damage);
     rt.reset();
     expect(rt.view().every(e => e.detachedPart === undefined)).toBe(true);
   });

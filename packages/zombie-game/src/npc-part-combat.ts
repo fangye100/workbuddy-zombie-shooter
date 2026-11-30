@@ -10,7 +10,7 @@ type TraceHit = { distance: number; part?: string };
 export interface NpcPartSurfacePort {
   trace(identity: NpcPartIdentity, source: NodeId, from: WeaponPoint, direction: WeaponPoint,
     limit: number, capsuleHit: number | null, detached: boolean): TraceHit | null | undefined;
-  /** Stage presentation for this exact sample. Only validated draws may settle it visible. */
+  /** Stage this sample. Only an unsubmitted presentation can be cancelled. */
   detach?(identity: NpcPartIdentity, source: NodeId, config: LivePart,
     shot: { tick: number; floorY: number; origin: WeaponPoint; contact: WeaponPoint },
     settle: (visible: boolean) => boolean): boolean;
@@ -39,7 +39,7 @@ export class NpcPartCombat {
   }
 
   hit(identity: NpcPartIdentity, source: NodeId | null, facts: WeaponDamageFacts, survives: boolean,
-    tick: number, floorY: number, confirm: (part?: string) => void): { hitPart?: string; detachedPart?: string } {
+    tick: number, floorY: number, confirm: (part: string) => void): { hitPart?: string; detachedPart?: string } {
     if (source === null || !facts.part || !facts.origin || !facts.contact) return {};
     const config = this.config.get(source);
     if (config?.chunkId !== facts.part || this.part(identity.id, identity.generation) !== undefined) return {};
@@ -52,8 +52,8 @@ export class NpcPartCombat {
       { tick, floorY, origin: [...facts.origin], contact: [...facts.contact] }, (visible) => {
         if (this.detached.get(identity.id) !== state || this.port !== port) return false;
         if (!visible) {
+          if (state.visible) return false;
           this.detached.delete(identity.id);
-          if (state.visible) confirm();
         }
         else if (!state.visible) { state.visible = true; confirm(state.part); }
         return true;

@@ -9,9 +9,11 @@ const { results, check, summary } = createRecorder();
 const mobile = has('mobile');
 const fault = arg('gpu-fault', '');
 const badReplay = has('bad-live-replay');
-if (!['', 'allocation', 'validation', 'execute'].includes(fault) || (badReplay && (mobile || fault))) {
-  throw new Error('--gpu-fault 支持 allocation、validation、execute。--bad-live-replay 单独在桌面运行。');
+const faults = ['allocation', 'validation', 'first-write', 'execute', 'replay-write', 'replay-execute', 'replay-validation'];
+if ((fault && !faults.includes(fault)) || (badReplay && (mobile || fault))) {
+  throw new Error('--gpu-fault 支持 ' + faults.join('、') + '。--bad-live-replay 单独在桌面运行。');
 }
+const failedPreload = fault === 'allocation' || fault === 'validation';
 const scene = 'assets/scenes/sandbox/fracture-wu07.scene.json';
 const outDir = path.resolve(arg('out', `.workbuddy/tmp/npc-part-live-${mobile ? 'mobile' : 'desktop'}`));
 const screen = arg('display-bounds', '').split(',').map(Number);
@@ -49,10 +51,11 @@ const installReads = `(()=>{
     document.querySelector('#btn-step').click();
     r.setFire(false);
   }
-  function frame() {
-    const placed=c.npcPartBatches, body=b.batches()?.find(x=>x.meshId==='actor:E-04');
+  function frame(batches=e.renderer.dynamicBatches??[], shadowRows=[]) {
+    const placed=batches.filter(x=>x.owner?.startsWith('npc-part-live:')&&x.count>0);
+    const body=batches.find(x=>x.meshId==='actor:E-04');
     const [loose]=placed;
-    const piece=c.npcParts?.loose[0], [draw]=placed;
+    const [piece]=c.npcParts?.loose??[], draw=loose;
     const shadow=loose&&[...loose.contactBoxes.slice(0,6)];
     let groundGap=null;
     if(piece&&draw) {
@@ -62,12 +65,20 @@ const installReads = `(()=>{
       groundGap=y-shadow[1];
     }
     const present=npc()&&b.presentedNpcPose(npc());
+    const casts=(x,y,z)=>shadowRows.some(s=>Math.abs(s[0]-x)<.0001&&Math.abs(s[1]-y-.016)<.0001&&Math.abs(s[2]-z)<.0001);
+    const stump=body?.detachedBounds, t=body?.instances;
+    const stumpShadow=stump&&t&&(()=>{
+      const {min,max}=stump, x=(min[0]+max[0])*t[4]/2, z=(min[2]+max[2])*t[6]/2;
+      const c=Math.cos(t[3]),s=Math.sin(t[3]);
+      return casts(t[0]+c*x+s*z,t[1]+min[1]*t[5],t[2]-s*x+c*z);
+    })();
     return {tick:c.tick,npc:npc()??null,shot:r.lastShot,pose:present&&{index:present.poseIndex,weight:present.weight},
       body:body&&{count:body.count,meshId:body.meshId,geometryKey:body.geometryKey,indexCount:body.indexCount,
-        flags:body.instances[14],shadow:body.detachedBounds},
+        flags:body.instances[14],shadow:body.detachedBounds,stumpShadow},
       loose:loose&&{count:loose.count,geometryKey:loose.geometryKey,meshId:loose.meshId,indexStart:loose.indexStart,
         root:[...loose.instances.slice(0,3)],basis:[...loose.rigid.slice(0,12)],ready:e.renderer.core.dynamicBatchState(placed),
-        shadow,groundGap,sampleIndex:piece?.pose.poseIndex,sampleWeight:piece?.pose.weight,preparedTick:piece?.ready.front?.tick},
+        shadow,contactDrawn:!!shadow&&casts(...shadow),groundGap,sampleIndex:piece?.pose.poseIndex,sampleWeight:piece?.pose.weight,
+        sampleTick:piece?.pose.tick,firstTick:piece?.firstTick,preparedTick:piece?.ready.front?.tick,slot:loose.instanceSlot},
       direct:r.combatEvents.filter(x=>x.characterId==='E-04'&&x.hitPart),mobile:c.useMobileDebris,physics:c.fracture!==null,
       drawErrors:e.renderer.core.dynamicError};
   }
@@ -103,35 +114,63 @@ const installReads = `(()=>{
 
 const installGpuObservation = `(mode=>{
   const e=window.__editor,core=e.renderer.core,d=core.device;
-  const state={entered:false,returned:null,injected:false,destroyed:0,named:()=>[...core.dynamicMaterials.keys()].filter(k=>k.includes('actor:E-04'))};
-  let release;
-  const gate=new Promise(resolve=>{release=resolve;});
-  state.release=release;
-  const prepare=core.prepareSnapshotDraw;
-  core.prepareSnapshotDraw=function(batch) {
-    if(state.entered||!batch.owner?.startsWith('npc-part-live:')) return prepare.call(this,batch);
-    state.entered=true;
-    const method=mode==='allocation'?'createBuffer':'popErrorScope', prev=d[method];
-    if(mode==='allocation'||mode==='validation') d[method]=function(...args) {
-      if(!state.injected) {
-        state.injected=true;
-        if(mode==='allocation') throw new Error('audit: snapshot allocation');
-        return prev.apply(this,args).then(real=>real??new GPUValidationError('audit: snapshot validation'));
-      }
-      return prev.apply(this,args);
+  const state={preflights:[],frames:[],latest:null,record:false,injected:false,destroyed:0,
+    named:()=>[...core.dynamicMaterials.keys()].filter(k=>k.includes('actor:E-04'))};
+  const preload=core.preloadSnapshotDraw, drawFrame=core.drawFrame, drawContacts=core.contactPass.draw;
+  const patchOnce=(object,method,inject,run)=>{
+    const previous=object[method];
+    object[method]=function(...args){
+      if(state.injected) return previous.apply(this,args);
+      state.injected=true;
+      return inject(previous,this,args);
     };
-    try {
-      return prepare.call(this,batch).then(async draw=>{
-        await gate;
-        state.returned=!!draw;
-        if(mode!=='execute'||!draw) return draw;
-        return {...draw,draw(...args){
-          if(!state.injected){state.injected=true; throw new Error('audit: snapshot execute');}
-          return draw.draw(...args);
-        }};
-      });
-    } finally { if(mode==='allocation'||mode==='validation') d[method]=prev; }
+    try { return run(); } finally { object[method]=previous; }
   };
+  const rejectScope=(previous,self,args)=>previous.apply(self,args)
+    .then(real=>real??new GPUValidationError('audit: snapshot validation'));
+  const fail=()=>{throw new Error('audit: snapshot '+mode);};
+  core.preloadSnapshotDraw=function(batch,capacity) {
+    if(!batch.owner?.startsWith('npc-part-live:')) return preload.call(this,batch,capacity);
+    const run=()=>preload.call(this,batch,capacity);
+    const pending=mode==='allocation' ? patchOnce(d,'createBuffer',fail,run)
+      : mode==='validation' ? patchOnce(d,'popErrorScope',rejectScope,run) : run();
+    return pending.then(slot=>{
+      state.preflights.push({slot:batch.instanceSlot,ready:!!slot});
+      if(!slot) return null;
+      const replay=()=>!!window.__partProbe?.npc()?.detachedPart;
+      return {...slot,
+        upload(b){
+          const upload=()=>slot.upload(b);
+          if(mode==='first-write'||mode==='replay-write'&&replay()) return patchOnce(d.queue,'writeBuffer',fail,upload);
+          if(mode==='replay-validation'&&replay()) return patchOnce(d,'popErrorScope',rejectScope,upload);
+          return upload();
+        },
+        draw(...args){
+          if(!state.injected&&(mode==='execute'||mode==='replay-execute'&&replay())) {
+            state.injected=true;
+            fail();
+          }
+          return slot.draw(...args);
+        },
+      };
+    });
+  };
+  let shadowRows=[];
+  core.contactPass.draw=function(pass,data,...args){
+    const draws=drawContacts.call(this,pass,data,...args);
+    if(state.record&&draws>0) for(let i=0;i<data.length;i+=8) shadowRows.push(Array.from(data.subarray(i,i+3)));
+    return draws;
+  };
+  core.drawFrame=function(input){
+    shadowRows=[];
+    const result=drawFrame.call(this,input);
+    if(state.record&&window.__partProbe) {
+      state.latest={...window.__partProbe.frame(input.dynamicBatches??[],shadowRows),drawCalls:input.stats.drawCalls};
+      if(state.frames.length<12) state.frames.push(state.latest);
+    }
+    return result;
+  };
+  state.start=()=>{state.frames=[];state.latest=null;state.record=true;};
   state.watchMaterial=()=>{
     const texture=core.dynamicMaterials.get('mesh:actor:E-04')?.texture;
     if(!texture)return false;
@@ -140,7 +179,11 @@ const installGpuObservation = `(mode=>{
     texture.destroy=function(){state.destroyed++;return destroy.call(this);};
     return true;
   };
-  state.restore=()=>{core.prepareSnapshotDraw=prepare;};
+  state.restore=()=>{
+    core.preloadSnapshotDraw=preload;
+    core.drawFrame=drawFrame;
+    core.contactPass.draw=drawContacts;
+  };
   window.__partGpu=state;
 })`;
 async function twoFrames(cdp) {
@@ -190,6 +233,20 @@ const summaryResult = await runGameProbe({
     };
     window.__restoreReplayRead=()=>{io.readText=read;};
   })()`);
+  if (!badReplay) {
+    const comic = await cdp.eval(`(()=>{
+      document.querySelector('#inspector .insp-tab[data-tab="scene"]').click();
+      const panel=document.querySelector('.atmosphere-panel');
+      panel.querySelector('details').open=true;
+      const enable=panel.querySelector('[aria-label="启用漫画画风"]');
+      if(!enable.checked)enable.click();
+      [...panel.querySelectorAll('button')].find(b=>b.textContent==='应用天空与画风').click();
+      return window.__editor.renderer.getDocument().environment.comic;
+    })()`);
+    requireCondition(comic?.contactShadowOpacity > 0, '场景检查器的接触阴影未开启');
+    details.contactShadowOpacity = comic.contactShadowOpacity;
+    await cdp.eval(`${installGpuObservation}(${JSON.stringify(fault)})`);
+  }
   await playPaused(cdp);
   await cdp.eval(installReads);
   requireCondition(await waitFor(() => cdp.eval('!window.__editor.playCtl.preparingMobileDebris'), { label: 'Play 预载完成' }), '移动预载超时');
@@ -202,7 +259,9 @@ const summaryResult = await runGameProbe({
   const tick = n => cdp.eval(`(()=>{for(let i=0;i<${n};i++)document.querySelector('#btn-step').click()})()`);
   const ready = await waitFor(() => cdp.eval(badReplay
     ? 'window.__badReplayReads>0 && !!window.__partProbe.plan(null)'
-    : 'window.__partProbe.frame().body?.geometryKey?.startsWith("npc-part-live:")'), {
+    : failedPreload
+      ? 'window.__partGpu.preflights.length===2&&!!window.__partProbe.plan(null)'
+      : 'window.__partProbe.frame().body?.geometryKey?.startsWith("npc-part-live:")'), {
     label: 'E-04 正式角色及预拆配方', timeout: 30000,
   });
   requireCondition(ready, 'E-04 部位几何未就绪');
@@ -222,82 +281,116 @@ const summaryResult = await runGameProbe({
     details.blendedPlan = plan;
     check('真实预备枪驱动不同动作，在混合姿态命中前臂', plan.sample.poseIndex !== torso.sample.poseIndex &&
       plan.sample.weight > 0 && plan.sample.weight < 1);
-    await cdp.eval(`${installGpuObservation}(${JSON.stringify(fault)})`);
     requireCondition(await cdp.eval('window.__partGpu.watchMaterial()'), 'E-04 共享材质未就绪');
     await cdp.eval(`(()=>{
       const e=window.__editor,n=window.__partProbe.npc();
       document.querySelector('#btn-observation-camera').click();
       e.camera.target=[n.x,(n.y??0)+1,n.z];e.camera.distance=5;e.camera.yaw=.55;
     })()`);
-    await capture(cdp, '01-attached');
-    await cdp.eval(`window.__partProbe.fire(${JSON.stringify(plan)})`);
-    requireCondition(await waitFor(() => cdp.eval('window.__partGpu.entered'), { label: '冻结快照已提交' }), '未触发 GPU 准备');
-    const pending = details.pending = await cdp.eval('window.__partProbe.frame()');
-    check('GPU 回执待定时正常扣血并保留整身', pending.npc?.hp === plan.n.hp - 12 &&
-      !pending.npc.detachedPart && !pending.loose && !(pending.body.flags & 4) && pending.direct.at(-1)?.hitPart === 'arm-l-forearm');
     const palette = details.palette = await cdp.eval(`(async()=>{
       const e=window.__editor,core=e.renderer.core;
       const before=core.paletteUploadCount, actor=e.actorLib.assembledIds;
       await e.actorLib.preload('E-02');
-      const old=[...core.dynamicOwnedInstSlots.values()].flat().filter(x=>x?.paletteIndependent).map(s=>s.buf);
+      const old=[...core.dynamicOwnedInstSlots.values()].flat().filter(x=>x?.snapshotArgs).map(s=>s.buf);
       e.renderer.setDynamicPalette(e.actorLib.buildPalette());e.playCtl.bridge.notifyActorsChanged();
       const slots=[...core.dynamicOwnedInstSlots.values()].flat();
       return {before,after:core.paletteUploadCount,actor,assembled:e.actorLib.assembledIds,
         frozen:old.length,preserved:old.every(buf=>slots.some(s=>s?.buf===buf)),materials:window.__partGpu.named()};
     })()`);
     check('真实角色 palette 重传保留冻结槽与一份 E-04 材质', palette.after > palette.before &&
-      (fault === 'allocation' || fault === 'validation' || palette.frozen > 0) && palette.preserved &&
-      palette.materials.join() === 'mesh:actor:E-04');
-    await cdp.eval('window.__partGpu.release()');
-    requireCondition(await waitFor(() => cdp.eval('window.__partGpu.returned!==null'), { label: 'GPU 回执返回' }), 'GPU 准备无回执');
-    if (fault) {
+      (failedPreload || palette.frozen === 2) && palette.preserved && palette.materials.join() === 'mesh:actor:E-04');
+    await capture(cdp, '01-attached');
+    plan = details.blendedPlan = requireCondition(await cdp.eval('window.__partProbe.plan("arm-l-forearm")'),
+      'palette 重传后同一混合帧没有找到前臂射线');
+    check('开火前实际姿态仍在原生混合区间', plan.sample.weight > 0 && plan.sample.weight < 1);
+    const fireAndReadFirst = async aim => {
+      await cdp.eval(`(()=>{window.__partGpu.start();window.__partProbe.fire(${JSON.stringify(aim)});})()`);
+      const frames = await waitFor(() => cdp.eval('window.__partGpu.frames.length>=2&&window.__partGpu.frames'), {
+        label: '开枪后的首个自然正式帧和下一帧',
+      });
+      return requireCondition(frames, '未记录开枪后正式帧');
+    };
+    let frames = await fireAndReadFirst(plan);
+    if (failedPreload || fault === 'first-write' || fault === 'execute') {
+      const failed = details.gpuFailure = { frames, ...(await cdp.eval(`(()=>
+        ({injected:window.__partGpu.injected,preflights:window.__partGpu.preflights}))()`)) };
+      const firstFailed = frames[0], hit = firstFailed.direct.at(-1);
+      check('首发故障保留整个前臂与命中，正式伤害仍执行', failed.injected && hit?.hitPart === 'arm-l-forearm' &&
+        firstFailed.tick === hit.tick + 1 && firstFailed.npc?.hp === plan.n.hp - 12 &&
+        frames.every(f=>!f.npc?.detachedPart && !f.loose && !(f.body?.flags & 4) && !f.direct.at(-1)?.detachedPart));
+      check('预载与首发故障有明确阶段', failed.preflights.length === 2 &&
+        failed.preflights.every(p=>p.ready) === !failedPreload);
       await capture(cdp, '02-fault-attached');
-      const failed = details.gpuFailure = await cdp.eval(`(()=>({
-        state:window.__partProbe.frame(),injected:window.__partGpu.injected,returned:window.__partGpu.returned
-      }))()`);
-      check('GPU 故障未隐藏前臂、未移除伤害', failed.injected && (fault === 'execute' ? failed.returned : !failed.returned) &&
-        failed.state.npc?.hp === plan.n.hp - 12 && !failed.state.npc.detachedPart &&
-        !failed.state.loose && !(failed.state.body.flags & 4) && !failed.state.direct.at(-1)?.detachedPart);
-      plan = requireCondition(await cdp.eval(`window.__partProbe.nextArmShot(${pending.direct.at(-1).tick})`), '故障后无法再次实弹瞄到前臂');
-      details.recoveryPlan = plan;
-      await capture(cdp, '02-recovery-attached');
-      await cdp.eval(`window.__partProbe.fire(${JSON.stringify(plan)})`);
+      if (!failedPreload) {
+        plan = requireCondition(await cdp.eval(`window.__partProbe.nextArmShot(${hit.tick})`), '故障后无法再次实弹瞄到前臂');
+        details.recoveryPlan = plan;
+        frames = await fireAndReadFirst(plan);
+      }
     }
-    const live = await waitFor(() => cdp.eval('(()=>{const f=window.__partProbe.frame();return f.loose?.ready==="ready"&&f})()'), {
-      label: 'GPU 成功执行掉件批次',
-    });
-    requireCondition(live, '掉落批次未接管');
-    await capture(cdp, '03-detached-first-frame');
-    const first = details.first = await cdp.eval('window.__partProbe.frame()');
-    const detached = first.direct.filter(x=>x.detachedPart);
-    check('原手枪非致死命中并只脱离一次', detached.length === 1 && detached[0].weaponId === 'pistol' &&
-      detached[0].detachedPart === 'arm-l-forearm' && first.npc?.hp === plan.n.hp - 12, JSON.stringify(first.direct));
-    check('脱离首帧复用出膛前同身份根变换和姿态', first.loose?.sampleIndex === plan.sample.poseIndex &&
-      first.loose?.sampleWeight === plan.sample.weight && first.loose?.root.every((v, i) => Math.abs(v-plan.sample.position[i]) < 0.00001));
-    check('角色仍在原 actor 批次，掉件使用同一网格的独立实例范围', first.body?.meshId === 'actor:E-04' &&
-      (first.body.flags & 4) !== 0 && first.loose?.geometryKey === first.body.geometryKey && first.loose?.count === 1 &&
-      first.loose?.ready === 'ready' && first.drawErrors === null);
-    check('已脱离状态移除部位命中', !await cdp.eval('window.__partProbe.plan("arm-l-forearm")'));
+    if (!failedPreload) {
+      details.firstFrames = frames;
+      const first = details.first = frames[0];
+      await capture(cdp, '03-detached-first-frame');
+      const detached = first.direct.filter(x=>x.detachedPart);
+      check('原手枪非致死命中并只脱离一次', detached.length === 1 && detached[0].weaponId === 'pistol' &&
+        detached[0].detachedPart === 'arm-l-forearm' && first.npc?.hp === plan.n.hp - 12, JSON.stringify(first.direct));
+      check('命中后第一自然提交帧原子接管，保留出膛前的精确采样 tick、姿态和根变换',
+        first.drawCalls > 0 && first.tick === detached[0]?.tick + 1 && first.tick === first.loose?.firstTick &&
+        first.tick === first.loose?.preparedTick && first.loose?.sampleTick === plan.sample.tick &&
+        first.loose?.sampleTick === detached[0]?.tick && first.loose?.sampleIndex === plan.sample.poseIndex &&
+        first.loose?.sampleWeight === plan.sample.weight &&
+        first.loose?.root.every((v, i) => Math.abs(v-plan.sample.position[i]) < 0.00001));
+      check('切口与掉件接触阴影进入同一提交帧', first.body?.stumpShadow && first.loose?.contactDrawn);
+      check('角色仍在原 actor 批次，掉件使用同一网格的独立实例范围', first.body?.meshId === 'actor:E-04' &&
+        (first.body.flags & 4) !== 0 && first.loose?.geometryKey === first.body.geometryKey && first.loose?.count === 1 &&
+        first.loose?.ready === 'ready' && first.drawErrors === null);
+      check('已脱离状态移除部位命中', !await cdp.eval('window.__partProbe.plan("arm-l-forearm")'));
 
-    const waitPrepared = () => waitFor(() => cdp.eval(`(()=>{
-      const f=window.__partProbe.frame();return !!f.loose&&f.loose.preparedTick===f.tick;
-    })()`), { label: '当前模拟 tick 的 GPU 快照' });
-    await tick(9);
-    requireCondition(await waitPrepared(), '飞行取样超时');
-    await capture(cdp, '04-flight');
-    const flight = details.flight = await cdp.eval('window.__partProbe.frame()');
-    check('飞出并翻滚，角色继续移动', flight.loose?.groundGap > 0.01 && first.npc && flight.npc &&
-      Math.hypot(flight.npc.x-first.npc.x, flight.npc.z-first.npc.z) > 0.01 &&
-      JSON.stringify(flight.loose.basis) !== JSON.stringify(first.loose.basis));
-    await cdp.eval('window.__partProbe.retreat(63)');
-    requireCondition(await waitPrepared(), '落地取样超时');
-    await capture(cdp, '05-landed');
-    const landed = details.landed = await cdp.eval('window.__partProbe.frame()');
-    check('落地贴合且原角色与掉件均有掩码后的接触阴影数据', Math.abs(landed.loose?.groundGap ?? Infinity) < 0.002 &&
-      landed.loose?.shadow.every(Number.isFinite) && landed.body?.shadow?.min.every(Number.isFinite));
-    check('角色仍选取后续动作帧，掉件保持原命中姿态', JSON.stringify(landed.pose) !== JSON.stringify(first.pose) &&
-      landed.loose?.sampleIndex === first.loose?.sampleIndex && landed.loose?.sampleWeight === first.loose?.sampleWeight);
-    check('移动 UA 使用同轨迹且无碎片物理', landed.mobile === mobile && landed.physics === !mobile);
+      if (fault.startsWith('replay-')) {
+        await cdp.eval(`(()=>{window.__partGpu.start();document.querySelector('#btn-step').click();})()`);
+        const failure = details.replayFailure = requireCondition(await waitFor(() => cdp.eval(`(()=>{
+          const {frames,injected,latest}=window.__partGpu;
+          const observed=[...frames,latest];
+          return injected&&frames.length>=3&&observed.some(f=>f.loose?.preparedTick===${first.tick})&&
+            {frames:observed,stillAimable:!!window.__partProbe.plan('arm-l-forearm')};
+        })()`), { label: '回放故障后的自然绘制帧' }), '未触发回放故障');
+        check('回放故障后沿用上次快照，且所有正式帧保持切口和碰撞关闭',
+          failure.frames.some(f=>f.loose?.preparedTick===first.tick) && !failure.stillAimable &&
+          failure.frames.every(f=>f.npc?.detachedPart==='arm-l-forearm' && (f.body?.flags & 4) &&
+            f.direct.filter(x=>x.detachedPart).length===1));
+        if (fault === 'replay-validation') {
+          // A rejected slot stays retired until Reset. Check that the actor still
+          // moves while the surviving previous batch holds its last sample.
+          await tick(9);
+          await twoFrames(cdp);
+          const after=details.afterReplayFault=await cdp.eval('window.__partProbe.frame()');
+          check('晚到的 GPU 错误退役坏槽，角色继续移动且部位仍不可命中',
+            after.npc?.detachedPart==='arm-l-forearm' && Math.hypot(after.npc.x-first.npc.x,after.npc.z-first.npc.z)>.01 &&
+            !await cdp.eval('window.__partProbe.plan("arm-l-forearm")'));
+        }
+      }
+      if (fault !== 'replay-validation') {
+        const waitPrepared = () => waitFor(() => cdp.eval(`(()=>{
+          const f=window.__partProbe.frame();return !!f.loose&&f.loose.preparedTick===f.tick;
+        })()`), { label: '当前模拟 tick 的 GPU 快照' });
+        await tick(9);
+        requireCondition(await waitPrepared(), '飞行取样超时');
+        await capture(cdp, '04-flight');
+        const flight = details.flight = await cdp.eval('window.__partProbe.frame()');
+        check('飞出并翻滚，角色继续移动', flight.loose?.groundGap > 0.01 && first.npc && flight.npc &&
+          Math.hypot(flight.npc.x-first.npc.x, flight.npc.z-first.npc.z) > 0.01 &&
+          JSON.stringify(flight.loose.basis) !== JSON.stringify(first.loose.basis));
+        await cdp.eval('window.__partProbe.retreat(63)');
+        requireCondition(await waitPrepared(), '落地取样超时');
+        await capture(cdp, '05-landed');
+        const landed = details.landed = await cdp.eval('window.__partProbe.frame()');
+        check('落地贴合且原角色与掉件均有掩码后的接触阴影数据', Math.abs(landed.loose?.groundGap ?? Infinity) < 0.002 &&
+          landed.loose?.shadow.every(Number.isFinite) && landed.body?.shadow?.min.every(Number.isFinite));
+        check('角色仍选取后续动作帧，掉件保持原命中姿态', JSON.stringify(landed.pose) !== JSON.stringify(first.pose) &&
+          landed.loose?.sampleIndex === first.loose?.sampleIndex && landed.loose?.sampleWeight === first.loose?.sampleWeight);
+        check('移动 UA 使用同轨迹且无碎片物理', landed.mobile === mobile && landed.physics === !mobile);
+      }
+    }
   }
 
   // A second weapon still uses the real fire/impact/death path after detachment.
@@ -315,18 +408,18 @@ const summaryResult = await runGameProbe({
   if (dead && !mobile) {
     const chunks = await waitFor(async () => {
       await tick(1);
-      const expected = badReplay ? 10 : 9;
+      const expected = badReplay || failedPreload ? 10 : 9;
       return cdp.eval(`(()=>{const a=window.__editor.playCtl.fracture.runtime.active;
         return a.length>=${expected}?a.map(x=>x.handle.chunkId):null;})()`);
     }, { label: '桌面死亡碎裂接管', timeout: 10000 });
     details.deathChunks = chunks;
-    const expected = badReplay ? 10 : 9;
+    const expected = badReplay || failedPreload ? 10 : 9;
     check('桌面真实死亡碎裂数量唯一且前臂与脱离状态一致', chunks?.length === expected &&
       chunks.every(id=>typeof id==='string'&&id.length>0) && new Set(chunks).size === expected &&
-      chunks.includes('arm-l-forearm') === badReplay);
+      chunks.includes('arm-l-forearm') === (badReplay || failedPreload));
     if (badReplay) check('坏轨迹确实经过活体和死亡读取', (await cdp.eval('window.__badReplayReads')) >= 2);
   }
-  if (dead && mobile) {
+  if (dead && mobile && !failedPreload) {
     const tail = await cdp.eval(`(()=>{const c=window.__editor.playCtl,r=c.session.runtime;
       return c.fracture===null&&c.bridge.batches().some(b=>b.meshId==='actor:E-04')&&r.combatEvents.some(e=>e.type==='kill'&&e.defeated?.detachedPart==='arm-l-forearm');})()`);
     check('移动端保留原死亡动画批次且无实时碎裂', tail);

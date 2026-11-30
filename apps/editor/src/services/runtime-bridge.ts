@@ -136,9 +136,9 @@ export class RuntimeBridge {
   private readonly npcMotion = new NpcMotionPresentation();
   /** WU-07：每个 NPC 身份最近一次呈现的姿态行（杀死瞬间读取 = 最后可见姿态）。 */
   private readonly lastPoses = new Map<string, PresentedNpcPose>();
-  private partGeometry: Pick<NpcPartPlayback, 'body'> | null = null;
+  private partGeometry: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null = null;
 
-  bindNpcPartGeometry(parts: Pick<NpcPartPlayback, 'body'> | null): void { this.partGeometry = parts; }
+  bindNpcPartGeometry(parts: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null): void { this.partGeometry = parts; }
   private gait = new Map<string, { x: number; z: number; clip: string; cycles: number }>();
   private presentedPlayerSource: string | null = null;
   get presentedPlayerNodeId(): string | null { return this.presentedPlayerSource; }
@@ -287,7 +287,9 @@ export class RuntimeBridge {
         for (let i = 0; i < s.count; i++) {
           const e = s.entities[i]!;
           const rt = this.session;
-          const detached = rt?.runId === e.runId && (e.alive ? rt.npcDetachedPart(e.id, e.generation) : e.detachedPart);
+          const detached = rt?.runId === e.runId && (e.alive
+            ? rt.npcDetachedPart(e.id, e.generation) || this.partGeometry?.isPresenting(e)
+            : e.detachedPart);
           s.instances[i * F + 14] = FLAG_SKINNED | DYNAMIC_PART_MASK | (detached ? DYNAMIC_PART_DETACHED : 0);
         }
       };

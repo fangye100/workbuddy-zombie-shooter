@@ -16,8 +16,9 @@ function host() {
     if(!resources.has(b.meshId))resources.set(b.meshId,{vbuf:{destroy:vi.fn()},ibuf:{destroy:vi.fn()},skinVb:{destroy:vi.fn()},indexCount:3});
     return resources.get(b.meshId);
   });
-  const pass={setBindGroup:vi.fn(),setVertexBuffer:vi.fn(),setIndexBuffer:vi.fn(),setPipeline:vi.fn(),drawIndexed:vi.fn(),executeBundles:vi.fn()};
-  return {core,gpu,slot,resources,pass,draw:(bs:CoreDynamicBatch[])=>gpu.drawDynamicBatches(pass,bs,false)};
+  const pass={setBindGroup:vi.fn(),setVertexBuffer:vi.fn(),setIndexBuffer:vi.fn(),setPipeline:vi.fn(),drawIndexed:vi.fn(),
+    drawIndexedIndirect:vi.fn(),executeBundles:vi.fn()};
+  return {core,gpu,slot,resources,pass,draw:(bs:CoreDynamicBatch[], submissions?: CoreDynamicBatch[])=>gpu.drawDynamicBatches(pass,bs,false,submissions)};
 }
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
@@ -44,13 +45,13 @@ describe('动态GPU实际上传回执与姿态网格退役',()=>{
     const body = {...batch('actor:E-04'),albedo};
     const loose:CoreDynamicBatch = {...batch('part:loose'),albedo,textureKey:'mesh:'+body.meshId,
       owner:'part',instanceSlot:0,poseTransitions:{data:new Float32Array(16),revision:0}};
-    vi.stubGlobal('GPUBufferUsage',{ STORAGE:1,COPY_DST:2 });
+    vi.stubGlobal('GPUBufferUsage',{ STORAGE:1,COPY_DST:2,INDIRECT:4 });
     vi.stubGlobal('GPUTextureUsage',{ TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4 });
     try {
       expect(draw([body])).toBe(1);
       await expect(core.preloadDynamicGeometry(loose)).resolves.toBe(true);
       expect(gpu.device.queue.copyExternalImageToTexture).toHaveBeenCalledOnce();
-      const front = (await core.prepareSnapshotDraw(loose))!;
+      const front = (await core.preloadSnapshotDraw(loose, 1))!;
       const frontSlot = gpu.dynamicOwnedInstSlots.get('part')[0];
       core.setDynamicPalette(new Float32Array(16));
       expect(front.valid()).toBe(true);
@@ -59,23 +60,30 @@ describe('动态GPU实际上传回执与姿态网格退役',()=>{
       const validation = new Promise(r => { finish = r; });
       gpu.device.popErrorScope.mockReturnValueOnce(validation);
       const back = { ...loose, instanceSlot: 1 };
-      const pending = core.prepareSnapshotDraw(back);
+      const pending = core.preloadSnapshotDraw(back, 1);
       const backSlot = gpu.dynamicOwnedInstSlots.get('part')[1];
       finish({ message:'snapshot upload rejected' });
       await expect(pending).resolves.toBeNull();
       expect(backSlot.buf.destroy).toHaveBeenCalledOnce();
       expect(front.valid()).toBe(true);
-      const recovered = (await core.prepareSnapshotDraw(back))!;
+      const recovered = (await core.preloadSnapshotDraw(back, 1))!;
       expect(recovered.valid()).toBe(true);
+      expect(draw([body])).toBe(1);
+      const buffers = gpu.device.createBuffer.mock.calls.length, bundles = gpu.device.createRenderBundleEncoder.mock.calls.length;
+      expect(recovered.upload(back)).toBe(true);
       expect(draw([{ ...back, prepared: recovered }, body])).toBe(2);
       expect(pass.executeBundles).toHaveBeenCalledOnce();
-      let finishReset!: (value: null) => void;
-      gpu.device.popErrorScope.mockReturnValueOnce(new Promise(r => { finishReset = r; }));
-      const resetPending = core.prepareSnapshotDraw(loose);
+      expect(gpu.device.createBuffer).toHaveBeenCalledTimes(buffers);
+      expect(gpu.device.createRenderBundleEncoder).toHaveBeenCalledTimes(bundles);
+      const indirect = gpu.dynamicOwnedInstSlots.get('part')[1].snapshotArgs;
+      gpu.device.popErrorScope.mockResolvedValueOnce({ message: 'late device rejection' });
+      expect(recovered.upload(back)).toBe(true);
+      await vi.waitFor(() => expect(recovered.valid()).toBe(false));
+      expect(front.valid()).toBe(true);
       core.releaseDynamicOwner('part');
-      finishReset(null);
-      await expect(resetPending).resolves.toBeNull();
       expect(recovered.valid()).toBe(false);
+      expect(front.valid()).toBe(false);
+      expect(indirect.destroy).toHaveBeenCalledOnce();
       expect(texture.destroy).not.toHaveBeenCalled();
       expect(gpu.dynamicMaterials.size).toBe(1);
       core.releaseDynamicResources();
@@ -83,18 +91,38 @@ describe('动态GPU实际上传回执与姿态网格退役',()=>{
       expect(gpu.dynamicMaterials.size).toBe(0);
     } finally { vi.unstubAllGlobals(); }
   });
-  it('restores the source mask in the same pass when executing a prepared part throws',()=>{
+  it('never stages the body mask when executing the first prepared part throws',()=>{
     const {core,draw,gpu}=host();
     const body=batch('actor'),part=batch('loose');
-    let detached = true;
+    let detached = false;
     const presented = vi.fn();
     const syncPartFlags = () => { body.instances[14] = detached ? 4 : 0; };
-    syncPartFlags();
     expect(draw([{...part,prepared:{valid:()=>true,draw:()=>{throw new Error('bundle execution failure');}},
-      onPreparedPresented:presented,onPreparedFailure:()=>{detached=false;}}, {...body,syncPartFlags}])).toBe(1);
+      onPreparedEncoded:()=>{detached=true;},onPreparedSubmitted:presented}, {...body,syncPartFlags}], [])).toBe(1);
     expect(presented).not.toHaveBeenCalled();
     expect(gpu.device.queue.writeBuffer.mock.calls[0][2][14]).toBe(0);
     expect(core.dynamicBatchState([part])).toBe('failed');
+  });
+  it('encodes the source mask in the same pass, seals after submit, and keeps the front on replay failure',()=>{
+    const {core,draw,gpu}=host();
+    const body=batch('actor'), part=batch('loose');
+    let presenting=false, detached=false;
+    const syncPartFlags=()=>{body.instances[14]=presenting||detached?4:0;};
+    const front={...part,prepared:{valid:()=>true,draw:()=>1}};
+    const first={...front,onPreparedEncoded:()=>{presenting=true;},
+      onPreparedSubmitted:()=>{presenting=false; detached=true;}};
+    const callbacks: CoreDynamicBatch[]=[];
+    expect(draw([first,{...body,syncPartFlags}],callbacks)).toBe(2);
+    expect(gpu.device.queue.writeBuffer.mock.calls[0][2][14]).toBe(4);
+    expect(detached).toBe(false);
+    gpu.encodeFrame=vi.fn((_input, submissions: CoreDynamicBatch[])=>submissions.push(...callbacks));
+    core.drawFrame({} as Parameters<typeof core.drawFrame>[0]);
+    expect(detached).toBe(true);
+    const replay={...part,prepared:{valid:()=>true,draw:()=>{throw new Error('replay');}},onPreparedFailure:()=>front};
+    const batches=[replay,{...body,syncPartFlags}];
+    expect(draw(batches)).toBe(2);
+    expect(batches[0]).toBe(front);
+    expect(body.instances[14]).toBe(4);
   });
   it('静态首绘前等待异步 OOM 回执，失败只释放本批资源',async()=>{
     const {core,gpu,resources,draw}=host();

@@ -31,9 +31,12 @@ Play/Pause 点“观察视角”或按 V：左拖环绕、右/中键平移、滚
 
 Play 的直接子弹读取上一已打包帧的 palette 索引、过渡矩阵、权重和同一身份的根变换。
 碰撞先过原胶囊或伸出包围盒，再比较身体、部位、其他目标和场景遮挡的最近交点。
-资源或姿态不可用时沿原胶囊扣血并保持原网格。非致死前臂直击先扣血，
-等冻结姿态的实例上传和渲染 bundle 通过 GPU 验证后，才同时切换身体掩码和命中。
-冻结槽绑定永久哑调色板，角色装配重传调色板时仍有效。故障恢复前臂外观与命中，后续有效命中可重试。
+几何或姿态不可用时沿原胶囊扣血。预载先校验共享几何、两套冻结槽的容量和绑定，以及正式颜色和描边的绘制命令。
+非致死前臂直击先扣血。预载尚未就绪时保留完整前臂，本次命中不会延迟触发。
+健康路径在命中后的第一正式帧写入冻结姿态，在同一通道编码掉件、身体掩码与接触阴影，帧提交时确认玩法部位状态。
+首发的同步失败取消未提交的脱离。晚到的 WebGPU 写入错误可以退役受影响的槽。
+已经提交的缺肢和碰撞状态保持生效，回放故障优先沿用仍可绘制的上一次快照。
+冻结槽绑定永久哑调色板，角色装配重传调色板时仍有效。
 掉件沿用角色的 `mesh:actor:E-04` 材质。Reset 回收专用几何与槽，Stop 回收共享材质。
 剩余身体继续用原蒙皮批次，掉件范围共享同一套顶点/蒙皮缓冲。正式颜色、描边和接触阴影都随掩码更新。
 桌面死亡碎裂只生成剩余部位，手机仍播放原 NPC 死亡动画。掉件在两端复用离线采样，预算最多 16 件。
@@ -44,8 +47,9 @@ Play 的直接子弹读取上一已打包帧的 palette 索引、过渡矩阵、
 若需要相同姿态和射线的复验，下面的探针使用项目 DISPLAY1 门禁、实际 GPU 和正式 Play 单步开火。
 先从本机显示器清单实测 DISPLAY1 的系统坐标和尺寸，选取能让窗口完全落在该屏幕内的起点。
 第二次通过 Android UA 验证手机分支。
-默认路径先后退，再用正式手枪命中身体。等原冷却结束后在非零、未完成的动作权重下瞄准并开第二枪。
-结果保留两次伤害事实、具体姿态、GPU 冻结槽重传记录、落地、死亡块 ID 和材质销毁次数。
+默认路径通过场景检查器临时开启接地阴影，先后退，再用正式手枪命中身体。等原冷却结束后在非零、未完成的动作权重下瞄准并开第二枪。
+结果中的 `details.firstFrames` 记录开枪后的自然绘制帧，包括伤害 tick、出膛采样 tick、首个提交 tick、姿态、掩码和实际阴影输入。
+探针也记录 palette 重传、落地、死亡块 ID 和材质销毁次数。
 
 ```powershell
 $display1Bounds = Read-Host '实测 DISPLAY1 边界（x,y,width,height）'
@@ -54,8 +58,10 @@ node tools/verify/npc-part-live-probe.mjs --headed --window-position $display1Wi
 node tools/verify/npc-part-live-probe.mjs --headed --window-position $display1Window --display-bounds $display1Bounds --mobile --out .workbuddy/tmp/npc-part-audit-mobile
 ```
 
-桌面复验可在同一命令追加 `--gpu-fault allocation`、`--gpu-fault validation` 或 `--gpu-fault execute`，
-分别注入一次冻结槽分配、异步 GPU 验证或同帧 bundle 执行失败。每次使用独立的 `--out`。
+桌面复验可在同一命令追加 `--gpu-fault allocation` 或 `--gpu-fault validation`，检验预载阶段失败和完整的 10 块死亡碎裂。
+追加 `--gpu-fault first-write` 或 `--gpu-fault execute` 可检验首发失败后仍正常扣血，下一次有效射击可再脱离。
+追加 `--gpu-fault replay-write`、`--gpu-fault replay-execute` 或 `--gpu-fault replay-validation` 可检验接管后的同步写入、绘制或晚到的 GPU 错误。
+回放故障记录在 `details.replayFailure`，桌面死亡仍应生成 9 个唯一块并排除前臂。每次使用独立的 `--out` 和空闲的 `--cdp` 端口。
 另跑 `--bad-live-replay`，仅在页面读取时把 `contactFrame` 改为 0，并核对桌面击杀仍生成 10 个唯一块。
 
 ## 责任与数据流

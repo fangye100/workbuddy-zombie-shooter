@@ -794,10 +794,7 @@ export class RuntimeSession {
       (detachedPart) => {
         const event = this.combatEventBuf[eventIndex];
         if (event?.runId === impactRun && event.slot === targetSlot) {
-          const updated = { ...event };
-          if (detachedPart === undefined) delete updated.detachedPart;
-          else updated.detachedPart = detachedPart;
-          this.combatEventBuf[eventIndex] = Object.freeze(updated);
+          this.combatEventBuf[eventIndex] = Object.freeze({ ...event, detachedPart });
         }
       },
     ) : {};

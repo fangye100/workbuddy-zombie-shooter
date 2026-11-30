@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { lookupCharacterStats } from '@aether/content';
-import { bakeProfileForTier, bakeSkinVertices, DYNAMIC_PART_DETACHED, paletteForNamedPose, posedSkinPositions, readPalettePose, type PreparedSnapshotDraw } from '@aether/render';
+import { bakeProfileForTier, bakeSkinVertices, DYNAMIC_PART_DETACHED, paletteForNamedPose, posedSkinPositions, readPalettePose, type SnapshotDrawSlot } from '@aether/render';
 import { readAcceptedNpcPart, type WeaponPoint, type WeaponWorld } from '@aether/runtime';
 import { parseGlb, type SceneDocument } from '@aether/scene';
 import { PlaySession } from '@aether/zombie-game';
@@ -84,7 +84,7 @@ it('maps the same-source cap to the 27-bone Play palette and rejects the legacy 
   }
 }, 20000);
 
-it.each(['ready', 'gpu-rejected'])('fires both formal pistol shots with a mixed palette pose and handles %s handoff', async mode => {
+it.each(['ready', 'preflight-pending', 'first-write', 'first-draw', 'submit-rejected'])('fires both formal pistol shots with a mixed palette pose and handles %s handoff', async mode => {
   const actor = await loadPlayActor();
   const { palette } = actor;
   const play = new PlaySession();
@@ -92,15 +92,25 @@ it.each(['ready', 'gpu-rejected'])('fires both formal pistol shots with a mixed 
   const rt = play.runtime!;
   const bridge = new RuntimeBridge({ get: id => id === actor.characterId ? actor : null });
   bridge.attach(rt);
-  let settleGpu!: (draw: PreparedSnapshotDraw | null) => void;
-  const pending = new Promise<PreparedSnapshotDraw | null>(resolve => { settleGpu = resolve; });
-  const draw = { valid: () => true, draw: () => 1 };
-  const gpu = { preloadDynamicGeometry: vi.fn(async () => true), releaseDynamicOwner: vi.fn(),
-    prepareSnapshotDraw: vi.fn<() => Promise<PreparedSnapshotDraw | null>>().mockReturnValueOnce(pending).mockResolvedValue(draw) };
+  let settleGpu!: (draw: SnapshotDrawSlot) => void;
+  let rejectWrite = mode === 'first-write';
+  const pending = new Promise<SnapshotDrawSlot>(resolve => { settleGpu = resolve; });
+  const draw: SnapshotDrawSlot = { valid: () => true, draw: () => 1, upload: () => {
+    if (!rejectWrite) return true;
+    rejectWrite = false;
+    return false;
+  } };
+  const gpu = { hasSnapshotMaterial: () => true, preloadDynamicGeometry: vi.fn(async () => true), releaseDynamicOwner: vi.fn(),
+    preloadSnapshotDraw: vi.fn<() => Promise<SnapshotDrawSlot>>()
+      .mockReturnValueOnce(mode === 'preflight-pending' ? pending : Promise.resolve(draw)).mockResolvedValue(draw) };
   const service = new NpcPartPlayback(io, id => bridge.presentedNpcPose(id), gpu, rt);
   bridge.bindNpcPartGeometry(service);
   service.start(rt);
-  await vi.waitFor(() => expect(service.body(actor)).not.toBeNull(), { timeout: 3000 });
+  await vi.waitFor(() => {
+    const result = service.body(actor);
+    expect(gpu.preloadSnapshotDraw).toHaveBeenCalledTimes(2);
+    if (mode !== 'preflight-pending') expect(result).not.toBeNull();
+  }, { timeout: 3000 });
   const world = (rt as unknown as { weaponWorld(): WeaponWorld }).weaponWorld();
   const [mx, my, mz] = rt.weapons.active.presentation.markers.muzzle.position;
   const getNpc = () => rt.view().find(e => e.characterId === 'E-04')!;
@@ -148,14 +158,25 @@ it.each(['ready', 'gpu-rejected'])('fires both formal pistol shots with a mixed 
   const target = getNpc(), pose = bridge.presentedNpcPose(target)!;
   const partStillHit = () => world.trace(aim!.from, aim!.direction, rt.weapons.active.rangeM, new Set(), 0, true).part;
   fire(aim!);
-  expect(service.batches()).toEqual([]);
+  const firstFrame = service.batches();
   expect(getNpc().hp).toBe(target.hp - 12);
   expect(getNpc().detachedPart).toBeUndefined();
   expect(partStillHit()).toBe('arm-l-forearm');
   expect(rt.combatEvents.at(-1)?.hitPart).toBe('arm-l-forearm');
-  settleGpu(mode === 'ready' ? draw : null);
-  await pending;
-  if (mode === 'gpu-rejected') {
+  if (mode !== 'ready') {
+    if (mode === 'preflight-pending') {
+      expect(firstFrame).toEqual([]);
+      settleGpu(draw);
+      await vi.waitFor(() => expect(service.body(actor)).not.toBeNull());
+    } else if (mode === 'first-draw' || mode === 'submit-rejected') {
+      expect(firstFrame).toHaveLength(1);
+      if (mode === 'submit-rejected') {
+        firstFrame[0]!.onPreparedEncoded!();
+        expect(bridge.batches()!.find(b => b.meshId === actor.meshId)!.instances[14]! & DYNAMIC_PART_DETACHED)
+          .toBe(DYNAMIC_PART_DETACHED);
+      }
+      firstFrame[0]!.onPreparedFailure!();
+    }
     expect(service.batches()).toEqual([]);
     expect(partStillHit()).toBe('arm-l-forearm');
     expect(rt.combatEvents.at(-1)?.detachedPart).toBeUndefined();
@@ -175,9 +196,9 @@ it.each(['ready', 'gpu-rejected'])('fires both formal pistol shots with a mixed 
     play.setInput(0,0);
     expect(retry, 'formal follow-up shot after GPU recovery').not.toBeNull();
     fire(retry!);
-    service.batches();
-    await Promise.resolve();
-    service.batches()[0]!.onPreparedPresented!();
+    const [retryBatch] = service.batches();
+    retryBatch!.onPreparedEncoded!();
+    retryBatch!.onPreparedSubmitted!();
     expect(getNpc().detachedPart).toBe('arm-l-forearm');
     expect(rt.combatEvents.filter(e => e.detachedPart)).toHaveLength(1);
     service.dispose(rt);
@@ -185,10 +206,15 @@ it.each(['ready', 'gpu-rejected'])('fires both formal pistol shots with a mixed 
   }
   expect(partStillHit()).toBe('arm-l-forearm');
   bridge.refresh();
-  const [loose] = service.batches();
-  loose!.onPreparedPresented!();
-  expect(partStillHit()).toBeUndefined();
+  const [loose] = firstFrame;
+  loose!.onPreparedEncoded!();
   const body = bridge.batches()!.find(b => b.meshId === actor.meshId)!;
+  expect(body.instances[14]! & DYNAMIC_PART_DETACHED).toBe(DYNAMIC_PART_DETACHED);
+  expect(getNpc().detachedPart).toBeUndefined();
+  loose!.onPreparedSubmitted!();
+  expect(rt.lastShot!.tick + 1).toBe(rt.tick);
+  expect(pose.tick).toBe(rt.lastShot!.tick);
+  expect(partStillHit()).toBeUndefined();
   expect(rt.combatEvents.find(e => e.detachedPart)).toMatchObject({ weaponId: 'pistol', hpAfter: target.hp - 12 });
   expect(body.instances[14]! & DYNAMIC_PART_DETACHED).toBe(DYNAMIC_PART_DETACHED);
   expect(loose?.geometryKey).toBe(body.geometryKey);
@@ -200,13 +226,11 @@ it.each(['ready', 'gpu-rejected'])('fires both formal pistol shots with a mixed 
   expect(getNpc().alive).toBe(true);
   const basis = Array.from(loose!.rigid!.subarray(0,12));
   for (let i = 0; i < 9; i++) play.stepOnce();
-  service.batches();
-  await Promise.resolve();
-  expect(Array.from(service.batches()[0]!.rigid!.subarray(0,12))).not.toEqual(basis);
+  const [flight] = service.batches();
+  expect(Array.from(flight!.rigid!.subarray(0,12))).not.toEqual(basis);
+  flight!.onPreparedSubmitted!();
   expect(Math.hypot(getNpc().x-target.x,getNpc().z-target.z)).toBeGreaterThan(0.01);
   for (let i = 0; i < 59; i++) play.stepOnce();
-  service.batches();
-  await Promise.resolve();
   const [landed] = service.batches();
   expect(Array.from(landed!.instances.subarray(0,3))).not.toEqual(pose.position);
   expect(Array.from(landed!.contactBoxes!).slice(0,6).every(Number.isFinite)).toBe(true);
@@ -218,10 +242,17 @@ it.each(['ready', 'gpu-rejected'])('fires both formal pistol shots with a mixed 
     return Math.min(min, root[1]! + posed[at]! * matrix[1]! + posed[at + 1]! * matrix[5]! + posed[at + 2]! * matrix[9]!);
   }, Infinity);
   expect(lowest).toBeCloseTo(landed!.contactBoxes![1]!, 4);
-  landed!.onPreparedFailure!();
-  expect(getNpc().detachedPart).toBeUndefined();
-  expect(getNpc().hp).toBe(target.hp - 12);
+  expect(landed!.onPreparedFailure!()).toBe(flight);
+  expect(service.batches()).toEqual([flight]);
+  flight!.onPreparedFailure!();
   expect(service.batches()).toEqual([]);
+  expect(getNpc().detachedPart).toBe('arm-l-forearm');
+  expect(partStillHit()).toBeUndefined();
+  expect(plan('arm-l-forearm')).toBeNull();
+  expect(getNpc().hp).toBe(target.hp - 12);
+  expect(rt.combatEvents.filter(e => e.detachedPart)).toHaveLength(1);
+  body.syncPartFlags!();
+  expect(body.instances[14]! & DYNAMIC_PART_DETACHED).toBe(DYNAMIC_PART_DETACHED);
   service.dispose(rt);
   expect(service.batches()).toEqual([]);
   expect(gpu.releaseDynamicOwner).toHaveBeenCalledTimes(1);
