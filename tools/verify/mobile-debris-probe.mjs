@@ -32,7 +32,13 @@ const result=await runGameProbe({name:'mobile-debris',outDir,scene,results,check
     await cdp.send('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',platform:'Android'});
   },
 },async({cdp,details,url})=>{
+  await cdp.eval('(()=>{const io=window.__editor.playCtl.fractureIO,read=io.readBinary.bind(io);window.__debrisRead=read;io.readBinary=async(p,s)=>{if(p.endsWith("/mobile-debris.glb"))await new Promise(r=>{window.__releaseDebris=r;});return read(p,s);};})()');
   await playPaused(cdp);
+  const gated=await cdp.eval('(()=>{const c=window.__editor.playCtl,r=c.session.runtime;r.setAim(0,0);r.setFire(true);for(let i=0;i<60;i++)c.step();const stepDisabled=document.querySelector("#btn-step").disabled;c.resume();for(let i=0;i<60;i++)c.update(1/30);c.pause();r.setFire(false);return {tick:c.tick,stepDisabled,preparing:c.preparingMobileDebris,barrel:r.destructibleSnapshot().find(s=>s.nodeId==="nd_fr_barrel")};})()');
+  check('冷启动资源挂起时，真实开火输入未推进或损伤油桶',gated.preparing&&gated.stepDisabled&&gated.tick===0&&gated.barrel?.hp===40,JSON.stringify(gated));
+  const release=await waitFor(()=>cdp.eval('typeof window.__releaseDebris==="function"'),{timeout:3000,label:'挂起的预载请求'});
+  if(!release)throw new Error('未观察到预载请求');
+  await cdp.eval('(()=>{window.__releaseDebris();window.__editor.playCtl.fractureIO.readBinary=window.__debrisRead;})()');
   const ready=await waitFor(()=>cdp.eval("(()=>{const e=window.__editor,c=e.playCtl;return c.mobileDebrisStats?.ready===1&&{stats:c.mobileDebrisStats,backend:c.fracture,ids:[...e.renderer.core.dynamicMeshes.keys()],shown:c.fractureBatches.length};})()"),{label:'废片上传'});
   check('Android UA 预载一组 GPU 网格，尚无可见废片、无实时后端',!!ready&&ready.backend===null&&ready.shown===0&&ready.ids.some(x=>x.includes('mobile-debris.glb')),JSON.stringify(ready));
   if(!ready)throw new Error('移动资产未就绪');
@@ -52,6 +58,10 @@ const result=await runGameProbe({name:'mobile-debris',outDir,scene,results,check
   check('首帧废片在碰撞盒底部，手机只读取小 GLB、未加载 Rapier WASM',state.mesh?.at.every(x=>Math.abs(x)<1e-4)&&state.resources.some(n=>n.endsWith('/mobile-debris.glb'))&&!state.resources.some(n=>/chunk-.*glb|dimforge|.wasm/i.test(n)),JSON.stringify(state.resources));
   const drawn=await waitFor(()=>cdp.eval("(()=>{const c=window.__editor.playCtl;return window.__editor.renderer.core.dynamicBatchState(c.fractureBatches)==='ready';})()"),{label:'首帧原 GPU 绘制回执'});
   check('实际 GPU 绘制废片',drawn);
+  const diagnostic=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,core=e.renderer.core,draw=core.dynamicInstSlot,pass={};try{core.dynamicInstSlot=()=>null;core.drawDynamicBatches(pass,c.fractureBatches,false);return c.destructibleError;}finally{core.dynamicInstSlot=draw;}})()');
+  check('注入 GPU 实例分配失败后，播放器可读取绘制失败诊断',diagnostic?.includes('移动废片绘制失败'),diagnostic);
+  const recovered=await waitFor(()=>cdp.eval('window.__editor.playCtl.destructibleError===null'),{label:'下一正常 GPU 帧清除诊断'});
+  check('原绘制恢复后清除废片失败诊断',recovered);
   await shot(cdp,'after');
   const unchanged=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl;const b=c.fractureBatches[0];for(let i=0;i<20;i++)c.step();return c.fractureBatches[0]===b&&c.mobileDebrisStats.active===1;})()');
   check('固定步推进后废片保持静止',unchanged);

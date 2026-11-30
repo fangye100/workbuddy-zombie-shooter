@@ -280,7 +280,10 @@ export class PlayController {
       if (this.useMobileDebris) {
         this.mobileDebris = new MobileDebris(this.fractureRenderer, this.fractureIO,
           batches => this.renderer.core.preloadDynamicMeshes(batches));
-        void this.mobileDebris.preload(doc, graph);
+        const debris = this.mobileDebris;
+        void debris.preload(doc, graph).then(() => {
+          if (this.mobileDebris === debris) this.notify();
+        });
       }
       const binding = this.fractureBinding;
       if (binding) void binding.ready.then((ok) => {
@@ -340,8 +343,13 @@ export class PlayController {
 
   get mobileDebrisStats() { return this.mobileDebris?.stats ?? null; }
 
+  get preparingMobileDebris(): boolean { return this.mobileDebris?.preparing ?? false; }
+
   /** 场景物体破坏→碎裂表现失败诊断（null = 无失败）。 */
   get destructibleError(): string | null {
+    if (this.mobileDebris && this.renderer.core.dynamicBatchState(this.fractureBatches) === 'failed') {
+      return '移动废片绘制失败' + (this.renderer.core.dynamicError ? '：' + this.renderer.core.dynamicError : '');
+    }
     return this.lastDestructibleError;
   }
 
@@ -727,6 +735,7 @@ export class PlayController {
 
   /** 单步。只在暂停下有效（语义由 PlaySession 保证） */
   step(): void {
+    if (this.preparingMobileDebris) return;
     this.session.stepOnce();
     this.consumeDestructibleEvents();
     this.consumeDeathFractures();
@@ -809,6 +818,7 @@ export class PlayController {
 
   /** 每帧调用：推进固定步 → 同步实例数据 → 跟随相机。返回本帧走的步数 */
   update(dt: number): number {
+    if (this.preparingMobileDebris) return 0;
     const n = this.session.advance(dt);
     this.consumeDestructibleEvents();
     this.consumeDeathFractures();

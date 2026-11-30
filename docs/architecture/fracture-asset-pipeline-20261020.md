@@ -10,7 +10,7 @@ fracture-system-development-plan-20261020.md。
 
 在已登记的 [WU-06 测试场景](../../assets/scenes/sandbox/fracture-wu06.scene.json) 打开 Play，可用正式武器击破三个配有 P-01 的油桶。是否启用手机路径由设备标识决定，触屏桌面不会因此切档。P-01 的 `mobileDebris` 是可选 GUID/path，引用单个 [mobile-debris.glb](../../assets/fracture/p01-barrel/mobile-debris.glb)。三块装饰废片合成一个材质批次，共 60 个三角形、5,996 字节。桌面 12 块占 29,741,912 字节，其中 28,266,408 字节是重复内嵌的同一张 JPEG；手机碎片路径不读取这批 GLB。
 
-Play 开始预读、校验实际文件并上传；无配置、资源失败或触发时尚未就绪，就只隐藏已破坏的油桶，不延迟补播。首版只支持直立等比物体，废片保持到 Reset、Stop，或达到 16 组活动上限后被后来的废片替代。Reset 恢复完整物体并清空实例，Stop 释放 Play 期 GPU 资源。该路径的验收与历史实时物理要求分开，桌面实测不能当成手机帧率证据。
+Play 开始预读、校验实际文件并上传；等待完成前不推进游戏，最多等 5 秒。无配置或预载失败时，只隐藏已破坏的油桶；加载、超时及实际绘制失败都有诊断。首版只支持直立等比物体，废片保持到 Reset、Stop，或达到 16 组活动上限后被后来的废片替代。Reset 恢复完整物体并清空实例，Stop 释放 Play 期 GPU 资源。该路径的验收与历史实时物理要求分开，桌面实测不能当成手机帧率证据。
 
 重建单个手机资产：`node tools/fracture/build-barrel-mobile-debris.mjs`；改动资产后运行 `pnpm run scene:check`。
 

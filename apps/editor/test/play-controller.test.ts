@@ -114,7 +114,7 @@ function fakeRenderer(doc: SceneDocument | null) {
     // Play 期渲染侧 GPU 资源的释放入口（动态实例 buffer + 代理网格缓存）。
     // PlayController 必须把它登记进 PlaySession 的账目，否则账目显示 pending = 0
     // 而 GPU 上仍留着 Play 期分配物（PR #3 review）。
-    core: { releaseDynamicResources: vi.fn(), dynamicBatchState:vi.fn(()=>'ready'), releaseDynamicMeshesWithPrefix:vi.fn(), preloadDynamicMeshes:vi.fn(()=>true), dynamicError:null as string|null },
+    core: { releaseDynamicResources: vi.fn(), dynamicBatchState:vi.fn(():'pending'|'ready'|'failed'=>'ready'), releaseDynamicMeshesWithPrefix:vi.fn(), preloadDynamicMeshes:vi.fn(()=>true), dynamicError:null as string|null },
     read: () => ({ count: objects.length, names: objects.map((o) => o.name), visible: objects.map(o => o.visible), selectedIndex }),
   };
 }
@@ -985,7 +985,12 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
       for(let i=0;i<20;i++)ctl.update(1/30);
       expect(ctl.fractureBatches[0]).toBe(first);
       expect(ctl.mobileDebrisStats?.active).toBe(1);
-      expect(readBinary.mock.calls).toEqual([['assets/fracture/p01-barrel/mobile-debris.glb']]);
+      r.core.dynamicBatchState.mockReturnValue('failed');
+      r.core.dynamicError = 'instance allocation failed';
+      expect(ctl.destructibleError).toContain('instance allocation failed');
+      r.core.dynamicBatchState.mockReturnValue('ready');
+      expect(ctl.destructibleError).toBeNull();
+      expect(readBinary.mock.calls.map(args=>args[0])).toEqual(['assets/fracture/p01-barrel/mobile-debris.glb']);
       ctl.reset();
       expect(barrelVisible(ctl,r)).toBe(true);
       expect(ctl.fractureBatches).toEqual([]);
@@ -999,7 +1004,7 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
     expect(ctl.ledger.pending).toBe(0);
   });
 
-  it('手机预载尚未就绪的破坏不补播，损坏资产也不回退实时碎裂', async () => {
+  it('手机等待有界预载才推进，坏资产不回退实时碎裂', async () => {
     const base = realIO();
     let release!: () => void;
     const gate = new Promise<void>(r => {release=r;});
@@ -1008,17 +1013,44 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
     try {
       expect(ctl.start()).toBe(true);
       await vi.waitFor(() => expect(readBinary).toHaveBeenCalledTimes(1));
-      fire(ctl);
-      expect(barrelVisible(ctl,r)).toBe(false);
-      expect(ctl.destructibleError).toContain('未就绪');
+      const runtime = ctl.session.runtime!;
+      runtime.setAim(0,0);runtime.setFire(true);
+      for(let i=0;i<60;i++)expect(ctl.update(1/30)).toBe(0);
+      ctl.pause();ctl.step();
+      expect(ctl.tick).toBe(0);
+      expect(barrelVisible(ctl,r)).toBe(true);
+      expect(ctl.destructibleError).toBeNull();
       release();
       await vi.waitFor(() => expect(ctl.mobileDebrisStats?.pending).toBe(0));
       expect(ctl.fractureBatches).toEqual([]);
-      ctl.reset();fire(ctl);
+      fire(ctl);
+      expect(barrelVisible(ctl,r)).toBe(false);
       expect(ctl.destructibleError).toContain('sidecar 不匹配');
       expect(ctl.fracture).toBeNull();
       expect(r.core.preloadDynamicMeshes).not.toHaveBeenCalled();
     } finally {release();ctl.stop();}
+  });
+
+  it('手机预载挂起超过等待上限后仍可玩，迟到资源不会补播', async () => {
+    const base = realIO();
+    let release!: () => void;
+    const gate = new Promise<void>(r => {release=r;});
+    const readBinary = vi.fn(async (p:string) => {await gate;return base.readBinary(p);});
+    const {ctl,r} = make(sceneA(), { mobileDebris:true,fractureIO:{...base,readBinary} });
+    vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+    try {
+      expect(ctl.start()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(readBinary).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(ctl.preparingMobileDebris).toBe(false);
+      fire(ctl);
+      expect(ctl.destructibleError).toContain('超时');
+      expect(barrelVisible(ctl,r)).toBe(false);
+      release();await vi.advanceTimersByTimeAsync(1);
+      expect(ctl.fractureBatches).toEqual([]);
+      expect(r.core.preloadDynamicMeshes).not.toHaveBeenCalled();
+    } finally { release();ctl.stop();vi.useRealTimers(); }
   });
 
   // 六格矩阵：三种换代 × 迟到成功/失败，全部走真实消费者链路。

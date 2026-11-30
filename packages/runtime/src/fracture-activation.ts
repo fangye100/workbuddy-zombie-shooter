@@ -35,9 +35,9 @@ export function fractureAuthorDraft(value: unknown, baseline: FractureAsset): Fr
 /** 资产读取端口（宿主注入；编辑器/Preview/Play 各自实现 fs/devfs/内存）。 */
 export interface FractureAssetIO {
   /** 读 UTF-8 文本（profile/sidecar JSON）。 */
-  readText(path: string): Promise<string>;
+  readText(path: string, signal?: AbortSignal): Promise<string>;
   /** 读二进制（离线 convex GLB 点集等）。 */
-  readBinary(path: string): Promise<ArrayBuffer>;
+  readBinary(path: string, signal?: AbortSignal): Promise<ArrayBuffer>;
 }
 
 /** 准入/准备失败诊断（不静默；调用方可保留作者草稿/原表现保底）。 */
