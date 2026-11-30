@@ -25,6 +25,7 @@ type ReadyPart = {
   front: Frame | null;
   previous: Frame | null;
   staged: Frame | null;
+  launch: Frame | null;
   attemptedTick: number;
   attemptedEpoch: number;
 };
@@ -68,6 +69,7 @@ class LoosePart {
   private readonly floorY: number;
   private readonly heightCorrection: number;
   firstTick: number | null = null;
+  confirmed = false;
   readonly endTick: number;
 
   constructor(readonly ready: ReadyPart, readonly sample: Sample, readonly pose: PresentedNpcPose, shot: Shot,
@@ -159,7 +161,7 @@ export class NpcPartPlayback extends NpcPartSurfaces {
       contactBoxes: new Float32Array(MAX * 6) });
     const buffers: ReadyPart['buffers'] = [buffer(0), buffer(1)];
     this.ready.set(actor, { asset, topology, body, buffers, preloadStarted: false, slots: null,
-      front: null, previous: null, staged: null, attemptedTick: -1, attemptedEpoch: -1 });
+      front: null, previous: null, staged: null, launch: null, attemptedTick: -1, attemptedEpoch: -1 });
   }
 
   private preload(actor: ActorMesh, part: ReadyPart): void {
@@ -213,7 +215,7 @@ export class NpcPartPlayback extends NpcPartSurfaces {
     const pose = this.present(identity);
     if (!pose || this.loose.length >= MAX) return false;
     const ready = this.ready.get(pose.actor);
-    if (!ready?.slots?.every(slot => slot.valid()) || ready.asset !== this.asset(source) ||
+    if (!ready?.slots?.every(slot => slot.valid()) || ready.launch || ready.asset !== this.asset(source) ||
       ready.asset.chunk.chunkId !== config.chunkId) return false;
     const sample = this.poseGeometry(pose, ready.topology);
     if (!sample) return false;
@@ -224,17 +226,17 @@ export class NpcPartPlayback extends NpcPartSurfaces {
     return true;
   }
 
-  private cancelUnsubmitted(parts: LoosePart[]): void {
-    const cancelled = new Set(parts.filter(p => p.firstTick === null));
+  private cancelUnconfirmed(parts: LoosePart[]): void {
+    const cancelled = new Set(parts.filter(p => !p.confirmed));
     if (!cancelled.size) return;
     for (const part of cancelled) {
       this.presenting.delete(part);
-      part.settle(false);
+      part.settle('cancelled');
     }
     this.loose = this.loose.filter(part => !cancelled.has(part));
   }
 
-  /** An invalid frozen slot may cost the visual. It cannot reopen a committed part. */
+  /** A failed launch can reopen a provisional part. A confirmed part only loses its visual. */
   checkDraws(): void {
     for (const ready of this.ready.values()) {
       if (ready?.front && !ready.front.batch.prepared?.valid()) ready.front.batch.onPreparedFailure?.();
@@ -252,7 +254,7 @@ export class NpcPartPlayback extends NpcPartSurfaces {
     const index = ready.front?.batch.instanceSlot === 0 || (!ready.front && !ready.slots![0].valid()) ? 1 : 0;
     const batch = ready.buffers[index], slot = ready.slots![index];
     if (!slot.valid()) {
-      this.cancelUnsubmitted(parts);
+      this.cancelUnconfirmed(parts);
       return;
     }
     // Writing this slot replaces any prior visual it held.
@@ -260,33 +262,51 @@ export class NpcPartPlayback extends NpcPartSurfaces {
     batch.count = parts.length;
     parts.forEach((part, i) => part.write(batch, i, tick, step, true));
     batch.poseTransitions!.revision = this.epoch;
-    if (!slot.upload(batch)) {
-      this.cancelUnsubmitted(parts);
+    const receipt = slot.upload(batch);
+    if (!receipt) {
+      this.cancelUnconfirmed(parts);
       return;
     }
     const frame: Frame = { batch, tick, epoch: this.epoch, parts };
     ready.staged = frame;
     batch.prepared = {
       ...slot,
-      valid: () => slot.valid() && parts.every(p => p.firstTick !== null || this.living(p)),
+      valid: () => slot.valid() && parts.every(p => p.confirmed || (this.runtime.tick <= p.endTick && this.living(p))),
     };
     batch.onPreparedEncoded = () => {
       for (const part of parts) if (part.firstTick === null) this.presenting.add(part);
     };
     batch.onPreparedSubmitted = () => {
-      for (const part of parts) {
-        this.presenting.delete(part);
-        if (part.firstTick !== null) continue;
-        if (part.settle(true)) part.firstTick = this.runtime.tick;
-      }
       ready.previous = ready.front;
       ready.front = frame;
       ready.staged = null;
       delete batch.onPreparedEncoded;
       delete batch.onPreparedSubmitted;
+      const launching = parts.filter(p => !p.confirmed);
+      if (!launching.length) return;
+      for (const part of launching) {
+        if (part.settle('provisional')) part.firstTick = this.runtime.tick;
+      }
+      // Retain both the visible launch slot and the last good fallback while
+      // the receipt for this particular upload is pending.
+      ready.launch = frame;
+      void receipt.then(valid => {
+        if (this.closed || ready.launch !== frame) return;
+        if (!valid || !batch.prepared?.valid()) {
+          batch.onPreparedFailure?.();
+          return;
+        }
+        for (const part of launching) {
+          this.presenting.delete(part);
+          part.confirmed = part.firstTick !== null && part.settle('confirmed');
+        }
+        ready.launch = null;
+        if (launching.some(p => !p.confirmed)) batch.onPreparedFailure?.();
+      });
     };
     batch.onPreparedFailure = () => {
-      this.cancelUnsubmitted(parts);
+      this.cancelUnconfirmed(parts);
+      if (ready.launch === frame) ready.launch = null;
       if (ready.staged === frame) ready.staged = null;
       if (ready.front === frame) {
         ready.front = ready.previous;
@@ -306,16 +326,16 @@ export class NpcPartPlayback extends NpcPartSurfaces {
   batches(): CoreDynamicBatch[] {
     this.checkDraws();
     const { tick, fixedStep } = this.runtime;
-    this.cancelUnsubmitted(this.loose.filter(p => tick > p.endTick || !this.living(p)));
+    this.cancelUnconfirmed(this.loose.filter(p => tick > p.endTick || !this.living(p)));
     const active = this.loose.filter(p => tick <= p.endTick);
     if (active.length !== this.loose.length) { this.loose = active; this.epoch++; }
     const out: CoreDynamicBatch[] = [];
     for (const ready of this.ready.values()) {
       if (!ready?.slots) continue;
       const parts = this.loose.filter(p => p.ready === ready);
-      if (!parts.length) { ready.front = ready.previous = ready.staged = null; continue; }
+      if (!parts.length) { ready.front = ready.previous = ready.staged = ready.launch = null; continue; }
       this.front(ready);
-      if (!ready.staged && (ready.attemptedTick !== tick || ready.attemptedEpoch !== this.epoch)) {
+      if (!ready.staged && !ready.launch && (ready.attemptedTick !== tick || ready.attemptedEpoch !== this.epoch)) {
         this.stage(ready, parts, tick, fixedStep);
       }
       const batch = ready.staged?.batch ?? this.front(ready);

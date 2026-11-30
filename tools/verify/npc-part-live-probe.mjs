@@ -9,11 +9,14 @@ const { results, check, summary } = createRecorder();
 const mobile = has('mobile');
 const fault = arg('gpu-fault', '');
 const badReplay = has('bad-live-replay');
-const faults = ['allocation', 'validation', 'first-write', 'execute', 'replay-write', 'replay-execute', 'replay-validation'];
+const faults = ['allocation', 'validation', 'first-write', 'execute', 'first-late-validation',
+  'replay-write', 'replay-execute', 'replay-validation'];
 if ((fault && !faults.includes(fault)) || (badReplay && (mobile || fault))) {
   throw new Error('--gpu-fault 支持 ' + faults.join('、') + '。--bad-live-replay 单独在桌面运行。');
 }
 const failedPreload = fault === 'allocation' || fault === 'validation';
+const firstLate = fault === 'first-late-validation';
+const wholeDeath = badReplay || failedPreload || firstLate;
 const scene = 'assets/scenes/sandbox/fracture-wu07.scene.json';
 const outDir = path.resolve(arg('out', `.workbuddy/tmp/npc-part-live-${mobile ? 'mobile' : 'desktop'}`));
 const screen = arg('display-bounds', '').split(',').map(Number);
@@ -141,6 +144,16 @@ const installGpuObservation = `(mode=>{
       return {...slot,
         upload(b){
           const upload=()=>slot.upload(b);
+          if(mode==='first-late-validation') return patchOnce(d,'popErrorScope',(previous,self,args)=>{
+            const scope=previous.apply(self,args);
+            const gate=new Promise(resolve=>{state.releaseLaunchValidation=resolve;});
+            state.launchValidation={tick:e.playCtl.tick,slot:batch.instanceSlot};
+            return scope.then(async real=>{
+              state.launchValidation.nativeError=real?.message??null;
+              await gate;
+              return real??new GPUValidationError('audit: first snapshot upload validation');
+            });
+          },upload);
           if(mode==='first-write'||mode==='replay-write'&&replay()) return patchOnce(d.queue,'writeBuffer',fail,upload);
           if(mode==='replay-validation'&&replay()) return patchOnce(d,'popErrorScope',rejectScope,upload);
           return upload();
@@ -263,13 +276,17 @@ const summaryResult = await runGameProbe({
   }
   await playPaused(cdp);
   await cdp.eval(installReads);
-  requireCondition(await waitFor(() => cdp.eval('!window.__editor.playCtl.preparingMobileDebris'), { label: 'Play 预载完成' }), '移动预载超时');
-  await cdp.eval(`(()=>{
-    const c=window.__editor.playCtl;
-    c.session.setInput(0,1);
-    for(let i=0;i<18&&c.tick<18;i++)document.querySelector('#btn-step').click();
-    c.session.setInput(0,0);
-  })()`);
+  const enterRange = async () => {
+    requireCondition(await waitFor(() => cdp.eval('!window.__editor.playCtl.preparingMobileDebris'),
+      { label: 'Play 预载完成' }), '移动预载超时');
+    await cdp.eval(`(()=>{
+      const c=window.__editor.playCtl;
+      c.session.setInput(0,1);
+      for(let i=0;i<18&&c.tick<18;i++)document.querySelector('#btn-step').click();
+      c.session.setInput(0,0);
+    })()`);
+  };
+  await enterRange();
   const tick = n => cdp.eval(`(()=>{for(let i=0;i<${n};i++)document.querySelector('#btn-step').click()})()`);
   const ready = await waitFor(() => cdp.eval(badReplay
     ? 'window.__badReplayReads>0 && !!window.__partProbe.plan(null)'
@@ -341,11 +358,49 @@ const summaryResult = await runGameProbe({
         frames = await fireAndReadFirst(plan);
       }
     }
-    if (!failedPreload) {
+    if (firstLate) {
+      details.firstFrames = frames;
+      const first = frames[0], hit = first.direct.at(-1);
+      const attempt = await cdp.eval('window.__partGpu.launchValidation');
+      check('首发验证未回执时，真实伤害已扣 12 HP，首帧仍显示冻结姿态及切口阴影',
+        hit?.weaponId === 'pistol' && hit?.amount === 12 && first.npc?.hp === plan.n.hp - 12 &&
+        first.tick === hit.tick + 1 && first.tick === attempt?.tick && first.loose?.slot === attempt?.slot &&
+        first.loose?.firstTick === first.tick && first.loose?.sampleTick === plan.sample.tick &&
+        first.loose?.sampleIndex === plan.sample.poseIndex && first.loose?.sampleWeight === plan.sample.weight &&
+        first.loose?.root.every((v,i)=>Math.abs(v-plan.sample.position[i])<.00001) &&
+        (first.body?.flags & 4) && first.body?.stumpShadow && first.loose?.contactDrawn &&
+        frames.every(f=>!f.npc?.detachedPart && !f.direct.some(e=>e.detachedPart)));
+      await cdp.eval('window.__partGpu.releaseLaunchValidation()');
+      const restored = requireCondition(await waitFor(() => cdp.eval(`(()=>{
+        const f=window.__partProbe.frame();
+        return !f.loose&&!(f.body?.flags&4)&&f.drawErrors?.includes('audit: first snapshot upload validation')&&f;
+      })()`), { label: '首发写入拒绝后恢复完整前臂' }), '未观察到首发异步错误回滚');
+      const aimable = await cdp.eval(`window.__partProbe.nextArmShot(${hit.tick})`);
+      details.gpuFailure = { attempt: await cdp.eval('window.__partGpu.launchValidation'), restored, aimable };
+      check('晚到的首发拒绝重新开放原前臂命中，且保留原伤害和角色身份',
+        details.gpuFailure.attempt.nativeError === null && restored.npc?.hp === plan.n.hp - 12 &&
+        !restored.npc?.detachedPart && !restored.direct.some(e=>e.detachedPart) &&
+        aimable?.n.id === plan.n.id && aimable?.n.generation === plan.n.generation && aimable?.n.runId === plan.n.runId);
+      await capture(cdp, '02-late-validation-restored');
+      if (aimable) {
+        await cdp.eval(`window.__partProbe.fire(${JSON.stringify(aimable)})`);
+        await twoFrames(cdp);
+        const retry = details.gpuFailure.afterRetry = await cdp.eval('window.__partProbe.frame()');
+        const hitAgain = retry.direct.at(-1);
+        check('原手枪再次命中同一前臂，退役槽未触发新脱离',
+          hitAgain?.hitPart === 'arm-l-forearm' && hitAgain?.tick > hit.tick && hitAgain?.amount === 12 &&
+          retry.npc?.hp === restored.npc.hp - 12 && !retry.npc.detachedPart && !(retry.body?.flags & 4));
+      }
+    }
+    if (!wholeDeath) {
       details.firstFrames = frames;
       const first = details.first = frames[0];
       await capture(cdp, '03-detached-first-frame');
-      const detached = first.direct.filter(x=>x.detachedPart);
+      const confirmed = details.confirmed = requireCondition(await waitFor(() => cdp.eval(`(()=>{
+        const f=window.__partProbe.frame();
+        return f.npc?.detachedPart==='arm-l-forearm'&&f;
+      })()`), { label: '首发上传确认' }), '首发上传未确认');
+      const detached = confirmed.direct.filter(x=>x.detachedPart);
       check('原手枪非致死命中并只脱离一次', detached.length === 1 && detached[0].weaponId === 'pistol' &&
         detached[0].detachedPart === 'arm-l-forearm' && first.npc?.hp === plan.n.hp - 12, JSON.stringify(first.direct));
       check('命中后第一自然提交帧原子接管，保留出膛前的精确采样 tick、姿态和根变换',
@@ -426,22 +481,22 @@ const summaryResult = await runGameProbe({
     await cdp.eval('window.__partProbe.retreat(55)');
   }
   const dead = await cdp.eval('window.__partProbe.npc()==null');
-  check('脱离后原武器仍可击杀目标', dead);
+  check('正式武器仍可击杀目标', dead);
   if (dead && !mobile) {
     const chunks = await waitFor(async () => {
       await tick(1);
-      const expected = badReplay || failedPreload ? 10 : 9;
+      const expected = wholeDeath ? 10 : 9;
       return cdp.eval(`(()=>{const a=window.__editor.playCtl.fracture.runtime.active;
         return a.length>=${expected}?a.map(x=>x.handle.chunkId):null;})()`);
     }, { label: '桌面死亡碎裂接管', timeout: 10000 });
     details.deathChunks = chunks;
-    const expected = badReplay || failedPreload ? 10 : 9;
+    const expected = wholeDeath ? 10 : 9;
     check('桌面真实死亡碎裂数量唯一且前臂与脱离状态一致', chunks?.length === expected &&
       chunks.every(id=>typeof id==='string'&&id.length>0) && new Set(chunks).size === expected &&
-      chunks.includes('arm-l-forearm') === (badReplay || failedPreload));
+      chunks.includes('arm-l-forearm') === wholeDeath);
     if (badReplay) check('坏轨迹确实经过活体和死亡读取', (await cdp.eval('window.__badReplayReads')) >= 2);
   }
-  if (dead && mobile && !failedPreload) {
+  if (dead && mobile && !wholeDeath) {
     const tail = await cdp.eval(`(()=>{const c=window.__editor.playCtl,r=c.session.runtime;
       return c.fracture===null&&c.bridge.batches().some(b=>b.meshId==='actor:E-04')&&r.combatEvents.some(e=>e.type==='kill'&&e.defeated?.detachedPart==='arm-l-forearm');})()`);
     check('移动端保留原死亡动画批次且无实时碎裂', tail);
@@ -455,6 +510,15 @@ const summaryResult = await runGameProbe({
   check('Reset 换代并释放掉件资源', reset.changed && reset.count === 0 && !reset.ids.some(x=>x.startsWith('npc-part-live:')));
   if (!badReplay) check('Reset 保留同一 actor 材质且无掉件独立纹理', reset.material?.same &&
     reset.material.destroyed === 0 && reset.material.keys.join() === 'mesh:actor:E-04');
+  if (firstLate) {
+    await enterRange();
+    const next = details.afterReset = requireCondition(await waitFor(() => cdp.eval(`(()=>{
+      const f=window.__partProbe.frame();
+      return f.npc&&f.body?.geometryKey?.startsWith('npc-part-live:')&&f;
+    })()`), { label: 'Reset 后的新身份与完整角色绘制' }), 'Reset 后新角色未就绪');
+    check('Reset 后新身份保留完整前臂和原始生命值', next.npc.runId !== details.gpuFailure.restored.npc.runId &&
+      next.npc.hp === next.npc.maxHp && !next.npc.detachedPart && !(next.body.flags & 4) && !next.direct.length);
+  }
   details.stop = await stopProbe(cdp, check);
   if (!badReplay) {
     const stopMaterial = details.stopMaterial = await cdp.eval(`(()=>{

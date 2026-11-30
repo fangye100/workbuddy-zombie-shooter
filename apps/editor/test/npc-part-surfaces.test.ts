@@ -84,7 +84,9 @@ it('maps the same-source cap to the 27-bone Play palette and rejects the legacy 
   }
 }, 20000);
 
-it.each(['ready', 'preflight-pending', 'first-write', 'first-draw', 'submit-rejected'])('fires both formal pistol shots with a mixed palette pose and handles %s handoff', async mode => {
+it.each(['ready', 'preflight-pending', 'first-write', 'first-draw', 'submit-rejected',
+  'late-rejection', 'death-before-receipt', 'reset-before-receipt', 'stop-before-receipt',
+])('fires both formal pistol shots with a mixed palette pose and handles %s handoff', async mode => {
   const actor = await loadPlayActor();
   const { palette } = actor;
   const play = new PlaySession();
@@ -94,12 +96,16 @@ it.each(['ready', 'preflight-pending', 'first-write', 'first-draw', 'submit-reje
   bridge.attach(rt);
   let settleGpu!: (draw: SnapshotDrawSlot) => void;
   let rejectWrite = mode === 'first-write';
+  const holdReceipt = mode === 'late-rejection' || mode.endsWith('-before-receipt');
+  let resolveReceipt!: (accepted: boolean) => void;
+  const receipt = new Promise<boolean>(resolve => { resolveReceipt = resolve; });
   const pending = new Promise<SnapshotDrawSlot>(resolve => { settleGpu = resolve; });
-  const draw: SnapshotDrawSlot = { valid: () => true, draw: () => 1, upload: () => {
-    if (!rejectWrite) return true;
+  const upload = vi.fn(() => {
+    if (!rejectWrite) return holdReceipt ? receipt : Promise.resolve(true);
     rejectWrite = false;
-    return false;
-  } };
+    return null;
+  });
+  const draw: SnapshotDrawSlot = { valid: () => true, draw: () => 1, upload };
   const gpu = { hasSnapshotMaterial: () => true, preloadDynamicGeometry: vi.fn(async () => true), releaseDynamicOwner: vi.fn(),
     preloadSnapshotDraw: vi.fn<() => Promise<SnapshotDrawSlot>>()
       .mockReturnValueOnce(mode === 'preflight-pending' ? pending : Promise.resolve(draw)).mockResolvedValue(draw) };
@@ -163,7 +169,7 @@ it.each(['ready', 'preflight-pending', 'first-write', 'first-draw', 'submit-reje
   expect(getNpc().detachedPart).toBeUndefined();
   expect(partStillHit()).toBe('arm-l-forearm');
   expect(rt.combatEvents.at(-1)?.hitPart).toBe('arm-l-forearm');
-  if (mode !== 'ready') {
+  if (mode !== 'ready' && !holdReceipt) {
     if (mode === 'preflight-pending') {
       expect(firstFrame).toEqual([]);
       settleGpu(draw);
@@ -199,6 +205,7 @@ it.each(['ready', 'preflight-pending', 'first-write', 'first-draw', 'submit-reje
     const [retryBatch] = service.batches();
     retryBatch!.onPreparedEncoded!();
     retryBatch!.onPreparedSubmitted!();
+    await Promise.resolve();
     expect(getNpc().detachedPart).toBe('arm-l-forearm');
     expect(rt.combatEvents.filter(e => e.detachedPart)).toHaveLength(1);
     service.dispose(rt);
@@ -215,6 +222,57 @@ it.each(['ready', 'preflight-pending', 'first-write', 'first-draw', 'submit-reje
   expect(rt.lastShot!.tick + 1).toBe(rt.tick);
   expect(pose.tick).toBe(rt.lastShot!.tick);
   expect(partStillHit()).toBeUndefined();
+  expect(getNpc().detachedPart).toBeUndefined();
+  expect(rt.combatEvents.some(e => e.detachedPart)).toBe(false);
+  if (holdReceipt) {
+    play.stepOnce();
+    expect(service.batches()).toEqual([loose]);
+    expect(upload).toHaveBeenCalledTimes(1);
+    if (mode === 'reset-before-receipt') {
+      play.reset();
+      service.dispose(rt);
+      for (let i = 0; i < 18; i++) step();
+      const next = getNpc();
+      expect(next.runId).not.toBe(target.runId);
+      resolveReceipt(true);
+      await receipt;
+      expect(getNpc()).toMatchObject({ runId: next.runId, id: next.id, generation: next.generation, hp: next.hp });
+      expect(getNpc().detachedPart).toBeUndefined();
+      expect(rt.combatEvents.some(e => e.detachedPart)).toBe(false);
+      expect(service.batches()).toEqual([]);
+      return;
+    }
+    if (mode === 'stop-before-receipt') {
+      service.dispose(rt);
+      play.stop();
+      resolveReceipt(true);
+      await receipt;
+      expect(rt.combatEvents.some(e => e.detachedPart)).toBe(false);
+      expect(service.batches()).toEqual([]);
+      return;
+    }
+    if (mode === 'late-rejection') {
+      resolveReceipt(false);
+      await receipt;
+      expect(service.batches()).toEqual([]);
+      expect(partStillHit()).toBe('arm-l-forearm');
+      expect(getNpc().hp).toBe(target.hp - 12);
+      body.syncPartFlags!();
+      expect(body.instances[14]! & DYNAMIC_PART_DETACHED).toBe(0);
+    }
+    // Force the death boundary deterministically, including before a successful receipt.
+    rt.applyDamage(target.id, target.hp);
+    const defeated = rt.combatEvents.find(e => e.type === 'kill' && e.characterId === 'E-04')?.defeated;
+    expect(defeated).toMatchObject({ id: target.id, generation: target.generation, runId: target.runId });
+    expect(defeated?.detachedPart).toBeUndefined();
+    resolveReceipt(true);
+    await receipt;
+    expect(rt.combatEvents.some(e => e.detachedPart)).toBe(false);
+    expect(service.batches()).toEqual([]);
+    service.dispose(rt);
+    return;
+  }
+  await Promise.resolve();
   expect(rt.combatEvents.find(e => e.detachedPart)).toMatchObject({ weaponId: 'pistol', hpAfter: target.hp - 12 });
   expect(body.instances[14]! & DYNAMIC_PART_DETACHED).toBe(DYNAMIC_PART_DETACHED);
   expect(loose?.geometryKey).toBe(body.geometryKey);

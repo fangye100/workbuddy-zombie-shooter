@@ -103,8 +103,9 @@ describe('concrete ballistics and damage effects',()=>{
       },
       detach(_identity, _source, _config, _shot, settle) {
         admitted++;
-        cancel = () => settle(false);
-        return settle(true);
+        cancel = () => settle('cancelled');
+        expect(settle('provisional')).toBe(true);
+        return settle('confirmed');
       },
     });
     for (let i = 0; i < 25; i++) rt.step();

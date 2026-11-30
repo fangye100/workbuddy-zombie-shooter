@@ -282,7 +282,8 @@ export interface PreparedSnapshotDraw {
 }
 
 export interface SnapshotDrawSlot extends PreparedSnapshotDraw {
-  upload(batch: CoreDynamicBatch): boolean;
+  /** Null on synchronous failure. The receipt belongs to this slot and upload revision. */
+  upload(batch: CoreDynamicBatch): Promise<boolean> | null;
 }
 
 /** 一帧的全部 CPU 端 uniform 数据（调用方填好，本类只负责上传） */
@@ -946,7 +947,7 @@ export class RendererCore {
         upload: batch => {
           if (batch !== b || !valid() || !Number.isInteger(b.count) || b.count < 1 || b.count > capacity ||
             b.instances.length !== capacity * DYNAMIC_INSTANCE_FLOATS || b.rigid?.length !== capacity * RIGID_INSTANCE_FLOATS ||
-            b.poseTransitions?.data.byteLength !== poseBytes) return false;
+            b.poseTransitions?.data.byteLength !== poseBytes) return null;
           const sequence = ++upload;
           d.pushErrorScope('out-of-memory');
           d.pushErrorScope('validation');
@@ -958,15 +959,15 @@ export class RendererCore {
             d.queue.writeBuffer(indirect, 4, args, 1, 1);
             written = true;
           } catch (error) { this.recordDynamicFailure(b.meshId, error); }
-          // A late device error can retire this slot even after submission. It cannot
-          // retroactively undo a submitted frame; the owner handles loss of the visual.
-          void Promise.allSettled([d.popErrorScope(), d.popErrorScope()]).then(results => {
+          const receipt = Promise.allSettled([d.popErrorScope(), d.popErrorScope()]).then(results => {
+            if (upload !== sequence || !valid()) return false;
             const error = results.find(r => r.status === 'rejected' || r.value !== null);
-            if (!error || upload !== sequence || !valid()) return;
+            if (!error) return written;
             healthy = false;
             this.recordDynamicFailure(b.meshId, error.status === 'fulfilled' ? error.value?.message : error.reason);
+            return false;
           });
-          return written;
+          return written ? receipt : null;
         },
         draw: (pass, outline) => {
           const draw = outline ? outlined : plain;
