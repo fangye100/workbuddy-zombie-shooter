@@ -2,9 +2,9 @@ import { fractureEventKey, type FractureCompanion, type FractureEvent, type VfxP
 import type { VfxPass } from '@aether/render';
 import { readVfxAsset, readVfxTexture } from './vfx-assets';
 
-/** Play 和碎裂预览使用各自的原粒子池与 Pass。 */
+/** Play 和碎裂预览共用加载逻辑，各自拥有粒子池与 Pass。 */
 export class FractureCompanionVfx {
-  private readonly pending = new Set<symbol>();
+  private readonly pending = new Set<AbortController>();
 
   constructor(private readonly pool: VfxPool) {}
 
@@ -12,11 +12,11 @@ export class FractureCompanionVfx {
     diagnostic: (message: string) => void): Promise<void> {
     const label = `碎裂伴随 VFX ${companion.resource.path}/${companion.effectKey}`;
     if (this.pending.size >= 32) { diagnostic(label + '：加载预算已满'); return; }
-    const requestId = Symbol();
-    this.pending.add(requestId);
+    const controller = new AbortController(), {signal} = controller;
+    this.pending.add(controller);
     try {
-      const asset = await readVfxAsset(companion.resource);
-      if (!this.pending.has(requestId)) return;
+      const asset = await readVfxAsset(companion.resource, {signal});
+      if (signal.aborted) return;
       const effect = asset.effects[companion.effectKey];
       if (effect?.kind !== 'sprite' && effect?.kind !== 'impact' && effect?.kind !== 'muzzle') {
         throw new Error('需要 sprite、impact 或 muzzle 效果');
@@ -25,9 +25,9 @@ export class FractureCompanionVfx {
       if (effect.orientation === 'surface' && (!normal || Math.hypot(...normal) <= 1e-8)) {
         throw new Error('贴面效果缺少接触法线');
       }
-      const bitmap = await readVfxTexture(effect.texture);
+      const bitmap = await readVfxTexture(effect.texture, signal);
       try {
-        if (!this.pending.has(requestId)) return;
+        if (signal.aborted) return;
         if (bitmap.width % effect.frames !== 0) throw new Error('图集宽度与帧数不匹配');
         const pass = getPass();
         pass.addTexture(effect.texture.guid, bitmap);
@@ -40,11 +40,14 @@ export class FractureCompanionVfx {
         pass.instances = this.pool.active;
       } finally { bitmap.close(); }
     } catch (error) {
-      if (this.pending.has(requestId)) diagnostic(label + '：' + String(error));
+      if (!signal.aborted) diagnostic(label + '：' + String(error));
     } finally {
-      this.pending.delete(requestId);
+      this.pending.delete(controller);
     }
   }
 
-  clear(): void { this.pending.clear(); }
+  clear(): void {
+    // 如果解码尚不能中断，保留加载槽直到 finally，避免连续重置突破预算。
+    for (const controller of this.pending) controller.abort();
+  }
 }

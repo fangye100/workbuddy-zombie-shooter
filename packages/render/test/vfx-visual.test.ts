@@ -3,17 +3,23 @@ import type {VfxInstance} from '@aether/runtime';
 import {VfxPass} from '../src/vfx-pass';
 import {sampleVfxVisual} from '../src/vfx-visual';
 
-it('rotating a default surface emitter keeps the uploaded quad tangent and nonzero',()=>{
+function vfxDevice() {
  vi.stubGlobal('GPUBufferUsage',{UNIFORM:1,COPY_DST:2,STORAGE:4});
  vi.stubGlobal('GPUTextureUsage',{TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4});
  vi.stubGlobal('GPUShaderStage',{VERTEX:1,FRAGMENT:2});
  vi.stubGlobal('GPUColorWrite',{ALL:15,ALPHA:8});
- const create=()=>({}), upload=vi.fn();
+ const create=()=>({}), upload=vi.fn(), copy=vi.fn(), bind=vi.fn(create);
+ const destroyed=vi.fn();
  const device={
-  createBuffer:(d:GPUBufferDescriptor)=>d,createSampler:create,createBindGroupLayout:create,createPipelineLayout:create,
-  createShaderModule:create,createRenderPipeline:()=>({getBindGroupLayout:create}),createTexture:()=>({createView:create}),createBindGroup:create,
-  queue:{writeBuffer:upload,copyExternalImageToTexture:vi.fn()},
+  createBuffer:(d:GPUBufferDescriptor)=>({...d,destroy:vi.fn()}),createSampler:create,createBindGroupLayout:create,createPipelineLayout:create,
+  createShaderModule:create,createRenderPipeline:()=>({getBindGroupLayout:create}),createTexture:()=>({createView:create,destroy:destroyed}),createBindGroup:bind,
+  queue:{writeBuffer:upload,copyExternalImageToTexture:copy},
  } as unknown as GPUDevice;
+ return {device,upload,copy,bind,destroyed};
+}
+
+it('rotating a default surface emitter keeps the uploaded quad tangent and nonzero',()=>{
+ const {device,upload}=vfxDevice();
  const encoder={beginRenderPass:()=>({setPipeline:vi.fn(),setBindGroup:vi.fn(),draw:vi.fn(),end:vi.fn()})} as unknown as GPUCommandEncoder;
  try {
   const pass=new VfxPass(device);
@@ -28,6 +34,21 @@ it('rotating a default surface emitter keeps the uploaded quad tangent and nonze
   const right=data.slice(4,7),up=data.slice(8,11);
   expect(right[0]).toBeCloseTo(0);expect(up[0]).toBeCloseTo(0);
   expect(Math.abs(right[1]!*up[2]!-right[2]!*up[1]!)).toBeCloseTo(4);
+ } finally { vi.unstubAllGlobals(); }
+});
+
+it.each(['copy','bind'] as const)('cleans a texture when %s fails before ownership transfer, then accepts a retry',operation=>{
+ const ports=vfxDevice();
+ try {
+  const pass=new VfxPass(ports.device), bitmap={width:16,height:16} as ImageBitmap;
+  ports[operation].mockImplementationOnce(()=>{throw new Error('GPU texture setup failed');});
+  expect(()=>pass.addTexture('a',bitmap)).toThrow('GPU texture setup failed');
+  expect(ports.destroyed).toHaveBeenCalledOnce();
+  expect(pass.stats.textures).toBe(0);
+  pass.addTexture('a',bitmap);
+  expect(pass.stats.textures).toBe(1);
+  pass.destroy();
+  expect(ports.destroyed).toHaveBeenCalledTimes(2);
  } finally { vi.unstubAllGlobals(); }
 });
 it('flow curls continuously in simulation age, freezes without ticks and leaves original anchors/velocity intact',()=>{

@@ -65,12 +65,37 @@ it('节点图请求完成时保留尚未应用的参数输入和当前图', asyn
   expect(panel.render).not.toHaveBeenCalled();
 });
 
-it('旧贴图请求失败时继续绘制更新的预览', async () => {
-  const panel = Object.assign(Object.create(VfxPanel.prototype), {
+it.each(['参数表','节点图'])('%s 编辑后撤销到干净版本仍保留重做历史', async kind => {
+  const path='assets/vfx/new.vfx.json', graph=graphFixture();
+  const model=kind==='参数表' ? new VfxDocument('assets/vfx/old.vfx.json',resource) : new VfxGraphDocument('assets/vfx/old.vfx.json',graph);
+  const panel=Object.assign(Object.create(kind==='参数表'?VfxPanel.prototype:VfxGraphPanel.prototype),{
+    document:model,model,openGeneration:0,generation:0,formDirty:false,parameterDraft:false,port:{locked:()=>false},
+    preview:{stop:vi.fn()},stop:vi.fn(),
+  });
+  const disk=deferred<ReturnType<typeof read>>(), asset=deferred<VfxAsset>();
+  vi.mocked(readProjectFile).mockImplementation(p => p===path?disk.promise:Promise.resolve(read({guid:graph.id,kind:'vfx'})));
+  vi.mocked(readVfxAsset).mockReturnValue(asset.promise);
+  const opening=panel.open(path);
+  if(model instanceof VfxDocument)model.apply({...model.value,name:'新增编辑'});
+  else model.edit(next=>{next.name='新增编辑';});
+  model.undo();
+  expect(model.dirty).toBe(false);
+  disk.resolve(read(graph));asset.resolve({...resource,id:'as_other'});
+  await expect(opening).rejects.toThrow('草稿已保留');
+  expect(kind==='参数表'?panel.document:panel.model).toBe(model);
+  model.redo();expect(model.value.name).toBe('新增编辑');
+});
+
+function previewPanel() {
+  return Object.assign(Object.create(VfxPanel.prototype), {
     document:new VfxDocument('assets/vfx/current.vfx.json',resource), formDirty:false, generation:0,
     core:{device:{},vfx:null}, startPaused:{checked:false}, status:{textContent:''},
     ...Object.fromEntries(['pool','emitters','ribbonHistory','ribbonCycles','ribbonFinished','decals','decalStarted'].map(k=>[k,{clear:vi.fn()}])),
   });
+}
+
+it('旧贴图请求失败时继续绘制更新的预览', async () => {
+  const panel=previewPanel();
   const old = deferred<ImageBitmap>(), fresh = deferred<ImageBitmap>();
   vi.mocked(readVfxTexture).mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
   const first = panel.preview();
@@ -88,4 +113,13 @@ it('旧贴图请求失败时继续绘制更新的预览', async () => {
   expect(pass.destroy).not.toHaveBeenCalled();
   panel.stop();
   expect(pass.destroy).toHaveBeenCalledOnce();
+});
+
+it('普通预览尊重碎裂预览占用的绘制槽', async () => {
+  const panel=previewPanel(), fracturePass={destroy:vi.fn()};
+  panel.core.vfx=fracturePass;
+  await expect(panel.preview()).rejects.toThrow('占用 VFX Pass');
+  expect(panel.core.vfx).toBe(fracturePass);
+  expect(fracturePass.destroy).not.toHaveBeenCalled();
+  expect(readVfxTexture).not.toHaveBeenCalled();
 });

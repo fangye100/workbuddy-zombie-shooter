@@ -82,7 +82,7 @@ export class VfxPanel {
   private async run(fn:()=>unknown){try{await fn();}catch(e){this.status.textContent=String(e);} }
   private async open(path:string){
     if(this.document?.dirty || this.document?.busy || this.formDirty)throw new Error('资源有未保存修改或正在保存，请先完成当前编辑');
-    const generation=++this.openGeneration;
+    const generation=++this.openGeneration, document=this.document, revision=document?.revision;
     let asset:VfxAsset;
     try {
       if(!path.startsWith('assets/') && /^[a-zA-Z0-9_./-]+\.vfx\.json$/.test(path) && !path.startsWith('/') && path.split('/').every(s=>s && s!=='.' && s!=='..')){
@@ -96,7 +96,7 @@ export class VfxPanel {
       throw error;
     }
     if(generation!==this.openGeneration || this.port.locked())return;
-    if(this.document?.dirty || this.document?.busy || this.formDirty)throw new Error('读取期间当前资源已有修改，草稿已保留');
+    if(this.document!==document || document?.revision!==revision || document?.dirty || document?.busy || this.formDirty)throw new Error('读取期间当前资源已有修改，草稿已保留');
     this.stop();this.document=new VfxDocument(path,asset);this.path.value=path;this.kind.replaceChildren();for(const [key,e] of Object.entries(asset.effects))this.kind.add(new Option(`${e.kind} · ${key}`,key));this.fields();this.status.textContent=`已加载 VFX 源版本 ${asset.version} → 编辑版本 ${this.document.value.version}；仅保存时升级磁盘。参数保存与场景绑定分别管理`;
   }
   private fields(){const e=this.document?.value.effects[this.kind.value];if(!e)return;this.width.value=String(e.size[0]);this.height.value=String(e.size[1]);this.duration.value=String(e.duration);this.color.value=e.color;this.orientation.value=e.orientation??'camera';this.loop.checked=e.loop??false;this.backend.value=e.backend??'cpu';this.blend.value=e.blend;this.acceleration.value=JSON.stringify(e.emission?.acceleration??[0,0,0]);this.rate.value=String(e.emission?.rate??0);this.speed.value=String(e.emission?.speed??0);this.spread.value=String(e.emission?.spreadDeg??0);this.maxParticles.value=String(e.emission?.maxParticles??32);this.sizeCurve.value=e.sizeCurve?JSON.stringify(e.sizeCurve):'';this.colorCurve.value=e.colorCurve?JSON.stringify(e.colorCurve):'';this.alphaCurve.value=e.alphaCurve?JSON.stringify(e.alphaCurve):'';const ribbon=e.kind==='ribbon',decal=e.kind==='decal';this.decalDepth.value=String(e.decal?.depth??2);this.decalAngle.value=String(e.decal?.maxAngle??85);this.decalOffset.value=String(e.decal?.normalOffset??.002);for(const i of [this.decalDepth,this.decalAngle,this.decalOffset])i.disabled=!decal;this.ribbonMax.value=String(e.ribbon?.maxPoints??128);this.ribbonMin.value=String(e.ribbon?.minDistance??.025);this.ribbonBreak.value=String(e.ribbon?.breakDistance??2);this.ribbonUv.value=String(e.ribbon?.uvMetersPerTile??1);for(const input of [this.ribbonMax,this.ribbonMin,this.ribbonBreak,this.ribbonUv,this.ribbonNode])input.disabled=!ribbon;for(const input of [this.backend,this.orientation,this.rate,this.speed,this.spread,this.maxParticles,this.acceleration])input.disabled=ribbon || decal;this.height.disabled=this.loop.disabled=ribbon;this.softEnabled.checked=!!e.softParticle;this.softEnabled.disabled=ribbon || decal;this.softDistance.value=String(e.softParticle?.fadeDistance??.65);this.softBias.value=String(e.softParticle?.bias??.01);this.softDistance.disabled=this.softBias.disabled=ribbon || decal || !this.softEnabled.checked;this.flowStrength.value=String(e.flow?.strength??0);this.flowSpeed.value=String(e.flow?.speed??1);this.flowStrength.disabled=this.flowSpeed.disabled=e.kind!=='sprite';this.refreshRibbonNodes();this.formDirty=false;}
@@ -112,7 +112,10 @@ export class VfxPanel {
     if(!result.ok)throw new Error(result.error??'绑定失败');this.status.textContent='VFX 绑定已应用到场景，可撤销；请保存场景';
   }
   private async preview(){
-    if(!this.document)throw new Error('请先打开资源');if(this.formDirty)throw new Error('请先应用参数');this.stop();const generation=++this.generation;
+    if(!this.document)throw new Error('请先打开资源');if(this.formDirty)throw new Error('请先应用参数');
+    this.stop();
+    if(this.core.vfx)throw new Error('其他播放占用 VFX Pass，请先停止');
+    const generation=++this.generation;
     const asset=structuredClone(this.document.value),pass=new VfxPass(this.core.device);this.pass=pass;this.core.vfx=pass;
     try{for(const texture of new Map(Object.values(asset.effects).map(e=>[e.texture.guid,e.texture])).values()){
       const bitmap=await readVfxTexture(texture);try{if(generation!==this.generation)return;pass.addTexture(texture.guid,bitmap);}finally{bitmap.close();}}
