@@ -964,26 +964,29 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
     return i === null ? null : r.read().visible[i];
   };
 
-  it('手机在同一次破坏事实中切换为已预载的静态废片，保持玩法与 Reset/Stop', async () => {
+  it('手机同帧启动已预载爆炸动画，固定步采样，暂停不动且 Reset/Stop 清除', async () => {
     const base = realIO(), readBinary = vi.fn(base.readBinary);
     const {ctl,r} = make(sceneA(), { mobileDebris: true, fractureIO: {...base, readBinary} });
     try {
       expect(ctl.start()).toBe(true);
       await vi.waitFor(() => expect(ctl.mobileDebrisStats).toEqual({pending:0,ready:1,active:0}));
       expect(ctl.fracture).toBeNull();
-      expect(r.core.preloadStaticDynamicBatch).toHaveBeenCalledTimes(1);
+      expect(r.core.preloadStaticDynamicBatch).toHaveBeenCalledTimes(3);
       expect(ctl.fractureBatches).toEqual([]);
       fire(ctl);
       expect(barrelVisible(ctl,r)).toBe(false);
       expect(ctl.session.runtime!.collisionSnapshot().solids).not.toContain('nd_fr_barrel');
       expect(ctl.session.runtime!.collisionSnapshot().dynamicObstacles).not.toContain('nd_fr_barrel');
-      expect(ctl.fractureBatches).toHaveLength(1);
+      expect(ctl.fractureBatches).toHaveLength(3);
       const first = ctl.fractureBatches[0]!;
       expect(first.indexCount).toBe(60*3);
-      expect(first.instances[1]).toBeCloseTo(0,4);
+      expect(first.instances[1]).toBeCloseTo(0,4); // GLB 的第 0 帧已在默认几何位置。
       fire(ctl);
-      for(let i=0;i<20;i++)ctl.update(1/30);
+      ctl.pause();ctl.update(1);
       expect(ctl.fractureBatches[0]).toBe(first);
+      for(let i=0;i<5;i++)ctl.step();
+      expect(ctl.fractureBatches[0]!.instances[1]).not.toBeCloseTo(first.instances[1]!);
+      expect(ctl.fractureBatches[0]!.rigid?.[1]).not.toBeCloseTo(first.rigid![1]!);
       expect(ctl.mobileDebrisStats?.active).toBe(1);
       r.core.dynamicBatchState.mockReturnValue('failed');
       r.core.dynamicError = 'instance allocation failed';
@@ -996,8 +999,8 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
       expect(ctl.fractureBatches).toEqual([]);
       expect(ctl.session.runtime!.collisionSnapshot().solids).toContain('nd_fr_barrel');
       fire(ctl);
-      expect(ctl.fractureBatches).toHaveLength(1);
-      expect(r.core.preloadStaticDynamicBatch).toHaveBeenCalledTimes(1);
+      expect(ctl.fractureBatches).toHaveLength(3);
+      expect(r.core.preloadStaticDynamicBatch).toHaveBeenCalledTimes(3);
     } finally {ctl.stop();}
     expect(ctl.mobileDebrisStats).toBeNull();
     expect(ctl.fractureBatches).toEqual([]);

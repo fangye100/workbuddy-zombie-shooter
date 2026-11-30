@@ -3267,7 +3267,7 @@
         "assets",
         "offline-tools"
       ],
-      "read": "正式碎裂资产离线制作与数值验收；手机 P-01 同帧切换静态废片的制作、预算与失败行为",
+      "read": "正式碎裂资产制作与数值验收；P-01 手机爆炸动画的物理烘焙、Inspector 导出、回放预算与失败处理",
       "sourceRefs": [
         "asset-metadata",
         "scene-schema"

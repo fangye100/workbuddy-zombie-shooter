@@ -381,7 +381,7 @@ export class PlayController {
       }
       if (this.useMobileDebris) {
         if (firstBreak) {
-          const error = this.mobileDebris?.show(ev) ?? null;
+          const error = this.mobileDebris?.show(ev, this.session.tick) ?? null;
           this.lastDestructibleError = error ? nodeId + '：' + error : null;
         }
         continue;
@@ -588,7 +588,10 @@ export class PlayController {
 
   /** 把当前运行时状态同步成动态批次（large 读后端快照，small 读简化 sim）。 */
   private syncFractureBatches(): void {
-    if (this.useMobileDebris) return; // 只在物件切换/重置时重新打包静态批次。
+    if (this.useMobileDebris) {
+      this.mobileDebris?.sync(this.session.tick, this.session.fixedStep);
+      return;
+    }
     const binding = this.fractureBinding;
     // 后端未就绪（WASM 加载中）时没有可画的碎片；不要碰 runtime getter（它会抛）。
     if (binding === null || binding.backend() === null) {
@@ -839,7 +842,7 @@ export class PlayController {
       this.syncPlayCamera();
       this.syncFractureBatches();
     }
-    if (n === 0 && this.deathTakeovers.size > 0) this.syncFractureBatches();
+    if (n === 0 && (this.useMobileDebris || this.deathTakeovers.size > 0)) this.syncFractureBatches();
     if (this.session.state === 'playing') this.bodyIk?.sync(this.session.runtime);
     this.vfx.update(this.session);
     // 暂停只重建同一相位的装配请求；异步资产就绪与持握草稿预览不推进模拟/动画时钟。

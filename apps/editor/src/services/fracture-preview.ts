@@ -1,6 +1,6 @@
 import { SceneGraph, parseGlb, type FractureAsset, type SceneDocument } from '@aether/scene';
 import { bakeSkinVertices, paletteForNamedPose, poseIndexAt, VfxPass, type CoreDynamicBatch, type RendererCore } from '@aether/render';
-import { admitFractureProfile, attachFixedTick, bindFractureToPlay, createGlbConvexResolver, frozenFractureEvent,
+import { admitFractureProfile, attachFixedTick, bakeBarrelExplosion, bindFractureToPlay, createGlbConvexResolver, frozenFractureEvent,
   prepareFractureActivation, VfxPool, type FractureAssetIO, type FractureCompanion, type FractureEvent, type FracturePlayBinding } from '@aether/runtime';
 import { FractureCompanionVfx } from './fracture-companion-vfx';
 import { PlayFractureRenderer, basisFromQuat } from './fracture-renderer';
@@ -38,6 +38,18 @@ export class FracturePreview {
     return [...this.sourceBatches, ...(this.meshRenderer?.dynamicBatches ?? [])];
   }
   get resources(): FracturePlayBinding | null { return this.binding; }
+  get canBakeMobile(): boolean { return this.ready && this.profile?.kind === 'object' && !!this.profile.mobileDebris; }
+  /** 在当前碎裂作者会话中运行一次隔离的烘焙台，不推进原预览或改写场景。 */
+  async bakeMobileBarrel(spread: number, lift: number, spin: number): Promise<ArrayBuffer | null> {
+    if (!this.canBakeMobile || !this.source) throw new Error('请先启动配有移动爆炸动画的油桶预览');
+    const binding = this.generation, box = this.source.mesh.vertices;
+    const lo = [Infinity,Infinity,Infinity], hi = [-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<box.length;i+=15)for(let a=0;a<3;a++){
+      lo[a]=Math.min(lo[a]!,box[i+a]!);hi[a]=Math.max(hi[a]!,box[i+a]!);
+    }
+    const glb=await bakeBarrelExplosion(Math.max(hi[0]!-lo[0]!,hi[2]!-lo[2]!)/2,hi[1]!-lo[1]!,spread,lift,spin);
+    return binding === this.generation ? glb : null;
+  }
   bounds():{center:[number,number,number];radius:number}|null {
     const b=this.batches[0];if(!b?.rigid)return null;
     const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],r=b.rigid;

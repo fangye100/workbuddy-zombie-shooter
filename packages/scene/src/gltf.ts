@@ -44,6 +44,8 @@ export interface SubMeshRange {
   indexCount: number;
   /** mesh 节点稳定 ID：node.extras 里的字符串优先，缺省 auto-<nodeIndex>（同一文件重导恒定） */
   nodeId: string;
+  /** glTF 动画通道所指向的原始节点下标；-1 表示合成的网格实例。 */
+  nodeIndex?: number;
   /** 场景根 → 该节点的名字链（leaf 在最后）。反向匹配时从 leaf 往 root 比 */
   nodePath: string[];
   /** mesh 节点自身的名字（层级树显示用；与 sub-mesh 的显示名 name 不是一回事） */
@@ -98,8 +100,10 @@ export interface GltfResult {
    * 场景空间坐标，二者同空间，公式自洽（详见 renderer 的 updateSkinning）。
    */
   skeleton: SkeletonData | null;
-  /** 动画片段（skinned+animated 才有，否则空数组） */
+  /** 动画片段；通道也可以指向无蒙皮的普通网格节点。 */
   animations: AnimClip[];
+  /** Optional raw local matrices; requested by rigid animation consumers that validate the bind transform. */
+  nodeLocalMatrices?: Float32Array[];
 }
 
 /** 单根骨骼的本地变换（与 glTF node 的 T/R/S 同义；无 T/R/S 时为零向量/单位四元数） */
@@ -788,6 +792,7 @@ export interface ParseGlbOptions {
    * 局部坐标（例如碎裂 profile 的 pivot）对齐的调用方使用。
    */
   normalize?: boolean;
+  includeNodeMatrices?: boolean;
 }
 
 export function parseGlb(
@@ -844,6 +849,7 @@ export function parseGlb(
     col: Float32Array | null;
     ind: Uint32Array;
     nodeId: string;
+    nodeIndex: number;
     nodePath: string[];
     nodeName: string;
     primitiveKey: string;
@@ -972,6 +978,7 @@ export function parseGlb(
         col: rawCol,
         ind,
         nodeId: inst.nodeId,
+        nodeIndex: inst.nodeIndex,
         nodePath: inst.path,
         nodeName: inst.nodeName,
         primitiveKey,
@@ -1024,6 +1031,7 @@ export function parseGlb(
       indexStart: iOff,
       indexCount: c.ind.length,
       nodeId: c.nodeId,
+      nodeIndex: c.nodeIndex,
       nodePath: c.nodePath,
       nodeName: c.nodeName,
       primitiveKey: c.primitiveKey,
@@ -1261,7 +1269,7 @@ export function parseGlb(
     }
   }
 
-  // ---- 动画（skinned + animated 才有）----
+  // ---- 动画（骨骼或普通网格节点）----
   const animations: AnimClip[] = [];
   for (const a of json.animations ?? []) {
     const tracks: AnimTrack[] = [];
@@ -1305,5 +1313,6 @@ export function parseGlb(
     image,
     skeleton,
     animations,
+    ...(opts.includeNodeMatrices ? {nodeLocalMatrices:(json.nodes??[]).map(nodeMatrix)} : {}),
   };
 }

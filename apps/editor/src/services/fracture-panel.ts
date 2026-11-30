@@ -6,6 +6,7 @@ import { AuthorResourceDocument } from './author-resource-document';
 import { FracturePreview } from './fracture-preview';
 import { fractureAuthorDraft } from './fracture-author-draft';
 import { renamedResourcePath } from './resource-rename';
+import { downloadBlob } from './binding/binding-export';
 
 interface NodeDraft { baseline:string; initial:string; value:DestructibleComponent; dirty:boolean; }
 interface AssetDraft { document:AuthorResourceDocument<FractureAsset>; text:string; }
@@ -27,6 +28,8 @@ export class FracturePanel {
   private selected='';private lastExternal:string|null=null;private sceneKey='';private nodesKey='';private asset:AssetDraft|null=null;private openId=0;private resourceLoading=false;private applyingNode=0;private applyingAsset=0;private applySequence=0;private actionSequence=0;private contextRevision=0;private lastLocked=false;
   private readonly chunk=document.createElement('select');private readonly chunkClass=document.createElement('select');
   private readonly numeric=new Map<string,HTMLInputElement>();
+  private readonly bakeButton=document.createElement('button');
+  private bakingMobile=false;
   constructor(host:HTMLElement,readonly preview:FracturePreview,private readonly port:{
     document():SceneDocument|null;scenePath():string;selected():string|null;locked():boolean;
     edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;
@@ -74,6 +77,20 @@ export class FracturePanel {
     this.button('开始/重播碎裂预览',()=>this.startPreview());this.button('触发碎裂预览',()=>this.preview.trigger());
     this.button('聚焦碎裂预览',()=>{const bounds=this.preview.bounds();if(bounds)this.port.focus(bounds);});
     this.button('碎裂预览暂停/继续',()=>{this.preview.paused=!this.preview.paused;});this.button('碎裂预览单步',()=>this.preview.step());this.button('停止碎裂预览',()=>this.preview.stop());
+    const bakeFields=[['烘焙外抛力度',1.25],['烘焙向上速度',2.15],['烘焙翻滚速度',7]].map(([label,value])=>{
+      const input=document.createElement('input');input.type='number';input.min='0.01';input.step='.05';input.value=String(value);field(String(label),input);return input;
+    });
+    this.bakeButton.type='button';this.bakeButton.textContent='模拟并导出手机爆炸动画 GLB';this.bakeButton.disabled=true;
+    this.bakeButton.onclick=()=>void this.run(async()=>{
+      if(this.port.locked()||this.bakingMobile)return;
+      this.bakingMobile=true;
+      try {
+        const glb=await this.preview.bakeMobileBarrel(bakeFields[0]!.valueAsNumber,bakeFields[1]!.valueAsNumber,bakeFields[2]!.valueAsNumber);
+        if(!glb||this.port.locked())return;
+        downloadBlob('mobile-debris.glb',new Blob([glb],{type:'model/gltf-binary'}));
+        this.status.textContent='已导出爆炸动画 GLB；如需应用请替换配置中的资产并同步 sidecar';
+      } finally {this.bakingMobile=false;}
+    });this.form.append(this.bakeButton);
     this.status.setAttribute('role','status');this.root.append(this.form,this.status,this.stats);host.append(this.root);
     this.root.ontoggle=()=>{if(!this.root.open)this.stop();};
     void this.run(async()=>{const queue=['assets/fracture'];while(queue.length){const dir=queue.shift()!;for(const e of await listDir(dir)){const path=dir+'/'+e.name;if(e.kind==='dir')queue.push(path);else if(e.name.endsWith('.fracture.json'))this.resource.add(new Option(path,path));}}});
@@ -158,6 +175,7 @@ export class FracturePanel {
     const nodesKey=JSON.stringify(doc?.nodes.map(n=>[n.id,n.name]));if(nodesKey!==this.nodesKey){this.nodesKey=nodesKey;this.node.replaceChildren(...(doc?.nodes??[]).map(n=>new Option(n.name+' · '+n.id,n.id)));if(!doc?.nodes.some(n=>n.id===this.selected)){this.selected=doc?.nodes[0]?.id??'';this.fields();}}
     const selected=this.port.selected();if(selected && selected!==this.lastExternal && selected!==this.selected)this.select(selected);this.lastExternal=selected;
     const locked=this.port.locked();if(locked&&!this.lastLocked)this.stop();this.lastLocked=locked;this.form.disabled=locked;this.preview.update(dt);
+    this.bakeButton.disabled=locked||this.bakingMobile||!this.preview.canBakeMobile;
     const p=this.preview.snapshot();this.stats.textContent=`${p.ready?'预览已就绪':'预览已停止'} · ${p.paused?'暂停':'播放'} · tick ${p.tick}\n活动碎块 ${p.active}${p.diagnostic?'\n'+p.diagnostic:''}`;
   }
   stop(){this.openId++;this.resourceLoading=false;this.applyingNode=0;this.applyingAsset=0;this.contextRevision++;this.preview.stop();}

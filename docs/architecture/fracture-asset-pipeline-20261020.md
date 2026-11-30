@@ -4,15 +4,15 @@
 数据契约真源：packages/scene/src/fracture.ts（FRACTURE_VERSION=1）；开发总计划见
 fracture-system-development-plan-20261020.md。
 
-## 手机 P-01 油桶：同帧切换静态废片
+## 手机 P-01 油桶：离线物理烘焙，运行时播放动画
 
-手机 Play 不启动碎片物理，也不消费 NPC 碎裂请求，NPC 保持普通死亡动画。P-01 破坏成功时，原碰撞与导航状态照常更新；完整油桶在绘制废片的同一帧隐藏。废片直接放在原碰撞体底部，固定不动，无轨迹、贴图及碰撞。桌面继续使用原 12 块实时刚体和原 NPC 路径。
+制作时在碎裂编辑器里用 Rapier 模拟三片低模桶皮爆开、翻滚、反弹和落稳。以 120 Hz 求解、30 帧/秒采样位置和旋转，导出一个带 `explode` 动画的 GLB。碰撞面是制作台的水平地面，不把游戏场景墙体烘进动画。手机击破 P-01 时，同帧隐藏完整桶并从第 0 帧播放；只按 Play 时钟采样关键帧，不启动碎片物理。原玩法碰撞和导航照常更新，NPC 保持普通死亡动画。桌面继续使用原 12 块实时刚体和原 NPC 路径。
 
-在已登记的 [WU-06 测试场景](../../assets/scenes/sandbox/fracture-wu06.scene.json) 打开 Play，可用正式武器击破三个配有 P-01 的油桶。是否启用手机路径由设备标识决定，触屏桌面不会因此切档。P-01 的 `mobileDebris` 是可选 GUID/path，引用单个 [mobile-debris.glb](../../assets/fracture/p01-barrel/mobile-debris.glb)。三块装饰废片合成一个材质批次，共 60 个三角形、5,996 字节。桌面 12 块占 29,741,912 字节，其中 28,266,408 字节是重复内嵌的同一张 JPEG；手机碎片路径不读取这批 GLB。
+在已登记的 [WU-06 测试场景](../../assets/scenes/sandbox/fracture-wu06.scene.json) 用正式武器可击破三个 P-01 油桶。是否启用手机路径由设备标识决定。配方的 `mobileDebris` 是可选 GUID/path，引用 [mobile-debris.glb](../../assets/fracture/p01-barrel/mobile-debris.glb)：三块、180 个三角形、4.5 秒、18,904 字节，无贴图。桌面原 12 块 GLB 不进入手机碎片预载。
 
-Play 开始预读、校验实际文件并上传；等待完成前不推进游戏，最多等 5 秒。无配置或预载失败时，只隐藏已破坏的油桶；加载、超时及实际绘制失败都有诊断。首版只支持直立等比物体，废片保持到 Reset、Stop，或达到 16 组活动上限后被后来的废片替代。Reset 恢复完整物体并清空实例，Stop 释放 Play 期 GPU 资源。该路径的验收与历史实时物理要求分开，桌面实测不能当成手机帧率证据。
+Play 开始预读、校验并预建 GPU 资源，最多等 5 秒。无配置或预载失败时，只隐藏已破坏的油桶；加载、超时及绘制失败有诊断。首版支持直立等比油桶；平移、水平朝向及等比尺度来自破坏事件，地面高度取原碰撞体底部。暂停冻结动画，单步推进一帧；播完保持落点，到 Reset、Stop 或 16 组上限淘汰时清除。同一预制片段不会对实际墙体重新反弹。
 
-重建单个手机资产：`node tools/fracture/build-barrel-mobile-debris.mjs`；改动资产后运行 `pnpm run scene:check`。
+制作时在碎裂 Inspector 选中 P-01、打开配方、开始预览，调外抛力度、向上速度和翻滚速度，点击「模拟并导出手机爆炸动画 GLB」。该按钮只下载文件；应用自定义结果时替换配置引用的 GLB，并运行 `pnpm run scene:gen` 同步现有 sidecar。按默认配方重建可用 `node tools/fracture/build-barrel-mobile-debris.mjs`，它与 Inspector 调用同一制作函数；随后运行 `pnpm run scene:check`。
 
 ## 职责
 

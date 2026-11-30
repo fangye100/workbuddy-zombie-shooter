@@ -158,7 +158,7 @@ function slerp(
 }
 
 /** 采样一段轨道在 time 处的值；返回平铺数组（rotation=stride4，其余=stride3）与是否成功 */
-function sampleTrack(tr: AnimTrack, time: number): { value: number[]; ok: boolean } {
+export function sampleTrack(tr: AnimTrack, time: number): { value: number[]; ok: boolean } {
   const t = tr.times;
   const n = t.length;
   if (n === 0) return { value: [], ok: false };

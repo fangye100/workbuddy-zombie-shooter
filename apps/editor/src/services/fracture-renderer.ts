@@ -13,7 +13,7 @@
  */
 import type { CoreDynamicBatch } from '@aether/render';
 import { RIGID_INSTANCE_FLOATS, DYNAMIC_INSTANCE_FLOATS } from '@aether/render';
-import { MOBILE_DEBRIS_BUDGET, parseGlb } from '@aether/scene';
+import { mobileFractureMotion, parseGlb, type MobileFractureMotion } from '@aether/scene';
 import type { FractureAssetIO, FractureQuat, FractureRuntime, FractureVec3, RapierFractureBackend } from '@aether/runtime';
 
 export interface FractureRenderPose {
@@ -24,6 +24,7 @@ export interface FractureRenderPose {
   readonly pivot?: FractureVec3 | null;
   readonly fade?: number;
   readonly baked?: { key: string; vertices: Float32Array<ArrayBuffer> };
+  readonly piece?: string;
 }
 
 function* runtimePoses(runtime: FractureRuntime | null, backend: RapierFractureBackend | null): Iterable<FractureRenderPose> {
@@ -43,6 +44,7 @@ interface SubPart {
   /** 纯色材质（切口）的颜色；有贴图时为 null。 */
   tint: [number, number, number] | null;
   textured: boolean;
+  piece?: string;
 }
 
 interface MeshEntry {
@@ -60,6 +62,7 @@ interface MeshEntry {
   /** 含 mip 链的 GPU 驻留字节。 */
   textureResidentBytes: number;
   parts: SubPart[];
+  motion?: MobileFractureMotion;
 }
 
 /** RGBA8 基础级 + mip 链的驻留字节；与 createAlbedoTexture 的 mipLevelCount 一致。 */
@@ -160,18 +163,18 @@ export class PlayFractureRenderer {
     this.syncPoses(runtimePoses(runtime, backend));
   }
 
-  /** 静态废片在切换前预载；失败时不发起首次命中后的补读。 */
-  async preloadDebris(path: string, bytes: ArrayBuffer): Promise<boolean> {
-    if (this.disposed) return false;
+  /** 预载一次：共用 GLB 解析、几何与材质路径。 */
+  async preloadDebris(path: string, bytes: ArrayBuffer): Promise<MobileFractureMotion | null> {
+    if (this.disposed) return null;
     if (!this.meshes.has(path)) await this.loadMesh(path, bytes);
-    return !this.disposed && this.meshes.has(path);
+    return this.disposed ? null : this.meshes.get(path)?.motion ?? null;
   }
 
-  prepareDebris(path: string): CoreDynamicBatch | null {
+  prepareDebris(path: string, motion: MobileFractureMotion): CoreDynamicBatch[] {
     const visible = this.batches, { instances, triangles, instanceBytes } = this.stats;
     try {
-      this.syncPoses([{ path, position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: 1 }], false);
-      return this.batches[0] ?? null;
+      this.syncPoses(motion.pieces.map(({name})=>({ path, piece:name, position:[0,0,0], rotation:[0,0,0,1], scale:1 })), false);
+      return this.batches;
     } finally {
       this.batches = visible;
       Object.assign(this.stats, { instances, triangles, instanceBytes });
@@ -224,6 +227,7 @@ export class PlayFractureRenderer {
       // 逐子网格分组：同一 (meshId, 索引区间, 材质) 的实例合并进同一批，
       // 重复几何不会按实例数放大 draw。
       for (const part of entry.parts) {
+        if (chunk.piece !== undefined && part.piece !== chunk.piece) continue;
         const inst = new Float32Array(DYNAMIC_INSTANCE_FLOATS);
         inst[0] = px - ox; inst[1] = py - oy; inst[2] = pz - oz; inst[3] = 0;
         inst[4] = 1; inst[5] = 1; inst[6] = 1; inst[7] = 0;   // 基向量已含尺度，行内 scale 保持 1
@@ -240,7 +244,7 @@ export class PlayFractureRenderer {
             batch: {
               ...(this.opts.owner ? { owner: this.opts.owner } : {}),
               ...(!lazyLoad ? { preloadedStatic: true as const } : {}),
-              meshId: (this.opts.owner ? this.opts.owner + ':' : 'fracture:') + chunk.path + '#' + geometryKey,
+              meshId: (this.opts.owner ? this.opts.owner + ':' : 'fracture:') + chunk.path + '#' + geometryKey + (part.piece ? ':' + part.piece : ''),
               vertices,
               indices: entry.indices,
               skin: null,
@@ -366,11 +370,8 @@ export class PlayFractureRenderer {
     let albedo: ImageBitmap | null = null;
     try {
       const bytes = debrisBytes ?? await this.io.readBinary(path);
-      const parsed = parseGlb(bytes, null, 'auto', { normalize: false });
-      if (debrisBytes && (parsed.triangles < 1 || parsed.triangles > MOBILE_DEBRIS_BUDGET.triangles
-        || parsed.image !== null || parsed.skeleton !== null || parsed.animations.length !== 0
-        || parsed.subMeshes.length !== 1 || parsed.subMeshes[0]?.hasBaseColorTexture
-        || !parsed.mesh.vertices.every(Number.isFinite))) throw new Error('移动废片须为单批、无纹理和动画的低面数网格');
+      const parsed = parseGlb(bytes, null, 'auto', { normalize: false, includeNodeMatrices: !!debrisBytes });
+      const motion = debrisBytes ? mobileFractureMotion(parsed) : undefined;
       // 顶点保持资产原始坐标：pivot 由每个实例的平移补偿（见 sync），
       // 同一 GLB 的多个合法 pivot 因此共享同一份几何与同一个 GPU mesh。
       const verts = new Float32Array(parsed.mesh.vertices.length);
@@ -403,6 +404,7 @@ export class PlayFractureRenderer {
           indexStart: sm.indexStart,
           indexCount: sm.indexCount,
           textured: sm.hasBaseColorTexture,
+          ...(motion ? {piece:sm.nodeName} : {}),
           tint: sm.hasBaseColorTexture
             ? null
             : [f === null ? 1 : f[0], f === null ? 1 : f[1], f === null ? 1 : f[2]],
@@ -421,6 +423,7 @@ export class PlayFractureRenderer {
       const entry: MeshEntry = {
         vertices: verts, indices: parsed.mesh.indices, geometryKey, albedo, textureKey,
         textureFileBytes, textureUploadBytes, textureResidentBytes, parts,
+        ...(motion ? {motion} : {}),
       };
       this.meshes.set(path, entry);
       this.lastError = null;

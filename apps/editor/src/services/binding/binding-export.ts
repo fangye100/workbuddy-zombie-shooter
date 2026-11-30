@@ -49,7 +49,7 @@ import {
   mirrorSkinWeights,
   type SkinCylinderMap,
 } from './skin-proxy';
-import { decomposeMatrixToTrs } from '@aether/scene';
+import { assembleGlb, decomposeMatrixToTrs } from '@aether/scene';
 import { computeVolumetricWeights, type VolumetricOptions, type VolumetricStats } from './volumetric-skin';
 import type { WeightMode } from './binding-session';
 import { applyRigidRegions, type RigidSkinRegion } from './rigid-skin-regions';
@@ -692,39 +692,6 @@ function buildGlb(
   json.buffers = [{ byteLength: bin.byteLength }];
 
   return assembleGlb(json, bin);
-}
-
-/** 组装 GLB 容器：12B 头 + JSON chunk（空格补齐）+ BIN chunk（0 补齐） */
-function assembleGlb(json: unknown, bin: Uint8Array): ArrayBuffer {
-  const enc = new TextEncoder();
-  let jsonBytes = enc.encode(JSON.stringify(json));
-  const jPad = (4 - (jsonBytes.byteLength % 4)) % 4;
-  if (jPad > 0) {
-    const padded = new Uint8Array(jsonBytes.byteLength + jPad).fill(0x20);
-    padded.set(jsonBytes);
-    jsonBytes = padded;
-  }
-  const bPad = (4 - (bin.byteLength % 4)) % 4;
-  let binPadded = bin;
-  if (bPad > 0) {
-    binPadded = new Uint8Array(bin.byteLength + bPad);
-    binPadded.set(bin);
-  }
-
-  const total = 12 + 8 + jsonBytes.byteLength + 8 + binPadded.byteLength;
-  const out = new Uint8Array(total);
-  const dv = new DataView(out.buffer);
-  dv.setUint32(0, 0x46546c67, true); // 'glTF'
-  dv.setUint32(4, 2, true);
-  dv.setUint32(8, total, true);
-  dv.setUint32(12, jsonBytes.byteLength, true);
-  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
-  out.set(jsonBytes, 20);
-  const binAt = 20 + jsonBytes.byteLength;
-  dv.setUint32(binAt, binPadded.byteLength, true);
-  dv.setUint32(binAt + 4, 0x004e4942, true); // 'BIN\0'
-  out.set(binPadded, binAt + 8);
-  return out.buffer;
 }
 
 /** 触发浏览器下载 */

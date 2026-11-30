@@ -73,8 +73,8 @@ export interface FracturePlayback {
   companionVfx: { resource: AssetRef & { guid: string }; effectKey: string } | null;
 }
 
-/** 整组静态废片上限；小型无贴图 GLB，原点在完整对象碰撞盒底部。 */
-export const MOBILE_DEBRIS_BUDGET = { bytes: 32 * 1024, triangles: 256 } as const;
+/** 移动端刚体动画制品预算；GLB 原点在完整对象的碰撞体底部。 */
+export const MOBILE_DEBRIS_BUDGET = { bytes: 32 * 1024, triangles: 256, pieces: 4, frames: 151, durationSec: 5 } as const;
 
 export interface FractureAsset {
   version: number;
@@ -90,7 +90,7 @@ export interface FractureAsset {
   chunks: FractureChunk[];
   npc: FractureNpcAlignment | null;
   playback: FracturePlayback;
-  /** 缺省表示移动端不画废片；桌面继续走独立的碎块配方。 */
+  /** 可选的移动碎裂动画（小型 GLB，逐块位移和旋转），桌面继续走原配方。 */
   mobileDebris?: AssetRef & { guid: string };
 }
 

@@ -41,4 +41,6 @@ export * from './audio';
 export * from './vfx';
 export * from './vfx-graph';
 export * from './fracture';
+export * from './fracture-motion';
+export * from './glb-write';
 export * from './decals';
