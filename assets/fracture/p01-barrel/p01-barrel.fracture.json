@@ -572,5 +572,9 @@
     "lifetimeSec": 4,
     "fadeSec": 0.8,
     "companionVfx": null
+  },
+  "mobileDebris": {
+    "path": "assets/fracture/p01-barrel/mobile-debris.glb",
+    "guid": "as_p01debr"
   }
 }

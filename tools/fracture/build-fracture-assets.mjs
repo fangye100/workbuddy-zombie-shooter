@@ -21,7 +21,7 @@ const writeText = (file, text) => writeFileSync(file, text + NL);
 
 /** Merge-preserving sidecar: author fields survive rebuilds; only the source
  * digest and build record update; identity mismatch is an explicit error. */
-export function writeSidecar(absPath, kind, guid, buildRecord) {
+export function writeSidecar(absPath, kind, guid, buildRecord, builtBy = 'tools/fracture/build-fracture-assets.mjs') {
   const bytes = readFileSync(absPath);
   const metaPath = absPath + '.meta.json';
   let meta;
@@ -35,11 +35,14 @@ export function writeSidecar(absPath, kind, guid, buildRecord) {
       bindings: [], rig: null, animations: null, userData: {},
     };
   }
-  meta.sourceHash = 'sha256:' + sha256Hex(bytes);
-  meta.updatedAt = new Date().toISOString();
+  const sourceHash = 'sha256:' + sha256Hex(bytes);
+  if (meta.sourceHash !== sourceHash || !meta.updatedAt) meta.updatedAt = new Date().toISOString();
+  meta.sourceHash = sourceHash;
   meta.userData = { ...(meta.userData ?? {}) };
-  if (meta.userData.builtBy !== undefined || !meta.userData.reviewAuthor) meta.userData.builtBy = 'tools/fracture/build-fracture-assets.mjs';
-  meta.userData.fractureBuild = buildRecord;
+  if (buildRecord !== undefined) {
+    if (meta.userData.builtBy !== undefined || !meta.userData.reviewAuthor) meta.userData.builtBy = builtBy;
+    meta.userData.fractureBuild = buildRecord;
+  }
   writeText(metaPath, JSON.stringify(meta, null, 2));
 }
 
@@ -218,7 +221,13 @@ export async function buildBarrel(sourcePath, outDir) {
     npc: null,
     playback: { priority: 2, lifetimeSec: 4, fadeSec: 0.8, companionVfx: null },
   };
-  writeText(path.join(outDir, 'p01-barrel.fracture.json'), JSON.stringify(fracture, null, 2));
+  const profilePath = path.join(outDir, 'p01-barrel.fracture.json');
+  // 重做桌面网格时保留独立制作的移动废片引用。
+  if (existsSync(profilePath)) {
+    const previous = JSON.parse(readFileSync(profilePath, 'utf8'));
+    if (previous.mobileDebris) fracture.mobileDebris = previous.mobileDebris;
+  }
+  writeText(profilePath, JSON.stringify(fracture, null, 2));
   const recipe = { chunks: chunks.length, planes, densityKgPerM3: +densityKgPerM3.toFixed(3), totalVolume: +totalVolume.toFixed(6), chunkTriangles: stats.map(s => s.triangles), files: chunks.map(c => path.basename(c.file)) };
   writeFileSync('.workbuddy/tmp/wu02-fix/p01-build.json', JSON.stringify(recipe, null, 2) + NL);
   return recipe;

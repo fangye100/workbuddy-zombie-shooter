@@ -32,6 +32,7 @@ import {
 } from '@aether/runtime';
 import { createEditorFractureIO } from './fracture-io';
 import { PlayFractureRenderer } from './fracture-renderer';
+import { MobileDebris } from './mobile-debris';
 import {
   PlayCameraController,
   type ViewCameraControl,
@@ -51,6 +52,8 @@ import type {RuntimeDecals} from './runtime-decals';
 export interface PlayControllerOptions {
   /** 碎片资产 IO（默认走编辑器 /__fs/file；测试注入内存实现）。 */
   readonly fractureIO?: FractureAssetIO;
+  /** 手机 Play 只切换预载的静态废片，不启用实时碎片后端或 NPC 碎裂。 */
+  readonly mobileDebris?: boolean;
   weapons?: RuntimeWeapons;
   decals?:RuntimeDecals;
   bodyIk?: RuntimeBodyIk;
@@ -90,6 +93,8 @@ export class PlayController {
   private readonly fractureIO: FractureAssetIO;
   /** 碎片动态渲染装配（WU-05）：ActiveChunk → 原 CoreDynamicBatch。 */
   private fractureRenderer: PlayFractureRenderer | null = null;
+  private mobileDebris: MobileDebris | null = null;
+  private readonly useMobileDebris: boolean;
   /** 本 Play 内已破坏的稳定 NodeId（Reset/Stop 恢复完整显示）。 */
   private readonly brokenNodes = new Set<string>();
   private brokenMirrorsDirty = false;
@@ -131,6 +136,7 @@ export class PlayController {
         : new PlayCameraController(opts.viewCamera);
     this.worldPosOf = opts.worldPosOf ?? null;
     this.fractureIO = opts.fractureIO ?? createEditorFractureIO();
+    this.useMobileDebris = opts.mobileDebris ?? false;
     this.session = new PlaySession({
       seed: opts.seed ?? 1,
       capacity: opts.capacity ?? 512,
@@ -256,22 +262,29 @@ export class PlayController {
       // 单一账目项：只在首次装配时向 PlaySession 登记一次，回调释放"当前"绑定。
       // 这样 reset 换绑（旧代释放、新代接管）后 Stop 仍释放新绑定，
       // 也不会像之前那样每轮额外登记一项，把 pending 从 2/3 顶到 4/5。
-      this.fractureBinding = this.createFractureBinding(graph);
+      if (!this.useMobileDebris) this.fractureBinding = this.createFractureBinding(graph);
       // WU-05：碎片动态渲染装配。资源所有权仍在 renderer-core（Play 新分配由
       // PlaySession 账目在 Stop 时 releaseDynamicResources 统一 destroy）。
       this.renderer.core.resetDynamicDiagnostics?.();
       this.fractureRenderer?.dispose();
       this.fractureRenderer = new PlayFractureRenderer(this.fractureIO);
       this.session.registerResource('fracture-renderer', () => {
+        this.mobileDebris?.dispose();
+        this.mobileDebris = null;
         this.fractureRenderer?.dispose();
         this.fractureRenderer = null;
       });
       // 初始即开启的导航门（initialOpen:true）在运行时已处于开启姿态，而作者文档
       // 仍是关闭位置。binding ready 后、接受首个碎片 tick 前把当前门姿态灌进镜像，
       // 否则启动瞬间的静态可观察状态是错的（要等第一帧才纠正）。
-        const binding = this.fractureBinding;
-        void binding.ready.then((ok) => {
-          if (this.fractureBinding !== binding) return;
+      if (this.useMobileDebris) {
+        this.mobileDebris = new MobileDebris(this.fractureRenderer, this.fractureIO,
+          batches => this.renderer.core.preloadDynamicMeshes(batches));
+        void this.mobileDebris.preload(doc, graph);
+      }
+      const binding = this.fractureBinding;
+      if (binding) void binding.ready.then((ok) => {
+        if (this.fractureBinding !== binding) return;
         if (ok) this.syncGateMirrors();
       });
     }
@@ -325,6 +338,8 @@ export class PlayController {
     };
   }
 
+  get mobileDebrisStats() { return this.mobileDebris?.stats ?? null; }
+
   /** 场景物体破坏→碎裂表现失败诊断（null = 无失败）。 */
   get destructibleError(): string | null {
     return this.lastDestructibleError;
@@ -348,13 +363,21 @@ export class PlayController {
     for (const ev of queue) {
       if (ev.target.kind !== 'scene-object') continue;
       const nodeId = ev.target.nodeId;
+      const firstBreak = !this.brokenNodes.has(nodeId);
       // 表现切换先于后端就绪：玩法事实成立时完整对象必须立即不可见，且物理镜像同步移除。
-      if (!this.brokenNodes.has(nodeId)) {
+      if (firstBreak) {
         this.brokenNodes.add(nodeId);
-        this.brokenMirrorsDirty = true;
+        this.brokenMirrorsDirty = !this.useMobileDebris;
         const index = this.renderer.findObjectIndexByNodeId(nodeId);
         if (index !== null) this.renderer.setObjectVisible(index, false);
-        this.syncBrokenMirrors();
+        if (!this.useMobileDebris) this.syncBrokenMirrors();
+      }
+      if (this.useMobileDebris) {
+        if (firstBreak) {
+          const error = this.mobileDebris?.show(ev) ?? null;
+          this.lastDestructibleError = error ? nodeId + '：' + error : null;
+        }
+        continue;
       }
       if (binding?.failure) {
         this.brokenMirrorsDirty = false;
@@ -403,6 +426,7 @@ export class PlayController {
    * 任何失败（资产/姿态/后端）保留原死亡尾部，不回滚玩法事实。
    */
   private consumeDeathFractures(): void {
+    if (this.useMobileDebris) return;
     const rt = this.session.runtime;
     if (rt === null) return;
     const events = rt.combatEvents;
@@ -557,6 +581,7 @@ export class PlayController {
 
   /** 把当前运行时状态同步成动态批次（large 读后端快照，small 读简化 sim）。 */
   private syncFractureBatches(): void {
+    if (this.useMobileDebris) return; // 只在物件切换/重置时重新打包静态批次。
     const binding = this.fractureBinding;
     // 后端未就绪（WASM 加载中）时没有可画的碎片；不要碰 runtime getter（它会抛）。
     if (binding === null || binding.backend() === null) {
@@ -727,7 +752,8 @@ export class PlayController {
   reset(): void {
     // 碎片绑定按 Play 代数隔离：重跑先释放旧代（session 仍活着，Stop 账目不会替你收），
     // 再按当前场景重建，避免旧代碎片跨重跑残留。
-    this.rebuildFractureBinding();
+    if (this.useMobileDebris) this.mobileDebris?.reset();
+    else this.rebuildFractureBinding();
     this.session.reset();
     this.restoreBrokenNodes();
     this.decals?.start(this.session.runtime);

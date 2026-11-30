@@ -73,6 +73,9 @@ export interface FracturePlayback {
   companionVfx: { resource: AssetRef & { guid: string }; effectKey: string } | null;
 }
 
+/** 整组静态废片上限；小型无贴图 GLB，原点在完整对象碰撞盒底部。 */
+export const MOBILE_DEBRIS_BUDGET = { bytes: 32 * 1024, triangles: 256 } as const;
+
 export interface FractureAsset {
   version: number;
   /** 必须等于 sidecar `.meta.json` 的 guid（与 VFX 资产同约定）。 */
@@ -87,6 +90,8 @@ export interface FractureAsset {
   chunks: FractureChunk[];
   npc: FractureNpcAlignment | null;
   playback: FracturePlayback;
+  /** 缺省表示移动端不画废片；桌面继续走独立的碎块配方。 */
+  mobileDebris?: AssetRef & { guid: string };
 }
 
 const CHUNK_ID_RE = /^[a-z][a-z0-9-]{0,63}$/;
@@ -180,6 +185,9 @@ export function validateFractureAsset(value: unknown): string[] {
   if (a.npc !== null && a.npc !== undefined && !!a.npc && typeof a.npc === 'object' && !!a.npc.boneMap && typeof a.npc.boneMap === 'object' && !Array.isArray(a.npc.boneMap))
     for (const block of Object.keys(a.npc.boneMap)) if (!seen.has(block)) errors.push(`骨骼映射指向不存在的碎块：${block}`);
   if (!validPlayback(a.playback)) errors.push('Fracture 播放策略非法（优先级/寿命/淡出/伴随 VFX）');
+  if (a.mobileDebris !== undefined && (a.kind !== 'object' || !validAssetGuidRef(a.mobileDebris)
+    || !a.mobileDebris.path.endsWith('.glb') || a.mobileDebris.sub !== undefined))
+    errors.push('移动废片必须是物体专用、带 GUID 的整组 GLB');
   return errors;
 }
 
@@ -198,6 +206,7 @@ export function fractureAssetRefs(asset: FractureAsset): Array<AssetRef & { guid
     if (chunk.proxy.shape.type === 'convex') refs.push(chunk.proxy.shape.mesh);
   }
   if (asset.playback.companionVfx) refs.push(asset.playback.companionVfx.resource);
+  if (asset.mobileDebris) refs.push(asset.mobileDebris);
   return refs;
 }
 

@@ -839,6 +839,11 @@ export class RendererCore {
     if (batches.some(b=>this.dynamicBatchResults.get(b.meshId)==='failed')) return 'failed';
     return batches.length>0 && batches.every(b=>this.dynamicBatchResults.get(b.meshId)==='ready') ? 'ready' : 'pending';
   }
+
+  /** 只准备共享网格与材质，不提交可见实例；仍由原 Play GPU owner 释放。 */
+  preloadDynamicMeshes(batches: readonly CoreDynamicBatch[]): boolean {
+    return batches.length > 0 && batches.every(b => this.dynamicMesh(b) !== null && this.materialFor(b) !== null);
+  }
   /** 当前仍处于失败状态的网格诊断（无失败为 null）。 */
   /** 本会话累计的 GPU 网格构建失败次数（诊断观察；成功不归零）。 */
   dynamicFailureCount = 0;

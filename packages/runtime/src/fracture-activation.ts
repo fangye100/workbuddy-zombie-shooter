@@ -317,15 +317,15 @@ function prepareConvexProxyPoints(input: unknown, pivot: FractureVec3): Float32A
   return pts;
 }
 
-/** 当前profile、草稿和全部引用准入。Apply/Preview/Play共用，不分配GPU/物理资源。 */
-export async function admitFractureProfile(ref:{readonly path:string;readonly guid:string},io:FractureAssetIO,draftProfile?:FractureAsset,resolveConvexPoints?:ConvexPointsResolver):Promise<
-  {readonly ok:true;readonly profile:FractureAsset;readonly binaries:Map<string,ArrayBuffer>|undefined;readonly convexPoints:Map<string,Float32Array>}|{readonly ok:false;readonly failure:FractureAdmissionFailure}> {
+/** 只读取配方身份；移动废片不需要桌面碎块/代理的 GLB。 */
+export async function readAcceptedFractureProfile(ref:{readonly path:string;readonly guid:string},io:FractureAssetIO):Promise<
+  {readonly ok:true;readonly profile:FractureAsset}|{readonly ok:false;readonly failure:FractureAdmissionFailure}> {
   let raw:unknown;
   try{raw=JSON.parse(await io.readText(ref.path));}
   catch(error){return {ok:false,failure:{stage:'profile-read',detail:'profile 读取失败：'+String(error)}};}
   const errors=validateFractureAsset(raw);
   if(errors.length)return {ok:false,failure:{stage:'profile-validate',detail:errors.join('；')}};
-  let profile=migrateFractureAsset(raw);
+  const profile=migrateFractureAsset(raw);
   let meta:AssetMeta;
   try{meta=JSON.parse(await io.readText(ref.path+'.meta.json')) as AssetMeta;}
   catch(error){return {ok:false,failure:{stage:'sidecar-read',detail:'sidecar 读取失败：'+String(error)}};}
@@ -334,10 +334,18 @@ export async function admitFractureProfile(ref:{readonly path:string;readonly gu
   if(meta.kind!=='fracture')return {ok:false,failure:{stage:'identity',detail:'sidecar kind='+meta.kind+'，应为 fracture'}};
   if(ref.guid!==profile.id||profile.id!==meta.guid)return {ok:false,failure:{stage:'identity',detail:'GUID 不一致：event='+ref.guid+' profile='+profile.id+' sidecar='+meta.guid}};
   if(profile.status!=='accepted'||meta.userData?.status==='quarantined')return {ok:false,failure:{stage:'quarantined',detail:ref.path+' 当前profile/sidecar被隔离'}};
-  const diskProfile=profile;
+  return {ok:true,profile};
+}
+
+/** 当前profile、草稿和全部引用准入。Apply/Preview/Play共用，不分配GPU/物理资源。 */
+export async function admitFractureProfile(ref:{readonly path:string;readonly guid:string},io:FractureAssetIO,draftProfile?:FractureAsset,resolveConvexPoints?:ConvexPointsResolver):Promise<
+  {readonly ok:true;readonly profile:FractureAsset;readonly binaries:Map<string,ArrayBuffer>|undefined;readonly convexPoints:Map<string,Float32Array>}|{readonly ok:false;readonly failure:FractureAdmissionFailure}> {
+  const disk=await readAcceptedFractureProfile(ref,io);
+  if(!disk.ok)return disk;
+  const diskProfile=disk.profile;
   const draftErrors=draftProfile?validateFractureAsset(draftProfile):[];
   if(draftErrors.length)return {ok:false,failure:{stage:'profile-validate',detail:draftErrors.join('；')}};
-  profile=draftProfile?migrateFractureAsset(draftProfile):diskProfile;
+  let profile=draftProfile?migrateFractureAsset(draftProfile):diskProfile;
   if(profile.id!==diskProfile.id||profile.kind!==diskProfile.kind)return {ok:false,failure:{stage:'identity',detail:'草稿与当前磁盘的GUID/kind不一致'}};
   if(profile.status!=='accepted')return {ok:false,failure:{stage:'quarantined',detail:ref.path+' 草稿被隔离'}};
   if(draftProfile){

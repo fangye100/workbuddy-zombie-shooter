@@ -114,7 +114,7 @@ function fakeRenderer(doc: SceneDocument | null) {
     // Play 期渲染侧 GPU 资源的释放入口（动态实例 buffer + 代理网格缓存）。
     // PlayController 必须把它登记进 PlaySession 的账目，否则账目显示 pending = 0
     // 而 GPU 上仍留着 Play 期分配物（PR #3 review）。
-    core: { releaseDynamicResources: vi.fn(), dynamicBatchState:vi.fn(()=>'ready'), releaseDynamicMeshesWithPrefix:vi.fn(), dynamicError:null as string|null },
+    core: { releaseDynamicResources: vi.fn(), dynamicBatchState:vi.fn(()=>'ready'), releaseDynamicMeshesWithPrefix:vi.fn(), preloadDynamicMeshes:vi.fn(()=>true), dynamicError:null as string|null },
     read: () => ({ count: objects.length, names: objects.map((o) => o.name), visible: objects.map(o => o.visible), selectedIndex }),
   };
 }
@@ -140,12 +140,13 @@ const scene = (): SceneDocument => {
 
 function make(
   doc: SceneDocument | null = scene(),
-  opts: { viewCamera?: ViewCameraControl; worldPosOf?: WorldPosOf; fractureIO?: FractureAssetIO } = {},
+  opts: { viewCamera?: ViewCameraControl; worldPosOf?: WorldPosOf; fractureIO?: FractureAssetIO; mobileDebris?: boolean } = {},
 ) {
   const r = fakeRenderer(doc);
   const b = fakeBridge();
   const ctl = new PlayController(r as unknown as LabRenderer, b as unknown as RuntimeBridge, {
     seed: 3,
+    mobileDebris: opts.mobileDebris ?? false,
     ...(opts.viewCamera !== undefined ? { viewCamera: opts.viewCamera } : {}),
     ...(opts.worldPosOf !== undefined ? { worldPosOf: opts.worldPosOf } : {}),
     ...(opts.fractureIO !== undefined ? { fractureIO: opts.fractureIO } : {}),
@@ -962,6 +963,63 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
     const i = r.read().visible.length > 0 ? (r as unknown as { findObjectIndexByNodeId(id: string): number | null }).findObjectIndexByNodeId('nd_fr_barrel') : null;
     return i === null ? null : r.read().visible[i];
   };
+
+  it('手机在同一次破坏事实中切换为已预载的静态废片，保持玩法与 Reset/Stop', async () => {
+    const base = realIO(), readBinary = vi.fn(base.readBinary);
+    const {ctl,r} = make(sceneA(), { mobileDebris: true, fractureIO: {...base, readBinary} });
+    try {
+      expect(ctl.start()).toBe(true);
+      await vi.waitFor(() => expect(ctl.mobileDebrisStats).toEqual({pending:0,ready:1,active:0}));
+      expect(ctl.fracture).toBeNull();
+      expect(r.core.preloadDynamicMeshes).toHaveBeenCalledTimes(1);
+      expect(ctl.fractureBatches).toEqual([]);
+      fire(ctl);
+      expect(barrelVisible(ctl,r)).toBe(false);
+      expect(ctl.session.runtime!.collisionSnapshot().solids).not.toContain('nd_fr_barrel');
+      expect(ctl.session.runtime!.collisionSnapshot().dynamicObstacles).not.toContain('nd_fr_barrel');
+      expect(ctl.fractureBatches).toHaveLength(1);
+      const first = ctl.fractureBatches[0]!;
+      expect(first.indexCount).toBe(60*3);
+      expect(first.instances[1]).toBeCloseTo(0,4);
+      fire(ctl);
+      for(let i=0;i<20;i++)ctl.update(1/30);
+      expect(ctl.fractureBatches[0]).toBe(first);
+      expect(ctl.mobileDebrisStats?.active).toBe(1);
+      expect(readBinary.mock.calls).toEqual([['assets/fracture/p01-barrel/mobile-debris.glb']]);
+      ctl.reset();
+      expect(barrelVisible(ctl,r)).toBe(true);
+      expect(ctl.fractureBatches).toEqual([]);
+      expect(ctl.session.runtime!.collisionSnapshot().solids).toContain('nd_fr_barrel');
+      fire(ctl);
+      expect(ctl.fractureBatches).toHaveLength(1);
+      expect(r.core.preloadDynamicMeshes).toHaveBeenCalledTimes(1);
+    } finally {ctl.stop();}
+    expect(ctl.mobileDebrisStats).toBeNull();
+    expect(ctl.fractureBatches).toEqual([]);
+    expect(ctl.ledger.pending).toBe(0);
+  });
+
+  it('手机预载尚未就绪的破坏不补播，损坏资产也不回退实时碎裂', async () => {
+    const base = realIO();
+    let release!: () => void;
+    const gate = new Promise<void>(r => {release=r;});
+    const readBinary = vi.fn(async (p:string) => { await gate; const b=await base.readBinary(p);new Uint8Array(b)[0]=0;return b; });
+    const {ctl,r} = make(sceneA(), { mobileDebris: true, fractureIO: {...base, readBinary} });
+    try {
+      expect(ctl.start()).toBe(true);
+      await vi.waitFor(() => expect(readBinary).toHaveBeenCalledTimes(1));
+      fire(ctl);
+      expect(barrelVisible(ctl,r)).toBe(false);
+      expect(ctl.destructibleError).toContain('未就绪');
+      release();
+      await vi.waitFor(() => expect(ctl.mobileDebrisStats?.pending).toBe(0));
+      expect(ctl.fractureBatches).toEqual([]);
+      ctl.reset();fire(ctl);
+      expect(ctl.destructibleError).toContain('sidecar 不匹配');
+      expect(ctl.fracture).toBeNull();
+      expect(r.core.preloadDynamicMeshes).not.toHaveBeenCalled();
+    } finally {release();ctl.stop();}
+  });
 
   // 六格矩阵：三种换代 × 迟到成功/失败，全部走真实消费者链路。
   for (const action of ['reset', 'stop-newplay', 'scene-change'] as const) {

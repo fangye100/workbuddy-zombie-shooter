@@ -70,6 +70,7 @@ export function rewriteResourcePaths(json, kind, rewrite, maxSceneVersion) {
       else unsupported(chunk?.proxy?.shape, 'fracture.proxy.shape');
     }
     ref(json.playback?.companionVfx?.resource);
+    ref(json.mobileDebris);
     unsupported(json.npc, 'fracture.npc');
   } else if (kind === 'meta') {
     for (const binding of json.bindings ?? []) for (const primitive of binding.prims ?? []) material(primitive.material);

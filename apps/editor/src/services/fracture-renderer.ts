@@ -13,8 +13,29 @@
  */
 import type { CoreDynamicBatch } from '@aether/render';
 import { RIGID_INSTANCE_FLOATS, DYNAMIC_INSTANCE_FLOATS } from '@aether/render';
-import { parseGlb } from '@aether/scene';
-import type { FractureAssetIO, FractureRuntime, RapierFractureBackend } from '@aether/runtime';
+import { MOBILE_DEBRIS_BUDGET, parseGlb } from '@aether/scene';
+import type { FractureAssetIO, FractureQuat, FractureRuntime, FractureVec3, RapierFractureBackend } from '@aether/runtime';
+
+export interface FractureRenderPose {
+  readonly path: string;
+  readonly position: FractureVec3;
+  readonly rotation: FractureQuat;
+  readonly scale: number;
+  readonly pivot?: FractureVec3 | null;
+  readonly fade?: number;
+  readonly baked?: { key: string; vertices: Float32Array<ArrayBuffer> };
+}
+
+function* runtimePoses(runtime: FractureRuntime | null, backend: RapierFractureBackend | null): Iterable<FractureRenderPose> {
+  for (const chunk of runtime?.active ?? []) {
+    if (chunk.expired) continue;
+    const pose = chunk.layer === 'rigid' ? backend?.snapshot(chunk.handle) : chunk.sim;
+    if (!pose) continue;
+    yield { path: chunk.mesh.path, position: pose.position, rotation: pose.rotation, scale: chunk.worldScale,
+      pivot: chunk.pivot, fade: chunk.fade,
+      ...(chunk.bakedVertices ? { baked: { key: chunk.handle.key, vertices: chunk.bakedVertices } } : {}) };
+  }
+}
 
 interface SubPart {
   indexStart: number;
@@ -136,14 +157,33 @@ export class PlayFractureRenderer {
    * large 读真实后端当前 snapshot，small 读正式简化状态——同帧画面与物理一致。
    */
   sync(runtime: FractureRuntime | null, backend: RapierFractureBackend | null): void {
+    this.syncPoses(runtimePoses(runtime, backend));
+  }
+
+  /** 静态废片在切换前预载；失败时不发起首次命中后的补读。 */
+  async preloadDebris(path: string, bytes: ArrayBuffer): Promise<boolean> {
+    if (this.disposed) return false;
+    if (!this.meshes.has(path)) await this.loadMesh(path, bytes);
+    return !this.disposed && this.meshes.has(path);
+  }
+
+  prepareDebris(path: string, upload: (batches: readonly CoreDynamicBatch[]) => boolean): boolean {
+    const visible = this.batches, { instances, triangles, instanceBytes } = this.stats;
+    try {
+      this.syncPoses([{ path, position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: 1 }], false);
+      return upload(this.batches);
+    } finally {
+      this.batches = visible;
+      Object.assign(this.stats, { instances, triangles, instanceBytes });
+    }
+  }
+
+  syncPoses(active: Iterable<FractureRenderPose>, lazyLoad = true): void {
     if (this.disposed) return;
     this.batches = [];
     this.stats.instances = 0;
     this.stats.triangles = 0;
     this.stats.instanceBytes = 0;
-    if (runtime === null) return;
-    const active = runtime.active;
-    if (active.length === 0) return;
     const groups = new Map<string, {
       batch: CoreDynamicBatch;
       instRows: Float32Array[];
@@ -154,41 +194,25 @@ export class PlayFractureRenderer {
     }>();
 
     for (const chunk of active) {
-      if (chunk.expired) continue;
-      if (!this.meshes.has(chunk.mesh.path) && !this.pending.has(chunk.mesh.path)) {
-        // 首次出现（或上次失败）：异步加载；失败后 2s 内不重复轰炸，之后可重试。
-        const waitUntil = this.retryAt.get(chunk.mesh.path) ?? 0;
-        if (Date.now() >= waitUntil) this.loadMesh(chunk.mesh.path);
+      if (!this.meshes.has(chunk.path) && !this.pending.has(chunk.path)) {
+        const waitUntil = this.retryAt.get(chunk.path) ?? 0;
+        if (lazyLoad && Date.now() >= waitUntil) void this.loadMesh(chunk.path);
         continue;
       }
-      const entry = this.meshes.get(chunk.mesh.path) ?? null;
+      const entry = this.meshes.get(chunk.path) ?? null;
       if (entry === null) continue;
-      const vertices = chunk.bakedVertices ?? entry.vertices;
-      const geometryKey = entry.geometryKey + (chunk.bakedVertices ? ':pose:' + chunk.handle.key : '');
-      if (chunk.bakedVertices && !this.bakedUploads.has(chunk.bakedVertices)) {
-        this.bakedUploads.add(chunk.bakedVertices);
+      const vertices = chunk.baked?.vertices ?? entry.vertices;
+      const geometryKey = entry.geometryKey + (chunk.baked ? ':pose:' + chunk.baked.key : '');
+      if (chunk.baked && !this.bakedUploads.has(chunk.baked.vertices)) {
+        this.bakedUploads.add(chunk.baked.vertices);
         this.stats.geometryBytes += vertices.byteLength + entry.indices.byteLength + vertices.length / 15 * 24;
       }
 
-      // 位置/姿态：rigid 用真实后端快照，simplified 用正式 sim
-      let px: number, py: number, pz: number;
-      let q: readonly [number, number, number, number];
-      if (chunk.layer === 'rigid') {
-        const snap = backend?.snapshot(chunk.handle) ?? null;
-        if (snap === null) continue;
-        px = snap.position[0]; py = snap.position[1]; pz = snap.position[2];
-        q = snap.rotation;
-      } else if (chunk.sim !== null) {
-        px = chunk.sim.position[0]; py = chunk.sim.position[1]; pz = chunk.sim.position[2];
-        q = chunk.sim.rotation;
-      } else {
-        continue;
-      }
-
+      const [px, py, pz] = chunk.position;
       const rigid = new Float32Array(RIGID_INSTANCE_FLOATS);
-      basisFromQuat(q, chunk.worldScale, rigid, 0);
+      basisFromQuat(chunk.rotation, chunk.scale, rigid, 0);
       // 逐实例淡出：运行时在寿命末尾给出 fade(0..1)，写到基向量 m0.w（shader 读它做 alpha）。
-      const alpha = Math.max(0, Math.min(1, 1 - chunk.fade));
+      const alpha = Math.max(0, Math.min(1, 1 - (chunk.fade ?? 0)));
       rigid[3] = alpha;
       // 几何保持资产原始坐标；用实例平移补偿本块的合法 pivot：
       // world = R·(raw - pivot) + position = R·raw + (position - R·pivot)。
@@ -209,13 +233,13 @@ export class PlayFractureRenderer {
         inst[16] = 1; inst[17] = 0; inst[18] = 0; inst[19] = 0;
 
         const texKey = part.textured ? entry.textureKey : null;
-        const key = chunk.mesh.path + '#' + geometryKey + '|' + part.indexStart + '|' + part.indexCount + '|' + (part.textured ? 't' : 's');
+        const key = chunk.path + '#' + geometryKey + '|' + part.indexStart + '|' + part.indexCount + '|' + (part.textured ? 't' : 's');
         const hit = groups.get(key);
         if (hit === undefined) {
           groups.set(key, {
             batch: {
               ...(this.opts.owner ? { owner: this.opts.owner } : {}),
-              meshId: (this.opts.owner ? this.opts.owner + ':' : 'fracture:') + chunk.mesh.path + '#' + geometryKey,
+              meshId: (this.opts.owner ? this.opts.owner + ':' : 'fracture:') + chunk.path + '#' + geometryKey,
               vertices,
               indices: entry.indices,
               skin: null,
@@ -333,91 +357,93 @@ export class PlayFractureRenderer {
     this.stats.instanceBytes = 0;
   }
 
-  private loadMesh(path: string): void {
+  private async loadMesh(path: string, debrisBytes?: ArrayBuffer): Promise<void> {
     const gen = this.generation;
     const token = ++this.pendingSeq;
     this.pending.add(path);
     this.pendingToken.set(path, token);
-    void (async (): Promise<void> => {
-      let albedo: ImageBitmap | null = null;
-      try {
-        const bytes = await this.io.readBinary(path);
-        const parsed = parseGlb(bytes, null, 'auto', { normalize: false });
-        // 顶点保持资产原始坐标：pivot 由每个实例的平移补偿（见 sync），
-        // 同一 GLB 的多个合法 pivot 因此共享同一份几何与同一个 GPU mesh。
-        const verts = new Float32Array(parsed.mesh.vertices.length);
-        verts.set(parsed.mesh.vertices);
-        const count = Math.floor(verts.length / 15);
-        // 几何身份：同一路径在 Reset/换代后可能读到新字节，GPU 缓存不能按 path 复用旧顶点。
-        const geoBytes = new Uint8Array(verts.byteLength + parsed.mesh.indices.byteLength);
-        geoBytes.set(new Uint8Array(verts.buffer, verts.byteOffset, verts.byteLength), 0);
-        geoBytes.set(new Uint8Array(parsed.mesh.indices.buffer, parsed.mesh.indices.byteOffset,
-          parsed.mesh.indices.byteLength), verts.byteLength);
-        const geoDigest = await crypto.subtle.digest('SHA-256', geoBytes);
-        const geometryKey = Array.from(new Uint8Array(geoDigest).slice(0, 8),
-          (b) => b.toString(16).padStart(2, '0')).join('');
-        let textureKey: string | null = null;
-        let textureFileBytes = 0, textureUploadBytes = 0, textureResidentBytes = 0;
-        if (parsed.image !== null && typeof createImageBitmap === 'function') {
-          const imgBuf = await parsed.image.arrayBuffer();
-          textureFileBytes = imgBuf.byteLength;
-          const digest = await crypto.subtle.digest('SHA-256', imgBuf);
-          textureKey = (this.opts.owner ? this.opts.owner + ':' : '') + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-          // 解码失败必须走统一失败路径（诊断 + 可重试），不能静默退化成白材质。
-          albedo = await createImageBitmap(parsed.image);
-          // 上传只提交基础级；mip 链由 GPU 生成并常驻。两者都按 RGBA8 计。
-          textureUploadBytes = albedo.width * albedo.height * 4;
-          textureResidentBytes = mipChainBytes(albedo.width, albedo.height);
-        }
-        const parts: SubPart[] = parsed.subMeshes.map((sm) => {
-          const f = sm.baseColorFactor;
-          return {
-            indexStart: sm.indexStart,
-            indexCount: sm.indexCount,
-            textured: sm.hasBaseColorTexture,
-            tint: sm.hasBaseColorTexture
-              ? null
-              : [f === null ? 1 : f[0], f === null ? 1 : f[1], f === null ? 1 : f[2]],
-          };
-        });
-        // 声明了 baseColorTexture 却没有可用内嵌图像（或当前环境不能解码）：
-        // 必须走统一失败/重试路径，不能静默退化成白色材质。
-        if (parts.some((p) => p.textured) && albedo === null) {
-          throw new Error('baseColorTexture 缺少可用内嵌图像或当前环境无法解码贴图');
-        }
-        // Stop/换代之后才完成的读取：丢弃结果、关闭 bitmap，不写回缓存/统计。
-        if (this.disposed || gen !== this.generation) {
-          albedo?.close();
-          return;
-        }
-        const entry: MeshEntry = {
-          vertices: verts, indices: parsed.mesh.indices, geometryKey, albedo, textureKey,
-          textureFileBytes, textureUploadBytes, textureResidentBytes, parts,
-        };
-        this.meshes.set(path, entry);
-        this.lastError = null;
-        this.retryAt.delete(path);
-        this.stats.meshes++;
-        // 本次播放新增到 GPU 的几何字节（顶点 + 索引 + 全零 skin slot 24B/顶点）。
-        // 贴图字节在 sync 里按内容身份去重后计入，避免同图重复统计。
-        this.stats.geometryBytes += verts.byteLength + parsed.mesh.indices.byteLength + count * 24;
-        this.stats.uploadBytes = this.stats.geometryBytes + this.stats.textureUploadBytes;
-        this.stats.residentBytes = this.stats.geometryBytes + this.stats.textureResidentBytes;
-      } catch (e) {
-        albedo?.close();
-        if (this.disposed || gen !== this.generation) return;
-        // 失败要可诊断且可重试：记录原因并从缓存移除，下一次 sync 会重新尝试。
-        this.lastError = path + '：' + (e instanceof Error ? e.message : String(e));
-        this.meshes.delete(path);
-        this.retryAt.set(path, Date.now() + this.retryDelayMs);
-      } finally {
-        // 只有仍由本次读取持有该 path 的 pending 时才删除；旧代完成不能删掉
-        // 新代同路径的 pending（否则会触发第三次读取并污染统计）。
-        if (this.pendingToken.get(path) === token) {
-          this.pendingToken.delete(path);
-          this.pending.delete(path);
-        }
+    let albedo: ImageBitmap | null = null;
+    try {
+      const bytes = debrisBytes ?? await this.io.readBinary(path);
+      const parsed = parseGlb(bytes, null, 'auto', { normalize: false });
+      if (debrisBytes && (parsed.triangles < 1 || parsed.triangles > MOBILE_DEBRIS_BUDGET.triangles
+        || parsed.image !== null || parsed.skeleton !== null || parsed.animations.length !== 0
+        || parsed.subMeshes.length !== 1 || parsed.subMeshes[0]?.hasBaseColorTexture
+        || !parsed.mesh.vertices.every(Number.isFinite))) throw new Error('移动废片须为单批、无纹理和动画的低面数网格');
+      // 顶点保持资产原始坐标：pivot 由每个实例的平移补偿（见 sync），
+      // 同一 GLB 的多个合法 pivot 因此共享同一份几何与同一个 GPU mesh。
+      const verts = new Float32Array(parsed.mesh.vertices.length);
+      verts.set(parsed.mesh.vertices);
+      const count = Math.floor(verts.length / 15);
+      // 几何身份：同一路径在 Reset/换代后可能读到新字节，GPU 缓存不能按 path 复用旧顶点。
+      const geoBytes = new Uint8Array(verts.byteLength + parsed.mesh.indices.byteLength);
+      geoBytes.set(new Uint8Array(verts.buffer, verts.byteOffset, verts.byteLength), 0);
+      geoBytes.set(new Uint8Array(parsed.mesh.indices.buffer, parsed.mesh.indices.byteOffset,
+        parsed.mesh.indices.byteLength), verts.byteLength);
+      const geoDigest = await crypto.subtle.digest('SHA-256', geoBytes);
+      const geometryKey = Array.from(new Uint8Array(geoDigest).slice(0, 8),
+        (b) => b.toString(16).padStart(2, '0')).join('');
+      let textureKey: string | null = null;
+      let textureFileBytes = 0, textureUploadBytes = 0, textureResidentBytes = 0;
+      if (parsed.image !== null && typeof createImageBitmap === 'function') {
+        const imgBuf = await parsed.image.arrayBuffer();
+        textureFileBytes = imgBuf.byteLength;
+        const digest = await crypto.subtle.digest('SHA-256', imgBuf);
+        textureKey = (this.opts.owner ? this.opts.owner + ':' : '') + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+        // 解码失败必须走统一失败路径（诊断 + 可重试），不能静默退化成白材质。
+        albedo = await createImageBitmap(parsed.image);
+        // 上传只提交基础级；mip 链由 GPU 生成并常驻。两者都按 RGBA8 计。
+        textureUploadBytes = albedo.width * albedo.height * 4;
+        textureResidentBytes = mipChainBytes(albedo.width, albedo.height);
       }
-    })();
+      const parts: SubPart[] = parsed.subMeshes.map((sm) => {
+        const f = sm.baseColorFactor;
+        return {
+          indexStart: sm.indexStart,
+          indexCount: sm.indexCount,
+          textured: sm.hasBaseColorTexture,
+          tint: sm.hasBaseColorTexture
+            ? null
+            : [f === null ? 1 : f[0], f === null ? 1 : f[1], f === null ? 1 : f[2]],
+        };
+      });
+      // 声明了 baseColorTexture 却没有可用内嵌图像（或当前环境不能解码）：
+      // 必须走统一失败/重试路径，不能静默退化成白色材质。
+      if (parts.some((p) => p.textured) && albedo === null) {
+        throw new Error('baseColorTexture 缺少可用内嵌图像或当前环境无法解码贴图');
+      }
+      // Stop/换代之后才完成的读取：丢弃结果、关闭 bitmap，不写回缓存/统计。
+      if (this.disposed || gen !== this.generation) {
+        albedo?.close();
+        return;
+      }
+      const entry: MeshEntry = {
+        vertices: verts, indices: parsed.mesh.indices, geometryKey, albedo, textureKey,
+        textureFileBytes, textureUploadBytes, textureResidentBytes, parts,
+      };
+      this.meshes.set(path, entry);
+      this.lastError = null;
+      this.retryAt.delete(path);
+      this.stats.meshes++;
+      // 本次播放新增到 GPU 的几何字节（顶点 + 索引 + 全零 skin slot 24B/顶点）。
+      // 贴图字节在 sync 里按内容身份去重后计入，避免同图重复统计。
+      this.stats.geometryBytes += verts.byteLength + parsed.mesh.indices.byteLength + count * 24;
+      this.stats.uploadBytes = this.stats.geometryBytes + this.stats.textureUploadBytes;
+      this.stats.residentBytes = this.stats.geometryBytes + this.stats.textureResidentBytes;
+    } catch (e) {
+      albedo?.close();
+      if (this.disposed || gen !== this.generation) return;
+      // 失败要可诊断且可重试：记录原因并从缓存移除，下一次 sync 会重新尝试。
+      this.lastError = path + '：' + (e instanceof Error ? e.message : String(e));
+      this.meshes.delete(path);
+      this.retryAt.set(path, Date.now() + this.retryDelayMs);
+    } finally {
+      // 只有仍由本次读取持有该 path 的 pending 时才删除；旧代完成不能删掉
+      // 新代同路径的 pending（否则会触发第三次读取并污染统计）。
+      if (this.pendingToken.get(path) === token) {
+        this.pendingToken.delete(path);
+        this.pending.delete(path);
+      }
+    }
   }
 }

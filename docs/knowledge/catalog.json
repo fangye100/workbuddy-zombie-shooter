@@ -3267,7 +3267,7 @@
         "assets",
         "offline-tools"
       ],
-      "read": "正式碎裂资产（P-01 油桶/E-04 盾卫）离线制作与数值验收链、可重建步骤、失败行为与边界",
+      "read": "正式碎裂资产离线制作与数值验收；手机 P-01 同帧切换静态废片的制作、预算与失败行为",
       "sourceRefs": [
         "asset-metadata",
         "scene-schema"

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_p01debr",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "p01-barrel",
+    "file": "mobile-debris.glb",
+    "builtBy": "tools/fracture/build-barrel-mobile-debris.mjs",
+    "fractureBuild": {
+      "pieces": 3,
+      "triangles": 60
+    }
+  },
+  "updatedAt": "2026-11-30T12:44:34.438Z",
+  "sourceHash": "sha256:f2400dc7becca80caa2a011fe8e8b7a51316348e5e34c7f6f8c34d217465d84e"
+}

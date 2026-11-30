@@ -51,6 +51,7 @@ export async function runGameProbe(options,scenario) {
     appUrl.searchParams.set('scene',scene);
     ({chrome,cdp,ws}=await launchEditorSession({chromePath,cdpPort,headed,appUrl:appUrl.href,
       windowSize:options.windowSize??'1600,1000',windowPosition:options.windowPosition??null,ignoreCertificateErrors:false,setupTimeoutMs:20000}));
+    await options.beforeNavigation?.(cdp);
     await cdp.send('Page.navigate',{url:appUrl.href});
     await waitForEditorReady(cdp,{expectedScene:scene});
     await normalizeEditorState(cdp);

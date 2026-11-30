@@ -1,0 +1,78 @@
+/** Headed 硬件 GPU：用移动 UA 走正式 Play 入口，注入原武器瞄准/开火状态。 */
+import fs from 'node:fs';
+import path from 'node:path';
+import {createRecorder, makeArgParser, waitFor} from './editor-smoke-lib.mjs';
+import {runGameProbe, playPaused, stopProbe, navigateProbeScene} from './game-probe-lib.mjs';
+
+const {arg,has}=makeArgParser(process.argv);
+const {results,check,summary}=createRecorder();
+const outDir=path.resolve(arg('out','.workbuddy/tmp/mobile-debris'));
+const scene='assets/scenes/sandbox/fracture-wu06.scene.json';
+const bounds=arg('display-bounds','').split(',').map(Number);
+if(!has('headed')||bounds.length!==4||bounds.some(n=>!Number.isFinite(n))||!arg('window-position','')) {
+  throw new Error('使用 --headed --window-position x,y --display-bounds x,y,width,height（实测 DISPLAY1）');
+}
+
+async function shot(cdp,name) {
+  await cdp.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+  const s=await cdp.send('Page.captureScreenshot',{format:'png'});
+  fs.writeFileSync(path.join(outDir,name+'.png'),Buffer.from(s.data,'base64'));
+}
+
+const result=await runGameProbe({name:'mobile-debris',outDir,scene,results,check,summary,
+  port:5100,cdpPort:Number(arg('cdp',9493)),headed:true,windowSize:'1280,800',windowPosition:arg('window-position',null),
+  chromePath:arg('chrome','C:/Program Files/Google/Chrome/Application/chrome.exe'),url:arg('url',null),
+  async beforeNavigation(cdp) {
+    const win=await cdp.send('Browser.getWindowForTarget');
+    const {bounds:b}=await cdp.send('Browser.getWindowBounds',{windowId:win.windowId});
+    const [x,y,w,h]=bounds;
+    if(!(b.left>=x&&b.top>=y&&b.left+b.width<=x+w&&b.top+b.height<=y+h)) throw new Error('Chrome 不在 DISPLAY1：'+JSON.stringify(b));
+    check('验证窗口完全位于 DISPLAY1',true,JSON.stringify(b));
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:'performance.setResourceTimingBufferSize(5000);'});
+    await cdp.send('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',platform:'Android'});
+  },
+},async({cdp,details,url})=>{
+  await playPaused(cdp);
+  const ready=await waitFor(()=>cdp.eval("(()=>{const e=window.__editor,c=e.playCtl;return c.mobileDebrisStats?.ready===1&&{stats:c.mobileDebrisStats,backend:c.fracture,ids:[...e.renderer.core.dynamicMeshes.keys()],shown:c.fractureBatches.length};})()"),{label:'废片上传'});
+  check('Android UA 预载一组 GPU 网格，尚无可见废片、无实时后端',!!ready&&ready.backend===null&&ready.shown===0&&ready.ids.some(x=>x.includes('mobile-debris.glb')),JSON.stringify(ready));
+  if(!ready)throw new Error('移动资产未就绪');
+  await cdp.eval('(()=>{document.querySelector("#btn-observation-camera").click();const e=window.__editor;e.camera.target=[0,0.45,0];e.camera.distance=5;e.camera.yaw=.55;e.params.cameraElevation=47;})()');
+  await shot(cdp,'before');
+  const state=await cdp.eval(
+    '(()=>{const e=window.__editor,c=e.playCtl,r=c.session.runtime,player=r.player(),id="nd_fr_barrel";'+
+    'const index=e.renderer.findObjectIndexByNodeId(id),barrel=e.renderer.state.objects[index];'+
+    'const hits=[];for(let i=0;i<120&&!r.destructibleSnapshot().find(s=>s.nodeId===id).broken;i++){'+
+    'r.setAim(0,0);r.setFire(true);c.step();if(r.lastShot)hits.push(r.lastShot);'+
+    '}r.setFire(false);const b=c.fractureBatches[0];return {player,visible:barrel.visible,barrel:r.destructibleSnapshot().find(s=>s.nodeId===id),'+
+    'collision:r.collisionSnapshot(),shots:hits.length,error:c.destructibleError,stats:c.mobileDebrisStats,mesh:b&&{id:b.meshId,n:b.indexCount,at:[...b.instances.slice(0,3)]},'+
+    'resources:performance.getEntriesByType("resource").map(e=>decodeURIComponent(e.name)).filter(n=>n.includes("assets/fracture/")||n.includes("dimforge")||n.endsWith(".wasm"))};})()');
+  details.firstBreak=state;
+  check('正式武器击破后一帧内隐藏完整桶并提交 60 面废片',state.shots>0&&state.barrel?.broken&&!state.visible&&state.mesh?.n===180&&state.stats.active===1&&state.error===null,JSON.stringify({barrel:state.barrel,shown:state.visible,mesh:state.mesh,error:state.error}));
+  check('破坏移除原碰撞和导航阻挡，保留邻墙',!state.collision.solids.includes('nd_fr_barrel')&&!state.collision.dynamicObstacles.includes('nd_fr_barrel')&&state.collision.solids.includes('nd_w6_wall_l'));
+  check('首帧废片在碰撞盒底部，手机只读取小 GLB、未加载 Rapier WASM',state.mesh?.at.every(x=>Math.abs(x)<1e-4)&&state.resources.some(n=>n.endsWith('/mobile-debris.glb'))&&!state.resources.some(n=>/chunk-.*glb|dimforge|.wasm/i.test(n)),JSON.stringify(state.resources));
+  const drawn=await waitFor(()=>cdp.eval("(()=>{const c=window.__editor.playCtl;return window.__editor.renderer.core.dynamicBatchState(c.fractureBatches)==='ready';})()"),{label:'首帧原 GPU 绘制回执'});
+  check('实际 GPU 绘制废片',drawn);
+  await shot(cdp,'after');
+  const unchanged=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl;const b=c.fractureBatches[0];for(let i=0;i<20;i++)c.step();return c.fractureBatches[0]===b&&c.mobileDebrisStats.active===1;})()');
+  check('固定步推进后废片保持静止',unchanged);
+  await cdp.eval('(()=>{const e=window.__editor;e.camera.target=[0,0,0];e.camera.distance=3.2;e.camera.yaw=-.8;e.params.cameraElevation=64;document.querySelector(".game-hud")?.style.setProperty("display","none","important");})()');
+  await shot(cdp,'debris-detail');
+  const reset=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl;c.reset();return {stats:c.mobileDebrisStats,b:c.fractureBatches.length,visible:e.renderer.state.objects[e.renderer.findObjectIndexByNodeId("nd_fr_barrel")].visible};})()');
+  check('Reset 恢复完整桶、清空废片并复用预载',reset.visible&&reset.b===0&&reset.stats.ready===1&&reset.stats.active===0,JSON.stringify(reset));
+  await stopProbe(cdp,check);
+  check('Stop 后预载 GPU 网格确实释放',await cdp.eval('window.__editor.renderer.core.dynamicMeshes.size===0'));
+
+  await navigateProbeScene(cdp,url,'assets/scenes/sandbox/fracture-wu07.scene.json');
+  await playPaused(cdp);
+  const spawned=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,r=c.session.runtime;let v;for(let i=0;i<150&&!v;i++){c.step();v=r.view().find(x=>x.characterId==="E-04");}return v?.id??null;})()');
+  if(spawned===null)throw new Error('E-04 未生成');
+  const actorReady=await waitFor(()=>cdp.eval('(()=>{const e=window.__editor;return (e.bridge.batches()??[]).some(b=>b.meshId.includes("E-04"));})()'),{label:'E-04 真角色就绪'});
+  if(!actorReady)throw new Error('E-04 真角色未就绪');
+  const npc=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,r=c.session.runtime;const v=r.view().find(x=>x.characterId==="E-04");if(!v)return null;'+
+    'r.applyDamage(v.id,99999,r.playerEntityId,{weaponId:"pistol"});c.step();const death=r.combatEvents.find(x=>x.type==="kill");'+
+    'return {killed:!!death,backend:c.fracture,batches:c.fractureBatches.length,normal:(e.bridge.batches()??[]).some(b=>b.meshId.includes("E-04")),stats:c.mobileDebrisStats};})()');
+  details.npc=npc;
+  check('已配置碎裂的 E-04 在手机保留普通死亡渲染且不生成碎片',npc?.killed&&npc.normal&&npc.backend===null&&npc.batches===0,JSON.stringify(npc));
+  await stopProbe(cdp,check);
+});
+process.exitCode=result;

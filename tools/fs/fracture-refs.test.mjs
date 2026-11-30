@@ -29,12 +29,14 @@ test('FR-WU01-05 typed rename rewrites Destructible, SpawnPoint deathFracture an
       bind: { position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] }, pivot: [0, 0, 0],
       proxy: { shape: { type: 'convex', mesh: { path: 'assets/fracture/crate/convex.glb', guid: 'g4' } }, mass: 1, friction: 0.5, restitution: 0.2, collisionGroup: 'debris' } }],
     npc: null,
+    mobileDebris: { path: 'assets/fracture/crate/mobile-debris.glb', guid: 'g6' },
     playback: { priority: 1, lifetimeSec: 3, fadeSec: 0.5, companionVfx: { resource: { path: 'assets/vfx/blast.vfx.json', guid: 'g5' }, effectKey: 'blast' } },
   };
   assert.equal(rewriteResourcePaths(asset, 'fracture', rewrite, 25), true);
   assert.equal(asset.source.model.path, 'assets/fracture/crate2/crate.glb');
   assert.equal(asset.chunks[0].mesh.path, 'assets/fracture/crate2/chunks.glb');
   assert.equal(asset.chunks[0].proxy.shape.mesh.path, 'assets/fracture/crate2/convex.glb');
+  assert.deepEqual(asset.mobileDebris, { path: 'assets/fracture/crate2/mobile-debris.glb', guid: 'g6' });
   assert.equal(asset.playback.companionVfx.resource.path, 'assets/vfx/blast.vfx.json');
 
   const untouched = structuredClone(asset);

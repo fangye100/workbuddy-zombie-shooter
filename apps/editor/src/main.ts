@@ -51,6 +51,7 @@ import { EditorAgent, connectEditorAgent } from './services/editor-agent';
 import { RuntimeBridge } from './services/runtime-bridge';
 import { ActorLibrary } from './services/runtime-actors';
 import { PlayController } from './services/play-controller';
+import { usesMobileDebris } from './services/mobile-debris';
 import { GatePanel } from './services/gate-panel';
 import {RuntimeDecals} from './services/runtime-decals';
 import { PlayerPresentation } from './services/player-presentation';
@@ -285,6 +286,7 @@ async function boot(): Promise<void> {
   let viewNavigationControl:ViewNavigationControl|null=null;
   const runtimeDecals=new RuntimeDecals(renderer);
   const playCtl = new PlayController(renderer, bridge, {
+    mobileDebris: usesMobileDebris(navigator),
     weapons:weaponModels,
     decals:runtimeDecals,
     bodyIk,
