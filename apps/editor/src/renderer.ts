@@ -2481,7 +2481,7 @@ export class LabRenderer {
       },this.runtimeDecals,m4.orbitEye(camera.target,camera.distance,camera.yaw,p.cameraElevation)),
       sky: this.document?.environment.sky ?? null,
       contacts: this.document?.environment.comic ? {
-        data: this.sceneContacts.build(this.state.objects, this.dynamicBatches),
+        data: () => this.sceneContacts.build(this.state.objects, this.dynamicBatches),
         color: m4.hexToLinear(this.document.environment.comic.shadowTint),
         opacity: this.document.environment.comic.contactShadowOpacity,
       } : null,

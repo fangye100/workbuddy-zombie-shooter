@@ -762,6 +762,7 @@ export class PlayController {
   /** 单步。只在暂停下有效（语义由 PlaySession 保证） */
   step(): void {
     if (this.preparingMobileDebris) return;
+    this.npcParts?.checkDraws();
     this.session.stepOnce();
     this.consumeDestructibleEvents();
     this.consumeDeathFractures();
@@ -846,6 +847,7 @@ export class PlayController {
   /** 每帧调用：推进固定步 → 同步实例数据 → 跟随相机。返回本帧走的步数 */
   update(dt: number): number {
     if (this.preparingMobileDebris) return 0;
+    this.npcParts?.checkDraws();
     const n = this.session.advance(dt);
     this.consumeDestructibleEvents();
     this.consumeDeathFractures();

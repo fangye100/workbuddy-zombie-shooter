@@ -16,12 +16,86 @@ function host() {
     if(!resources.has(b.meshId))resources.set(b.meshId,{vbuf:{destroy:vi.fn()},ibuf:{destroy:vi.fn()},skinVb:{destroy:vi.fn()},indexCount:3});
     return resources.get(b.meshId);
   });
-  const pass={setBindGroup:vi.fn(),setVertexBuffer:vi.fn(),setIndexBuffer:vi.fn(),setPipeline:vi.fn(),drawIndexed:vi.fn()};
+  const pass={setBindGroup:vi.fn(),setVertexBuffer:vi.fn(),setIndexBuffer:vi.fn(),setPipeline:vi.fn(),drawIndexed:vi.fn(),executeBundles:vi.fn()};
   return {core,gpu,slot,resources,pass,draw:(bs:CoreDynamicBatch[])=>gpu.drawDynamicBatches(pass,bs,false)};
 }
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
+  it('validates isolated snapshot draws, holds their slots over palette replacement, and releases the shared texture once',async()=>{
+    const {core,gpu,pass,draw}=host();
+    const proto = RendererCore.prototype as unknown as Record<string, (...args: any[]) => any>;
+    gpu.dynamicInstSlots = [];
+    gpu.contactPass = { clear: vi.fn() };
+    gpu.dummyPaletteBuf = {};
+    gpu.materialFor = proto.materialFor!.bind(core);
+    gpu.dynamicInstSlot = proto.dynamicInstSlot!.bind(core);
+    gpu.device.pushErrorScope = vi.fn();
+    gpu.device.popErrorScope = vi.fn().mockResolvedValue(null);
+    gpu.device.createBuffer = vi.fn(({size,label}: GPUBufferDescriptor) => ({size,label,destroy:vi.fn()}));
+    gpu.device.createBindGroup = vi.fn();
+    gpu.device.createBindGroup.mockImplementation(() => ({}));
+    gpu.device.queue.copyExternalImageToTexture = vi.fn();
+    pass.executeBundles = vi.fn();
+    gpu.device.createRenderBundleEncoder = vi.fn(() => ({ ...pass, finish: vi.fn(() => ({})) }));
+    const texture = { createView: vi.fn(), destroy: vi.fn() };
+    gpu.device.createTexture = vi.fn(() => texture);
+    const albedo = { width: 1, height: 1 } as ImageBitmap;
+    const body = {...batch('actor:E-04'),albedo};
+    const loose:CoreDynamicBatch = {...batch('part:loose'),albedo,textureKey:'mesh:'+body.meshId,
+      owner:'part',instanceSlot:0,poseTransitions:{data:new Float32Array(16),revision:0}};
+    vi.stubGlobal('GPUBufferUsage',{ STORAGE:1,COPY_DST:2 });
+    vi.stubGlobal('GPUTextureUsage',{ TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4 });
+    try {
+      expect(draw([body])).toBe(1);
+      await expect(core.preloadDynamicGeometry(loose)).resolves.toBe(true);
+      expect(gpu.device.queue.copyExternalImageToTexture).toHaveBeenCalledOnce();
+      const front = (await core.prepareSnapshotDraw(loose))!;
+      const frontSlot = gpu.dynamicOwnedInstSlots.get('part')[0];
+      core.setDynamicPalette(new Float32Array(16));
+      expect(front.valid()).toBe(true);
+      expect(frontSlot.buf.destroy).not.toHaveBeenCalled();
+      let finish!: (value: { message: string }) => void;
+      const validation = new Promise(r => { finish = r; });
+      gpu.device.popErrorScope.mockReturnValueOnce(validation);
+      const back = { ...loose, instanceSlot: 1 };
+      const pending = core.prepareSnapshotDraw(back);
+      const backSlot = gpu.dynamicOwnedInstSlots.get('part')[1];
+      finish({ message:'snapshot upload rejected' });
+      await expect(pending).resolves.toBeNull();
+      expect(backSlot.buf.destroy).toHaveBeenCalledOnce();
+      expect(front.valid()).toBe(true);
+      const recovered = (await core.prepareSnapshotDraw(back))!;
+      expect(recovered.valid()).toBe(true);
+      expect(draw([{ ...back, prepared: recovered }, body])).toBe(2);
+      expect(pass.executeBundles).toHaveBeenCalledOnce();
+      let finishReset!: (value: null) => void;
+      gpu.device.popErrorScope.mockReturnValueOnce(new Promise(r => { finishReset = r; }));
+      const resetPending = core.prepareSnapshotDraw(loose);
+      core.releaseDynamicOwner('part');
+      finishReset(null);
+      await expect(resetPending).resolves.toBeNull();
+      expect(recovered.valid()).toBe(false);
+      expect(texture.destroy).not.toHaveBeenCalled();
+      expect(gpu.dynamicMaterials.size).toBe(1);
+      core.releaseDynamicResources();
+      expect(texture.destroy).toHaveBeenCalledOnce();
+      expect(gpu.dynamicMaterials.size).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('restores the source mask in the same pass when executing a prepared part throws',()=>{
+    const {core,draw,gpu}=host();
+    const body=batch('actor'),part=batch('loose');
+    let detached = true;
+    const presented = vi.fn();
+    const syncPartFlags = () => { body.instances[14] = detached ? 4 : 0; };
+    syncPartFlags();
+    expect(draw([{...part,prepared:{valid:()=>true,draw:()=>{throw new Error('bundle execution failure');}},
+      onPreparedPresented:presented,onPreparedFailure:()=>{detached=false;}}, {...body,syncPartFlags}])).toBe(1);
+    expect(presented).not.toHaveBeenCalled();
+    expect(gpu.device.queue.writeBuffer.mock.calls[0][2][14]).toBe(0);
+    expect(core.dynamicBatchState([part])).toBe('failed');
+  });
   it('静态首绘前等待异步 OOM 回执，失败只释放本批资源',async()=>{
     const {core,gpu,resources,draw}=host();
     const b={...batch('fracture:mobile'),preloadedStatic:true as const};

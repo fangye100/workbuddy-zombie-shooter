@@ -100,7 +100,7 @@ describe('concrete ballistics and damage effects',()=>{
         calls.push(detached);
         return detached || limit <= 0.1 ? null : { distance: 0.1, part: 'arm-l-forearm' };
       },
-      detach() { admitted++; return true; },
+      detach(_identity, _source, _config, _shot, settle) { admitted++; return settle(true); },
     });
     for (let i = 0; i < 25; i++) rt.step();
     const npc = rt.view().find(e => e.characterId === 'E-04')!;

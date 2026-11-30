@@ -283,11 +283,15 @@ export class RuntimeBridge {
     for (const s of this.slots.values()) {
       if (s.count <= 0) continue;
       const part = s.actor && this.partGeometry?.body(s.actor);
-      if (part) {
+      const syncPartFlags = () => {
         for (let i = 0; i < s.count; i++) {
-          s.instances[i * F + 14] = FLAG_SKINNED | DYNAMIC_PART_MASK | (s.entities[i]?.detachedPart ? DYNAMIC_PART_DETACHED : 0);
+          const e = s.entities[i]!;
+          const rt = this.session;
+          const detached = rt?.runId === e.runId && (e.alive ? rt.npcDetachedPart(e.id, e.generation) : e.detachedPart);
+          s.instances[i * F + 14] = FLAG_SKINNED | DYNAMIC_PART_MASK | (detached ? DYNAMIC_PART_DETACHED : 0);
         }
-      }
+      };
+      if (part) syncPartFlags();
       out.push({
         meshId: s.meshId,
         vertices: s.vertices,
@@ -299,6 +303,7 @@ export class RuntimeBridge {
         outline: true,
         ...(s.poseTransitions ? { poseTransitions: s.poseTransitions } : {}),
         ...part,
+        ...(part ? { syncPartFlags } : {}),
       });
     }
     return out.length > 0 ? out : null;

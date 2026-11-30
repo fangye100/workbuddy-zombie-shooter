@@ -10,6 +10,7 @@ import { NpcPartSurfaces, type NpcPartAsset, type NpcPartTopology } from './npc-
 const OWNER = 'npc-part-live';
 const MAX = NPC_PART_REPLAY_BUDGET.active;
 type Shot = Parameters<NonNullable<NpcPartSurfacePort['detach']>>[3];
+type Settle = Parameters<NonNullable<NpcPartSurfacePort['detach']>>[4];
 type Sample = { xyz: Float32Array; matrices: Float32Array<ArrayBuffer> };
 type Floor = (x: number, z: number, fromY: number, fallback: number) => number;
 type ActorGeometry = Pick<CoreDynamicBatch, 'vertices' | 'indices' | 'skin' | 'indexCount' | 'detachedBounds' | 'geometryKey'>;
@@ -17,8 +18,9 @@ type ReadyPart = {
   asset: NpcPartAsset;
   topology: NpcPartTopology;
   body: ActorGeometry;
-  loose: CoreDynamicBatch;
-  seenEpoch: number;
+  buffers: [CoreDynamicBatch, CoreDynamicBatch];
+  front: { batch: CoreDynamicBatch; tick: number; epoch: number } | null;
+  pending: object | null;
 };
 
 function transform(m: Float32Array, p: Vec3): WeaponPoint {
@@ -59,11 +61,11 @@ class LoosePart {
   private readonly start: WeaponPoint;
   private readonly floorY: number;
   private readonly heightCorrection: number;
-  private firstTick: number | null = null;
+  firstTick: number | null = null;
   readonly endTick: number;
 
   constructor(readonly ready: ReadyPart, readonly sample: Sample, readonly pose: PresentedNpcPose, shot: Shot,
-    step: number, floor: Floor) {
+    step: number, floor: Floor, readonly identity: NpcPartIdentity, readonly settle: Settle) {
     this.replay = ready.asset.profile.liveReplay!;
     this.endTick = shot.tick + Math.ceil(Math.max(ready.asset.profile.playback.lifetimeSec,
       (this.replay.frames.length - 1) / this.replay.fps + 0.5) / step);
@@ -95,9 +97,8 @@ class LoosePart {
   }
 
   write(batch: CoreDynamicBatch, index: number, tick: number, step: number, copyPose: boolean): void {
-    this.firstTick ??= tick;
     const last = this.replay.frames.length - 1;
-    const frame = Math.min(last, (tick - this.firstTick) * step * this.replay.fps);
+    const frame = this.firstTick === null ? 0 : Math.min(last, (tick - this.firstTick) * step * this.replay.fps);
     const { min, max, x, z, y } = this.coordinates(frame);
     const t = Math.min(1, frame / this.replay.contactFrame);
     const settledY = y + this.heightCorrection * t * t * (3 - 2 * t);
@@ -122,7 +123,7 @@ export class NpcPartPlayback extends NpcPartSurfaces {
   private epoch = 0;
 
   constructor(io: FractureAssetIO, present: (identity: NpcPartIdentity) => PresentedNpcPose | null,
-    private readonly core: Pick<RendererCore, 'preloadDynamicGeometry' | 'releaseDynamicOwner'>,
+    private readonly core: Pick<RendererCore, 'preloadDynamicGeometry' | 'prepareSnapshotDraw' | 'releaseDynamicOwner'>,
     private readonly runtime: RuntimeSession) { super(io, present); }
 
   protected override async load(config: LiveFractureConfig): Promise<NpcPartAsset> {
@@ -141,15 +142,19 @@ export class NpcPartPlayback extends NpcPartSurfaces {
     const shared = { geometryKey: owner + ':geometry', vertices: mesh.vertices, indices: mesh.indices,
       skin: { joints: mesh.joints, weights: mesh.weights } };
     const body = { ...shared, indexCount: bodyCount, detachedBounds };
-    const loose: CoreDynamicBatch = { ...shared, owner, instanceSlot: 0, meshId: owner + ':loose', textureKey: actor.meshId,
+    // Body uses the default mesh: key. Reset retains this shared actor texture,
+    // while Stop releases it with all actor materials via releaseDynamicResources.
+    const buffer = (instanceSlot: number): CoreDynamicBatch => ({ ...shared, owner, instanceSlot, meshId: owner + ':loose',
+      textureKey: 'mesh:' + actor.meshId,
       albedo: actor.albedo ?? null, outline: true, count: 0, indexStart: looseStart,
       instances: new Float32Array(MAX * DYNAMIC_INSTANCE_FLOATS), rigid: new Float32Array(MAX * RIGID_INSTANCE_FLOATS),
       poseTransitions: { data: new Float32Array(MAX * actor.palette.jointCount * 16), revision: 0 },
-      contactBoxes: new Float32Array(MAX * 6) };
-    void this.core.preloadDynamicGeometry(loose, { owner, count: MAX, poseBytes: loose.poseTransitions!.data.byteLength })
+      contactBoxes: new Float32Array(MAX * 6) });
+    const buffers: ReadyPart['buffers'] = [buffer(0), buffer(1)];
+    void this.core.preloadDynamicGeometry(buffers[0])
       .then(ok => {
         if (this.closed) return;
-        if (ok) this.ready.set(actor, { asset, topology, body, loose, seenEpoch: -1 });
+        if (ok) this.ready.set(actor, { asset, topology, body, buffers, front: null, pending: null });
         else {
           this.core.releaseDynamicOwner(owner);
           console.warn('[npc-part]', actor.characterId, '共享几何预载失败，使用原外观与胶囊命中');
@@ -174,7 +179,7 @@ export class NpcPartPlayback extends NpcPartSurfaces {
     return ready?.asset === asset ? ready.topology : null;
   }
 
-  detach(identity: NpcPartIdentity, source: NodeId, config: LiveFractureConfig, shot: Shot): boolean {
+  detach(identity: NpcPartIdentity, source: NodeId, config: LiveFractureConfig, shot: Shot, settle: Settle): boolean {
     const pose = this.present(identity);
     if (!pose || this.loose.length >= MAX) return false;
     const ready = this.ready.get(pose.actor);
@@ -182,28 +187,99 @@ export class NpcPartPlayback extends NpcPartSurfaces {
     const sample = this.poseGeometry(pose, ready.topology);
     if (!sample) return false;
     const part = new LoosePart(ready, sample, pose, shot, this.runtime.fixedStep,
-      (x, z, y, fallback) => this.runtime.debrisFloor(x, z, y, fallback));
+      (x, z, y, fallback) => this.runtime.debrisFloor(x, z, y, fallback), identity, settle);
     this.loose.push(part);
     this.epoch++;
     return true;
   }
 
+  private fail(ready: ReadyPart): void {
+    if (ready.front) ready.front.batch.count = 0;
+    ready.front = null;
+    ready.pending = null;
+    this.loose = this.loose.filter(part => {
+      if (part.ready !== ready) return true;
+      part.settle(false);
+      return false;
+    });
+    this.epoch++;
+  }
+
+  /** Called before any fixed step; a missing GPU lease restores collision immediately. */
+  checkDraws(): void {
+    for (const ready of this.ready.values()) {
+      if (ready?.front && !ready.front.batch.prepared?.valid()) this.fail(ready);
+    }
+  }
+
+  private living(part: LoosePart): boolean {
+    const { runId, id, generation } = part.identity, { table } = this.runtime;
+    return this.runtime.runId === runId && table.isAlive(id) && table.generation[id] === generation;
+  }
+
+  private stage(ready: ReadyPart, parts: LoosePart[], tick: number, step: number): void {
+    const batch = ready.buffers[ready.front?.batch.instanceSlot === 0 ? 1 : 0];
+    const epoch = this.epoch;
+    const request = {};
+    ready.pending = request;
+    batch.count = parts.length;
+    delete batch.prepared;
+    parts.forEach((part, i) => part.write(batch, i, tick, step, true));
+    batch.poseTransitions!.revision = epoch;
+    void this.core.prepareSnapshotDraw(batch).then(prepared => {
+      if (this.closed || ready.pending !== request) return;
+      ready.pending = null;
+      if (!prepared?.valid()) { this.fail(ready); return; }
+      // A receiver killed during GPU validation still follows the full death path.
+      const retired = new Set(parts.filter(part => part.firstTick === null && !this.living(part)));
+      if (retired.size) {
+        this.loose = this.loose.filter(part => !retired.has(part));
+        this.epoch++;
+        return;
+      }
+      // The validated batch can now enter the formal pass. Mark the exact
+      // identities detached only after it encodes successfully, before actor
+      // flags and contact shadows are uploaded in that same pass.
+      batch.prepared = {
+        ...prepared, valid: () => prepared.valid() && parts.every(p => p.firstTick !== null || this.living(p)),
+      };
+      batch.onPreparedPresented = () => {
+        for (const part of parts) {
+          if (part.firstTick !== null) continue;
+          part.firstTick = this.runtime.tick;
+          part.settle(true);
+        }
+        delete batch.onPreparedPresented;
+      };
+      batch.onPreparedFailure = () => this.fail(ready);
+      ready.front = { batch, tick, epoch };
+    }).catch(error => {
+      if (this.closed || ready.pending !== request) return;
+      this.fail(ready);
+      console.warn('[npc-part] 冻结快照提交失败', String(error));
+    });
+  }
+
   batches(): CoreDynamicBatch[] {
+    this.checkDraws();
     const { tick, fixedStep } = this.runtime;
-    const added = this.loose.filter(p => tick <= p.endTick);
+    const added = this.loose.filter(p => {
+      if (tick <= p.endTick) return true;
+      if (p.firstTick === null) p.settle(false);
+      return false;
+    });
     if (added.length !== this.loose.length) { this.loose = added; this.epoch++; }
-    const ready = new Set<ReadyPart>();
-    for (const part of this.loose) ready.add(part.ready);
-    for (const asset of ready) asset.loose.count = 0;
-    for (const part of this.loose) {
-      const { loose, seenEpoch } = part.ready;
-      part.write(loose, loose.count++, tick, fixedStep, seenEpoch !== this.epoch);
+    const out: CoreDynamicBatch[] = [];
+    for (const ready of this.ready.values()) {
+      if (!ready) continue;
+      const parts = this.loose.filter(p => p.ready === ready);
+      if (!parts.length) { ready.front = null; ready.pending = null; continue; }
+      if (!ready.pending && (ready.front?.tick !== tick || ready.front?.epoch !== this.epoch)) {
+        this.stage(ready, parts, tick, fixedStep);
+      }
+      if (ready.front) out.push(ready.front.batch);
     }
-    for (const asset of ready) {
-      asset.loose.poseTransitions!.revision = this.epoch;
-      asset.seenEpoch = this.epoch;
-    }
-    return [...ready].map(r => r.loose);
+    return out;
   }
 
   override dispose(runtime: RuntimeSession): void {

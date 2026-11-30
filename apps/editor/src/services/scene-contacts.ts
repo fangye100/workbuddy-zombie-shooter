@@ -27,6 +27,7 @@ export class SceneContacts {
       put(m[0]!*x+m[4]!*y+m[8]!*z+m[12]!,m[1]!*x+m[5]!*y+m[9]!*z+m[13]!,m[2]!*x+m[6]!*y+m[10]!*z+m[14]!,Math.atan2(m[8]!,m[10]!),rx,rz);
     }
     for(const b of batches??[]){
+      if (b.prepared && !b.prepared.valid()) continue;
       if (b.contactBoxes) {
         for (let i = 0; i < b.count; i++) {
           const p = i * 6, c = b.contactBoxes;

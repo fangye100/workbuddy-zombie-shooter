@@ -31,15 +31,21 @@ Play/Pause 点“观察视角”或按 V：左拖环绕、右/中键平移、滚
 
 Play 的直接子弹读取上一已打包帧的 palette 索引、过渡矩阵、权重和同一身份的根变换。
 碰撞先过原胶囊或伸出包围盒，再比较身体、部位、其他目标和场景遮挡的最近交点。
-准备失败时沿原胶囊扣血、保持原网格。一次非致死的有效前臂直击沿原伤害触发切换。
+资源或姿态不可用时沿原胶囊扣血并保持原网格。非致死前臂直击先扣血，
+等冻结姿态的实例上传和渲染 bundle 通过 GPU 验证后，才同时切换身体掩码和命中。
+冻结槽绑定永久哑调色板，角色装配重传调色板时仍有效。故障恢复前臂外观与命中，后续有效命中可重试。
+掉件沿用角色的 `mesh:actor:E-04` 材质。Reset 回收专用几何与槽，Stop 回收共享材质。
 剩余身体继续用原蒙皮批次，掉件范围共享同一套顶点/蒙皮缓冲。正式颜色、描边和接触阴影都随掩码更新。
 桌面死亡碎裂只生成剩余部位，手机仍播放原 NPC 死亡动画。掉件在两端复用离线采样，预算最多 16 件。
+作者校验和场景门禁仍拒绝坏轨迹。桌面死亡的运行准入独立于活体轨迹，可在活体功能停用时生成全 10 块。
 
 手动从场景选择器进入，Play 后用原手枪（1）和鼠标/J 瞄准走动 E-04 的左前臂。
 暂停后可用观察视角检查切口、阴影、飞行和贴地，再通过 Reset 或 Stop 检查回收。
 若需要相同姿态和射线的复验，下面的探针使用项目 DISPLAY1 门禁、实际 GPU 和正式 Play 单步开火。
 先从本机显示器清单实测 DISPLAY1 的系统坐标和尺寸，选取能让窗口完全落在该屏幕内的起点。
 第二次通过 Android UA 验证手机分支。
+默认路径先后退，再用正式手枪命中身体。等原冷却结束后在非零、未完成的动作权重下瞄准并开第二枪。
+结果保留两次伤害事实、具体姿态、GPU 冻结槽重传记录、落地、死亡块 ID 和材质销毁次数。
 
 ```powershell
 $display1Bounds = Read-Host '实测 DISPLAY1 边界（x,y,width,height）'
@@ -47,6 +53,10 @@ $display1Window = Read-Host 'DISPLAY1 内的窗口起点（x,y）'
 node tools/verify/npc-part-live-probe.mjs --headed --window-position $display1Window --display-bounds $display1Bounds --out .workbuddy/tmp/npc-part-audit-desktop
 node tools/verify/npc-part-live-probe.mjs --headed --window-position $display1Window --display-bounds $display1Bounds --mobile --out .workbuddy/tmp/npc-part-audit-mobile
 ```
+
+桌面复验可在同一命令追加 `--gpu-fault allocation`、`--gpu-fault validation` 或 `--gpu-fault execute`，
+分别注入一次冻结槽分配、异步 GPU 验证或同帧 bundle 执行失败。每次使用独立的 `--out`。
+另跑 `--bad-live-replay`，仅在页面读取时把 `contactFrame` 改为 0，并核对桌面击杀仍生成 10 个唯一块。
 
 ## 责任与数据流
 

@@ -220,6 +220,11 @@ export interface CoreDynamicBatch {
   owner?: string;
   /** Explicit slot within a private owner for a batch whose global draw order can shift. */
   instanceSlot?: number;
+  /** A snapshot-only draw uploaded and validated in its private slot. */
+  prepared?: PreparedSnapshotDraw;
+  onPreparedFailure?: () => void;
+  onPreparedPresented?: () => void;
+  syncPartFlags?: () => void;
   /** 静态无纹理批次：缓存网格、材质与实例槽都通过 preload 后才能绘制。 */
   preloadedStatic?: true;
   /** Interrupted/current pose snapshots, revised only when a source or row changes. */
@@ -270,6 +275,11 @@ export interface CoreDynamicBatch {
   outline: boolean;
 }
 
+export interface PreparedSnapshotDraw {
+  valid(): boolean;
+  draw(pass: GPURenderPassEncoder, outline: boolean): number;
+}
+
 /** 一帧的全部 CPU 端 uniform 数据（调用方填好，本类只负责上传） */
 export interface CoreFrameUniforms {
   frame: Float32Array<ArrayBuffer>;
@@ -290,7 +300,7 @@ export interface CoreFrameUniforms {
 export interface RenderFrameInput {
   decals?:Float32Array<ArrayBuffer>;
   sky?: ComicSkyData | null;
-  contacts?: { data: Float32Array<ArrayBuffer>; color: readonly number[]; opacity: number } | null;
+  contacts?: { data: Float32Array<ArrayBuffer> | (() => Float32Array<ArrayBuffer>); color: readonly number[]; opacity: number } | null;
   p: RenderFrameParams;
   camera: RenderCamera;
   time: number;
@@ -418,6 +428,7 @@ export class RendererCore {
    * 见 PR #3 review（codex P1 / copilot）。
    */
   private dynamicInstSlots: { buf: GPUBuffer; bg: GPUBindGroup; cap: number; poseBuf: GPUBuffer; rigidBuf: GPUBuffer; rigidCap: number;
+    paletteIndependent?: boolean; snapshotTicket?: object;
     poseData?: Float32Array<ArrayBuffer>; poseRevision?: number }[] = [];
   /**
    * 烘焙姿态调色板 storage buffer（binding 4，docs/20 §3.2）：所有角色的
@@ -854,8 +865,8 @@ export class RendererCore {
     return batches.length>0 && batches.every(b=>this.dynamicBatchResults.get(b.meshId)==='ready') ? 'ready' : 'pending';
   }
 
-  /** Preflight shared geometry and its material before a draw can hide any source geometry. */
-  async preloadDynamicGeometry(b: CoreDynamicBatch, instance?: { owner: string; count: number; poseBytes: number }): Promise<boolean> {
+  /** Preflight shared geometry before a draw can hide any source geometry. */
+  async preloadDynamicGeometry(b: CoreDynamicBatch): Promise<boolean> {
     if (this.destroyed) return false;
     const key = b.geometryKey ?? b.meshId;
     const d = this.device;
@@ -865,8 +876,7 @@ export class RendererCore {
     let ready = false;
     try {
       mesh = this.dynamicMesh(b);
-      ready = mesh !== null && this.materialFor(b) !== null &&
-        (!instance || this.dynamicInstSlot(0, instance.count, instance.poseBytes, instance.owner) !== null);
+      ready = mesh !== null;
     } catch (error) { this.recordDynamicFailure(key, error); }
     const results = await Promise.allSettled([d.popErrorScope(), d.popErrorScope()]);
     if (!mesh || this.dynamicMeshes.get(key) !== mesh) return false;
@@ -877,6 +887,69 @@ export class RendererCore {
       return false;
     }
     return true;
+  }
+
+  /** Validate the actual upload and immutable draw before publishing a frozen snapshot.
+   * Its private slot binds only the permanent dummy palette. */
+  async prepareSnapshotDraw(b: CoreDynamicBatch): Promise<PreparedSnapshotDraw | null> {
+    if (this.destroyed || !b.owner || !b.poseTransitions || b.count <= 0) return null;
+    const d = this.device, owner = b.owner, index = b.instanceSlot ?? 0;
+    d.pushErrorScope('out-of-memory');
+    d.pushErrorScope('validation');
+    let prepared: PreparedSnapshotDraw | null = null;
+    let failure: unknown;
+    let staged: { slot: RendererCore['dynamicInstSlots'][number]; ticket: object } | null = null;
+    const key = b.geometryKey ?? b.meshId;
+    const materialKey = this.dynamicMaterialKey(b);
+    try {
+      const mesh = this.dynamicMeshes.get(key);
+      // The live actor uploads its shared material through the ordinary draw.
+      const material = b.albedo ? this.dynamicMaterials.get(materialKey)?.material : this.solidDynamicMaterialCache;
+      const slot = mesh && material ? this.dynamicInstSlot(index, b.count, b.poseTransitions.data.byteLength, owner, true) : null;
+      if (mesh && material && slot) {
+        const ticket = {};
+        slot.snapshotTicket = ticket;
+        staged = { slot, ticket };
+        // Retry the full upload even when the preceding async validation rejected
+        // nominally identical data in this slot.
+        delete slot.poseData;
+        this.uploadDynamicInstances(b, slot, b.count);
+        const record = (outline: boolean) => {
+          const encoder = d.createRenderBundleEncoder({
+            colorFormats: [HDR_FORMAT, HDR_FORMAT], depthStencilFormat: DEPTH_FORMAT,
+          });
+          const draws = this.encodeDynamic(encoder, b, mesh, slot, material, b.count, outline);
+          if (!draws) throw new Error('快照批次没有可绘制索引');
+          return { bundle: encoder.finish(), draws };
+        };
+        const plain = record(false), outlined = b.outline ? record(true) : plain;
+        const ownsMaterial = () => b.albedo
+          ? this.dynamicMaterials.get(materialKey)?.material === material : this.solidDynamicMaterialCache === material;
+        prepared = {
+          valid: () => !this.destroyed && slot.snapshotTicket === ticket &&
+            this.dynamicOwnedInstSlots.get(owner)?.[index] === slot && this.dynamicMeshes.get(key) === mesh && ownsMaterial(),
+          draw: (pass, outline) => {
+            const draw = outline ? outlined : plain;
+            pass.executeBundles([draw.bundle]);
+            return draw.draws;
+          },
+        };
+      }
+    } catch (e) { failure = e; }
+    const errors = await Promise.allSettled([d.popErrorScope(), d.popErrorScope()]);
+    for (const error of errors) {
+      if (error.status === 'rejected') failure ??= error.reason;
+      else if (error.value) failure ??= error.value.message;
+    }
+    if (failure === undefined && prepared?.valid()) return prepared;
+    const slots = this.dynamicOwnedInstSlots.get(owner);
+    if (staged && slots?.[index] === staged.slot && staged.slot.snapshotTicket === staged.ticket) {
+      const { buf, poseBuf, rigidBuf } = staged.slot;
+      buf.destroy(); poseBuf.destroy(); rigidBuf.destroy();
+      delete slots[index];
+      this.recordDynamicFailure(b.meshId, failure ?? '冻结快照资源已失效');
+    }
+    return null;
   }
 
   /** 预建一组静态实例的所有 GPU 资源。错误域只包住同步创建命令；await 前先全部弹栈。 */
@@ -958,9 +1031,10 @@ export class RendererCore {
 
   /** 动态材质缓存：textureKey（内容身份）或 meshId → 纹理 + bind group。 */
   private readonly dynamicMaterials = new Map<string, { texture: GPUTexture; material: GPUBindGroup }>();
+  private dynamicMaterialKey(b: CoreDynamicBatch): string { return b.textureKey ?? ('mesh:' + b.meshId); }
   private materialFor(b: CoreDynamicBatch): GPUBindGroup | null {
     if (b.albedo === null || b.albedo === undefined) return this.solidDynamicMaterial();
-    const key = b.textureKey ?? ('mesh:' + b.meshId);
+    const key = this.dynamicMaterialKey(b);
     const hit = this.dynamicMaterials.get(key);
     if (hit !== undefined) return hit.material;
     // 事务：纹理在创建瞬间就登记；后续 mip/绑定组任一步失败都销毁它，不留半成品。
@@ -1074,19 +1148,18 @@ export class RendererCore {
    * 一次性写进 storage buffer，整场不变。传 null = 撤下（Stop 时随
    * `releaseDynamicResources` 自动发生，一般无需手动调）。
    *
-   * buffer 更换后所有实例 bind group 都引用旧 buffer —— 直接作废全部 slot
-   * （惰性重建，成本一次性，且调色板只在装配期变，不在帧循环里）。
+   * buffer 更换后作废绑定旧调色板的 slot。静态与冻结快照槽只绑定永久哑调色板。
    */
   setDynamicPalette(data: Float32Array<ArrayBuffer> | null): void {
-    for (const s of this.dynamicInstSlots) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
-    this.solidDynamicTexture?.destroy();
-    this.solidDynamicTexture = null;
-    this.solidDynamicMaterialCache = null;
+    for (const s of this.dynamicInstSlots) if (s) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
     this.dynamicInstSlots = [];
     for (const [owner,slots] of this.dynamicOwnedInstSlots) {
-      if (this.staticDynamicPreloads?.has(owner)) continue; // 静态槽只绑定永久哑调色板。
-      for (const s of slots) if (s) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
-      this.dynamicOwnedInstSlots.delete(owner);
+      slots.forEach((s, i) => {
+        if (!s || s.paletteIndependent) return;
+        s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy();
+        delete slots[i];
+      });
+      if (!slots.some(Boolean)) this.dynamicOwnedInstSlots.delete(owner);
     }
     this.dynamicPaletteBuf?.destroy();
     this.dynamicPaletteBuf = null;
@@ -1112,6 +1185,19 @@ export class RendererCore {
     for (let bi = 0; bi < batches.length; bi++) {
       const b = batches[bi];
       if (b === undefined || b.count <= 0) continue;
+      if (b.prepared) {
+        try {
+          if (!b.prepared.valid()) throw new Error('冻结快照资源已失效');
+          draws += b.prepared.draw(pass, wantOutline);
+          b.onPreparedPresented?.();
+          this.dynamicBatchResults.set(b.meshId,'ready');
+        } catch (e) {
+          this.dynamicBatchResults.set(b.meshId,'failed');
+          this.recordDynamicFailure(b.meshId, e);
+          b.onPreparedFailure?.();
+        }
+        continue;
+      }
       const staticKey = b.preloadedStatic ? b.meshId : null;
       if (staticKey && this.staticDynamicPreloads.get(staticKey)?.ready === false) continue;
       const mesh = staticKey ? this.dynamicMeshes.get(staticKey) ?? null : this.dynamicMesh(b);
@@ -1128,35 +1214,12 @@ export class RendererCore {
         if (slot === null || (staticKey && (slot.cap < n * DYNAMIC_INSTANCE_FLOATS * 4 || slot.rigidCap < n * RIGID_INSTANCE_FLOATS * 4))) {
           this.dynamicBatchResults.set(b.meshId,'failed'); continue;
         }
-        this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
-        if (b.rigid !== undefined && b.rigid.length > 0) {
-          const nRigid = Math.min(n, Math.floor(b.rigid.length / RIGID_INSTANCE_FLOATS));
-          this.device.queue.writeBuffer(slot.rigidBuf, 0, b.rigid, 0, nRigid * RIGID_INSTANCE_FLOATS);
-        }
-        if (b.poseTransitions && (slot.poseData !== b.poseTransitions.data || slot.poseRevision !== b.poseTransitions.revision)) {
-          this.device.queue.writeBuffer(slot.poseBuf, 0, b.poseTransitions.data);
-          slot.poseData = b.poseTransitions.data; slot.poseRevision = b.poseTransitions.revision;
-        }
+        this.uploadDynamicInstances(b, slot, n);
         const material = staticKey ? this.dynamicMaterials.get(staticKey + ':solid')?.material ?? null : this.materialFor(b);
         if (material === null) { this.dynamicBatchResults.set(b.meshId,'failed'); continue; }
-        pass.setBindGroup(0, slot.bg);
-        // 无 albedo 的批次（如切口纯色材质）用共享白色材质，颜色由实例 color 携带，
-        // 这样同一份几何/材质可被多个子网格批次复用，不复制纹理。
-        pass.setBindGroup(1, material);
-        pass.setVertexBuffer(0, mesh.vbuf);
-        pass.setVertexBuffer(1, mesh.skinVb);
-        pass.setIndexBuffer(mesh.ibuf, 'uint32');
-        pass.setPipeline(this.dynamicPipeline);
-        const first = Math.max(0, b.indexStart ?? 0);
-        const count = Math.min(b.indexCount ?? mesh.indexCount, mesh.indexCount - first);
-        if (count <= 0) continue;
-        pass.drawIndexed(count, n, first);
-        draws++;
-        if (wantOutline && b.outline) {
-          pass.setPipeline(this.dynamicOutlinePipeline);
-          pass.drawIndexed(count, n, first);
-          draws++;
-        }
+        const encoded = this.encodeDynamic(pass, b, mesh, slot, material, n, wantOutline);
+        if (!encoded) continue;
+        draws += encoded;
         if (this.dynamicBatchResults.get(b.meshId)!=='failed') this.dynamicBatchResults.set(b.meshId,'ready');
       } catch (e) {
         this.recordDynamicFailure(b.meshId, e);
@@ -1167,6 +1230,39 @@ export class RendererCore {
     return draws;
   }
 
+  private uploadDynamicInstances(b: CoreDynamicBatch, slot: RendererCore['dynamicInstSlots'][number], n: number): void {
+    b.syncPartFlags?.();
+    this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
+    if (b.rigid && b.rigid.length > 0) {
+      const nRigid = Math.min(n, Math.floor(b.rigid.length / RIGID_INSTANCE_FLOATS));
+      this.device.queue.writeBuffer(slot.rigidBuf, 0, b.rigid, 0, nRigid * RIGID_INSTANCE_FLOATS);
+    }
+    if (b.poseTransitions && (slot.poseData !== b.poseTransitions.data || slot.poseRevision !== b.poseTransitions.revision)) {
+      this.device.queue.writeBuffer(slot.poseBuf, 0, b.poseTransitions.data);
+      slot.poseData = b.poseTransitions.data;
+      slot.poseRevision = b.poseTransitions.revision;
+    }
+  }
+
+  private encodeDynamic(pass: GPURenderPassEncoder | GPURenderBundleEncoder, b: CoreDynamicBatch,
+    mesh: NonNullable<ReturnType<RendererCore['dynamicMesh']>>, slot: RendererCore['dynamicInstSlots'][number],
+    material: GPUBindGroup, n: number, wantOutline: boolean): number {
+    const first = Math.max(0, b.indexStart ?? 0);
+    const count = Math.min(b.indexCount ?? mesh.indexCount, mesh.indexCount - first);
+    if (count <= 0) return 0;
+    pass.setBindGroup(0, slot.bg);
+    pass.setBindGroup(1, material);
+    pass.setVertexBuffer(0, mesh.vbuf);
+    pass.setVertexBuffer(1, mesh.skinVb);
+    pass.setIndexBuffer(mesh.ibuf, 'uint32');
+    pass.setPipeline(this.dynamicPipeline);
+    pass.drawIndexed(count, n, first);
+    if (!wantOutline || !b.outline) return 1;
+    pass.setPipeline(this.dynamicOutlinePipeline);
+    pass.drawIndexed(count, n, first);
+    return 2;
+  }
+
   /** 取（或按需扩容）第 `i` 个批次的实例 buffer + bind group。容量只增不减，避免每帧重建。 */
   private dynamicInstSlot(i: number, count: number, poseBytes: number, owner?: string, staticOnly = false): (typeof this.dynamicInstSlots)[number] | null {
     const errorKey=(owner ? owner + ':' : '') + 'dynamic-instances-' + i;
@@ -1175,7 +1271,8 @@ export class RendererCore {
     if (owner) this.dynamicOwnedInstSlots.set(owner, slots);
     const slot = slots[i];
     const needRigid = Math.max(count * RIGID_INSTANCE_FLOATS * 4, 64);
-    if (slot !== undefined && slot.cap >= need && slot.poseBuf.size >= poseBytes && slot.rigidCap >= needRigid) {
+    if (slot !== undefined && slot.cap >= need && slot.poseBuf.size >= poseBytes && slot.rigidCap >= needRigid
+      && !!slot.paletteIndependent === staticOnly) {
       return slot;
     }
     // 事务：pose/实例/rigid/绑定组全部建好后才提交并替换旧 slot。
@@ -1214,7 +1311,7 @@ export class RendererCore {
           { binding: 6, resource: { buffer: rigidBuf } },
         ],
       });
-      const next = { buf, bg, cap: buf.size, poseBuf, rigidBuf, rigidCap };
+      const next = { buf, bg, cap: buf.size, poseBuf, rigidBuf, rigidCap, paletteIndependent: staticOnly };
       slots[i] = next;
       this.dynamicErrors.delete(errorKey);
       // 提交成功后才释放被替换的旧 slot。
@@ -1238,7 +1335,7 @@ export class RendererCore {
    */
   releaseDynamicResources(): void {
     this.contactPass.clear();
-    for (const s of this.dynamicInstSlots) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
+    for (const s of this.dynamicInstSlots) if (s) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
     this.dynamicInstSlots = [];
     for (const slots of this.dynamicOwnedInstSlots.values()) for (const s of slots) if (s) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
     this.dynamicOwnedInstSlots.clear();
@@ -1445,7 +1542,8 @@ export class RendererCore {
     }
 
     if (input.contacts && p.debugMode === 0) {
-      draws += this.contactPass.draw(pass, input.contacts.data, this.viewProj, input.contacts.color, input.contacts.opacity);
+      const data = input.contacts.data;
+      draws += this.contactPass.draw(pass, typeof data === 'function' ? data() : data, this.viewProj, input.contacts.color, input.contacts.opacity);
     }
     if(p.debugMode===0)draws+=this.decalPass.drawPrepared(pass);
     if (input.sky && p.debugMode === 0) {
@@ -1608,7 +1706,7 @@ export class RendererCore {
     this.skeletonColorBuf.destroy();
     this.cylinderVb?.destroy();
     this.cylinderTintBuf.destroy();
-    for (const s of this.dynamicInstSlots) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
+    for (const s of this.dynamicInstSlots) if (s) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
     this.dynamicInstSlots = [];
     for (const slots of this.dynamicOwnedInstSlots.values()) for (const s of slots) if (s) { s.buf.destroy(); s.poseBuf.destroy(); s.rigidBuf.destroy(); }
     this.dynamicOwnedInstSlots.clear();

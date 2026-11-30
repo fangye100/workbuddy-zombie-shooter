@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { lookupCharacterStats } from '@aether/content';
-import { bakeProfileForTier, bakeSkinVertices, DYNAMIC_PART_DETACHED, paletteForNamedPose, posedSkinPositions, readPalettePose } from '@aether/render';
-import { readAcceptedNpcPart, type WeaponWorld } from '@aether/runtime';
+import { bakeProfileForTier, bakeSkinVertices, DYNAMIC_PART_DETACHED, paletteForNamedPose, posedSkinPositions, readPalettePose, type PreparedSnapshotDraw } from '@aether/render';
+import { readAcceptedNpcPart, type WeaponPoint, type WeaponWorld } from '@aether/runtime';
 import { parseGlb, type SceneDocument } from '@aether/scene';
 import { PlaySession } from '@aether/zombie-game';
 import { bindNpcPart } from '../src/services/npc-part-surfaces';
@@ -84,7 +84,7 @@ it('maps the same-source cap to the 27-bone Play palette and rejects the legacy 
   }
 }, 20000);
 
-it('fires the scene pistol through the real moving skinned surface, shares the drawn part range, and settles', async () => {
+it.each(['ready', 'gpu-rejected'])('fires both formal pistol shots with a mixed palette pose and handles %s handoff', async mode => {
   const actor = await loadPlayActor();
   const { palette } = actor;
   const play = new PlaySession();
@@ -92,7 +92,11 @@ it('fires the scene pistol through the real moving skinned surface, shares the d
   const rt = play.runtime!;
   const bridge = new RuntimeBridge({ get: id => id === actor.characterId ? actor : null });
   bridge.attach(rt);
-  const gpu = { preloadDynamicGeometry: vi.fn(async () => true), releaseDynamicOwner: vi.fn() };
+  let settleGpu!: (draw: PreparedSnapshotDraw | null) => void;
+  const pending = new Promise<PreparedSnapshotDraw | null>(resolve => { settleGpu = resolve; });
+  const draw = { valid: () => true, draw: () => 1 };
+  const gpu = { preloadDynamicGeometry: vi.fn(async () => true), releaseDynamicOwner: vi.fn(),
+    prepareSnapshotDraw: vi.fn<() => Promise<PreparedSnapshotDraw | null>>().mockReturnValueOnce(pending).mockResolvedValue(draw) };
   const service = new NpcPartPlayback(io, id => bridge.presentedNpcPose(id), gpu, rt);
   bridge.bindNpcPartGeometry(service);
   service.start(rt);
@@ -100,33 +104,90 @@ it('fires the scene pistol through the real moving skinned surface, shares the d
   const world = (rt as unknown as { weaponWorld(): WeaponWorld }).weaponWorld();
   const [mx, my, mz] = rt.weapons.active.presentation.markers.muzzle.position;
   const getNpc = () => rt.view().find(e => e.characterId === 'E-04')!;
-  let direction: [number, number, number] | undefined, launch: [number, number, number] | undefined, target = getNpc();
-  play.pause();
-  for (let tick = 0; tick < 95 && !direction; tick++) {
-    play.stepOnce(); bridge.refresh();
-    target = getNpc();
-    if (!target) continue;
-    const p = rt.player()!, center = Math.atan2(target.z-p.z,target.x-p.x);
-    for (let i = -100; i <= 100; i++) {
-      const a = center + i * 0.006, dx = Math.cos(a), dz = Math.sin(a);
-      const from: [number, number, number] = [p.x+dx*mx-dz*mz, (p.y??0)+lookupCharacterStats(p.characterId)!.capsuleHeight/2+my, p.z+dz*mx+dx*mz];
-      if (world.trace(from,[dx,0,dz],rt.weapons.active.rangeM,new Set(),0,true).part === 'arm-l-forearm') {
-        direction = [dx,0,dz];
-        launch = from;
-        break;
-      }
+  const plan = (part?: string) => {
+    const npc = getNpc(), p = rt.player()!;
+    if (!npc) return null;
+    const center = Math.atan2(npc.z-p.z,npc.x-p.x);
+    for (let i = 0; i <= 120; i++) for (const sign of i === 0 ? [1] : [-1, 1]) {
+      const a = center + sign * i * 0.005, dx = Math.cos(a), dz = Math.sin(a);
+      const from: WeaponPoint = [p.x+dx*mx-dz*mz, (p.y??0)+lookupCharacterStats(p.characterId)!.capsuleHeight/2+my, p.z+dz*mx+dx*mz];
+      const direction: WeaponPoint = [dx, 0, dz];
+      const hit = world.trace(from, direction, rt.weapons.active.rangeM, new Set(), 0, true);
+      if (hit.actor?.id === npc.id && hit.part === part) return { from, direction };
     }
+    return null;
+  };
+  const step = () => { play.stepOnce(); bridge.refresh(); };
+  const fire = ({ direction }: { direction: WeaponPoint }) => {
+    const p = rt.player()!;
+    rt.setAim(p.x + direction[0] * 8, p.z + direction[2] * 8);
+    play.setFire(true);
+    play.stepOnce();
+    play.setFire(false);
+  };
+  play.pause();
+  play.setInput(0, 1);
+  for (let i = 0; i < 18; i++) step();
+  play.setInput(0, 0);
+  const torso = plan();
+  expect(torso).not.toBeNull();
+  fire(torso!);
+  const firstHit = rt.combatEvents.find(e => e.characterId === 'E-04')!;
+  expect(firstHit).toMatchObject({ weaponId: 'pistol', type: 'damage', amount: 12 });
+  expect(firstHit.hitPart).toBeUndefined();
+  bridge.refresh();
+  let aim: ReturnType<typeof plan> = null;
+  for (let i = 0; i < 26; i++) {
+    const pose = bridge.presentedNpcPose(getNpc())!;
+    if (rt.tick >= firstHit.tick + Math.ceil(rt.weapons.active.cooldownSec / rt.fixedStep)
+      && pose.weight > 0 && pose.weight < 1) aim = plan('arm-l-forearm');
+    if (aim) break;
+    step();
   }
-  expect(direction).toBeDefined();
-  const pose = bridge.presentedNpcPose(target)!;
-  const p = rt.player()!;
-  rt.setAim(p.x + direction![0] * 8, p.z + direction![2] * 8);
-  play.setFire(true);
-  play.stepOnce();
-  play.setFire(false);
-  expect(world.trace(launch!, direction!, rt.weapons.active.rangeM, new Set(), 0, true).part).toBeUndefined();
+  expect(aim, 'mixed pose after cooldown').not.toBeNull();
+  const target = getNpc(), pose = bridge.presentedNpcPose(target)!;
+  const partStillHit = () => world.trace(aim!.from, aim!.direction, rt.weapons.active.rangeM, new Set(), 0, true).part;
+  fire(aim!);
+  expect(service.batches()).toEqual([]);
+  expect(getNpc().hp).toBe(target.hp - 12);
+  expect(getNpc().detachedPart).toBeUndefined();
+  expect(partStillHit()).toBe('arm-l-forearm');
+  expect(rt.combatEvents.at(-1)?.hitPart).toBe('arm-l-forearm');
+  settleGpu(mode === 'ready' ? draw : null);
+  await pending;
+  if (mode === 'gpu-rejected') {
+    expect(service.batches()).toEqual([]);
+    expect(partStillHit()).toBe('arm-l-forearm');
+    expect(rt.combatEvents.at(-1)?.detachedPart).toBeUndefined();
+    expect(bridge.batches()!.find(b => b.meshId === actor.meshId)!.instances[14]! & DYNAMIC_PART_DETACHED).toBe(0);
+    bridge.refresh();
+    const earliest = rt.lastShot!.tick + Math.ceil(rt.weapons.active.cooldownSec / rt.fixedStep);
+    let retry: ReturnType<typeof plan> = null;
+    for (let i = 0; i < 55 && !retry; i++) {
+      const n = getNpc(), player = rt.player()!;
+      if (rt.tick >= earliest) retry = plan('arm-l-forearm');
+      if (retry) break;
+      const dx = player.x - n.x, dz = player.z - n.z;
+      if (Math.hypot(dx,dz) < 4) play.setInput(dx,dz);
+      else play.setInput(0,0);
+      step();
+    }
+    play.setInput(0,0);
+    expect(retry, 'formal follow-up shot after GPU recovery').not.toBeNull();
+    fire(retry!);
+    service.batches();
+    await Promise.resolve();
+    service.batches()[0]!.onPreparedPresented!();
+    expect(getNpc().detachedPart).toBe('arm-l-forearm');
+    expect(rt.combatEvents.filter(e => e.detachedPart)).toHaveLength(1);
+    service.dispose(rt);
+    return;
+  }
+  expect(partStillHit()).toBe('arm-l-forearm');
   bridge.refresh();
   const [loose] = service.batches();
+  loose!.onPreparedPresented!();
+  expect(partStillHit()).toBeUndefined();
   const body = bridge.batches()!.find(b => b.meshId === actor.meshId)!;
   expect(rt.combatEvents.find(e => e.detachedPart)).toMatchObject({ weaponId: 'pistol', hpAfter: target.hp - 12 });
   expect(body.instances[14]! & DYNAMIC_PART_DETACHED).toBe(DYNAMIC_PART_DETACHED);
@@ -139,9 +200,13 @@ it('fires the scene pistol through the real moving skinned surface, shares the d
   expect(getNpc().alive).toBe(true);
   const basis = Array.from(loose!.rigid!.subarray(0,12));
   for (let i = 0; i < 9; i++) play.stepOnce();
+  service.batches();
+  await Promise.resolve();
   expect(Array.from(service.batches()[0]!.rigid!.subarray(0,12))).not.toEqual(basis);
   expect(Math.hypot(getNpc().x-target.x,getNpc().z-target.z)).toBeGreaterThan(0.01);
   for (let i = 0; i < 59; i++) play.stepOnce();
+  service.batches();
+  await Promise.resolve();
   const [landed] = service.batches();
   expect(Array.from(landed!.instances.subarray(0,3))).not.toEqual(pose.position);
   expect(Array.from(landed!.contactBoxes!).slice(0,6).every(Number.isFinite)).toBe(true);
@@ -153,6 +218,10 @@ it('fires the scene pistol through the real moving skinned surface, shares the d
     return Math.min(min, root[1]! + posed[at]! * matrix[1]! + posed[at + 1]! * matrix[5]! + posed[at + 2]! * matrix[9]!);
   }, Infinity);
   expect(lowest).toBeCloseTo(landed!.contactBoxes![1]!, 4);
+  landed!.onPreparedFailure!();
+  expect(getNpc().detachedPart).toBeUndefined();
+  expect(getNpc().hp).toBe(target.hp - 12);
+  expect(service.batches()).toEqual([]);
   service.dispose(rt);
   expect(service.batches()).toEqual([]);
   expect(gpu.releaseDynamicOwner).toHaveBeenCalledTimes(1);

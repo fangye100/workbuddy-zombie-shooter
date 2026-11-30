@@ -390,6 +390,7 @@ export class RuntimeSession {
   private readonly npcParts: NpcPartCombat;
 
   bindNpcPartSurfaces(port: NpcPartSurfacePort | null): void { this.npcParts.port = port; }
+  npcDetachedPart(id: number, generation: number): string | undefined { return this.npcParts.part(id, generation); }
   readonly seed: number;
   readonly fixedStep: number;
 
@@ -786,9 +787,19 @@ export class RuntimeSession {
     this.tbl.hitFlash[targetSlot] = 0.15;
     const characterId = this.characterIdOf(targetSlot);
     const died = hpAfter <= 0;
+    const eventIndex = this.combatEventBuf.length, impactRun = this.runId;
     const partFacts = weapon?.part ? this.npcParts.hit(
       { runId: this.runId, id: targetSlot, generation: this.tbl.generation[targetSlot]! },
       this.sourceOf[targetSlot] ?? null, weapon, !died, this.tickCount, this.tbl.posY[targetSlot]!,
+      (detachedPart) => {
+        const event = this.combatEventBuf[eventIndex];
+        if (event?.runId === impactRun && event.slot === targetSlot) {
+          const updated = { ...event };
+          if (detachedPart === undefined) delete updated.detachedPart;
+          else updated.detachedPart = detachedPart;
+          this.combatEventBuf[eventIndex] = Object.freeze(updated);
+        }
+      },
     ) : {};
     this.combatEventBuf.push(Object.freeze({
       ...partFacts,

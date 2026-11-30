@@ -19,7 +19,7 @@ import {
 } from '@aether/scene';
 import { parseGlb, VERTEX_FLOATS, type GltfResult, type MeshData } from '@aether/scene';
 import { bakeSkinVertices, paletteForNamedPose, validateSkinMesh } from '@aether/render';
-import type { FractureEvent, FractureVec3, FractureQuat } from './fracture';
+import type { FractureEvent, FractureProfileRef, FractureVec3, FractureQuat } from './fracture';
 import type { FractureActivation, FractureChunkInput } from './fracture-runtime';
 import { changedJsonPaths } from './doc-diff';
 
@@ -318,11 +318,20 @@ function prepareConvexProxyPoints(input: unknown, pivot: FractureVec3): Float32A
 }
 
 /** 只读取配方身份；移动废片不需要桌面碎块/代理的 GLB。 */
-export async function readAcceptedFractureProfile(ref:{readonly path:string;readonly guid:string},io:FractureAssetIO):Promise<
+export function readAcceptedFractureProfile(ref:FractureProfileRef, io:FractureAssetIO) {
+  return readFractureProfile(ref, io);
+}
+
+async function readFractureProfile(ref:FractureProfileRef,io:FractureAssetIO,npcDeath=false):Promise<
   {readonly ok:true;readonly profile:FractureAsset}|{readonly ok:false;readonly failure:FractureAdmissionFailure}> {
   let raw:unknown;
   try{raw=JSON.parse(await io.readText(ref.path));}
   catch(error){return {ok:false,failure:{stage:'profile-read',detail:'profile 读取失败：'+String(error)}};}
+  // Death uses only the original partition. Author/scene and live admission still
+  // validate the whole document, including liveReplay, through the default path.
+  if (npcDeath && raw && typeof raw === 'object' && (raw as FractureAsset).kind === 'npc') {
+    delete (raw as FractureAsset).liveReplay;
+  }
   const errors=validateFractureAsset(raw);
   if(errors.length)return {ok:false,failure:{stage:'profile-validate',detail:errors.join('；')}};
   const profile=migrateFractureAsset(raw);
@@ -359,9 +368,14 @@ export async function readAcceptedNpcPart(ref: { path: string; guid: string }, c
 }
 
 /** 当前profile、草稿和全部引用准入。Apply/Preview/Play共用，不分配GPU/物理资源。 */
-export async function admitFractureProfile(ref:{readonly path:string;readonly guid:string},io:FractureAssetIO,draftProfile?:FractureAsset,resolveConvexPoints?:ConvexPointsResolver):Promise<
+export function admitFractureProfile(ref:FractureProfileRef,io:FractureAssetIO,draftProfile?:FractureAsset,resolveConvexPoints?:ConvexPointsResolver) {
+  return admitFractureGeometry(ref, io, draftProfile, resolveConvexPoints);
+}
+
+async function admitFractureGeometry(ref:FractureProfileRef,io:FractureAssetIO,draftProfile?:FractureAsset,
+  resolveConvexPoints?:ConvexPointsResolver,npcDeath=false):Promise<
   {readonly ok:true;readonly profile:FractureAsset;readonly binaries:Map<string,ArrayBuffer>|undefined;readonly convexPoints:Map<string,Float32Array>}|{readonly ok:false;readonly failure:FractureAdmissionFailure}> {
-  const disk=await readAcceptedFractureProfile(ref,io);
+  const disk=await readFractureProfile(ref,io,npcDeath);
   if(!disk.ok)return disk;
   const diskProfile=disk.profile;
   const draftErrors=draftProfile?validateFractureAsset(draftProfile):[];
@@ -428,7 +442,8 @@ export async function prepareFractureActivation(
   const measurements=opts.measurements;
   const admissionStart=measurements?performance.now():0;
   if(measurements)Object.assign(measurements,{admissionWallMs:0,chunkDecodeCpuMs:0,poseBakeCpuMs:0,planningCpuMs:0});
-  const admitted=await admitFractureProfile(event.profile,opts.io,opts.draftProfile,opts.resolveConvexPoints);
+  const admitted=await admitFractureGeometry(event.profile,opts.io,opts.draftProfile,opts.resolveConvexPoints,
+    event.target.kind==='npc' && opts.draftProfile===undefined);
   if(measurements)measurements.admissionWallMs=performance.now()-admissionStart;
   if(!admitted.ok)return admitted;
   const planningStart=measurements?performance.now():0;

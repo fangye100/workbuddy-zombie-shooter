@@ -5,8 +5,8 @@
  * 打开后外改 sidecar、seed 确定性、不同来向差异、convex 端口契约。
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { admitFractureProfile, createGlbConvexResolver, prepareFractureActivation, type FractureAssetIO } from '../src/fracture-activation';
-import { parseGlb, VERTEX_FLOATS, type FractureAsset, type GltfResult } from '@aether/scene';
+import { admitFractureProfile, createGlbConvexResolver, prepareFractureActivation, readAcceptedNpcPart, type FractureAssetIO } from '../src/fracture-activation';
+import { parseGlb, validateFractureAsset, VERTEX_FLOATS, type FractureAsset, type GltfResult } from '@aether/scene';
 import { bakePosePalette, PalettePoseTransitions } from '@aether/render';
 import { ensureRapier, RapierFractureBackend, type RapierModule } from '../src/fracture-rapier';
 import { createFractureRuntime } from '../src/fracture-runtime';
@@ -40,6 +40,22 @@ beforeAll(async () => {
 
 const P01 = 'assets/fracture/p01-barrel/p01-barrel.fracture.json';
 const E04 = 'assets/fracture/e04-bulwark/e04-bulwark.fracture.json';
+
+it('rejects a corrupt live trajectory in author and live loading and still prepares all ten death chunks', async () => {
+  const base = makeIO(), bad = e04Profile();
+  bad.liveReplay!.contactFrame = 0;
+  const io = { ...base, readText: (path: string) => path === E04 ? Promise.resolve(JSON.stringify(bad)) : base.readText(path) };
+  const event = ev(E04, bad.id, {
+    target: { kind: 'npc', runId: 'run-1', slot: 3, id: 42, generation: 2 },
+    npcPose: e04Pose(() => [...IDENTITY16]),
+  });
+  expect(validateFractureAsset(bad)).not.toEqual([]);
+  expect(await admitFractureProfile(event.profile, io)).toMatchObject({ ok: false, failure: { stage: 'profile-validate' } });
+  await expect(readAcceptedNpcPart(event.profile, 'arm-l-forearm', io)).rejects.toThrow('轨迹');
+  const result = await prepareFractureActivation(event, { io });
+  expect(result.ok && result.activation.chunks.map(c => c.chunkId)).toEqual(bad.chunks.map(c => c.chunkId));
+  expect(bad.chunks).toHaveLength(10);
+}, 30000);
 
 it('WU09可选CPU观测不改变正式激活；准入失败重置旧测量且不产生激活',async()=>{
   const io=makeIO(),profile=JSON.parse(await io.readText(P01)),event=ev(P01,profile.id);
