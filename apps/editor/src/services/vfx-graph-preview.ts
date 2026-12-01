@@ -1,8 +1,9 @@
-import {SceneGraph,cpuVfxCompatibility,type AssetRef,type SceneDocument,type VfxAsset,type VfxEffectDefinition} from '@aether/scene';
+import {SceneGraph,type AssetRef,type SceneDocument,type VfxAsset,type VfxEffectDefinition} from '@aether/scene';
 import {VfxEmitters,VfxPool} from '@aether/runtime';
 import {VfxPass,type RendererCore} from '@aether/render';
 import {readVfxAssetSource,readVfxTexture} from './vfx-assets';
 import {vfxAuthorAnchor} from './vfx-author-anchor';
+import {advanceSpritePreview,SPRITE_PREVIEW_STEP} from './vfx-sprite-preview';
 
 /** Preview owns its actual GPU allocations; Play uses the existing AuthoredVfx adapter. */
 export class VfxGraphPreview {
@@ -28,12 +29,11 @@ export class VfxGraphPreview {
    if(generation!==this.generation || this.core.vfx!==pass)return;this.ready=true;
   }catch(error){if(generation!==this.generation)return;this.diagnostic=String(error);this.stop();throw error;}
  }
- update(dt:number,locked:boolean){if(this.pass && (locked || this.core.vfx!==this.pass)){this.stop();return;}if(!this.ready || this.paused)return;this.accumulator+=Math.min(dt,.25);while(this.accumulator>=1/30){this.accumulator-=1/30;this.advance();}}
+ update(dt:number,locked:boolean){if(this.pass && (locked || this.core.vfx!==this.pass)){this.stop();return;}if(!this.ready || this.paused)return;this.accumulator+=Math.min(dt,.25);while(this.accumulator>=SPRITE_PREVIEW_STEP){this.accumulator-=SPRITE_PREVIEW_STEP;this.advance();}}
  step(){if(this.ready){this.paused=true;this.advance();}}
  private advance(){
-  if(!this.pass || !this.effect || !this.anchor)return;this.pool.advance(1/30);let effect=this.effect;const tick=this.tick++;
-  if(effect.backend==='gpu'){const reason=this.pass.updateGpuEmitter('graph-preview',effect,this.anchor,tick,1/30,this.seed);if(!reason){this.diagnostic='';this.emitters.stop('graph-preview');this.pass.instances=this.pool.active;return;}this.diagnostic=reason;effect=cpuVfxCompatibility(effect);}
-  this.emitters.update('graph-preview',effect,this.anchor,tick,1/30,this.seed);this.pass.instances=this.pool.active;
+  if(!this.pass || !this.effect || !this.anchor)return;
+  this.diagnostic=advanceSpritePreview(this.pass,this.pool,this.emitters,'graph-preview',this.effect,this.anchor,this.tick++,this.seed).diagnostic;
  }
  stop(){this.generation++;if(this.pass){this.pass.destroy();this.lastReleased={...this.pass.stats};}if(this.core.vfx===this.pass)this.core.vfx=null;this.pass=null;this.effect=null;this.anchor=null;this.pool.clear();this.emitters.clear();this.tick=0;this.accumulator=0;this.ready=false;}
  snapshot(){return {ready:this.ready,tick:this.tick,paused:this.paused,seed:this.seed,diagnostic:this.diagnostic,pool:{...this.pool.stats,active:this.pool.active.length},emitters:{...this.emitters.stats,handles:this.emitters.activeHandles},particles:this.pool.active.map(p=>({...p})),gpu:this.pass?{...this.pass.stats}:null,compute:this.pass?.gpu?.snapshot()??null,lastReleased:this.lastReleased};}

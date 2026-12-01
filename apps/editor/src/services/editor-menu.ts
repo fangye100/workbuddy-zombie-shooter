@@ -4,6 +4,7 @@ import { createEmptySceneDocument, type SceneDocument } from '@aether/scene';
 
 export interface EditorMenuActions {
   dirty(): boolean;
+  assetDraft?(): boolean;
   playing(): boolean;
   current(): { path: string; name: string } | null;
   document(): SceneDocument | null;
@@ -13,6 +14,7 @@ export interface EditorMenuActions {
   inspect(tab: 'inspector' | 'scene' | 'render' | 'asset'): void;
   resolution(native: boolean): void;
   decals(): void;
+  particles(): void;
 }
 
 /** Menus only dispatch existing author/play commands; no parallel document state. */
@@ -32,7 +34,7 @@ export class EditorMenu {
       [t('渲染'), [[t('材质、描边与后处理'), () => actions.inspect('render')],
         [t('程序贴花工作区…'), () => actions.decals()],
         [t('平衡分辨率（推荐）'), () => actions.resolution(false)], [t('原生分辨率'), () => actions.resolution(true)]]],
-      [t('资产'), [[t('资产检视'), () => actions.inspect('asset')], [t('显示 / 隐藏资产库'), () => {
+      [t('资产'), [[t('粒子编辑器…'), () => actions.particles()], [t('资产检视'), () => actions.inspect('asset')], [t('显示 / 隐藏资产库'), () => {
         const dock = document.getElementById('asset-dock'); if (dock) dock.hidden = !dock.hidden;
       }]]],
       [t('运行'), [[t('播放 / 继续'), () => document.getElementById('btn-play')?.click()],
@@ -68,7 +70,7 @@ export class EditorMenu {
     this.status = document.createElement('span'); this.status.className = 'scene-status'; this.status.setAttribute('role', 'status');
     document.getElementById('topbar')!.append(this.sceneLabel, this.status);
     this.dialog.className = 'scene-browser'; document.body.append(this.dialog);
-    window.addEventListener('beforeunload', e => { if (!this.leaving && actions.dirty()) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', e => { if (actions.assetDraft?.() || (!this.leaving && actions.dirty())) { e.preventDefault(); e.returnValue = ''; } });
     this.refresh();
   }
   refresh(): void {

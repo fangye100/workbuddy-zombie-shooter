@@ -69,6 +69,7 @@ import { RuntimeAnimationDebugSource } from './services/animation-debug/runtime-
 import { AnimationDebugPanel } from './services/animation-debug/panel';
 import { BindingPanel } from './services/binding/binding-panel';
 import { DecalWorkbench } from './services/decal-workbench';
+import { ParticleWorkspace } from './services/particle-workspace';
 import { BindingPersistence } from './services/binding/binding-persistence';
 import { CharacterBindingBar, characterBindingChoices } from './services/binding/character-binding-bar';
 import { refreshAuthorResources, renamedResourcePath } from './services/resource-rename';
@@ -362,6 +363,7 @@ async function boot(): Promise<void> {
   let stopFractureAuthor=()=>{};
   function startPlay(): boolean {
     if (authorProjectionBusy) { editorMenu.message('场景正在更新，请稍后再播放'); return false; }
+    if (particleWorkspace.saving) { editorMenu.message('粒子资产正在保存，请稍后再播放'); return false; }
     if (sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft) { editorMenu.message('请先应用或放弃表单修改'); return false; }
     if (renderer.pendingAssetCount > 0 || renderer.getSceneSource() === null) {
       editorMenu.message('场景或资产尚未加载完成，请稍后再播放'); return false;
@@ -372,6 +374,7 @@ async function boot(): Promise<void> {
     focusAnim = null;
     pointers.clear();
     const paramsBeforePlay = structuredClone(panel.params);
+    particleWorkspace.suspend();
     fracturePanel.stop();
     actorPreloader.stop();
     actorLib.beginPlay();
@@ -1387,6 +1390,7 @@ async function boot(): Promise<void> {
   const vfxHost=document.createElement('div');atmosphereHost.before(vfxHost);
   const vfxPanel=new VfxPanel(vfxHost,renderer.core,{receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot()});
   const vfxGraphPanel=new VfxGraphPanel(vfxHost,renderer.core,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy});
+  const particleWorkspace = new ParticleWorkspace(gpu, {playing: () => playCtl.isPlaying, message: text => editorMenu.message(text)});
   (window as unknown as {__editor:Record<string,unknown>}).__editor.vfx={snapshot:()=>({editor:vfxPanel.snapshot(),graph:vfxGraphPanel.snapshot(),play:playCtl.vfx.snapshot()})};
   const vfxBindingHost=document.createElement('div');vfxHost.before(vfxBindingHost);
   const vfxBindingPanel=new VfxBindingPanel(vfxBindingHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits});
@@ -1463,6 +1467,7 @@ async function boot(): Promise<void> {
   editorMenu = new EditorMenu({
     document: () => spawnStore?.document ?? null,
     dirty: () => (spawnStore?.dirty ?? false) || sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || vfxPanel.hasDraft || vfxGraphPanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasDraft,
+    assetDraft: () => particleWorkspace.hasDraft,
     playing: () => playCtl.isPlaying,
     current: () => {
       const s = renderer.getSceneSource(); const d = renderer.getDocument();
@@ -1474,6 +1479,7 @@ async function boot(): Promise<void> {
     inspect: switchInspectorTab,
     resolution: native => { nativeResolution = native; resize(); editorMenu.message(native ? '已切换原生分辨率' : '已切换平衡分辨率'); },
     decals: () => decalWorkbench.open(renderer.getSelected() === null ? null : renderer.getObjectNodeId(renderer.getSelected()!)),
+    particles: () => particleWorkspace.open(),
   });
   panel.onChange = () => {
     hudDirty = true;
@@ -4103,6 +4109,7 @@ async function boot(): Promise<void> {
     import.meta.hot.dispose(() => {
       disposed = true;
       decalWorkbench.destroy();
+      particleWorkspace.destroy();
       actorPreloader.stop();
       animationDebugPanel.dispose();
       vfxPanel.stop();vfxGraphPanel.stop();fracturePanel.stop();
@@ -4118,6 +4125,7 @@ async function boot(): Promise<void> {
   let last = performance.now();
 
   (window as unknown as { __editor: Record<string, unknown> }).__editor.decalWorkbench = { snapshot: () => decalWorkbench.snapshot() };
+  (window as unknown as { __editor: Record<string, unknown> }).__editor.particleWorkspace = { snapshot: () => particleWorkspace.snapshot() };
   const editorAgent: EditorAgent = new EditorAgent({
     store: () => spawnStore,
     path: () => renderer.getSceneSource()?.url ?? null,
@@ -4325,12 +4333,14 @@ async function boot(): Promise<void> {
     panel.tickAnimation();
     assetPreview?.tick(dt, elapsed, panel.params);
     decalWorkbench.tick();
+    particleWorkspace.frame(dt);
     requestAnimationFrame(frame);
   };
 
   void gpu.device.lost.then(info => {
     if (disposed || fatalShown) return;
     fatalShown = true;
+    particleWorkspace.suspend();
     stopPlay();
     console.error('[WebGPU] Device lost', info.reason, info.message);
     const detail = document.createElement('p');

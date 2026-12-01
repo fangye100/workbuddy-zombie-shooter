@@ -28,6 +28,16 @@ VfxPass 实例仍 **96B/24 floats**：20/21 保持 softDistance/bias，22/23 使
 
 时间只来自runtime tick/fixedStep和粒子age，不用墙钟。暂停重复帧保持时钟，原生单步推进一tick；真实 burning 消失/死亡/换代后19清0。Stop沿原 PlaySession ledger 销毁VFX与动态资源，重开重新装配，无持久shader状态或额外材质复制。
 
+## 独立粒子编辑器（PE-01）
+
+从「资产 → 粒子编辑器…」进入。可在项目 VFX 资源列表选择文件，也可输入路径后点「打开粒子资源」。选择一个 v9 效果表中的 Sprite 条目即可播放，不需要场景节点。图源请在「VFX · 可视节点图」编辑；旧版本、Ribbon、贴花、其他效果类型与场景绑定仍走原入口。粒子编辑器不升级旧资产。
+
+3D View 支持拖动环绕、滚轮缩放和重置机位；中性地面只作为预览参照。打开默认播放。暂停后可单步，或者设置种子后固定种子重播；循环控制的是预览时间段，与资产原有的贴图循环字段独立。有效参数立即用于预览，即使暂停也以同一 tick 和种子重算；没有连续发射参数的 Sprite 每轮只播放一次。可调颜色、尺寸、寿命、混合、模拟后端；带发射参数时也可调发射速率、容量、速度和散角。GPU 请求仍受原 VFX 兼容规则限制，回退时状态行显示实际 CPU 模拟及原因，粒子仍由 WebGPU 绘制。
+
+「保存粒子资产」只写资产和其 sidecar，复用 VfxDocument 历史与 CAS，未选条目逐字段保留。无效表单阻止保存；磁盘冲突保留草稿，用户可用「放弃草稿并重读」明确放弃。保存后关闭/整页刷新，再打开工作区会从磁盘重读原路径与条目（本标签页记住选择）。进入游戏 Play 会回收独立预览画布与资源，保留尚未保存的作者草稿；预览不接管游戏或主视图的 VFX Pass。读盘/保存需有 devfs 的编辑器服务。
+
+实现入口为 `apps/editor/src/services/particle-workspace.ts`；只读验收状态 `window.__editor.particleWorkspace.snapshot()` 包含参数、固定 tick、实际后端、绘制和释放摘要。持久化实操可用独占的 `.smoke/editor-ui-*/probe.vfx.json` 与匹配 sidecar，通过可见路径框打开；可引用正式贴图，勿修改正式资产。GPU 像素与交互须在严格 HTTPS、DISPLAY1、真实 WebGPU 环境另验，定向测试不代替该证据。
+
 ## 验证与边界
 
 相关 owner 覆盖不可变投射物/终止、多 tick 追赶、精确来源去重、drawable失败回退、非武器受击、状态代次/暂停/单步/熄灭/Stop、flow边界/迁移、图编译与资源CAS。M4原图/compute/soft/Ribbon/decal相关回归仍运行；CPU替身通过不代替真实GPU。

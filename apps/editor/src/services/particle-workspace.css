@@ -1,0 +1,47 @@
+.particle-workspace {
+  width: min(1120px, 94vw);
+  max-width: none;
+  max-height: 92dvh;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid #495768;
+  border-radius: 10px;
+  color: #e7edf4;
+  background: #1a222c;
+  overflow: auto;
+}
+.particle-workspace::backdrop { background: #0a101abc; }
+.particle-workspace header, .particle-workspace .pw-view-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.particle-workspace h2, .particle-workspace p { margin: 0; }
+.particle-workspace header p, .particle-workspace .pw-view-bar span { color: #b8c5d4; }
+.particle-workspace .pw-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 32%); gap: 14px; margin-top: 14px;
+}
+.particle-workspace .pw-viewport, .particle-workspace .pw-sidebar {
+  display: grid; align-content: start; gap: 8px; min-width: 0;
+}
+.particle-workspace canvas {
+  display: block; width: 100%; height: clamp(230px, 53dvh, 550px); background: #161d27;
+  border: 1px solid #495768; box-sizing: border-box; border-radius: 5px; touch-action: none; cursor: grab;
+}
+.particle-workspace canvas:active { cursor: grabbing; }
+.particle-workspace fieldset { min-width: 0; margin: 0; padding: 7px; border: 1px solid #495768; border-radius: 5px; }
+.particle-workspace .pw-sidebar fieldset { display: grid; gap: 5px; }
+.particle-workspace .pw-sidebar label { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(0, 1.3fr); align-items: center; gap: 6px; }
+.particle-workspace .pw-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.particle-workspace input, .particle-workspace select, .particle-workspace button {
+  max-width: 100%; min-width: 0; min-height: 27px; box-sizing: border-box; color: inherit;
+  background: #283644; border: 1px solid #576a7d; border-radius: 4px;
+}
+.particle-workspace button { padding: 3px 8px; }
+.particle-workspace button:disabled { opacity: .55; }
+.particle-workspace [aria-invalid='true'] { border-color: #ff918c; }
+.particle-workspace .pw-actions input[type='number'] { width: 9ch; margin-inline: 5px; }
+.particle-workspace output { display: block; margin-top: 5px; color: #dce9f6; font-variant-numeric: tabular-nums; }
+.particle-workspace [role='status'] { color: #ffd3a1; overflow-wrap: anywhere; }
+@media (max-width: 750px) {
+  .particle-workspace .pw-body { grid-template-columns: minmax(0, 1fr); }
+  .particle-workspace canvas { height: 38dvh; }
+}
