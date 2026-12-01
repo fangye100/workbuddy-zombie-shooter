@@ -1,9 +1,10 @@
-import { MOBILE_DEBRIS_BUDGET, validateAssetMeta, type AssetMeta, type ColliderComponent, type MobileFractureMotion, type SceneDocument, type SceneGraph } from '@aether/scene';
+import { MOBILE_DEBRIS_BUDGET, VERTEX_FLOATS, validateAssetMeta, type AssetMeta, type ColliderComponent, type MobileFractureMotion, type SceneDocument, type SceneGraph } from '@aether/scene';
 import { colliderWorldAabb } from '@aether/zombie-game';
 import { readAcceptedFractureProfile, type FractureAssetIO, type FractureEvent, type FractureProfileRef } from '@aether/runtime';
 import { quatMul } from '@aether/core';
-import { sampleTrack, type RendererCore } from '@aether/render';
-import type { FractureRenderPose, PlayFractureRenderer } from './fracture-renderer';
+import { sampleTrack, type CoreDynamicBatch, type RendererCore } from '@aether/render';
+import { basisFromQuat, type FractureRenderPose, type PlayFractureRenderer } from './fracture-renderer';
+import type { SceneObject } from '../renderer';
 
 /** 与触控 HUD 适配独立：触屏笔记本仍走桌面；iPad 桌面 UA 由触点数补足。 */
 export function usesMobileDebris(device: { userAgent: string; maxTouchPoints: number }): boolean {
@@ -28,12 +29,36 @@ async function abortable<T>(signal: AbortSignal, read: () => Promise<T>): Promis
   } finally { signal.removeEventListener('abort', abort); }
 }
 
-type ReadyMotion = { path: string; motion: MobileFractureMotion };
+type ReadyMotion = { path: string; motion: MobileFractureMotion; launchBottom: number; settledBottoms: number[] };
+type IntactMesh = Pick<SceneObject, 'loadedAssetPath' | 'pos' | 'scale' | 'localMin' | 'bob' | 'skinState'>;
 type PlayingMotion = ReadyMotion & { start: number; origin: readonly [number,number,number]; yaw: FractureEvent['rotation']; scale: number };
+
+/** 预载时从实际索引范围读几何。默认节点平移已并入顶点，旋转前须扣回 pivot。 */
+function replayBottoms(batches: readonly CoreDynamicBatch[], motion: MobileFractureMotion) {
+  let launchBottom = Infinity;
+  const basis = new Float32Array(12);
+  const settledBottoms = motion.pieces.map((p, i) => {
+    const b = batches[i]!;
+    const to = sampleTrack(p.translation, motion.duration).value as [number,number,number];
+    const q = sampleTrack(p.rotation, motion.duration).value as [number,number,number,number];
+    basisFromQuat(q, 1, basis, 0);
+    let bottom = Infinity;
+    const start = b.indexStart ?? 0, end = start + (b.indexCount ?? b.indices.length);
+    for (let k = start; k < end; k++) {
+      const v = b.indices[k]! * VERTEX_FLOATS;
+      launchBottom = Math.min(launchBottom, b.vertices[v + 1]!);
+      bottom = Math.min(bottom, to[1] + basis[1]! * (b.vertices[v]! - p.pivot[0])
+        + basis[5]! * (b.vertices[v + 1]! - p.pivot[1]) + basis[9]! * (b.vertices[v + 2]! - p.pivot[2]));
+    }
+    return bottom;
+  });
+  if (![launchBottom, ...settledBottoms].every(Number.isFinite)) throw new Error('移动废片网格没有可用的首末帧底部');
+  return { launchBottom, settledBottoms };
+}
 
 /** Play 只采样已烘焙的 TR 关键帧；不创建刚体或求解接触。 */
 export class MobileDebris {
-  private readonly profiles = new Map<string, { asset: ReadyMotion | null; error?: string }>();
+  private readonly profiles = new Map<string, { asset: ReadyMotion | null; sourcePath?: string; error?: string }>();
   private readonly floors = new Map<string, number>();
   private readonly active: PlayingMotion[] = [];
   private renderingDirty = false;
@@ -80,7 +105,7 @@ export class MobileDebris {
           if (this.disposed) return;
           if (!admitted.ok) throw new Error(admitted.failure.detail);
           const asset = admitted.profile.mobileDebris;
-          if (!asset) { this.profiles.set(key, { asset: null }); continue; }
+          if (!asset || admitted.profile.kind !== 'object') { this.profiles.set(key, { asset: null }); continue; }
           const meshKey = keyOf(asset);
           if (!meshes.has(meshKey)) {
             if (meshes.size >= MAX_ASSETS) throw new Error('移动爆炸动画预载预算已满');
@@ -100,6 +125,7 @@ export class MobileDebris {
             if (!decoded) throw new Error(this.renderer.error ?? '移动爆炸动画无法解析');
             const batches = this.renderer.prepareDebris(asset.path, decoded);
             if (batches.length !== decoded.pieces.length) throw new Error('移动爆炸动画无法生成完整碎块批次');
+            const bottoms = replayBottoms(batches, decoded);
             const acquired: string[] = [];
             try {
               for (const batch of batches) {
@@ -111,9 +137,9 @@ export class MobileDebris {
               if (!this.disposed) for(const id of acquired)this.core.releaseDynamicOwner(id);
               throw e;
             }
-            meshes.set(meshKey, { path:asset.path, motion:decoded });
+            meshes.set(meshKey, { path:asset.path, motion:decoded, ...bottoms });
           }
-          this.profiles.set(key, { asset: meshes.get(meshKey)! });
+          this.profiles.set(key, { asset: meshes.get(meshKey)!, sourcePath: admitted.profile.source.model.path });
         } catch (e) {
           if (this.disposed) return;
           const error = e instanceof Error ? e.message : String(e);
@@ -127,7 +153,7 @@ export class MobileDebris {
   }
 
   /** 已完成的破坏事实只消费一次。失败不恢复完整物件，也不会事后补播。 */
-  show(event: FractureEvent, tick: number): string | null {
+  show(event: FractureEvent, tick: number, intact: IntactMesh | undefined): string | null {
     if (this.disposed || event.target.kind !== 'scene-object') return null;
     const profile = this.profiles.get(keyOf(event.profile));
     if (!profile) return '移动废片未就绪';
@@ -139,8 +165,16 @@ export class MobileDebris {
       || ![sx, sy, sz].every(v => Number.isFinite(v) && v > 0) || Math.abs(sx-sy)>1e-4 || Math.abs(sx-sz)>1e-4
       || Math.abs(x)>1e-4 || Math.abs(z)>1e-4 || Math.abs(Math.hypot(x,y,z,w)-1)>1e-4)
       return '移动废片只支持直立且等比缩放的对象';
+    if (!intact?.loadedAssetPath || intact.loadedAssetPath !== profile.sourcePath || intact.bob !== 0 || intact.skinState !== null
+      || ![...intact.pos, intact.scale, intact.localMin[1]].every(Number.isFinite) || Math.abs(intact.scale-sx)>1e-4)
+      return '移动废片缺少与配方匹配的原始静态网格';
+    // 直接读渲染器当前 TRS 和已加载网格，避免 Play 首帧使用尚未刷新的 modelMatrix。
+    // 原碰撞体底部仍是场景的支撑约定；只准入能从网格原位落回该平面的离线片段。
+    const originY = intact.pos[1] + intact.localMin[1] * intact.scale - profile.asset.launchBottom * sx;
+    if (profile.asset.settledBottoms.some(bottom => Math.abs(originY + bottom * sx - floor) > .02))
+      return '移动废片烘焙落点与原碰撞体支撑高度不符';
     if (this.active.length >= MAX_SETS) this.active.shift();
-    this.active.push({ ...profile.asset, start:tick, origin:[event.position[0],floor,event.position[2]], yaw:event.rotation, scale:sx });
+    this.active.push({ ...profile.asset, start:tick, origin:[intact.pos[0],originY,intact.pos[2]], yaw:event.rotation, scale:sx });
     this.renderingDirty = true;
     return null;
   }

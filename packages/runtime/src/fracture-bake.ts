@@ -12,7 +12,7 @@ export interface FractureBakePiece {
 }
 
 /** Authoring only: solve actual body/ground and body/body contacts, record a GLB TR clip, then free the world. */
-export async function bakeFractureGlb(pieces: readonly FractureBakePiece[], durationSec: number): Promise<ArrayBuffer> {
+export async function bakeFractureGlb(pieces: readonly FractureBakePiece[], durationSec: number, floorY = 0): Promise<ArrayBuffer> {
   const fps = 30, substeps = 4;
   const frames = Math.round(durationSec * fps) + 1;
   if (!Number.isFinite(durationSec) || pieces.length < 2 || pieces.length > MOBILE_DEBRIS_BUDGET.pieces || frames < 2 || frames > MOBILE_DEBRIS_BUDGET.frames ||
@@ -22,7 +22,7 @@ export async function bakeFractureGlb(pieces: readonly FractureBakePiece[], dura
   const rows = pieces.map(p => ({handle: { key: p.name, chunkId: p.name, layer: 'rigid' } satisfies FractureBodyHandle, t: [] as number[], r: [] as number[]}));
   try {
     // Asset-space test stage for the offline bake; no scene or gameplay collider is changed.
-    world.upsertStatic('bake-floor', { position:[0,-.15,0], rotation:[0,0,0,1], shape:{type:'box',halfExtents:[24,.15,24]} });
+    world.upsertStatic('bake-floor', { position:[0,floorY-.15,0], rotation:[0,0,0,1], shape:{type:'box',halfExtents:[24,.15,24]} });
     pieces.forEach((p,i)=>world.addBody(rows[i]!.handle, p.body));
     for (let frame=0; frame<frames; frame++) {
       if (frame > 0) for(let k=0;k<substeps;k++) world.step((frame-1)*substeps+k);

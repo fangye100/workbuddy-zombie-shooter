@@ -16,7 +16,7 @@ describe('油桶爆炸物理烘焙',()=>{
       const y=Array.from(p.translation.values).filter((_,i)=>i%3===1);
       const top=Math.max(...y.slice(0,12));
       expect(top-y[0]!).toBeGreaterThan(.15);
-      expect(y.slice(15,27).some((h,i)=>i>0&&h<.2&&y[i+16]!>h+.003)).toBe(true);
+      expect(y.slice(15,34).some((h,i)=>h<-.2&&y[i+16]!>h+.003)).toBe(true);
       expect(Math.hypot(...p.rotation.values.slice(18,21))).toBeGreaterThan(.35);
       expect(Math.max(...y.slice(-12))-Math.min(...y.slice(-12))).toBeLessThan(.001);
     }
@@ -27,7 +27,7 @@ describe('油桶爆炸物理烘焙',()=>{
     const a=mobileFractureMotion(parse(await bakeBarrelExplosion(.3,.9,1.25,2.15,7)));
     const b=mobileFractureMotion(parse(await bakeBarrelExplosion(.3,.9,1.25,2.65,7)));
     expect(b.pieces[0]!.translation.values[19]!-a.pieces[0]!.translation.values[19]!).toBeGreaterThan(.04);
-    expect(Math.abs(a.pieces[0]!.translation.values.at(-2)!)).toBeLessThan(.13);
-    expect(Math.abs(b.pieces[0]!.translation.values.at(-2)!)).toBeLessThan(.13);
+    expect(Math.abs(a.pieces[0]!.translation.values.at(-2)! + .45)).toBeLessThan(.13);
+    expect(Math.abs(b.pieces[0]!.translation.values.at(-2)! + .45)).toBeLessThan(.13);
   });
 });

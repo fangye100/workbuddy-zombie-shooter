@@ -36,5 +36,7 @@ export function bakeBarrelExplosion(radius: number, height: number, spread = 1.2
         linearVelocity:[x*spread*(1+.12*piece),lift*(1-.10*piece),z*spread*(1+.12*piece)],
         angularVelocity:[z*spin,(piece-1)*spin*.34,-x*spin],mass:.5,friction:.86,restitution:.56,collisionGroup:'environment',ccd:true}});
   }
-  return bakeFractureGlb(pieces,4.5);
+  // P-01 模型的原点在桶底，场景以桶自身半高作为该原点到支撑面的距离。
+  // 保持首帧在模型空间原位；下落距离交给离线物理解算，不在手机端混合位移。
+  return bakeFractureGlb(pieces,4.5,-height/2);
 }

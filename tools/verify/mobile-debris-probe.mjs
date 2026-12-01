@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {readAccessor,readGlb} from '../fracture/glb-io.mjs';
 import {createRecorder, makeArgParser, waitFor} from './editor-smoke-lib.mjs';
 import {runGameProbe, playPaused, stopProbe, navigateProbeScene} from './game-probe-lib.mjs';
 
@@ -11,10 +10,6 @@ const {results,check,summary}=createRecorder();
 const outDir=path.resolve(arg('out','.workbuddy/tmp/mobile-debris'));
 const scene='assets/scenes/sandbox/fracture-wu06.scene.json';
 const assetPath='assets/fracture/p01-barrel/mobile-debris.glb';
-const clip=readGlb(assetPath), animation=clip.json.animations[0];
-const t0=animation.channels.find(c=>c.target.node===0&&c.target.path==='translation');
-const pivot=[...readAccessor(clip,animation.samplers[t0.sampler].output).slice(0,3)];
-const atPivot=({t,r})=>t.map((v,i)=>v+r[i]*pivot[0]+r[i+4]*pivot[1]+r[i+8]*pivot[2]);
 const bounds=arg('display-bounds','').split(',').map(Number);
 if(!has('headed')||bounds.length!==4||bounds.some(n=>!Number.isFinite(n))||!arg('window-position','')) {
   throw new Error('使用 --headed --window-position x,y --display-bounds x,y,width,height（实测 DISPLAY1）');
@@ -24,6 +19,39 @@ async function shot(cdp,name) {
   await cdp.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
   const s=await cdp.send('Page.captureScreenshot',{format:'png'});
   fs.writeFileSync(path.join(outDir,name+'.png'),Buffer.from(s.data,'base64'));
+}
+
+// 在页面直接按正式 draw 的索引区间和传给 shader 的列主序变换复算。不能把共享数组中未绘制的其他碎片算进来。
+function installMeshOracle() {
+  const e=window.__editor,c=e.playCtl;
+  function worldBounds(vertices,indices,ranges,m) {
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    let count=0;
+    for(const [start,length] of ranges) for(let i=start;i<start+length;i++) {
+      const j=indices[i]*15, x=vertices[j],y=vertices[j+1],z=vertices[j+2];
+      for(let a=0;a<3;a++) {
+        const v=m[a]*x+m[a+4]*y+m[a+8]*z+m[a+12];
+        min[a]=Math.min(min[a],v);max[a]=Math.max(max[a],v);
+      }
+      count++;
+    }
+    return {min,max,count};
+  }
+  window.__mobileDebrisOracle={
+    object(id) {
+      const o=e.renderer.state.objects[e.renderer.findObjectIndexByNodeId(id)];
+      const m=[...o.modelMatrix],ranges=o.subMeshes.filter(s=>s.visible).map(s=>[s.indexStart,s.indexCount]);
+      return {id,visible:o.visible,path:o.loadedAssetPath??null,m,...worldBounds(o.mesh.vertices,o.mesh.indices,ranges,m)};
+    },
+    chunks() {
+      return c.fractureBatches.map(b=>{
+        if(b.count!==1||!b.rigid)throw new Error('预期每块恰好一个刚体实例');
+        const m=[...b.rigid.slice(0,12),...b.instances.slice(0,3),1];
+        return {id:b.meshId,m,...worldBounds(b.vertices,b.indices,[[b.indexStart??0,b.indexCount??b.indices.length]],m)};
+      });
+    },
+    camera(){return {target:[...e.camera.target],distance:e.camera.distance,yaw:e.camera.yaw,elevation:e.params.cameraElevation};},
+  };
 }
 
 const result=await runGameProbe({name:'mobile-debris',outDir,scene,results,check,summary,
@@ -49,39 +77,56 @@ const result=await runGameProbe({name:'mobile-debris',outDir,scene,results,check
   const ready=await waitFor(()=>cdp.eval("(()=>{const e=window.__editor,c=e.playCtl;return c.mobileDebrisStats?.ready===1&&{stats:c.mobileDebrisStats,backend:c.fracture,ids:[...e.renderer.core.dynamicMeshes.keys()],shown:c.fractureBatches.length};})()"),{label:'废片上传'});
   check('Android UA 预载三个碎片和尚不可见，无实时后端',!!ready&&ready.backend===null&&ready.shown===0&&ready.ids.filter(x=>x.includes('mobile-debris.glb')).length===3,JSON.stringify(ready));
   if(!ready)throw new Error('移动资产未就绪');
-  await cdp.eval('(()=>{document.querySelector("#btn-observation-camera").click();const e=window.__editor;e.camera.target=[0,0.45,0];e.camera.distance=5;e.camera.yaw=.55;e.params.cameraElevation=47;})()');
-  await shot(cdp,'before');
-  const state=await cdp.eval(
-    '(()=>{const e=window.__editor,c=e.playCtl,r=c.session.runtime,player=r.player(),id="nd_fr_barrel";'+
-    'const index=e.renderer.findObjectIndexByNodeId(id),barrel=e.renderer.state.objects[index];'+
-    'const hits=[];for(let i=0;i<120&&!r.destructibleSnapshot().find(s=>s.nodeId===id).broken;i++){'+
-    'r.setAim(0,0);r.setFire(true);c.step();if(r.lastShot)hits.push(r.lastShot);'+
-    '}r.setFire(false);const b=c.fractureBatches[0];return {player,visible:barrel.visible,barrel:r.destructibleSnapshot().find(s=>s.nodeId===id),'+
-    'collision:r.collisionSnapshot(),shots:hits.length,error:c.destructibleError,stats:c.mobileDebrisStats,mesh:b&&{id:b.meshId,n:b.indexCount,t:[...b.instances.slice(0,3)],r:[...b.rigid.slice(0,12)]},tri:c.fractureRenderStats.triangles,pieces:c.fractureBatches.length,'+
-    'resources:performance.getEntriesByType("resource").map(e=>decodeURIComponent(e.name)).filter(n=>n.includes("assets/fracture/")||n.includes("dimforge")||n.endsWith(".wasm"))};})()');
+  await cdp.eval('('+installMeshOracle.toString()+')()');
+  await cdp.eval('(()=>{document.querySelector("#btn-observation-camera").click();const e=window.__editor;e.camera.target=[0,1.05,0];e.camera.distance=5.6;e.camera.yaw=.55;e.params.cameraElevation=36;document.querySelector(".game-hud")?.style.setProperty("display","none","important");})()');
+  // 每步都真正提交一帧。保留击破前最后一个可见 tick 的 PNG，再在击破 tick 等第一批 GPU 绘制回执后截图。
+  const frameStep=async()=>cdp.eval('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+  const id='nd_fr_barrel';
+  let prior=null, before=null, state=null, shots=0;
+  for(let i=0;i<120;i++) {
+    await frameStep();
+    prior=await cdp.eval('(()=>{const o=window.__mobileDebrisOracle;return {tick:window.__editor.playCtl.tick,barrel:o.object("nd_fr_barrel"),support:o.object("nd_fr_ground"),camera:o.camera()};})()');
+    before=await cdp.send('Page.captureScreenshot',{format:'png'});
+    state=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,r=c.session.runtime,o=window.__mobileDebrisOracle;'+
+      'r.setAim(0,0);r.setFire(true);c.step();const barrel=r.destructibleSnapshot().find(s=>s.nodeId==="nd_fr_barrel");if(barrel.broken)r.setFire(false);'+
+      'return {tick:c.tick,shot:!!r.lastShot,barrel,chunks:o.chunks(),shown:o.object("nd_fr_barrel").visible,camera:o.camera(),'+
+      'collision:r.collisionSnapshot(),error:c.destructibleError,stats:c.mobileDebrisStats,tri:c.fractureRenderStats.triangles, ' +
+      'resources:barrel.broken?performance.getEntriesByType("resource").map(e=>decodeURIComponent(e.name)).filter(n=>n.includes("assets/fracture/")||n.includes("dimforge")||n.endsWith(".wasm")):[]};})()');
+    if(state.shot)shots++;
+    if(state.barrel.broken)break;
+  }
+  if(!state?.barrel.broken)throw new Error('真实开火未击破 '+id);
+  fs.writeFileSync(path.join(outDir,'before.png'),Buffer.from(before.data,'base64'));
   details.firstBreak=state;
-  check('正式武器击破当帧隐藏完整桶并播出三块动画网格',state.shots>0&&state.barrel?.broken&&!state.visible&&state.pieces===3&&state.tri===180&&state.stats.active===1&&state.error===null,JSON.stringify({barrel:state.barrel,shown:state.visible,mesh:state.mesh,error:state.error}));
+  check('正式武器击破当帧隐藏完整桶并播出三块动画网格',shots>0&&!state.shown&&state.chunks.length===3&&state.tri===180&&state.stats.active===1&&state.error===null,JSON.stringify({barrel:state.barrel,shown:state.shown,error:state.error}));
   check('破坏移除原碰撞和导航阻挡，保留邻墙',!state.collision.solids.includes('nd_fr_barrel')&&!state.collision.dynamicObstacles.includes('nd_fr_barrel')&&state.collision.solids.includes('nd_w6_wall_l'));
-  const firstY=state.mesh ? atPivot(state.mesh)[1] : 0;
-  check('开始时碎块仍拼在原桶处，只读烘焙 GLB，未加载 Rapier WASM',firstY>.8&&firstY<.9&&state.resources.some(n=>n.endsWith('/mobile-debris.glb'))&&!state.resources.some(n=>/chunk-.*glb|dimforge|[.]wasm/i.test(n)),JSON.stringify(state.resources));
+  const tolerance=.02;
+  const verticalDeltas=state.chunks.map(b=>[b.min[1]-prior.barrel.min[1],b.max[1]-prior.barrel.max[1]]);
+  details.transition={lastIntact:prior,firstDebris:{tick:state.tick,camera:state.camera,chunks:state.chunks},verticalDeltas,tolerance};
+  check('相邻固定步、同机位：三块首帧各自上下界与完整桶对齐',prior.barrel.visible&&prior.barrel.path?.endsWith('/P-01_baked.glb')&&state.tick===prior.tick+1&&JSON.stringify(state.camera)===JSON.stringify(prior.camera)&&verticalDeltas.length===3&&verticalDeltas.every(pair=>pair.every(v=>Math.abs(v)<=tolerance)),JSON.stringify({before:[prior.barrel.min[1],prior.barrel.max[1]],after:state.chunks.map(b=>[b.min[1],b.max[1]]),verticalDeltas,tolerance}));
+  check('手机只读烘焙 GLB，未加载 Rapier WASM 或桌面碎块',state.resources.some(n=>n.endsWith('/mobile-debris.glb'))&&!state.resources.some(n=>/chunk-.*glb|dimforge|[.]wasm/i.test(n)),JSON.stringify(state.resources));
   const drawn=await waitFor(()=>cdp.eval("(()=>{const c=window.__editor.playCtl;return window.__editor.renderer.core.dynamicBatchState(c.fractureBatches)==='ready';})()"),{label:'首帧原 GPU 绘制回执'});
   check('实际 GPU 绘制废片',drawn);
+  await shot(cdp,'animation-start');
   await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,slots=e.renderer.core.dynamicOwnedInstSlots,key=c.fractureBatches[0].meshId;const old=slots.get(key);if(!old)throw new Error("无预建实例槽");slots.delete(key);window.__restoreDebrisSlot=()=>slots.set(key,old);})()');
   const diagnostic=await waitFor(()=>cdp.eval('document.querySelector(".scene-status").textContent.includes("移动废片绘制失败")'),{label:'顶栏显示废片绘制故障'});
   check('GPU 批次失败显示顶栏诊断',diagnostic);
   await cdp.eval('window.__restoreDebrisSlot()');
   const recovered=await waitFor(()=>cdp.eval('window.__editor.playCtl.destructibleError===null&&!document.querySelector(".scene-status").textContent.includes("移动废片绘制失败")'),{label:'正常 GPU 帧清除顶栏诊断'});
   check('原绘制恢复后清除顶栏失败诊断',recovered);
-  await cdp.eval('(()=>{const e=window.__editor;e.camera.target=[0,0.75,0];e.camera.distance=6.4;e.camera.yaw=.55;e.params.cameraElevation=43;document.querySelector(".game-hud")?.style.setProperty("display","none","important");})()');
-  await shot(cdp,'animation-start');
   const frames=[];
-  for(const [name,steps] of [['airborne',6],['landing',11],['bounce',3],['settled',118]]) {
-    const frame=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl;for(let i=0;i<'+steps+';i++)c.step();return c.fractureBatches.map(b=>({t:[...b.instances.slice(0,3)],r:[...b.rigid.slice(0,12)]}));})()');
+  for(const [name,steps] of [['airborne',6],['landing',13],['bounce',2],['settled',117]]) {
+    const frame=await cdp.eval('(()=>{const c=window.__editor.playCtl;for(let i=0;i<'+steps+';i++)c.step();return {tick:c.tick,chunks:window.__mobileDebrisOracle.chunks()};})()');
     frames.push(frame);await shot(cdp,name);
   }
   details.animation=frames;
-  const [air,land,bounce,last]=frames.map(p=>atPivot(p[0]));
-  check('固定步驱动烘焙片段：上抛、翻滚、落地后反弹并停稳',air[1]>firstY+.25&&land[1]<air[1]-.5&&bounce[1]>land[1]+.03&&last[1]<bounce[1]&&Math.abs(frames[0][0].r[1])>.2,JSON.stringify({air,land,bounce,last}));
+  const [air,land,bounce,last]=frames.map(p=>p.chunks[0]);
+  const supportY=prior.support.max[1];
+  const settledDeltas=frames[3].chunks.map(b=>b.min[1]-supportY);
+  details.settled={supportY,settledDeltas,tolerance};
+  const airCenter=(air.min[1]+air.max[1])/2,first=state.chunks[0];
+  check('固定步采样：可见上抛、翻滚、接触后反弹',airCenter>(first.min[1]+first.max[1])/2+.15&&Math.abs(air.m[1])>.2&&Math.abs(land.min[1]-supportY)<=tolerance&&bounce.min[1]>land.min[1]+.04&&last.min[1]<bounce.min[1],JSON.stringify({airCenter,supportY,landing:land.min[1],bounce:bounce.min[1],final:last.min[1]}));
+  check('停稳后每块实际网格贴在场景支撑面',prior.support.visible&&settledDeltas.length===3&&settledDeltas.every(v=>Math.abs(v)<=tolerance),JSON.stringify(details.settled));
   const unchanged=await cdp.eval('(()=>{const c=window.__editor.playCtl,b=c.fractureBatches[0];c.update(1);for(let i=0;i<8;i++)c.step();return c.fractureBatches[0]===b;})()');
   check('播完保持落点，后续固定步不再重新装配',unchanged);
   const paletteSafe=await cdp.eval('(()=>{const e=window.__editor,c=e.playCtl,core=e.renderer.core,key=c.fractureBatches[0].meshId,before=core.dynamicOwnedInstSlots.get(key)?.[0];const palette=e.actorLib.buildPalette();core.setDynamicPalette(palette);return !!before&&core.dynamicOwnedInstSlots.get(key)?.[0]===before&&core.dynamicMaterials.has(key+":solid");})()');

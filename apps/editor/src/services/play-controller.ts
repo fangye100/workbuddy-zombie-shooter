@@ -392,17 +392,17 @@ export class PlayController {
       if (ev.target.kind !== 'scene-object') continue;
       const nodeId = ev.target.nodeId;
       const firstBreak = !this.brokenNodes.has(nodeId);
+      const index = firstBreak ? this.renderer.findObjectIndexByNodeId(nodeId) : null;
       // 表现切换先于后端就绪：玩法事实成立时完整对象必须立即不可见，且物理镜像同步移除。
       if (firstBreak) {
         this.brokenNodes.add(nodeId);
         this.brokenMirrorsDirty = !this.useMobileDebris;
-        const index = this.renderer.findObjectIndexByNodeId(nodeId);
         if (index !== null) this.renderer.setObjectVisible(index, false);
         if (!this.useMobileDebris) this.syncBrokenMirrors();
       }
       if (this.useMobileDebris) {
         if (firstBreak) {
-          const error = this.mobileDebris?.show(ev, this.session.tick) ?? null;
+          const error = this.mobileDebris?.show(ev, this.session.tick, index === null ? undefined : this.renderer.state.objects[index]) ?? null;
           this.lastDestructibleError = error ? nodeId + '：' + error : null;
         }
         continue;

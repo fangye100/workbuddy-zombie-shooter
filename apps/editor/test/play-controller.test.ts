@@ -957,6 +957,17 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
     ctl.session.runtime!.damageSceneObject('nd_fr_barrel', 40, { weaponId: 'w_pistol' }, 'direct');
     ctl.update(0);
   }
+  async function setBarrelMesh(r: ReturnType<typeof fakeRenderer>, doc: SceneDocument, offset = 0) {
+    const path = 'assets/environment/models/P-01/tex2/P-01_baked.glb';
+    const { mesh } = parseGlb(await realIO().readBinary(path), null, 'auto');
+    let bottom = Infinity;
+    for (let i = 1; i < mesh.vertices.length; i += 15) bottom = Math.min(bottom, mesh.vertices[i]!);
+    const transform = doc.nodes.find(n => n.id === 'nd_fr_barrel')!.transform;
+    const obj = r.state.objects[r.findObjectIndexByNodeId('nd_fr_barrel')!]!;
+    Object.assign(obj, { loadedAssetPath: path, localMin: [0, bottom, 0], scale: transform.scale[0],
+      pos: [transform.position[0], transform.position[1] + offset, transform.position[2]], bob: 0, skinState: null });
+    return transform.position[1] + offset + bottom * transform.scale[0];
+  }
   const intact = (ctl: PlayController) => ctl.session.runtime?.destructibleSnapshot().find(x => x.nodeId === 'nd_fr_barrel')?.hp === 40;
   const barrelVisible = (ctl: PlayController, r: { read(): { visible: boolean[] } }) => {
     void ctl;
@@ -966,7 +977,9 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
 
   it('手机同帧启动已预载爆炸动画，固定步采样，暂停不动且 Reset/Stop 清除', async () => {
     const base = realIO(), readBinary = vi.fn(base.readBinary);
-    const {ctl,r} = make(sceneA(), { mobileDebris: true, fractureIO: {...base, readBinary} });
+    const doc = sceneA();
+    const {ctl,r} = make(doc, { mobileDebris: true, fractureIO: {...base, readBinary} });
+    const intactBottom = await setBarrelMesh(r, doc);
     try {
       expect(ctl.start()).toBe(true);
       await vi.waitFor(() => expect(ctl.mobileDebrisStats).toEqual({pending:0,ready:1,active:0}));
@@ -980,7 +993,16 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
       expect(ctl.fractureBatches).toHaveLength(3);
       const first = ctl.fractureBatches[0]!;
       expect(first.indexCount).toBe(60*3);
-      expect(first.instances[1]).toBeCloseTo(0,4); // GLB 的第 0 帧已在默认几何位置。
+      const firstBottom = Math.min(...ctl.fractureBatches.map(b => {
+        const r = b.rigid!;
+        let bottom = Infinity;
+        for (const i of b.indices.subarray(b.indexStart, b.indexStart! + b.indexCount!)) {
+          const v = i * 15;
+          bottom = Math.min(bottom, b.instances[1]! + r[1]! * b.vertices[v]! + r[5]! * b.vertices[v+1]! + r[9]! * b.vertices[v+2]!);
+        }
+        return bottom;
+      }));
+      expect(firstBottom).toBeCloseTo(intactBottom, 4);
       fire(ctl);
       ctl.pause();ctl.update(1);
       expect(ctl.fractureBatches[0]).toBe(first);
@@ -1005,6 +1027,21 @@ describe('PlayController —— 旧代异步事件跨代隔离（WU-06 S6-03/R6-
     expect(ctl.mobileDebrisStats).toBeNull();
     expect(ctl.fractureBatches).toEqual([]);
     expect(ctl.ledger.pending).toBe(0);
+  });
+
+  it('手机拒播不能从原网格落到支撑面的片段，仍消费真实破坏事实', async () => {
+    const doc = sceneA();
+    const {ctl,r} = make(doc, { mobileDebris:true, fractureIO:realIO() });
+    await setBarrelMesh(r, doc, .4);
+    try {
+      expect(ctl.start()).toBe(true);
+      await vi.waitFor(() => expect(ctl.mobileDebrisStats?.ready).toBe(1));
+      fire(ctl);
+      expect(ctl.fractureBatches).toEqual([]);
+      expect(ctl.destructibleError).toContain('烘焙落点与原碰撞体支撑高度不符');
+      expect(barrelVisible(ctl,r)).toBe(false);
+      expect(ctl.session.runtime!.collisionSnapshot().solids).not.toContain('nd_fr_barrel');
+    } finally { ctl.stop(); }
   });
 
   it('手机等待有界预载才推进，坏资产不回退实时碎裂', async () => {
