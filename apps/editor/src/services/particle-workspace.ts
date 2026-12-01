@@ -17,6 +17,9 @@ export class ParticleWorkspace {
   private readonly path = document.createElement('input');
   private readonly files = document.createElement('select');
   private readonly effects = document.createElement('select');
+  private readonly saveTarget = document.createElement('p');
+  private readonly sourceStatus = document.createElement('p');
+  private readonly restorePathButton: HTMLButtonElement;
   private readonly fields = document.createElement('fieldset');
   private readonly saveButton: HTMLButtonElement;
   private readonly undoButton: HTMLButtonElement;
@@ -80,14 +83,21 @@ export class ParticleWorkspace {
     viewport.append(viewBar, this.canvas, this.transport, this.previewStatus);
 
     const sidebar = document.createElement('section'); sidebar.className = 'pw-sidebar';
+    const sourceLegend = document.createElement('legend'); sourceLegend.textContent = '打开资源'; this.sourceControls.append(sourceLegend);
     this.path.placeholder = 'assets/vfx/示例.vfx.json';
     this.label(this.sourceControls, '项目 VFX 资源', this.files);
-    this.files.onchange = () => { if (this.files.value) this.path.value = this.files.value; };
+    this.files.onchange = () => { if (this.files.value) this.path.value = this.files.value; this.openPathChanged(); };
     this.label(this.sourceControls, '粒子资源路径', this.path);
+    this.path.oninput = () => { this.files.value = this.path.value.trim(); this.openPathChanged(); };
     const sources = document.createElement('div'); sources.className = 'pw-actions';
     this.button(sources, '打开粒子资源', () => this.readSource(this.path.value));
     this.button(sources, '放弃草稿并重读', () => { if (this.model) return this.readSource(this.model.path, this.activeKey, true); });
-    this.sourceControls.append(sources);
+    this.restorePathButton = this.button(sources, '改回当前资产路径', () => {
+      if (this.model) this.setOpenPath(this.model.path);
+      this.openPathChanged();
+    });
+    this.sourceStatus.id = 'particle-open-status'; this.sourceStatus.setAttribute('role', 'status');
+    this.sourceControls.append(sources, this.sourceStatus);
     this.label(this.sourceControls, 'Sprite 效果条目', this.effects);
     this.effects.onchange = () => {
       if (this.badFields.size) { this.effects.value = this.activeKey; this.showValidation(); return; }
@@ -95,11 +105,13 @@ export class ParticleWorkspace {
     };
     const editing = document.createElement('div'); editing.className = 'pw-actions';
     this.saveButton = this.button(editing, '保存粒子资产', () => this.save());
+    this.saveTarget.id = 'particle-save-target'; this.saveTarget.className = 'pw-save-target';
+    this.saveButton.setAttribute('aria-describedby', this.saveTarget.id);
     this.undoButton = this.button(editing, '撤销粒子参数', () => this.history(false));
     this.redoButton = this.button(editing, '重做粒子参数', () => this.history(true));
     this.discardButton = this.button(editing, '放弃草稿并关闭', () => this.close(true));
     this.status.setAttribute('role', 'status');
-    sidebar.append(this.sourceControls, this.fields, editing, this.status);
+    sidebar.append(this.sourceControls, this.saveTarget, this.fields, editing, this.status);
     body.append(viewport, sidebar); this.dialog.append(header, body); document.body.append(this.dialog);
 
     this.dialog.addEventListener('cancel', e => { e.preventDefault(); this.close(); });
@@ -115,6 +127,10 @@ export class ParticleWorkspace {
   get hasDraft(): boolean { return this.badFields.size > 0 || !!this.model?.dirty || !!this.model?.busy; }
   get saving(): boolean { return !!this.model?.busy; }
   private get effect() { return this.model?.value.effects[this.activeKey]; }
+  private get hasPendingPath(): boolean { return !!this.model && this.path.value.trim() !== this.model.path; }
+
+  private setOpenPath(path: string): void { this.path.value = path; this.files.value = path; }
+  private openPathChanged(): void { this.sourceStatus.textContent = ''; this.sync(); }
 
   open(): void {
     if (this.port.playing()) { this.port.message('请先停止 Play，再打开粒子编辑器'); return; }
@@ -151,22 +167,26 @@ export class ParticleWorkspace {
   }
 
   private async readSource(path: string, preferred = '', discard = false): Promise<void> {
-    if (this.model?.busy || (!discard && this.hasDraft)) throw new Error('请先保存或明确放弃当前草稿');
+    if (this.model?.busy || (!discard && this.hasDraft)) {
+      this.sourceStatus.textContent = '请先保存或明确放弃当前草稿'; return;
+    }
     this.loading?.abort();
     const pending = this.loading = new AbortController();
-    this.message('正在读取粒子资源…'); this.sync();
+    this.sourceStatus.textContent = '正在读取粒子资源…'; this.sync();
     try {
       const model = await openParticleDocument(path.trim(), pending.signal);
       if (this.loading !== pending) return;
       const keys = Object.keys(model.value.effects).filter(key => model.value.effects[key]!.kind === 'sprite');
-      this.model = model; this.path.value = model.path; this.files.value = model.path;
+      this.model = model; this.setOpenPath(model.path);
       this.activeKey = keys.includes(preferred) ? preferred : keys[0]!;
       this.effects.replaceChildren(...keys.map(key => new Option(key, key))); this.effects.value = this.activeKey;
-      this.remember(); this.renderFields(); this.message(`已打开 ${model.value.name} · v${model.sourceVersion}`);
+      this.remember(); this.renderFields(); this.message('');
+      this.sourceStatus.textContent = `已打开 ${model.value.name}`;
       void this.selectPreview();
     } catch (error) {
-      if (pending.signal.aborted) return;
-      throw error;
+      if (this.loading !== pending || pending.signal.aborted) return;
+      if (this.model) this.setOpenPath(this.model.path);
+      this.sourceStatus.textContent = `无法打开 ${path.trim()}：${error instanceof Error ? error.message : String(error)}${this.model ? '；仍在编辑当前资产' : ''}`;
     } finally {
       if (this.loading === pending) { this.loading = null; this.sync(); }
     }
@@ -189,7 +209,7 @@ export class ParticleWorkspace {
 
   private renderFields(): void {
     this.badFields.clear(); this.fields.replaceChildren();
-    const effect = this.effect; if (!effect) return;
+    const model = this.model, effect = this.effect; if (!model || !effect) return;
     const number = (label: string, value: number, min: number, max: number, set: (e: VfxEffectDefinition, value: number) => void) => {
       const input = document.createElement('input'); input.type = 'number'; input.step = 'any'; input.required = true;
       input.min = String(min); input.max = String(max); input.value = String(value);
@@ -207,7 +227,9 @@ export class ParticleWorkspace {
     this.label(this.fields, '混合方式', blend);
     const backend = document.createElement('select'); backend.add(new Option('CPU 模拟', 'cpu')); backend.add(new Option('GPU 模拟', 'gpu'));
     backend.value = effect.backend ?? 'cpu';
-    backend.onchange = () => this.edit(backend, e => {
+    // vfx.ts 的源校验从 v4 才允许 backend / acceleration。
+    backend.disabled = model.sourceVersion < 4;
+    if (!backend.disabled) backend.onchange = () => this.edit(backend, e => {
       const next = backend.value === 'gpu' ? 'gpu' : 'cpu';
       if (next === 'cpu' && e.emission && (e.emission.rate > 120 || e.emission.maxParticles > 128)) {
         throw new Error('切换 CPU 前，请将速率降至 120 个/s、粒子容量降至 128 以内，再选后端');
@@ -215,6 +237,10 @@ export class ParticleWorkspace {
       e.backend = next;
     });
     this.label(this.fields, '模拟后端', backend);
+    if (backend.disabled) {
+      const hint = document.createElement('p'); hint.textContent = `源 v${model.sourceVersion} 使用 CPU 模拟，不能编辑模拟后端。`;
+      this.fields.append(hint);
+    }
     if (effect.emission) {
       number('发射速率（个/s）', effect.emission.rate, .1, 2400, (e, n) => {
         const max = e.backend === 'gpu' ? 2400 : 120;
@@ -259,6 +285,7 @@ export class ParticleWorkspace {
   }
 
   private async save(): Promise<void> {
+    if (this.hasPendingPath) { this.message('打开路径尚未加载；请打开该资源或改回当前资产路径后再保存'); return; }
     if (this.badFields.size) { this.showValidation(); return; }
     if (!this.model?.dirty || this.model.busy || this.loading || this.port.playing()) return;
     const save = this.model.save(); this.sync();
@@ -285,7 +312,8 @@ export class ParticleWorkspace {
   private close(discard = false): void {
     if (this.model?.busy || (!discard && this.hasDraft)) { this.message('请先保存或明确放弃当前草稿，再关闭'); return; }
     this.suspend(); this.model = null; this.activeKey = ''; this.badFields.clear();
-    this.fields.replaceChildren(); this.effects.replaceChildren(); this.previewError = ''; this.message(''); this.sync();
+    this.fields.replaceChildren(); this.effects.replaceChildren(); this.previewError = '';
+    this.sourceStatus.textContent = ''; this.message(''); this.sync();
   }
 
   private releaseView(): void {
@@ -306,10 +334,14 @@ export class ParticleWorkspace {
   private sync(): void {
     const clock = this.view?.clock;
     const blocked = !!this.loading || !!this.model?.busy;
+    const pending = this.hasPendingPath;
+    const target = this.model ? `当前编辑与保存：${this.model.path} · v${this.model.sourceVersion}${pending ? '（打开路径已改，保存暂停）' : ''}` : '当前编辑与保存：未打开资产';
+    if (this.saveTarget.textContent !== target) this.saveTarget.textContent = target;
+    this.restorePathButton.hidden = !pending;
     this.sourceControls.disabled = blocked; this.effects.disabled = !this.model;
     this.fields.disabled = !this.model || blocked;
     this.transport.disabled = !clock || !!this.loading;
-    this.saveButton.disabled = !this.model?.dirty || !!this.badFields.size || blocked;
+    this.saveButton.disabled = !this.model?.dirty || !!this.badFields.size || blocked || pending;
     this.undoButton.disabled = !this.model?.undoDepth || !!this.badFields.size || blocked;
     this.redoButton.disabled = !this.model?.redoDepth || !!this.badFields.size || blocked;
     this.discardButton.hidden = !this.hasDraft || !!this.model?.busy;

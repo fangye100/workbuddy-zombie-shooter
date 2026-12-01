@@ -17,10 +17,7 @@ export async function openParticleDocument(path: string, signal: AbortSignal): P
   signal.throwIfAborted();
   if (!meta.ok) throw new Error(`读不到 VFX sidecar：${path}`);
   const value = await readVfxAssetSource(path, (meta.json as {guid?: string} | null)?.guid ?? '', signal);
-  if (value && typeof value === 'object' && Object.hasOwn(value, 'graph')) {
-    throw new Error('此资源以图为真源，请使用 VFX · 可视节点图');
-  }
-  const model = new VfxDocument(path, value as VfxAsset, {currentOnly: true});
+  const model = new VfxDocument(path, value as VfxAsset, {preserveSourceVersion: true});
   if (!Object.values(model.value.effects).some(effect => effect.kind === 'sprite')) {
     throw new Error('此资源没有 sprite 条目，请使用原 VFX · 资源与预览入口');
   }

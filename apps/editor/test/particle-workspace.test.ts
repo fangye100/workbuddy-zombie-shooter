@@ -2,9 +2,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { gpuVfxReason, VFX_VERSION, type VfxAsset, type VfxEffectDefinition } from '@aether/scene';
 import { sceneFingerprint } from '@aether/runtime';
 import resource from '../../../assets/vfx/comic-gameplay-soft.vfx.json';
+import legacyCompute from '../../../assets/vfx/comic-compute.vfx.json';
+import legacyMotion from '../../../assets/vfx/comic-motion.vfx.json';
 import { graphFixture } from '../../../packages/scene/test/vfx-graph-fixture';
 import { editParticleEffect, openParticleDocument, parseParticleNumber, particleSourcePath } from '../src/services/particle-asset';
 import { ParticlePreviewClock } from '../src/services/particle-preview-clock';
+import { ParticleWorkspace } from '../src/services/particle-workspace';
 import { VfxDocument } from '../src/services/vfx-document';
 import { SPRITE_PREVIEW_STEP as STEP, type SpritePreviewPass } from '../src/services/vfx-sprite-preview';
 
@@ -55,7 +58,7 @@ it('opens an isolated working copy and preserves sibling fields, v9 and original
   expect(reopened.dirty).toBe(false);
 });
 
-it('rejects graph, old, quarantined and mismatched sources without editing disk or widening runtime refs', async () => {
+it('rejects graph, invalid-schema, quarantined and mismatched sources without widening runtime refs', async () => {
   expect(particleSourcePath('assets/vfx/source.vfx.json')).toBe(true);
   for (const path of ['../source.vfx.json', '.smoke/other/probe.vfx.json', 'assets/vfx/../a.vfx.json', 'assets/vfx\\a.vfx.json']) {
     expect(particleSourcePath(path)).toBe(false);
@@ -63,7 +66,8 @@ it('rejects graph, old, quarantined and mismatched sources without editing disk 
   const graph = graphFixture();
   const cases = [
     [graph, {guid:graph.id, kind:'vfx'}, 'VFX · 可视节点图'],
-    [{...ASSET, version:8}, {guid:ASSET.id, kind:'vfx'}, '仅编辑 v9'],
+    [{...ASSET, version:8}, {guid:ASSET.id, kind:'vfx'}, '参数非法'], // v8 cannot contain v9 flow
+    [{...ASSET, version:99}, {guid:ASSET.id, kind:'vfx'}, '不支持 VFX 版本'],
     [ASSET, {guid:ASSET.id, kind:'vfx', userData:{status:'quarantined'}}, '资源被隔离'],
     [ASSET, {guid:'wrong', kind:'vfx'}, 'GUID 不匹配'],
   ] as const;
@@ -72,8 +76,77 @@ it('rejects graph, old, quarantined and mismatched sources without editing disk 
     await expect(openParticleDocument(PATH, SIGNAL)).rejects.toThrow(message);
     expect(fetch.mock.calls.every(args => new URL(args[0], 'https://editor.test').pathname === '/__fs/file')).toBe(true);
   }
-  const model = new VfxDocument(PATH, ASSET, {currentOnly:true});
+  const model = new VfxDocument(PATH, ASSET, {preserveSourceVersion:true});
   expect(() => editParticleEffect(model, 'flame', e => { e.texture.path = PATH; })).toThrow('参数非法');
+});
+
+it.each([
+  ['v4 GPU', legacyCompute as unknown as VfxAsset, 'gpu-sparks'],
+  ['v3 CPU', legacyMotion as unknown as VfxAsset, 'flame'],
+] as const)('opens and saves %s without migration', async (_label, source, key) => {
+  const meta = {guid:source.id, kind:'vfx'};
+  vi.stubGlobal('fetch', disk(source, meta));
+  const model = await openParticleDocument(PATH, SIGNAL);
+  expect(model.sourceVersion).toBe(source.version);
+  expect(model.value).toEqual(source);
+  expect(() => model.apply({...model.value, version: VFX_VERSION})).toThrow('不能改变 VFX 源版本');
+  if (source.version < 4) {
+    expect(() => editParticleEffect(model, key, e => { e.backend = 'cpu'; })).toThrow('参数非法');
+    expect(() => editParticleEffect(model, key, e => { e.emission!.acceleration = [0, 0, 0]; })).toThrow('参数非法');
+    expect(model.dirty).toBe(false);
+  }
+  editParticleEffect(model, key, e => { e.color = '#21cc62'; e.emission!.speed = 2; });
+  const expected = structuredClone(source);
+  expected.effects[key]!.color = '#21cc62'; expected.effects[key]!.emission!.speed = 2;
+  await model.save({write: async (_path, body) => {
+    expect(body.baseHash).toBe(sceneFingerprint(source));
+    const saved: unknown = JSON.parse(body.content!);
+    expect(saved).toEqual(expected);
+    vi.stubGlobal('fetch', disk(saved, meta));
+    return {ok:true, status:200, error:null};
+  }});
+  expect((await openParticleDocument(PATH, SIGNAL)).value).toEqual(expected);
+});
+
+it('a rejected or merely typed path cannot disguise the target of the real workspace Save action', async () => {
+  const model = new VfxDocument(PATH, ASSET, {preserveSourceVersion:true});
+  const missing = '.smoke/editor-ui-pe01-test/missing.vfx.json';
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return new Response(JSON.stringify({ok:true}));
+    return new Response(null, {status:404});
+  });
+  vi.stubGlobal('fetch', request);
+  // The production workspace methods drive these DOM sinks. Audit covers native focus, clicks and WebGPU.
+  const ui = Object.assign(Object.create(ParticleWorkspace.prototype), {
+    model, activeKey:'flame', path:{value:missing}, files:{value:missing}, previewError:'',
+    loading:null, view:null, badFields:new Map(), sourceControls:{}, effects:{}, fields:{}, transport:{},
+    saveButton:{}, undoButton:{}, redoButton:{}, discardButton:{}, restorePathButton:{},
+    sourceStatus:{textContent:''}, saveTarget:{textContent:''}, status:{textContent:''},
+    playButton:{}, clock:{}, previewStatus:{}, port:{playing:() => false},
+  });
+  await ui.readSource(missing);
+  expect([ui.path.value, ui.files.value]).toEqual([PATH, PATH]);
+  expect(ui.saveTarget.textContent).toContain(PATH);
+  expect(ui.sourceStatus.textContent).toContain('无法打开 ' + missing);
+  const field = {removeAttribute() {}};
+  ui.edit(field, (e: VfxEffectDefinition) => { e.color = '#10aa51'; });
+  expect(ui.saveButton.disabled).toBe(false);
+  expect(ui.sourceStatus.textContent).toContain('无法打开 ' + missing);
+  ui.path.value = missing;
+  ui.openPathChanged();
+  expect(ui.saveTarget.textContent).toContain(PATH);
+  expect(ui.saveTarget.textContent).toContain('保存暂停');
+  expect(ui.saveButton.disabled).toBe(true);
+  await ui.save(); // same guard used by Ctrl+S
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+  ui.setOpenPath(PATH);
+  ui.openPathChanged();
+  await ui.save();
+  const writes = request.mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(writes).toHaveLength(1);
+  const write = JSON.parse(String(writes[0]![1]!.body));
+  expect(write.path).toBe(PATH);
+  expect(JSON.parse(write.content).effects.flame.color).toBe('#10aa51');
 });
 
 function preview(effect: VfxEffectDefinition) {
