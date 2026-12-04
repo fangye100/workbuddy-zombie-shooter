@@ -57,7 +57,7 @@ export class ParticlePreviewView {
   }
 
   async select(source: ParticlePreviewSource, seed: number, loop: boolean, preserve = false,
-    textureSource: ParticlePreviewSource = source): Promise<void> {
+    fullSource: ParticlePreviewSource = source): Promise<void> {
     const restore = preserve ? this.clock ? {tick: this.clock.tick, paused: this.clock.paused} : this.restore : null;
     this.releaseEffect();
     const pending = this.pending = new AbortController();
@@ -66,7 +66,7 @@ export class ParticlePreviewView {
     try {
       let pass: VfxPass | null = null;
       const bitmapWidths = new Map<string, number>();
-      for (const effect of effects(textureSource)) {
+      for (const effect of effects(fullSource)) {
         const {guid, path} = effect.texture, key = JSON.stringify([guid, path]);
         let width = bitmapWidths.get(key);
         if (width === undefined) {
@@ -82,10 +82,10 @@ export class ParticlePreviewView {
         if (width % effect.frames !== 0) throw new Error('贴图宽度不能被帧数整除，无法绘制粒子');
       }
       pass ??= this.core.vfx = new VfxPass(this.core.device);
-      this.clock = new ParticlePreviewClock(pass, source, seed);
+      this.clock = new ParticlePreviewClock(pass, source, seed, fullSource);
       this.clock.loop = loop;
       if (restore) { this.clock.paused = restore.paused; this.clock.seek(restore.tick, () => this.draw()); }
-      this.textures = textureKey(textureSource);
+      this.textures = textureKey(fullSource);
       this.redraw = true;
     } catch (error) {
       if (this.pending !== pending) return;
@@ -94,9 +94,9 @@ export class ParticlePreviewView {
     } finally { if (this.pending === pending) { this.pending = null; this.restore = null; } }
   }
 
-  replaceEffect(source: ParticlePreviewSource, textureSource: ParticlePreviewSource = source): boolean {
-    if (!this.clock || this.textures !== textureKey(textureSource)) return false;
-    this.clock.replaceEffect(source, () => this.draw());
+  replaceEffect(source: ParticlePreviewSource, fullSource: ParticlePreviewSource = source): boolean {
+    if (!this.clock || this.textures !== textureKey(fullSource)) return false;
+    this.clock.replaceEffect(source, () => this.draw(), fullSource);
     this.redraw = true;
     return true;
   }

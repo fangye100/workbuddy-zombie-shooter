@@ -367,6 +367,7 @@ export class PlayController {
   get preparingMobileDebris(): boolean { return this.mobileDebris?.preparing ?? false; }
 
   get preparingFractureVfx(): boolean { return this.vfx.preparingFractureVfx; }
+  get fractureVfxError(): string | null { return this.vfx.fractureVfxError; }
 
   private prepareFractureVfx(): void {
     const runtime=this.session.runtime,run=runtime?.runId;

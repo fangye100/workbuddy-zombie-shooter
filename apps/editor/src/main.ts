@@ -52,6 +52,7 @@ import { RuntimeBridge } from './services/runtime-bridge';
 import { ActorLibrary } from './services/runtime-actors';
 import { PlayController } from './services/play-controller';
 import { usesMobileDebris } from './services/mobile-debris';
+import { playFractureNotice } from './services/play-fracture-notice';
 import { GatePanel } from './services/gate-panel';
 import {RuntimeDecals} from './services/runtime-decals';
 import { PlayerPresentation } from './services/player-presentation';
@@ -441,7 +442,7 @@ async function boot(): Promise<void> {
    * 每帧刷同一条告警会把真正重要的那条冲掉（WebGPU 错误那条踩过同样的坑）。
    */
   const shownRuntimeDiags = new Set<string>();
-  let lastDestructibleErrorShown: string | null = null;
+  let lastFractureNotice: string | null = null;
   function drainRuntimeDiagnostics(): void {
     for (const d of playCtl.runtimeDiagnostics) {
       const key = `${d.code}|${d.nodeId ?? ''}`;
@@ -454,19 +455,18 @@ async function boot(): Promise<void> {
       hudDirty = true;
     }
     // 破坏表现失败必须有可见保底反馈：玩法事实不回滚，但用户要看到诊断。
-    const destructibleError = playCtl.destructibleError;
-    if (destructibleError !== lastDestructibleErrorShown) {
-      const previous = lastDestructibleErrorShown;
-      lastDestructibleErrorShown = destructibleError;
-      if (destructibleError !== null) {
-        spawnMsg = { text: '破坏表现失败：' + destructibleError, kind: 'warn' };
+    const notice = playFractureNotice(playCtl.destructibleError, playCtl.fractureVfxError);
+    if (notice !== lastFractureNotice) {
+      const previous = lastFractureNotice;
+      lastFractureNotice = notice;
+      if (notice !== null) {
+        spawnMsg = { text: notice, kind: 'warn' };
         editorMenu.message(spawnMsg.text);
         refreshSpawnPanel();
         hudDirty = true;
       } else if (previous !== null) {
-        const text = '破坏表现失败：' + previous;
-        editorMenu.clearMessage(text);
-        if (spawnMsg?.text === text) { spawnMsg = null; refreshSpawnPanel(); hudDirty = true; }
+        editorMenu.clearMessage(previous);
+        if (spawnMsg?.text === previous) { spawnMsg = null; refreshSpawnPanel(); hudDirty = true; }
       }
     }
   }

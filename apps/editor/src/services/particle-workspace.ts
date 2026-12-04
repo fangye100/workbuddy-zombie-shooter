@@ -142,7 +142,7 @@ export class ParticleWorkspace {
   private get previewSource(): ParticlePreviewSource | undefined {
     return this.model && this.combination ? vfxCompositionProgram(this.model.value, this.compositionKey, this.soloId || undefined) : this.effect;
   }
-  private get previewTextures(): ParticlePreviewSource | undefined {
+  private get unfilteredPreviewSource(): ParticlePreviewSource | undefined {
     return this.model && this.combination && this.soloId ? vfxCompositionProgram(this.model.value,this.compositionKey) : this.previewSource;
   }
   private get hasPendingPath(): boolean { return !!this.model && this.path.value.trim() !== this.model.path; }
@@ -216,7 +216,7 @@ export class ParticleWorkspace {
     const {view, previewSource} = this;
     if (!view || !previewSource) return;
     this.previewError = '';
-    try { await view.select(previewSource, this.previewSeed, this.loop.checked, preserve, this.previewTextures); }
+    try { await view.select(previewSource, this.previewSeed, this.loop.checked, preserve, this.unfilteredPreviewSource); }
     catch (error) { if (view === this.view) this.previewError = String(error); }
     this.sync();
   }
@@ -233,7 +233,7 @@ export class ParticleWorkspace {
     if (this.soloId && !this.combination?.layers.some(l => l.id === this.soloId && l.enabled)) this.soloId = '';
     this.timeline = particleCompositionControls(this.combinations, this.model.value, this.compositionKey, this.layer?.id ?? '', this.soloId,
       (this.view?.clock?.tick ?? 0) * SPRITE_PREVIEW_STEP, {
-        edit: (input, change) => this.editAsset(input, change), invalid: () => this.badFields.size > 0,
+        edit: (input, change, restore) => this.editAsset(input, change, restore), invalid: () => this.badFields.size > 0,
         selectLayer: id => {this.layerId = id; this.renderComposition(); this.renderFields(); this.refreshEffect();},
         selectComposition: key => {
           this.compositionKey = key; this.layerId = ''; this.soloId = '';
@@ -303,8 +303,8 @@ export class ParticleWorkspace {
     });
   }
 
-  private editAsset(input: Parameters<ParticleFieldEdit>[0], edit: (asset: VfxAsset) => void): boolean {
-    if (!this.model || this.model.busy || this.loading || this.port.playing()) return false;
+  private editAsset(input: Parameters<ParticleFieldEdit>[0], edit: (asset: VfxAsset) => void, restore?: () => void): boolean {
+    if (!this.model || this.model.busy || this.loading || this.port.playing()) { restore?.(); return false; }
     try {
       const changed = editParticleAsset(this.model, edit);
       input.removeAttribute('aria-invalid'); this.badFields.delete(input);
@@ -313,6 +313,11 @@ export class ParticleWorkspace {
       else this.message(this.model.dirty ? '有效参数已用于预览 · 未保存' : '已与磁盘一致');
       this.sync(); return true;
     } catch (error) {
+      if (restore) {
+        restore(); input.removeAttribute('aria-invalid'); this.badFields.delete(input);
+        const remaining = this.badFields.size ? '；另有未修正输入：' + [...new Set(this.badFields.values())].join('；') : '';
+        this.message('未应用，已恢复原值：' + String(error) + remaining); this.sync(); return false;
+      }
       if (input.tagName?.toLowerCase() === 'button') { this.message(String(error)); this.sync(); return false; }
       input.setAttribute('aria-invalid', 'true'); this.badFields.set(input, String(error));
       this.showValidation(); this.sync(); return false;
@@ -329,7 +334,7 @@ export class ParticleWorkspace {
   private refreshEffect(): void {
     const {view, previewSource} = this;
     if (!view || !previewSource) return;
-    try { if (view.replaceEffect(previewSource,this.previewTextures) === false) void this.selectPreview(true); }
+    try { if (view.replaceEffect(previewSource,this.unfilteredPreviewSource) === false) void this.selectPreview(true); }
     catch (error) { this.previewError = String(error); this.releaseView(); }
   }
 

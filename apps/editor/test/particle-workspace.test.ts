@@ -1,13 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { gpuVfxReason, VFX_VERSION, type VfxAsset, type VfxEffectDefinition } from '@aether/scene';
-import { sceneFingerprint } from '@aether/runtime';
+import { sceneFingerprint, vfxCompositionProgram } from '@aether/runtime';
 import resource from '../../../assets/vfx/comic-gameplay-soft.vfx.json';
 import compute from '../../../assets/vfx/comic-compute.vfx.json';
 import motion from '../../../assets/vfx/comic-motion.vfx.json';
+import barrelBurst from '../../../assets/vfx/p01-barrel-burst.vfx.json';
 import { sampleVfxVisual } from '../../../packages/render/src/vfx-visual';
 import { graphFixture } from '../../../packages/scene/test/vfx-graph-fixture';
 import { editParticleEffect, openParticleDocument, parseParticleNumber, particleSourcePath } from '../src/services/particle-asset';
-import { ParticlePreviewClock } from '../src/services/particle-preview-clock';
+import { ParticlePreviewClock, type ParticlePreviewSource } from '../src/services/particle-preview-clock';
 import { ParticleWorkspace } from '../src/services/particle-workspace';
 import { VfxDocument } from '../src/services/vfx-document';
 import { SPRITE_PREVIEW_STEP as STEP, type SpritePreviewPass } from '../src/services/vfx-sprite-preview';
@@ -149,7 +150,7 @@ it('a rejected or merely typed path cannot disguise the target of the real works
   expect(JSON.parse(write.content).effects.flame.color).toBe('#10aa51');
 });
 
-function preview(effect: VfxEffectDefinition) {
+function preview(effect: ParticlePreviewSource) {
   const pass: SpritePreviewPass = {instances: [], gpu: null, updateGpuEmitter: vi.fn((_key, e) => gpuVfxReason(e))};
   return {clock: new ParticlePreviewClock(pass, effect, 7), pass};
 }
@@ -190,6 +191,43 @@ function connectFields(ui: ReturnType<typeof workspace>) {
   ui.renderFields();
   return (label: string) => (ui.fields as CurveDom).all().find(e => e.getAttribute('aria-label') === label);
 }
+
+it('formal flash solo preserves paused tick 20 and restores the complete frame with the same seed',()=>{
+  const source=barrelBurst as unknown as VfxAsset, model=new VfxDocument(PATH,source), ui=workspace(model,'flash',PATH);
+  const full=vfxCompositionProgram(source,'barrel-burst'), {clock,pass}=preview(full);
+  for(let i=0;i<20;i++)clock.step();
+  const before=structuredClone(pass.instances), endTick=clock.endTick;
+  expect(before.length).toBeGreaterThan(0);
+  connectFields(ui);ui.combinations=new CurveDom('fieldset'); ui.compositionKey='barrel-burst';ui.layerId='flash';
+  ui.view={clock,replaceEffect:(value:ParticlePreviewSource,timeline:ParticlePreviewSource)=>{clock.replaceEffect(value,vi.fn(),timeline);return true;}};
+  ui.renderComposition();
+  const click=(label:string)=>(ui.combinations as CurveDom).all().find(n=>n.textContent===label)!.onclick!();
+  click('独显所选层');expect(clock.snapshot()).toMatchObject({tick:20,endTick,seed:7,paused:true});expect(pass.instances).toEqual([]);
+  click('取消独显');expect(clock.snapshot()).toMatchObject({tick:20,endTick,seed:7,paused:true});
+  expect(pass.instances).toEqual(before);expect(model.revision).toBe(0);
+});
+
+it('a rejected discrete mode reverts visibly and keeps Save gated only by remaining invalid hand input',async()=>{
+  const source=barrelBurst as unknown as VfxAsset,model=new VfxDocument(PATH,source),ui=workspace(model,'flash',PATH);
+  ui.compositionKey='barrel-burst';ui.layerId='flash';
+  const find=connectFields(ui);
+  ui.combinations=new CurveDom('fieldset');ui.renderComposition();
+  const width=find('宽度（m）')!;width.value='2.5';width.oninput!();
+  expect(ui.saveButton.disabled).toBe(false);
+  const mode=(ui.combinations as CurveDom).all().find(n=>n.getAttribute('aria-label')==='发射模式')!;
+  const reject=()=>{mode.value='continuous';mode.onchange!();expect(mode.value).toBe('burst');expect(mode.hasAttribute('aria-invalid')).toBe(false);};
+  reject();expect(ui.status.textContent).toContain('持续模式需要 Sprite 发射参数');expect(ui.saveButton.disabled).toBe(false);
+  const height=find('高度（m）')!;height.value='';height.oninput!();reject();
+  expect(height.hasAttribute('aria-invalid')).toBe(true);expect(ui.saveButton.disabled).toBe(true);
+  height.value=String(source.effects.flash!.size[1]);height.oninput!();
+  expect(model.revision).toBe(1);expect(ui.saveButton.disabled).toBe(false);
+  const fetch=vi.fn(async (_url:string,init?:RequestInit)=>{
+    expect(init?.method).toBe('POST');const payload=JSON.parse(String(init?.body));
+    expect(payload.baseHash).toBe(sceneFingerprint(source));expect(JSON.parse(payload.content).effects.flash.size[0]).toBe(2.5);
+    return new Response(JSON.stringify({ok:true}));
+  });
+  vi.stubGlobal('fetch',fetch);await ui.save();expect(fetch).toHaveBeenCalledOnce();expect(model.dirty).toBe(false);
+});
 
 it('creates, reorders and solos layers in the real workspace handlers, then saves the reusable composition by CAS', async()=>{
   const source=motion as unknown as VfxAsset, model=new VfxDocument(PATH,source), ui=workspace(model,'flame',PATH);

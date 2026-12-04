@@ -20,7 +20,7 @@ export function addComposition(asset: VfxAsset, key: string, effectKey: string, 
 
 type Input = Parameters<ParticleFieldEdit>[0];
 export interface CompositionControlsPort {
-  edit(input: Input, change:(asset: VfxAsset)=>void): boolean;
+  edit(input: Input, change:(asset: VfxAsset)=>void, restore?:()=>void): boolean;
   selectLayer(id: string): void;
   soloLayer(id: string): void;
   selectComposition(key: string): void;
@@ -75,8 +75,8 @@ export function particleCompositionControls(host: HTMLElement, asset: VfxAsset, 
   const axis=document.createElement('p'); host.append(axis);
   const actions=div('pw-actions');
   const index=layers.indexOf(layer);
-  const change=(input:Input, mut:(layers:VfxCompositionLayer[])=>void)=>port.edit(input,a=>mut(a.compositions![key]!.layers));
-  const selectedChange=(input:Input, mut:(layer:VfxCompositionLayer)=>void)=>change(input, rows=>mut(rows[index]!));
+  const change=(input:Input, mut:(layers:VfxCompositionLayer[])=>void,restore?:()=>void)=>port.edit(input,a=>mut(a.compositions![key]!.layers),restore);
+  const selectedChange=(input:Input, mut:(layer:VfxCompositionLayer)=>void,restore?:()=>void)=>change(input, rows=>mut(rows[index]!),restore);
   button(actions,'新增层',input=>{
     const next=newCompositionLayer(layers,layer.effectKey); if(change(input,rows=>rows.push(next)))port.selectLayer(next.id);
   },layers.length>=LIMIT.layers);
@@ -93,9 +93,9 @@ export function particleCompositionControls(host: HTMLElement, asset: VfxAsset, 
   },!layers[index+offset]);
   button(actions,solo===layer.id?'取消独显':'独显所选层',()=>port.soloLayer(solo===layer.id?'':layer.id),!layer.enabled);
   const enabled=document.createElement('input'); enabled.type='checkbox'; enabled.checked=layer.enabled;
-  enabled.onchange=()=>{if(selectedChange(enabled,l=>{l.enabled=enabled.checked;}))port.selectLayer(layer.id);else enabled.checked=layer.enabled;}; bind(options,'启用所选层',enabled);
+  enabled.onchange=()=>{if(selectedChange(enabled,l=>{l.enabled=enabled.checked;},()=>{enabled.checked=layer.enabled;}))port.selectLayer(layer.id);}; bind(options,'启用所选层',enabled);
   const effect=document.createElement('select'); effect.replaceChildren(...sprites.map(k=>new Option(k,k))); effect.value=layer.effectKey;
-  effect.onchange=()=>{if(selectedChange(effect,l=>{l.effectKey=effect.value;}))port.selectLayer(layer.id);else effect.value=layer.effectKey;}; bind(options,'层引用 Sprite',effect);
+  effect.onchange=()=>{if(selectedChange(effect,l=>{l.effectKey=effect.value;},()=>{effect.value=layer.effectKey;}))port.selectLayer(layer.id);}; bind(options,'层引用 Sprite',effect);
   const mode=document.createElement('select'); mode.replaceChildren(new Option('一次 Burst','burst'),new Option('持续窗口','continuous')); mode.value=layer.mode;
   mode.onchange=()=>{
     if(port.edit(mode,a=>{
@@ -103,7 +103,7 @@ export function particleCompositionControls(host: HTMLElement, asset: VfxAsset, 
       const next={id:current.id,effectKey:current.effectKey,enabled:current.enabled,startSec:current.startSec,...(current.priority===undefined?{}:{priority:current.priority})};
       combo.layers[index]=mode.value==='burst'?{...next,mode:'burst',burstCount:1}:{...next,mode:'continuous',durationSec:1};
       if(combo.mobile?.[current.id])delete combo.mobile[current.id];
-    }))port.selectLayer(layer.id);else mode.value=layer.mode;
+    },()=>{mode.value=layer.mode;}))port.selectLayer(layer.id);
   }; bind(options,'发射模式',mode);
   const num=(label:string,n:number,min:number,max:number,step:string, apply:(layer:VfxCompositionLayer,n:number)=>void)=>{
     const input=document.createElement('input'); input.type='number'; input.step=step; input.min=String(min); input.max=String(max); input.value=String(n);

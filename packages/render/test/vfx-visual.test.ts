@@ -12,7 +12,7 @@ function vfxDevice() {
  const destroyed=vi.fn();
  const device={
   createBuffer:(d:GPUBufferDescriptor)=>({...d,destroy:vi.fn()}),createSampler:create,createBindGroupLayout:create,createPipelineLayout:create,
-  createShaderModule:create,createRenderPipeline:()=>({getBindGroupLayout:create}),createTexture:()=>({createView:create,destroy:destroyed}),createBindGroup:bind,
+  createShaderModule:create,createRenderPipeline:()=>({getBindGroupLayout:create}),createTexture:vi.fn(()=>({createView:create,destroy:destroyed})),createBindGroup:bind,
   queue:{writeBuffer:upload,copyExternalImageToTexture:copy},
  } as unknown as GPUDevice;
  return {device,upload,copy,bind,destroyed};
@@ -35,6 +35,37 @@ it('rotating a default surface emitter keeps the uploaded quad tangent and nonze
   expect(right[0]).toBeCloseTo(0);expect(up[0]).toBeCloseTo(0);
   expect(Math.abs(right[1]!*up[2]!-right[2]!*up[1]!)).toBeCloseTo(4);
  } finally { vi.unstubAllGlobals(); }
+});
+it('atomically rejects two missing textures in a 15/16 Pass; a legacy single effect still acquires the last slot',()=>{
+ const {device,copy,destroyed}=vfxDevice(), bitmap={width:16,height:16} as ImageBitmap;
+ try{
+  const pass=new VfxPass(device);
+  for(let i=0;i<15;i++)pass.addTexture('legacy-'+i,bitmap);
+  expect(()=>pass.addTextureBatch([{key:'flash',bitmap},{key:'fireball',bitmap}])).toThrow('纹理预算超限');
+  expect(device.createTexture).toHaveBeenCalledTimes(15);
+  expect(copy).toHaveBeenCalledTimes(15);expect(destroyed).not.toHaveBeenCalled();expect(pass.stats.textures).toBe(15);
+  pass.addTexture('legacy-last',bitmap);expect(pass.stats.textures).toBe(16);
+  pass.addTextureBatch([{key:'legacy-0',bitmap},{key:'legacy-last',bitmap},{key:'legacy-last',bitmap}]);
+  expect(copy).toHaveBeenCalledTimes(16);pass.destroy();expect(destroyed).toHaveBeenCalledTimes(16);
+  expect(()=>pass.addTextureBatch([{key:'late',bitmap}])).toThrow('会话已停止');
+  expect(device.createTexture).toHaveBeenCalledTimes(16);
+ }finally{vi.unstubAllGlobals();}
+});
+
+it.each(['copy','bind'] as const)('rolls back only the new batch when its second %s fails',operation=>{
+ const ports=vfxDevice(),bitmap={width:16,height:16} as ImageBitmap;
+ try{
+  const pass=new VfxPass(ports.device);
+  pass.addTexture('legacy',bitmap);
+  ports[operation].mockImplementationOnce(()=>({})).mockImplementationOnce(()=>{throw new Error('second upload failed');});
+  const entries=[{key:'legacy',bitmap},{key:'flash',bitmap},{key:'fireball',bitmap},{key:'flash',bitmap}];
+  expect(()=>pass.addTextureBatch(entries)).toThrow('second upload failed');
+  expect(pass.stats.textures).toBe(1);expect(pass.stats.destroyedTextures).toBe(2);
+  const legacy:VfxInstance={key:'legacy',position:[0,0,0],age:0,seed:0,priority:1,effect:{kind:'sprite',texture:{path:'assets/vfx/a.svg',guid:'legacy'},frames:1,duration:1,size:[1,1],color:'#ffffff',blend:'alpha'}};
+  expect(pass.drawable(legacy)).toBe(true);
+  pass.addTextureBatch(entries);expect(pass.stats.textures).toBe(3);
+  pass.destroy();expect(ports.destroyed).toHaveBeenCalledTimes(5);
+ }finally{vi.unstubAllGlobals();}
 });
 
 it.each(['copy','bind'] as const)('cleans a texture when %s fails before ownership transfer, then accepts a retry',operation=>{

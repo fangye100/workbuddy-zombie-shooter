@@ -20,13 +20,14 @@ export class ParticlePreviewClock {
   backend: 'cpu' | 'gpu' | null = null;
   diagnostic = '';
 
-  constructor(private readonly pass: SpritePreviewPass, private source: ParticlePreviewSource, public seed: number) {
+  constructor(private readonly pass: SpritePreviewPass, private source: ParticlePreviewSource, public seed: number,
+    private timelineSource: ParticlePreviewSource = source) {
     if ('layers' in source) this.compositionStatus(source);
   }
 
   get endTick(): number {
     // Slow emitters still get at least one birth in a cycle. One-shot sprites use their own lifetime.
-    const source = this.source;
+    const source = this.timelineSource;
     if ('layers' in source) return Math.max(1,vfxCompositionEndTick(source,STEP)+1);
     const seconds = source.emission ? Math.max(MIN_SECONDS, 1 / source.emission.rate + source.duration) : source.duration;
     return Math.max(1, Math.ceil(seconds / STEP));
@@ -57,10 +58,11 @@ export class ParticlePreviewClock {
     this.advance();
   }
 
-  replaceEffect(source: ParticlePreviewSource, flush: () => void): void {
+  replaceEffect(source: ParticlePreviewSource, flush: () => void, timelineSource: ParticlePreviewSource = source): void {
     // Replace already-born particles too. Re-evaluate the current tick with the same seed,
     // so paused edits redraw immediately without mixing old and new particle definitions.
     this.source = source;
+    this.timelineSource = timelineSource;
     this.seek(this.tick, flush);
   }
 

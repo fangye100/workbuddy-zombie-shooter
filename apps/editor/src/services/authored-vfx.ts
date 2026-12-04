@@ -111,7 +111,7 @@ export class AuthoredVfx {
     signal.throwIfAborted();if(item.bitmap.width%effect.frames)throw new Error('组合图集宽度与帧数不匹配：'+path);
    }
    if(!bitmaps.size || !stillVisible())return false;
-   signal.throwIfAborted();const target=pass();for(const {guid,bitmap} of bitmaps.values())target.addTexture(guid,bitmap);
+   signal.throwIfAborted();pass().addTextureBatch([...bitmaps.values()].map(({guid,bitmap})=>({key:guid,bitmap})));
    return true;
   }finally{for(const {bitmap} of bitmaps.values())bitmap.close();}
  }

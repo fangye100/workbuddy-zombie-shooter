@@ -62,7 +62,7 @@
         "editor",
         "persistence"
       ],
-      "read": "v9可选flow与原图/作者保存、七武器真实事实/命中身份、动态蒙皮受击与燃烧、预算/回退及待独立验收边界",
+      "read": "v10 效果表及离线迁移、独立图源与作者保存、七武器与 NPC 受击/流动燃烧、粒子组合与 P-01 破坏特效、预算与验收边界",
       "sourceRefs": [
         "project-rules",
         "architecture-policy",

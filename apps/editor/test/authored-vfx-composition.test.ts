@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { RendererCore } from '@aether/render';
+import { VfxPass, type RendererCore } from '@aether/render';
 import type { SceneDocument } from '@aether/scene';
 import { RuntimeSession, loadLevelRuntime, type PlaySession } from '@aether/zombie-game';
 import scene from '../../../assets/scenes/sandbox/vfx-m3-author.scene.json';
@@ -11,11 +11,17 @@ import { PlayVfx } from '../src/services/play-vfx';
 import { readVfxTexture } from '../src/services/vfx-assets';
 
 vi.mock('../src/services/vfx-assets',async original=>({...await original<typeof import('../src/services/vfx-assets')>(),readVfxTexture:vi.fn()}));
-vi.mock('@aether/render',()=>({VfxPass:class {
-  instances=[]; stats={draws:0,buffers:2,textures:0}; gpu=null; addTexture(){this.stats.textures++;}
-  destroy(){this.stats.buffers=0;this.stats.textures=0;} drawable(){return true;}
-}}));
 afterEach(()=>{vi.resetAllMocks();vi.unstubAllGlobals();});
+
+function textureDevice(){
+  vi.stubGlobal('GPUBufferUsage',{UNIFORM:1,COPY_DST:2,STORAGE:4});
+  vi.stubGlobal('GPUTextureUsage',{TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4});
+  vi.stubGlobal('GPUShaderStage',{VERTEX:1,FRAGMENT:2});vi.stubGlobal('GPUColorWrite',{ALPHA:8});
+  const create=()=>({});
+  return {createBuffer:()=>({destroy:vi.fn()}),createTexture:vi.fn(()=>({destroy:vi.fn(),createView:create})),
+    createSampler:create,createBindGroupLayout:create,createPipelineLayout:create,createShaderModule:create,createBindGroup:create,
+    createRenderPipeline:()=>({getBindGroupLayout:create}),queue:{copyExternalImageToTexture:vi.fn()}};
+}
 
 function formalPlay(withScene=true) {
   const doc=scene as unknown as SceneDocument;
@@ -27,14 +33,14 @@ function formalPlay(withScene=true) {
     return source?new Response(JSON.stringify(source)):new Response(null,{status:404});
   });
   vi.stubGlobal('fetch',fetch);
-  const core={vfx:null} as RendererCore;
+  const device=textureDevice();const core={vfx:null,device} as unknown as RendererCore;
   const runtime=new RuntimeSession({desc:loadLevelRuntime(doc).desc!,seed:7});
   const advance=(target:number)=>{while(runtime.tick<target)runtime.step();};
   const play=new PlayVfx(core), session={runtime} as unknown as PlaySession;
   const close=vi.fn();vi.mocked(readVfxTexture).mockImplementation(async()=>({width:96,close} as unknown as ImageBitmap));
   play.start(session,withScene ? doc : undefined);
   advance(1);
-  return {play,session,advance,ref};
+  return {play,session,advance,ref,core,device};
 }
 
 it('formal sandbox VfxEmitter consumes the migrated asset through Play, beside old single-effect consumers',async()=>{
@@ -74,4 +80,23 @@ it('late decorative requests deduplicate, close expired or cancelled decodes, an
   await vi.waitFor(()=>expect(finishStop).toBeDefined());play.stop();
   const closeStop=vi.fn();finishStop({width:96,close:closeStop} as unknown as ImageBitmap);await after;
   expect(closeStop).toHaveBeenCalledOnce();expect(play.snapshot().gpu).toBeNull();
+});
+
+it('preloaded composition rechecks live Pass capacity after decoding and cannot consume a legacy slot on rejection',async()=>{
+  const {play,core,device,ref}=formalPlay(false);
+  await vi.waitFor(()=>expect(play.planner.ready.has('pistol')).toBe(true));
+  const pass=core.vfx!;expect(pass).toBeInstanceOf(VfxPass);
+  const bitmap={width:96,height:96,close:vi.fn()} as unknown as ImageBitmap;
+  for(let i=pass.stats.textures;i<14;i++)pass.addTexture('resident-'+i,bitmap);
+  let finish!:(bitmap:ImageBitmap)=>void;
+  vi.mocked(readVfxTexture).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;})).mockResolvedValue(bitmap);
+  const preparation=play.authored.prepareComposition(ref,'layered-sprite-demo','desktop',()=>pass,new AbortController().signal);
+  const rejected=expect(preparation).rejects.toThrow('纹理预算超限');
+  await vi.waitFor(()=>expect(finish).toBeDefined());
+  pass.addTexture('legacy-concurrent',bitmap);
+  finish(bitmap);await rejected;
+  expect(bitmap.close).toHaveBeenCalledTimes(3);
+  expect(pass.stats.textures).toBe(15);expect(device.createTexture).toHaveBeenCalledTimes(15);
+  expect(play.authored.queuePreparedComposition(ref,'layered-sprite-demo','desktop','failure',{position:[0,0,0]},0,7)).toBe(false);
+  pass.addTexture('legacy-recovery',bitmap);expect(pass.stats.textures).toBe(16);play.stop();
 });

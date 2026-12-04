@@ -7,6 +7,7 @@ import profileMeta from '../../../assets/fracture/p01-barrel/p01-barrel.fracture
 import burst from '../../../assets/vfx/p01-barrel-burst.vfx.json';
 import burstMeta from '../../../assets/vfx/p01-barrel-burst.vfx.json.meta.json';
 import { PlayController } from '../src/services/play-controller';
+import { playFractureNotice } from '../src/services/play-fracture-notice';
 import { readVfxTexture } from '../src/services/vfx-assets';
 import type { LabRenderer } from '../src/renderer';
 import type { RuntimeBridge } from '../src/services/runtime-bridge';
@@ -16,6 +17,7 @@ vi.mock('@aether/render',async original=>({...await original<typeof import('@aet
   instances=[];stats={draws:0,buffers:2,textures:0};gpu=null;
   textures=new Set<string>();
   addTexture(guid:string){this.textures.add(guid);this.stats.textures=this.textures.size;}
+  addTextureBatch(entries:readonly {key:string}[]){for(const {key} of entries)this.addTexture(key);}
   drawable(p:{effect:{texture:{guid:string}}}){return this.textures.has(p.effect.texture.guid);}
   destroy(){this.textures.clear();this.stats.buffers=this.stats.textures=0;}
 }}));
@@ -132,6 +134,7 @@ it('准备超时后玩家仍可推进；Stop 结束旧代门控',async()=>{
     await vi.advanceTimersByTimeAsync(4001);
     expect(ctl.preparingFractureVfx).toBe(false);
     expect(ctl.vfx.snapshot().diagnostics.join()).toContain('预载超时');
+    expect(playFractureNotice(ctl.destructibleError,ctl.fractureVfxError)).toContain('破坏特效不可用');
     expect(ctl.update(1/30)).toBe(1);
     ctl.reset();expect(ctl.preparingFractureVfx).toBe(true);ctl.stop();
     expect(ctl.preparingFractureVfx).toBe(false);
@@ -151,9 +154,11 @@ it('组合贴图失败不回滚武器破坏；资源恢复也不补播，Reset �
     await vi.waitFor(()=>expect(ctl.preparingFractureVfx || ctl.preparingMobileDebris).toBe(false));
     expect(ctl.vfx.snapshot().diagnostics.join()).toContain('only VFX flash rejected');
     fire(ctl,ids[0]);expect(ctl.vfx.snapshot().fractureComposition.instances).toEqual([]);
+    expect(playFractureNotice(ctl.destructibleError,ctl.fractureVfxError)).toMatch(/^破坏表现失败：.*；破坏特效不可用：.*only VFX flash rejected/);
     vi.mocked(readVfxTexture).mockResolvedValue(good);
     ctl.update(.1);expect(ctl.vfx.snapshot().fractureComposition.firstFrames).toEqual([]);
     ctl.reset();await vi.waitFor(()=>expect(ctl.preparingFractureVfx).toBe(false));
+    expect(ctl.fractureVfxError).toBeNull();
     const tick=fire(ctl,ids[0]);expect(ctl.vfx.snapshot().fractureComposition.firstFrames[0]).toMatchObject({eventTick:tick,submittedTick:tick});
   }finally{ctl.stop();}
 });

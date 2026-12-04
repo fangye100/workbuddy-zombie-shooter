@@ -13,6 +13,8 @@ import {VfxRibbonRenderer} from './vfx-ribbon';
 import type {RibbonTrail} from '@aether/runtime';
 
 type V3=readonly number[];
+type VfxTexture = {texture:GPUTexture;group:GPUBindGroup;width:number;height:number};
+const MAX_TEXTURES=16, MAX_TEXTURE_SIZE=4096;
 const sub=(a:V3,b:V3)=>[a[0]!-b[0]!,a[1]!-b[1]!,a[2]!-b[2]!];
 const cross=(a:V3,b:V3)=>[a[1]!*b[2]!-a[2]!*b[1]!,a[2]!*b[0]!-a[0]!*b[2]!,a[0]!*b[1]!-a[1]!*b[0]!];
 const unit=(v:V3)=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[1,0,0];};
@@ -36,7 +38,7 @@ export class VfxPass {
   private readonly alpha:GPURenderPipeline;
   private readonly additive:GPURenderPipeline;
   private soft:VfxSoftDepth|null=null;private softAlpha:GPURenderPipeline|null=null;private softAdditive:GPURenderPipeline|null=null;private readonly layout:GPUBindGroupLayout;
-  private readonly textures=new Map<string,{texture:GPUTexture;group:GPUBindGroup;width:number;height:number}>();
+  private readonly textures=new Map<string,VfxTexture>();
   private disposed=false;
   gpu:VfxGpuSimulation|null=null;
   ribbon:VfxRibbonRenderer|null=null;
@@ -58,13 +60,34 @@ export class VfxPass {
 
   addTexture(key:string,bitmap:ImageBitmap):void {
     if(this.disposed)return;
-    if(this.textures.has(key))return;
-    if(bitmap.width>4096 || bitmap.height>4096 || this.textures.size>=16)throw new Error('VFX 纹理预算超限（16张/4096px）');
+    this.addTextureBatch([{key,bitmap}]);
+  }
+
+  /** Atomic budget admission and synchronous uploads. Async device errors use the existing WebGPU path. */
+  addTextureBatch(entries:readonly {key:string;bitmap:ImageBitmap}[]):void {
+    if(this.disposed)throw new Error('VFX 会话已停止');
+    const pending=new Map<string,ImageBitmap>();
+    for(const {key,bitmap} of entries)if(!this.textures.has(key) && !pending.has(key))pending.set(key,bitmap);
+    if(this.textures.size+pending.size>MAX_TEXTURES || [...pending.values()].some(b=>b.width>MAX_TEXTURE_SIZE || b.height>MAX_TEXTURE_SIZE)){
+      throw new Error('VFX 纹理预算超限（16张/4096px）');
+    }
+    const uploaded=new Map<string,VfxTexture>();
+    try{
+      for(const [key,bitmap] of pending)uploaded.set(key,this.uploadTexture(key,bitmap));
+    }catch(error){
+      for(const {texture} of uploaded.values()){texture.destroy();this.stats.destroyedTextures++;}
+      throw error;
+    }
+    for(const [key,texture] of uploaded)this.textures.set(key,texture);
+    this.stats.textures=this.textures.size;
+  }
+
+  private uploadTexture(key:string,bitmap:ImageBitmap):VfxTexture {
     const texture=this.device.createTexture({label:`vfx:${key}`,size:[bitmap.width,bitmap.height],format:'rgba8unorm-srgb',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT});
     try{
       this.device.queue.copyExternalImageToTexture({source:bitmap},{texture,premultipliedAlpha:false},[bitmap.width,bitmap.height]);
       const group=this.device.createBindGroup({layout:this.alpha.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:this.uniform}},{binding:1,resource:{buffer:this.buffer}},{binding:2,resource:texture.createView()},{binding:3,resource:this.sampler}]});
-      this.textures.set(key,{texture,group,width:bitmap.width,height:bitmap.height});this.stats.textures=this.textures.size;
+      return {texture,group,width:bitmap.width,height:bitmap.height};
     }catch(error){texture.destroy();this.stats.destroyedTextures++;throw error;}
   }
   drawable(p:VfxInstance):boolean{const texture=this.textures.get(p.effect.texture.guid);return !this.disposed && p.effect.kind!=='ribbon' && p.effect.kind!=='decal' && !!texture && texture.width%p.effect.frames===0 && (p.effect.orientation!=='surface' || !!p.normal);}

@@ -14,11 +14,11 @@
 
 ## 持久化与作者能力
 
-`packages/scene/src/vfx.ts` 的独立效果资源版本 **9** 新增可选 `flow:{strength,speed}`，只支持 sprite；strength ∈[0,0.6]、speed ∈[0.1,8]，非法/旧版本携带新字段显式诊断。v1–8 经原 migrateVfxAsset 升至9，不凭空添加 flow，不改磁盘直到保存。场景版本仍23，没有新增场景语义。
+`packages/scene/src/vfx.ts` 的主效果表现行版本为 **v10**。旧 v1–v9 效果表须用 `node tools/scene/migrate-vfx.mjs --write assets/vfx/<name>.vfx.json` 手动离线迁移；打开、Play 和保存均不升级磁盘。当前场景 schema 不因粒子资源升级。
 
-原 VFX 面板增加“流动卷曲强度”“流动速度”，只有明确有限数值0才关闭；负数、空/空白、NaN/Infinity及越界输入显式诊断并保留原配置/未应用草稿；启用时速度同样校验；Apply→Undo/Redo→Save/CAS→Reload 沿原 VfxDocument。typed DAG 源图仍为资产8/图2，在 sprite.params 增加可选 flow 白名单，旧图不变；原图节点属性面板、撤重/CAS和 runtime compileVfxGraph 保留并编译该字段至派生 v9 effects，派生 effects 仍禁止存回源图。原 compute/Ribbon/decal/soft 参数与交互不替换。
+原 VFX 面板可编辑“流动卷曲强度”“流动速度”。可选 `flow:{strength,speed}` 只支持 Sprite；强度 0–0.6，速度 0.1–8。只有明确有限数值 0 才关闭；负数、空值、NaN/Infinity 和越界值会保留草稿并提示。应用、撤销/重做、保存/CAS 和刷新沿原 VfxDocument。独立 DAG 仍为资产 v8、图 v2；`compileVfxGraph` 将可选 flow 编译到派生 v10 效果表，派生数据禁止存回源图。原 compute/Ribbon/decal/soft 参数和交互保留。
 
-正式 comic-gameplay-soft.vfx.json 升9，原GUID/三帧图集与绑定保留。火焰60/s、上限48；烟8/s、上限16。火舌改为细长连续形状、薄墨线/亮芯，沿真实速度投影排布，卷动位移与帧内 UV 扭曲随模拟时间，带上升加速度与消散。装饰行程约4.75m加半图高度0.95m，不以装饰延伸真实6m伤害射程。soft 0.2m、原深度遮挡/透明排序保留。flow 发射目前显式 CPU 模拟兼容，GPU负责材质/绘制；不静默送入尚不支持flow的compute模拟。
+正式 `comic-gameplay-soft.vfx.json` 已显式迁至 v10，原 GUID、三帧图集与绑定保留。历史 v9 阶段引入流动卷曲，当时场景为 v23，旧效果表通过当时的作者保存迁移；该路径现已由显式离线迁移取代。原样板参数仍为火焰 60/s、上限 48，烟 8/s、上限 16。火舌沿速度投影，卷动位移与帧内 UV 扭曲随模拟时间；装饰行程约 4.75 m，加半图高度 0.95 m，不改变真实 6 m 伤害射程。soft 0.2 m、原深度遮挡和透明排序保留。flow 使用有界 CPU 模拟，GPU 负责材质和绘制。
 
 ## GPU 字节与生命周期
 
