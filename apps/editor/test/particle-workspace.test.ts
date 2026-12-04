@@ -4,6 +4,7 @@ import { sceneFingerprint } from '@aether/runtime';
 import resource from '../../../assets/vfx/comic-gameplay-soft.vfx.json';
 import legacyCompute from '../../../assets/vfx/comic-compute.vfx.json';
 import legacyMotion from '../../../assets/vfx/comic-motion.vfx.json';
+import { sampleVfxVisual } from '../../../packages/render/src/vfx-visual';
 import { graphFixture } from '../../../packages/scene/test/vfx-graph-fixture';
 import { editParticleEffect, openParticleDocument, parseParticleNumber, particleSourcePath } from '../src/services/particle-asset';
 import { ParticlePreviewClock } from '../src/services/particle-preview-clock';
@@ -108,22 +109,26 @@ it.each([
   expect((await openParticleDocument(PATH, SIGNAL)).value).toEqual(expected);
 });
 
-it('a rejected or merely typed path cannot disguise the target of the real workspace Save action', async () => {
-  const model = new VfxDocument(PATH, ASSET, {preserveSourceVersion:true});
-  const missing = '.smoke/editor-ui-pe01-test/missing.vfx.json';
-  const request = vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') return new Response(JSON.stringify({ok:true}));
-    return new Response(null, {status:404});
-  });
-  vi.stubGlobal('fetch', request);
+function workspace(model: VfxDocument, activeKey: string, path: string) {
   // The production workspace methods drive these DOM sinks. Audit covers native focus, clicks and WebGPU.
-  const ui = Object.assign(Object.create(ParticleWorkspace.prototype), {
-    model, activeKey:'flame', path:{value:missing}, files:{value:missing}, previewError:'',
+  return Object.assign(Object.create(ParticleWorkspace.prototype), {
+    model, activeKey, path:{value:path}, files:{value:path}, previewError:'',
     loading:null, view:null, badFields:new Map(), sourceControls:{}, effects:{}, fields:{}, transport:{},
     saveButton:{}, undoButton:{}, redoButton:{}, discardButton:{}, restorePathButton:{},
     sourceStatus:{textContent:''}, saveTarget:{textContent:''}, status:{textContent:''},
     playButton:{}, clock:{}, previewStatus:{}, port:{playing:() => false},
   });
+}
+
+it('a rejected or merely typed path cannot disguise the target of the real workspace Save action', async () => {
+  const model = new VfxDocument(PATH, ASSET, {preserveSourceVersion:true});
+  const missing = '.smoke/editor-ui-pe01-test/missing.vfx.json';
+  const request = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return new Response(JSON.stringify({ok:true}));
+    return new Response(null, {status:404});
+  });
+  vi.stubGlobal('fetch', request);
+  const ui = workspace(model, 'flame', missing);
   await ui.readSource(missing);
   expect([ui.path.value, ui.files.value]).toEqual([PATH, PATH]);
   expect(ui.saveTarget.textContent).toContain(PATH);
@@ -153,6 +158,100 @@ function preview(effect: VfxEffectDefinition) {
   const pass: SpritePreviewPass = {instances: [], gpu: null, updateGpuEmitter: vi.fn((_key, e) => gpuVfxReason(e))};
   return {clock: new ParticlePreviewClock(pass, effect, 7), pass};
 }
+
+// Only the DOM sinks are replaced: production UI handlers, validation, document and fixed-tick preview run below.
+class CurveDom {
+  private attributes = new Map<string, string>();
+  children: CurveDom[] = [];
+  classList = {toggle() {}};
+  value = '';
+  disabled = false;
+  readOnly = false;
+  oninput?: () => void;
+  onchange?: () => void;
+  onclick?: () => void;
+  get options() { return this.children; }
+  get length() { return this.children.length; }
+  constructor(readonly tag: string, readonly text = '', value = '') { this.value = value; }
+  append(...children: (CurveDom | string)[]) { this.children.push(...children.filter(c => typeof c !== 'string')); }
+  replaceChildren(...children: CurveDom[]) { this.children = children; }
+  add(child: CurveDom) { this.append(child); }
+  setAttribute(key: string, v: string) { this.attributes.set(key, v); }
+  getAttribute(key: string) { return this.attributes.get(key); }
+  hasAttribute(key: string) { return this.attributes.has(key); }
+  removeAttribute(key: string) { this.attributes.delete(key); }
+  focus() {}
+  all(): CurveDom[] { return [this, ...this.children.flatMap(c => c.all())]; }
+}
+
+function connectFields(ui: ReturnType<typeof workspace>) {
+  ui.fields = new CurveDom('fieldset');
+  vi.stubGlobal('document', {createElement: (tag: string) => new CurveDom(tag), createElementNS: (_ns: string, tag: string) => new CurveDom(tag)});
+  vi.stubGlobal('Option', class extends CurveDom { constructor(text: string, value: string) { super('option', text, value); } });
+  ui.renderFields();
+  return (label: string) => (ui.fields as CurveDom).all().find(e => e.getAttribute('aria-label') === label);
+}
+
+it('edits lifetime keys through the controls and resamples the visible particle at the same paused tick', async () => {
+  const source = structuredClone(legacyCompute) as unknown as VfxAsset, key = 'gpu-sparks';
+  const e = source.effects[key]!;
+  e.backend = 'cpu'; e.duration = 1; e.emission = {rate:30, maxParticles:32, speed:0, spreadDeg:0};
+  delete e.sizeCurve; delete e.alphaCurve; delete e.colorCurve;
+  vi.stubGlobal('fetch', disk(source, {guid:source.id, kind:'vfx'}));
+  const model = await openParticleDocument(PATH, SIGNAL), ui = workspace(model, key, PATH);
+  const {clock, pass} = preview(model.value.effects[key]!);
+  for (let i = 0; i <= 15; i++) clock.step(); // first birth now has normalized age .5
+  ui.view = {clock, replaceEffect: (next: VfxEffectDefinition) => clock.replaceEffect(next, vi.fn())};
+  const field = connectFields(ui);
+  const click = (label: string) => { const b = field(label)!; expect(b.disabled).toBe(false); b.onclick!(); };
+  const input = (label: string, value: string) => { const f = field(label)!; f.value = value; f.oninput!(); };
+  const visual = () => sampleVfxVisual(pass.instances[0]!);
+  expect(visual()).toMatchObject({size:1, alpha:1, color:[1,1,1]});
+  expect(model.value).toEqual(source);
+  input('发射加速度 Y（m/s²）', '0'); expect(model.dirty).toBe(false);
+  for (const label of ['尺寸曲线', '透明度曲线', '颜色渐变']) {
+    click(label + '：启用');
+    expect(field(label + '：时间 t')!.readOnly).toBe(true);
+    expect(field(label + '：删除所选点')!.disabled).toBe(true);
+    click(label + '：添加关键点');
+    expect(field(label + '：时间 t')!.value).toBe('0.5');
+  }
+  input('尺寸曲线：时间 t', '1');
+  expect(field('尺寸曲线：时间 t')!.getAttribute('aria-invalid')).toBe('true');
+  expect(ui.saveButton.disabled).toBe(true);
+  expect(model.value.effects[key]!.sizeCurve).toHaveLength(3);
+  input('尺寸曲线：时间 t', '0.25'); input('尺寸曲线：值', '4');
+  input('透明度曲线：值', '-1'); expect(visual().alpha).toBe(1);
+  input('透明度曲线：值', '0.25'); input('颜色渐变：值', '#ff0000');
+  input('发射加速度 Y（m/s²）', '-31'); expect(visual().position[1]).toBe(.55);
+  input('发射加速度 Y（m/s²）', '6');
+  expect(clock.snapshot()).toMatchObject({tick:16, seed:7, paused:true});
+  expect(visual().size).toBeCloseTo(3); expect(visual().alpha).toBeCloseTo(.25);
+  visual().color.forEach((channel, i) => expect(channel).toBeCloseTo(i === 0 ? 1 : 0, 12));
+  expect(visual().position[1]).toBeCloseTo(1.35);
+  expect(field('颜色渐变预览')!.all().filter(n => n.tag === 'stop').map(n => n.getAttribute('stop-color'))).toEqual(['#ffffff','#ff0000','#ffffff']);
+
+  for (let i = 3; i < 8; i++) click('尺寸曲线：添加关键点');
+  expect(field('尺寸曲线：添加关键点')!.disabled).toBe(true);
+  click('尺寸曲线：删除所选点'); expect(model.value.effects[key]!.sizeCurve).toHaveLength(7);
+  ui.history(false); expect(model.value.effects[key]!.sizeCurve).toHaveLength(8);
+  ui.history(true); expect(model.value.effects[key]!.sizeCurve).toHaveLength(7);
+  await expect(model.save({write:async () => ({ok:false, status:409, conflict:true, error:null})})).rejects.toThrow('保留本地草稿');
+  const edited = structuredClone(model.value);
+  await model.save({write:async (_path, body) => {
+    const saved = JSON.parse(body.content!);
+    expect(body.baseHash).toBe(sceneFingerprint(source)); expect(saved).toEqual(edited); expect(saved.version).toBe(4);
+    vi.stubGlobal('fetch', disk(saved, {guid:source.id, kind:'vfx'}));
+    return {ok:true, status:200, error:null};
+  }});
+  const reopened = await openParticleDocument(PATH, SIGNAL);
+  expect(reopened.value).toEqual(edited); expect(reopened.dirty).toBe(false);
+  click('颜色渐变：恢复默认'); expect(model.value.effects[key]!.colorCurve).toBeUndefined();
+  expect(visual().color).toEqual([1,1,1]);
+  const old = legacyMotion as unknown as VfxAsset;
+  const oldField = connectFields(workspace(new VfxDocument(PATH, old, {preserveSourceVersion:true}), 'flame', PATH));
+  expect(oldField('发射加速度 Y（m/s²）')).toBeUndefined();
+});
 
 it('pauses, single-steps and replays the same visible population; edits rebuild the current frame', () => {
   const source = ASSET.effects.flame!;

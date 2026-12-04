@@ -42,6 +42,21 @@
 .particle-workspace .pw-actions input[type='number'] { width: 9ch; margin-inline: 5px; }
 .particle-workspace output { display: block; margin-top: 5px; color: #dce9f6; font-variant-numeric: tabular-nums; }
 .particle-workspace [role='status'] { color: #ffd3a1; overflow-wrap: anywhere; }
+.particle-workspace .pw-curve { border-color: #576a7d; }
+.particle-workspace .pw-curve svg { width: 100%; height: 82px; background: #161d27; border-radius: 4px; display: block; }
+.particle-workspace .pw-curve svg.is-editable { cursor: pointer; }
+.particle-workspace .pw-curve svg circle { fill: #b8d8f5; stroke: #18222d; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.particle-workspace .pw-curve svg circle.is-selected { fill: #ffc985; }
+.particle-workspace .pw-curve-grid, .particle-workspace .pw-curve-line { fill: none; vector-effect: non-scaling-stroke; }
+.particle-workspace .pw-curve-grid { stroke: #46586a; }
+.particle-workspace .pw-curve-line { stroke: #9bd2fb; stroke-width: 2; }
+.particle-workspace .pw-curve-axis { display: flex; justify-content: space-between; gap: 5px; }
+.particle-workspace .pw-curve-axis, .particle-workspace .pw-curve-hint { color: #b8c5d4; font-size: .82rem; }
+.particle-workspace .pw-curve-fields:not([hidden]) { display: grid; gap: 4px; }
+.particle-workspace .pw-curve-fields input[readonly] { color: #b8c5d4; }
+@media (min-width: 751px) and (min-height: 600px) {
+  .particle-workspace .pw-viewport { position: sticky; top: 0; align-self: start; }
+}
 @media (max-width: 750px) {
   .particle-workspace .pw-body { grid-template-columns: minmax(0, 1fr); }
   .particle-workspace canvas { height: 38dvh; }

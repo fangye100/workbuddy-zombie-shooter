@@ -2,6 +2,7 @@ import type { GpuContext } from '@aether/gfx';
 import type { VfxEffectDefinition } from '@aether/scene';
 import { listDir } from '../asset-util';
 import { editParticleEffect, openParticleDocument, parseParticleNumber } from './particle-asset';
+import { particleCurveControls, type ParticleFieldEdit } from './particle-curve-control';
 import { ParticlePreviewView } from './particle-preview-view';
 import { SPRITE_PREVIEW_STEP } from './vfx-sprite-preview';
 import type { VfxDocument } from './vfx-document';
@@ -250,12 +251,25 @@ export class ParticleWorkspace {
       number('粒子容量', effect.emission.maxParticles, 1, 1024, (e, n) => { e.emission!.maxParticles = n; });
       number('发射速度（m/s）', effect.emission.speed, 0, 30, (e, n) => { e.emission!.speed = n; });
       number('扩散角（°）', effect.emission.spreadDeg, 0, 180, (e, n) => { e.emission!.spreadDeg = n; });
+      if (model.sourceVersion >= 4) {
+        for (const [i, axis] of ['X', 'Y', 'Z'].entries()) {
+          number('发射加速度 ' + axis + '（m/s²）', effect.emission.acceleration?.[i] ?? 0, -30, 30, (e, n) => {
+            if (Math.abs(n) > 30) throw new Error('发射加速度 ' + axis + ' 必须在 −30–30 m/s² 内');
+            const emission = e.emission!;
+            // A displayed zero on an unset axis does not materialize the optional vector.
+            if (emission.acceleration || n !== 0) (emission.acceleration ??= [0, 0, 0])[i] = n;
+          });
+        }
+      } else {
+        const hint = document.createElement('p'); hint.textContent = '发射加速度从源 v4 起可编辑。'; this.fields.append(hint);
+      }
     } else {
       const hint = document.createElement('p'); hint.textContent = '此条目没有持续发射参数；每轮预览播放一个 Sprite。'; this.fields.append(hint);
     }
+    this.fields.append(...particleCurveControls(() => this.effect!, (input, apply) => this.edit(input, apply)));
   }
 
-  private edit(input: HTMLInputElement | HTMLSelectElement, edit: (e: VfxEffectDefinition) => void): boolean {
+  private edit(input: Parameters<ParticleFieldEdit>[0], edit: (e: VfxEffectDefinition) => void): boolean {
     if (!this.model || this.model.busy || this.loading || this.port.playing()) return false;
     try {
       const changed = editParticleEffect(this.model, this.activeKey, edit);
