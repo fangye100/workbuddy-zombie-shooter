@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { VfxAsset } from '@aether/scene';
+import { VFX_VERSION, type VfxAsset } from '@aether/scene';
 import { graphFixture } from '../../../packages/scene/test/vfx-graph-fixture';
 import { readProjectFile } from '../src/asset-util';
 import { readVfxAsset, readVfxTexture } from '../src/services/vfx-assets';
@@ -23,7 +23,7 @@ function deferred<T>() {
   return {promise, resolve, reject};
 }
 
-const resource: VfxAsset = {version:9,id:'as_async',name:'初始',status:'accepted',effects:{
+const resource: VfxAsset = {version:VFX_VERSION,id:'as_async',name:'初始',status:'accepted',effects:{
   puff:{kind:'sprite',texture:{path:'assets/vfx/puff.svg',guid:'as_puff'},frames:1,duration:.5,size:[1,1],color:'#ffffff',blend:'alpha'},
 }};
 const read = (json: unknown) => ({ok:true,status:200,error:null,json});

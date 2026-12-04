@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 10,
   "id": "as_vfx_comic_compute",
   "name": "漫画 GPU 火花模拟",
   "status": "accepted",

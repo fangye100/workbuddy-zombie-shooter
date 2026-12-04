@@ -37,6 +37,7 @@ export * from './barrel-fracture-recipe';
 export * from './fracture-play-composition';
 export * from './vfx-graph';
 export * from './vfx-emitter';
+export * from './vfx-composition';
 export * from './vfx-simulation';
 export * from './vfx-ribbon';
 export * from './vfx-decal';

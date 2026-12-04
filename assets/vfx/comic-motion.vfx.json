@@ -1,8 +1,17 @@
 {
-  "version": 3,
+  "version": 10,
   "id": "as_vfx_comic_motion",
   "name": "漫画持续与动作特效",
   "status": "accepted",
+  "compositions": {
+    "layered-sprite-demo": {
+      "layers": [
+        {"id":"flash","effectKey":"flame","enabled":true,"startSec":0,"mode":"burst","burstCount":3,"priority":2},
+        {"id":"sparks","effectKey":"sparks","enabled":true,"startSec":0.1,"mode":"burst","burstCount":12},
+        {"id":"smoke","effectKey":"smoke","enabled":true,"startSec":0.2,"mode":"continuous","durationSec":0.9}
+      ]
+    }
+  },
   "effects": {
     "flame": {
       "kind": "sprite",

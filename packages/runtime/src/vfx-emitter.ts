@@ -3,6 +3,18 @@ import type {VfxEffectDefinition} from '@aether/scene';
 import {VfxPool,type VfxPoint,type VfxRequest} from './vfx';
 interface State {key:string;epoch:number;serial:number;fraction:number;tick:number;playing:boolean;position:VfxPoint}
 export interface VfxAnchor {position:VfxPoint;direction?:VfxPoint;normal?:VfxPoint}
+
+/** Common deterministic birth parameters for continuous emitters and composition layers. */
+export function vfxEmissionRequest(key:string,effect:VfxEffectDefinition,anchor:VfxAnchor,step:number,seed:number,serial:number,priority:number):VfxRequest {
+ const emission=effect.emission;
+ let bits=(seed^Math.imul(serial,0x9e3779b1))>>>0;
+ const random=()=>{bits^=bits<<13;bits^=bits>>>17;bits^=bits<<5;return (bits>>>0)/4294967296;};
+ const d=anchor.direction??[0,1,0],length=Math.hypot(...d)||1,speed=emission?.speed??0;
+ const angle=(random()-.5)*(emission?.spreadDeg??0)*Math.PI/180,c=Math.cos(angle),sn=Math.sin(angle);
+ const velocity:[number,number,number]=[(d[0]*c-d[2]*sn)/length*speed,d[1]/length*speed,(d[0]*sn+d[2]*c)/length*speed];
+ return {key,effect,position:anchor.position,velocity,simulationStep:step,...(anchor.direction?{direction:anchor.direction}:{}),
+  ...(anchor.normal?{normal:anchor.normal}:{}),seed:Math.floor(random()*6283),priority};
+}
 export class VfxEmitters {
  private epoch=0;
  private readonly states=new Map<string,State>();
@@ -20,11 +32,9 @@ export class VfxEmitters {
    s.fraction+=emission.rate*step;const count=Math.floor(s.fraction+1e-9);s.fraction-=count;
    for(let n=0;n<count;n++){
     const serial=++s.serial,age=Math.max(0,nowTick-t)*step;if(age+1e-9>=effect.duration)continue;
-    let bits=(seed^Math.imul(serial,0x9e3779b1))>>>0;const random=()=>{bits^=bits<<13;bits^=bits>>>17;bits^=bits<<5;return (bits>>>0)/4294967296;};
-    const d=anchor.direction??[0,1,0],length=Math.hypot(...d)||1,angle=(random()-.5)*emission.spreadDeg*Math.PI/180,c=Math.cos(angle),sn=Math.sin(angle),velocity:[number,number,number]=[(d[0]*c-d[2]*sn)/length*emission.speed,d[1]/length*emission.speed,(d[0]*sn+d[2]*c)/length*emission.speed];
     const fraction=span>0?(t-(begin-1))/span:1,position=anchor.position.map((v,i)=>s!.position[i]!+(v-s!.position[i]!)*fraction) as [number,number,number];
     const particleKey=`emit:${key}:${s.epoch}:${serial}`,owned=this.pool.active.filter(p=>p.key.startsWith(`emit:${key}:`)).length;
-    const request:VfxRequest={key:particleKey,effect,position,velocity,simulationStep:step,...(anchor.direction?{direction:anchor.direction}:{}),...(anchor.normal?{normal:anchor.normal}:{}),seed:Math.floor(random()*6283),priority};
+    const request=vfxEmissionRequest(particleKey,effect,{...anchor,position},step,seed,serial,priority);
     if(owned>=emission.maxParticles || !this.pool.spawn(request)){this.stats.dropped++;success=false;continue;}
     this.pool.active.find(p=>p.key===particleKey)!.age=age;this.stats.emitted++;
    }

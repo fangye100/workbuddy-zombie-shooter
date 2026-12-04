@@ -10,14 +10,14 @@ export function particleSourcePath(path: string): boolean {
     && (path.startsWith('assets/') || /^\.smoke\/editor-ui-[\w-]+\//.test(path));
 }
 
-/** Admit source and sidecar through the same VFX gate as Play, without compiling or migrating. */
+/** Admit current effect tables through the same VFX gate as Play. */
 export async function openParticleDocument(path: string, signal: AbortSignal): Promise<VfxDocument> {
   if (!particleSourcePath(path)) throw new Error('请输入项目内的 .vfx.json 路径');
   const meta = await readProjectFile(`${path}.meta.json`, url => fetch(url, {signal}));
   signal.throwIfAborted();
   if (!meta.ok) throw new Error(`读不到 VFX sidecar：${path}`);
   const value = await readVfxAssetSource(path, (meta.json as {guid?: string} | null)?.guid ?? '', signal);
-  const model = new VfxDocument(path, value as VfxAsset, {preserveSourceVersion: true});
+  const model = new VfxDocument(path, value as VfxAsset);
   if (!Object.values(model.value.effects).some(effect => effect.kind === 'sprite')) {
     throw new Error('此资源没有 sprite 条目，请使用原 VFX · 资源与预览入口');
   }
@@ -25,10 +25,16 @@ export async function openParticleDocument(path: string, signal: AbortSignal): P
 }
 
 export function editParticleEffect(model: VfxDocument, key: string, edit: (effect: VfxEffectDefinition) => void): boolean {
-  const current = model.value.effects[key];
-  if (current?.kind !== 'sprite') throw new Error('请选择 sprite 条目');
+  return editParticleAsset(model, asset => {
+    const effect = asset.effects[key];
+    if (effect?.kind !== 'sprite') throw new Error('请选择 sprite 条目');
+    edit(effect);
+  });
+}
+
+export function editParticleAsset(model: VfxDocument, edit: (asset: VfxAsset) => void): boolean {
   const next = structuredClone(model.value);
-  edit(next.effects[key]!);
+  edit(next);
   if (sceneFingerprint(next) === sceneFingerprint(model.value)) return false;
   model.apply(next);
   return true;

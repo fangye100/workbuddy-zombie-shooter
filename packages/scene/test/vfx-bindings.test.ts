@@ -8,6 +8,6 @@ it('v15→16 preserves old content without inventing bindings and validates opaq
  r.doc.nodes[0]!.components.push({kind:'VfxBindings',enabled:true,bindings:{'opaque.phase':{resource:{path:'assets/vfx/a.vfx.json',guid:'a'},effectKey:'sprite'}}});expect(validateSceneDocument(r.doc).filter(d=>d.severity==='error')).toEqual([]);
  const c=r.doc.nodes[0]!.components.find(c=>c.kind==='VfxBindings')!;c.bindings['opaque.phase']!.resource.guid='';expect(validateSceneDocument(r.doc).some(d=>d.code==='E_VFX_BINDINGS')).toBe(true);
 });
-it('migrates v1 to generic v2 without modifying raw disk input and rejects future versions',()=>{
- const raw={version:1,id:'a',name:'old',status:'accepted',effects:{flash:{kind:'muzzle',texture:{path:'assets/vfx/a.svg',guid:'a'},frames:1,duration:.1,size:[1,1],color:'#ffffff',blend:'alpha'}}};const next=migrateVfxAsset(raw);expect(raw.version).toBe(1);expect(next.version).toBe(VFX_VERSION);expect(next.effects.flash!.orientation).toBe('camera');expect(validateVfxAsset({...next,version:99}).length).toBeGreaterThan(0);
+it('migrates v1 to the current effect table without modifying raw disk input and rejects future versions',()=>{
+ const raw={version:1,id:'a',name:'old',status:'accepted',effects:{flash:{kind:'muzzle',texture:{path:'assets/vfx/a.svg',guid:'a'},frames:1,duration:.1,size:[1,1],color:'#ffffff',blend:'alpha'}}};const next=migrateVfxAsset(raw);expect(raw.version).toBe(1);expect(next.version).toBe(VFX_VERSION);expect(next.effects).toEqual(raw.effects);expect(validateVfxAsset({...next,version:99}).length).toBeGreaterThan(0);
 });

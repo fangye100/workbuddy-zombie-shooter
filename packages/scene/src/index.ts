@@ -39,6 +39,7 @@ export * from './weapons';
 export * from './model-attachments';
 export * from './audio';
 export * from './vfx';
+export * from './vfx-composition';
 export * from './vfx-graph';
 export * from './fracture';
 export * from './fracture-motion';

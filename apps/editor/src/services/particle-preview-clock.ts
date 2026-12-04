@@ -1,16 +1,18 @@
 import type { VfxEffectDefinition } from '@aether/scene';
-import { VfxEmitters, VfxPool, type VfxAnchor } from '@aether/runtime';
+import { VfxCompositionScheduler, vfxCompositionEndTick, VfxEmitters, VfxPool, type VfxAnchor, type VfxCompositionProgram } from '@aether/runtime';
 import { advanceSpritePreview, SPRITE_PREVIEW_STEP as STEP, type SpritePreviewPass } from './vfx-sprite-preview';
 
 const KEY = 'particle-workspace';
 const MIN_SECONDS = 3;
 const CAMERA_ANCHOR: VfxAnchor = {position: [0, .55, 0], direction: [1, .35, 0]};
 const FLOOR_ANCHOR: VfxAnchor = {position: [0, .055, 0], direction: [1, 0, 0], normal: [0, 1, 0]};
+export type ParticlePreviewSource = VfxEffectDefinition | VfxCompositionProgram;
 
-/** Transport only: local fixed ticks, deterministic reset, one effect at a time. */
+/** Transport and pool owner shared by single Sprite and composition preview. */
 export class ParticlePreviewClock {
   private pool = new VfxPool();
   private emitters = new VfxEmitters(this.pool);
+  private composition = new VfxCompositionScheduler(this.pool, STEP);
   private accumulator = 0;
   tick = 0;
   paused = false;
@@ -18,11 +20,15 @@ export class ParticlePreviewClock {
   backend: 'cpu' | 'gpu' | null = null;
   diagnostic = '';
 
-  constructor(private readonly pass: SpritePreviewPass, private effect: VfxEffectDefinition, public seed: number) {}
+  constructor(private readonly pass: SpritePreviewPass, private source: ParticlePreviewSource, public seed: number) {
+    if ('layers' in source) this.compositionStatus(source);
+  }
 
   get endTick(): number {
     // Slow emitters still get at least one birth in a cycle. One-shot sprites use their own lifetime.
-    const seconds = this.effect.emission ? Math.max(MIN_SECONDS, 1 / this.effect.emission.rate + this.effect.duration) : this.effect.duration;
+    const source = this.source;
+    if ('layers' in source) return Math.max(1,vfxCompositionEndTick(source,STEP)+1);
+    const seconds = source.emission ? Math.max(MIN_SECONDS, 1 / source.emission.rate + source.duration) : source.duration;
     return Math.max(1, Math.ceil(seconds / STEP));
   }
 
@@ -51,13 +57,16 @@ export class ParticlePreviewClock {
     this.advance();
   }
 
-  replaceEffect(effect: VfxEffectDefinition, flush: () => void): void {
+  replaceEffect(source: ParticlePreviewSource, flush: () => void): void {
     // Replace already-born particles too. Re-evaluate the current tick with the same seed,
     // so paused edits redraw immediately without mixing old and new particle definitions.
-    const previous = this.tick;
-    this.effect = effect;
+    this.source = source;
+    this.seek(this.tick, flush);
+  }
+
+  seek(tick: number, flush: () => void): void {
     this.reset();
-    const target = Math.min(previous, this.endTick);
+    const target = Math.min(tick, this.endTick);
     while (this.tick < target) {
       this.advance();
       // Submit long catch-up in chunks below the VfxGpuSimulation 240-tick limit.
@@ -65,9 +74,24 @@ export class ParticlePreviewClock {
     }
   }
 
+  private compositionStatus(source: VfxCompositionProgram): void {
+    this.backend = 'cpu';
+    this.diagnostic = '组合 CPU · 粒子预算 ' + source.particles + '/256' + (source.cpuFallback ? ' · GPU 层按 CPU 上限播放' : '');
+  }
+
   private advance(): void {
-    const anchor = this.effect.orientation === 'surface' ? FLOOR_ANCHOR : CAMERA_ANCHOR;
-    const result = advanceSpritePreview(this.pass, this.pool, this.emitters, KEY, this.effect, anchor, this.tick++, this.seed, true);
+    const source = this.source;
+    if ('layers' in source) {
+      const anchor = {...CAMERA_ANCHOR, normal: FLOOR_ANCHOR.normal!};
+      this.pool.advance(STEP);
+      if (this.tick === 0) this.composition.start(KEY, source, anchor, 0, this.seed);
+      this.composition.update(this.tick++);
+      this.pass.instances = this.pool.active;
+      this.compositionStatus(source);
+      return;
+    }
+    const anchor = source.orientation === 'surface' ? FLOOR_ANCHOR : CAMERA_ANCHOR;
+    const result = advanceSpritePreview(this.pass, this.pool, this.emitters, KEY, source, anchor, this.tick++, this.seed, true);
     this.backend = result.backend;
     this.diagnostic = result.diagnostic;
   }
@@ -78,16 +102,19 @@ export class ParticlePreviewClock {
     this.pass.gpu?.release(KEY);
     this.pool = new VfxPool();
     this.emitters = new VfxEmitters(this.pool);
+    this.composition = new VfxCompositionScheduler(this.pool, STEP);
     this.pass.instances = this.pool.active;
     this.accumulator = accumulator;
     this.tick = 0;
     this.backend = null;
     this.diagnostic = '';
+    if ('layers' in this.source) this.compositionStatus(this.source);
   }
 
   snapshot() {
     return {tick: this.tick, endTick: this.endTick, seed: this.seed, paused: this.paused, loop: this.loop,
       backend: this.backend, diagnostic: this.diagnostic, pool: {...this.pool.stats, active: this.pool.active.length},
+      composition: 'layers' in this.source ? this.composition.snapshot() : null,
       particles: this.pool.active.map(({key, age, position, velocity, seed}) => ({key, age, position: [...position], velocity: velocity && [...velocity], seed}))};
   }
 }

@@ -1,4 +1,4 @@
-import {RibbonHistory,type FractureCompanion,type FractureEvent} from '@aether/runtime';
+import {RibbonHistory,type FractureCompanion,type FractureEvent,type VfxAnchor} from '@aether/runtime';
 import {RibbonVfxPlanner,RIBBON_VFX_SLOTS} from '@aether/zombie-game/presentation/ribbon-vfx-planner';
 import {AuthoredDecals} from './authored-decals';
 import type {VfxDecalReceiver} from '@aether/render';
@@ -9,8 +9,8 @@ import type { PlaySession } from '@aether/zombie-game';
 import { WeaponVfxPlanner } from '@aether/zombie-game/presentation/vfx-planner';
 import {ContinuousVfxPlanner} from '@aether/zombie-game/presentation/continuous-vfx-planner';
 import {EnemyVfxPlanner} from '@aether/zombie-game/presentation/enemy-vfx-planner';
-import type {SceneDocument,VfxBinding} from '@aether/scene';
-import {resolveVfxBindings,cpuVfxCompatibility,VFX_VERSION} from '@aether/scene';
+import type {AssetRef,SceneDocument,VfxBinding} from '@aether/scene';
+import {resolveVfxBindings,cpuVfxCompatibility} from '@aether/scene';
 import { CombatOverlay } from '@aether/zombie-game/presentation/combat-overlay';
 import { readVfxAsset, readVfxTexture } from './vfx-assets';
 import { FractureCompanionVfx } from './fracture-companion-vfx';
@@ -50,7 +50,6 @@ export class PlayVfx {
       void (async()=>{
         try {
           const asset=await readVfxAsset(ref);
-          if(asset.version<VFX_VERSION && generation===this.generation)this.diagnostics.push(`兼容读取 VFX v${asset.version}（磁盘未升级）：${ref.path}`);
           for(const [key,e] of Object.entries(asset.effects))if(e.backend==='gpu'){asset.effects[key]=cpuVfxCompatibility(e);this.diagnostics.push(`${ref.path}/${key}: 游戏瞬态请求使用有界 CPU 兼容；compute 作者节点/预览可用`);}
           for(const kind of ['muzzle','trail','impact'] as const)if(asset.effects[weapon.presentation.vfx[kind]]?.kind!==kind)throw new Error(`VFX 缺少 ${weapon.id}/${kind}`);
           const unique=new Map(Object.values(asset.effects).map(e=>[e.texture.guid,e.texture]));
@@ -63,6 +62,12 @@ export class PlayVfx {
   private ensurePass():VfxPass {
     if(this.pass===null){this.pass=new VfxPass(this.core.device);this.core.vfx=this.pass;}
     return this.pass;
+  }
+  /** Generic decorative event; origin tick comes from the event, never from texture completion. */
+  playComposition(session:PlaySession,ref:AssetRef & {guid:string},composition:string,event:{id:string;tick:number;seed:number;anchor:VfxAnchor}):Promise<void>|undefined {
+    const runtime=session.runtime;if(!runtime)return;
+    return this.authored.triggerComposition(ref,composition,'event:'+runtime.runId+':'+event.id,event.anchor,event.tick,event.seed,
+      ()=>Math.max(0,runtime.tick-1),()=>this.ensurePass(),runtime.fixedStep);
   }
   playFractureCompanion(session:PlaySession,companion:FractureCompanion,event:FractureEvent):void {
     void this.companion.play(companion,event,()=>{

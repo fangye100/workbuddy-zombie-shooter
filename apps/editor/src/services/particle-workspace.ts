@@ -1,8 +1,11 @@
 import type { GpuContext } from '@aether/gfx';
-import type { VfxEffectDefinition } from '@aether/scene';
+import { resolveVfxComposition, type VfxAsset, type VfxEffectDefinition } from '@aether/scene';
+import { vfxCompositionProgram } from '@aether/runtime';
 import { listDir } from '../asset-util';
-import { editParticleEffect, openParticleDocument, parseParticleNumber } from './particle-asset';
+import { editParticleAsset, openParticleDocument, parseParticleNumber } from './particle-asset';
 import { particleCurveControls, type ParticleFieldEdit } from './particle-curve-control';
+import { particleCompositionControls, spriteKeys } from './particle-composition-control';
+import type { ParticlePreviewSource } from './particle-preview-clock';
 import { ParticlePreviewView } from './particle-preview-view';
 import { SPRITE_PREVIEW_STEP } from './vfx-sprite-preview';
 import type { VfxDocument } from './vfx-document';
@@ -22,6 +25,7 @@ export class ParticleWorkspace {
   private readonly sourceStatus = document.createElement('p');
   private readonly restorePathButton: HTMLButtonElement;
   private readonly fields = document.createElement('fieldset');
+  private readonly combinations = document.createElement('fieldset');
   private readonly saveButton: HTMLButtonElement;
   private readonly undoButton: HTMLButtonElement;
   private readonly redoButton: HTMLButtonElement;
@@ -40,6 +44,10 @@ export class ParticleWorkspace {
   private choicesRequest = 0;
   private previewError = '';
   private activeKey = '';
+  private compositionKey = '';
+  private layerId = '';
+  private soloId = '';
+  private timeline: ((seconds: number, asset: VfxAsset) => void) | undefined;
   private previewSeed = INITIAL_SEED;
   private lastReleased: ReturnType<ParticlePreviewView['snapshot']>['lastReleased'] = null;
   private lastViewportReleased = false;
@@ -50,7 +58,7 @@ export class ParticleWorkspace {
     this.dialog.setAttribute('aria-labelledby', 'particle-workspace-title');
     const header = document.createElement('header');
     const title = document.createElement('h2'); title.id = 'particle-workspace-title'; title.textContent = '粒子编辑器';
-    const subtitle = document.createElement('p'); subtitle.textContent = '独立 VFX 资产 · 单个 Sprite';
+    const subtitle = document.createElement('p'); subtitle.textContent = '独立 VFX 资产 · Sprite 与多层组合';
     const heading = document.createElement('div'); heading.append(title, subtitle);
     header.append(heading);
     this.button(header, '关闭粒子编辑器', () => this.close());
@@ -61,7 +69,7 @@ export class ParticleWorkspace {
     const viewName = document.createElement('strong'); viewName.textContent = '3D View';
     const hint = document.createElement('span'); hint.textContent = '拖动环绕 · 滚轮缩放';
     viewBar.append(viewName, hint);
-    this.button(viewBar, '重置预览机位', () => { const effect = this.effect; if (effect) this.view?.frameEffect(effect); });
+    this.button(viewBar, '重置预览机位', () => { const source = this.previewSource; if (source) this.view?.frameEffect(source); });
     this.canvas.setAttribute('aria-label', '粒子 WebGPU 3D 预览');
     const playback = document.createElement('div'); playback.className = 'pw-actions';
     this.playButton = this.button(playback, '播放', () => {
@@ -92,7 +100,7 @@ export class ParticleWorkspace {
     this.path.oninput = () => { this.files.value = this.path.value.trim(); this.openPathChanged(); };
     const sources = document.createElement('div'); sources.className = 'pw-actions';
     this.button(sources, '打开粒子资源', () => this.readSource(this.path.value));
-    this.button(sources, '放弃草稿并重读', () => { if (this.model) return this.readSource(this.model.path, this.activeKey, true); });
+    this.button(sources, '放弃草稿并重读', () => { if (this.model) return this.readSource(this.model.path, this.activeKey, true, this.compositionKey); });
     this.restorePathButton = this.button(sources, '改回当前资产路径', () => {
       if (this.model) this.setOpenPath(this.model.path);
       this.openPathChanged();
@@ -112,7 +120,7 @@ export class ParticleWorkspace {
     this.redoButton = this.button(editing, '重做粒子参数', () => this.history(true));
     this.discardButton = this.button(editing, '放弃草稿并关闭', () => this.close(true));
     this.status.setAttribute('role', 'status');
-    sidebar.append(this.sourceControls, this.saveTarget, this.fields, editing, this.status);
+    sidebar.append(this.sourceControls, this.saveTarget, this.combinations, this.fields, editing, this.status);
     body.append(viewport, sidebar); this.dialog.append(header, body); document.body.append(this.dialog);
 
     this.dialog.addEventListener('cancel', e => { e.preventDefault(); this.close(); });
@@ -127,7 +135,16 @@ export class ParticleWorkspace {
 
   get hasDraft(): boolean { return this.badFields.size > 0 || !!this.model?.dirty || !!this.model?.busy; }
   get saving(): boolean { return !!this.model?.busy; }
-  private get effect() { return this.model?.value.effects[this.activeKey]; }
+  private get combination() { return this.model && resolveVfxComposition(this.model.value, this.compositionKey); }
+  private get layer() { return this.combination?.layers.find(l => l.id === this.layerId) ?? this.combination?.layers[0]; }
+  private get effectKey() { return this.layer?.effectKey ?? this.activeKey; }
+  private get effect() { return this.model?.value.effects[this.effectKey]; }
+  private get previewSource(): ParticlePreviewSource | undefined {
+    return this.model && this.combination ? vfxCompositionProgram(this.model.value, this.compositionKey, this.soloId || undefined) : this.effect;
+  }
+  private get previewTextures(): ParticlePreviewSource | undefined {
+    return this.model && this.combination && this.soloId ? vfxCompositionProgram(this.model.value,this.compositionKey) : this.previewSource;
+  }
   private get hasPendingPath(): boolean { return !!this.model && this.path.value.trim() !== this.model.path; }
 
   private setOpenPath(path: string): void { this.path.value = path; this.files.value = path; }
@@ -145,11 +162,11 @@ export class ParticleWorkspace {
     if (this.model) void this.selectPreview(); // interrupted by Play; keep the author draft
     else {
       try {
-        const last = JSON.parse(sessionStorage.getItem(LAST_SOURCE) ?? 'null') as {path: string; key: string; seed?: number; loop?: boolean} | null;
+        const last = JSON.parse(sessionStorage.getItem(LAST_SOURCE) ?? 'null') as {path: string; key: string; composition?: string; seed?: number; loop?: boolean} | null;
         if (last && typeof last.path === 'string' && typeof last.key === 'string') {
           if (typeof last.seed === 'number' && Number.isInteger(last.seed) && last.seed >= 0 && last.seed <= 0xffffffff) this.previewSeed = last.seed;
           this.seed.value = String(this.previewSeed); this.loop.checked = last.loop !== false;
-          this.path.value = last.path; void this.run(() => this.readSource(last.path, last.key));
+          this.path.value = last.path; void this.run(() => this.readSource(last.path, last.key, false, typeof last.composition === 'string' ? last.composition : ''));
         }
       } catch { /* optional per-tab convenience */ }
     }
@@ -167,7 +184,7 @@ export class ParticleWorkspace {
     });
   }
 
-  private async readSource(path: string, preferred = '', discard = false): Promise<void> {
+  private async readSource(path: string, preferred = '', discard = false, composition = ''): Promise<void> {
     if (this.model?.busy || (!discard && this.hasDraft)) {
       this.sourceStatus.textContent = '请先保存或明确放弃当前草稿'; return;
     }
@@ -177,11 +194,13 @@ export class ParticleWorkspace {
     try {
       const model = await openParticleDocument(path.trim(), pending.signal);
       if (this.loading !== pending) return;
-      const keys = Object.keys(model.value.effects).filter(key => model.value.effects[key]!.kind === 'sprite');
+      const keys = spriteKeys(model.value);
       this.model = model; this.setOpenPath(model.path);
+      this.compositionKey = resolveVfxComposition(model.value, composition) ? composition : '';
+      this.layerId = ''; this.soloId = '';
       this.activeKey = keys.includes(preferred) ? preferred : keys[0]!;
       this.effects.replaceChildren(...keys.map(key => new Option(key, key))); this.effects.value = this.activeKey;
-      this.remember(); this.renderFields(); this.message('');
+      this.remember(); this.renderComposition(); this.renderFields(); this.message('');
       this.sourceStatus.textContent = `已打开 ${model.value.name}`;
       void this.selectPreview();
     } catch (error) {
@@ -193,11 +212,11 @@ export class ParticleWorkspace {
     }
   }
 
-  private async selectPreview(): Promise<void> {
-    const {view, effect} = this;
-    if (!view || !effect) return;
+  private async selectPreview(preserve = false): Promise<void> {
+    const {view, previewSource} = this;
+    if (!view || !previewSource) return;
     this.previewError = '';
-    try { await view.select(effect, this.previewSeed, this.loop.checked); }
+    try { await view.select(previewSource, this.previewSeed, this.loop.checked, preserve, this.previewTextures); }
     catch (error) { if (view === this.view) this.previewError = String(error); }
     this.sync();
   }
@@ -205,7 +224,23 @@ export class ParticleWorkspace {
   private remember(): void {
     if (!this.model) return;
     try { sessionStorage.setItem(LAST_SOURCE, JSON.stringify({path: this.model.path, key: this.activeKey,
-      seed: this.previewSeed, loop: this.loop.checked})); } catch { /* optional */ }
+      composition: this.compositionKey, seed: this.previewSeed, loop: this.loop.checked})); } catch { /* optional */ }
+  }
+
+  private renderComposition(): void {
+    if (!this.model || !this.combinations) return;
+    if (this.compositionKey && !this.combination) this.compositionKey = '';
+    if (this.soloId && !this.combination?.layers.some(l => l.id === this.soloId && l.enabled)) this.soloId = '';
+    this.timeline = particleCompositionControls(this.combinations, this.model.value, this.compositionKey, this.layer?.id ?? '', this.soloId,
+      (this.view?.clock?.tick ?? 0) * SPRITE_PREVIEW_STEP, {
+        edit: (input, change) => this.editAsset(input, change), invalid: () => this.badFields.size > 0,
+        selectLayer: id => {this.layerId = id; this.renderComposition(); this.renderFields(); this.refreshEffect();},
+        selectComposition: key => {
+          this.compositionKey = key; this.layerId = ''; this.soloId = '';
+          this.remember(); this.renderComposition(); this.renderFields(); void this.selectPreview(); this.sync();
+        },
+        soloLayer: id => {this.soloId = id; this.renderComposition(); this.refreshEffect();},
+      });
   }
 
   private renderFields(): void {
@@ -228,9 +263,7 @@ export class ParticleWorkspace {
     this.label(this.fields, '混合方式', blend);
     const backend = document.createElement('select'); backend.add(new Option('CPU 模拟', 'cpu')); backend.add(new Option('GPU 模拟', 'gpu'));
     backend.value = effect.backend ?? 'cpu';
-    // vfx.ts 的源校验从 v4 才允许 backend / acceleration。
-    backend.disabled = model.sourceVersion < 4;
-    if (!backend.disabled) backend.onchange = () => this.edit(backend, e => {
+    backend.onchange = () => this.edit(backend, e => {
       const next = backend.value === 'gpu' ? 'gpu' : 'cpu';
       if (next === 'cpu' && e.emission && (e.emission.rate > 120 || e.emission.maxParticles > 128)) {
         throw new Error('切换 CPU 前，请将速率降至 120 个/s、粒子容量降至 128 以内，再选后端');
@@ -238,10 +271,6 @@ export class ParticleWorkspace {
       e.backend = next;
     });
     this.label(this.fields, '模拟后端', backend);
-    if (backend.disabled) {
-      const hint = document.createElement('p'); hint.textContent = `源 v${model.sourceVersion} 使用 CPU 模拟，不能编辑模拟后端。`;
-      this.fields.append(hint);
-    }
     if (effect.emission) {
       number('发射速率（个/s）', effect.emission.rate, .1, 2400, (e, n) => {
         const max = e.backend === 'gpu' ? 2400 : 120;
@@ -251,17 +280,13 @@ export class ParticleWorkspace {
       number('粒子容量', effect.emission.maxParticles, 1, 1024, (e, n) => { e.emission!.maxParticles = n; });
       number('发射速度（m/s）', effect.emission.speed, 0, 30, (e, n) => { e.emission!.speed = n; });
       number('扩散角（°）', effect.emission.spreadDeg, 0, 180, (e, n) => { e.emission!.spreadDeg = n; });
-      if (model.sourceVersion >= 4) {
-        for (const [i, axis] of ['X', 'Y', 'Z'].entries()) {
-          number('发射加速度 ' + axis + '（m/s²）', effect.emission.acceleration?.[i] ?? 0, -30, 30, (e, n) => {
-            if (Math.abs(n) > 30) throw new Error('发射加速度 ' + axis + ' 必须在 −30–30 m/s² 内');
-            const emission = e.emission!;
-            // A displayed zero on an unset axis does not materialize the optional vector.
-            if (emission.acceleration || n !== 0) (emission.acceleration ??= [0, 0, 0])[i] = n;
-          });
-        }
-      } else {
-        const hint = document.createElement('p'); hint.textContent = '发射加速度从源 v4 起可编辑。'; this.fields.append(hint);
+      for (const [i, axis] of ['X', 'Y', 'Z'].entries()) {
+        number('发射加速度 ' + axis + '（m/s²）', effect.emission.acceleration?.[i] ?? 0, -30, 30, (e, n) => {
+          if (Math.abs(n) > 30) throw new Error('发射加速度 ' + axis + ' 必须在 −30–30 m/s² 内');
+          const emission = e.emission!;
+          // A displayed zero on an unset axis does not materialize the optional vector.
+          if (emission.acceleration || n !== 0) (emission.acceleration ??= [0, 0, 0])[i] = n;
+        });
       }
     } else {
       const hint = document.createElement('p'); hint.textContent = '此条目没有持续发射参数；每轮预览播放一个 Sprite。'; this.fields.append(hint);
@@ -270,15 +295,25 @@ export class ParticleWorkspace {
   }
 
   private edit(input: Parameters<ParticleFieldEdit>[0], edit: (e: VfxEffectDefinition) => void): boolean {
+    const key = this.effectKey;
+    return this.editAsset(input, asset => {
+      const effect = asset.effects[key];
+      if (effect?.kind !== 'sprite') throw new Error('请选择 sprite 条目');
+      edit(effect);
+    });
+  }
+
+  private editAsset(input: Parameters<ParticleFieldEdit>[0], edit: (asset: VfxAsset) => void): boolean {
     if (!this.model || this.model.busy || this.loading || this.port.playing()) return false;
     try {
-      const changed = editParticleEffect(this.model, this.activeKey, edit);
+      const changed = editParticleAsset(this.model, edit);
       input.removeAttribute('aria-invalid'); this.badFields.delete(input);
       if (changed) this.refreshEffect();
       if (this.badFields.size) this.showValidation();
       else this.message(this.model.dirty ? '有效参数已用于预览 · 未保存' : '已与磁盘一致');
       this.sync(); return true;
     } catch (error) {
+      if (input.tagName?.toLowerCase() === 'button') { this.message(String(error)); this.sync(); return false; }
       input.setAttribute('aria-invalid', 'true'); this.badFields.set(input, String(error));
       this.showValidation(); this.sync(); return false;
     }
@@ -287,15 +322,15 @@ export class ParticleWorkspace {
   private history(redo: boolean): void {
     if (!this.model || this.model.busy || this.loading || this.badFields.size) return;
     if (redo) this.model.redo(); else this.model.undo();
-    this.renderFields(); this.refreshEffect();
+    this.renderComposition(); this.renderFields(); this.refreshEffect(); this.remember();
     this.message(this.model.dirty ? '历史参数已用于预览 · 未保存' : '已与磁盘一致'); this.sync();
   }
 
   private refreshEffect(): void {
-    const {view, effect} = this;
-    if (!view || !effect) return;
-    if (!view.clock) { void this.selectPreview(); return; }
-    try { view.replaceEffect(effect); } catch (error) { this.previewError = String(error); this.releaseView(); }
+    const {view, previewSource} = this;
+    if (!view || !previewSource) return;
+    try { if (view.replaceEffect(previewSource,this.previewTextures) === false) void this.selectPreview(true); }
+    catch (error) { this.previewError = String(error); this.releaseView(); }
   }
 
   private async save(): Promise<void> {
@@ -325,7 +360,8 @@ export class ParticleWorkspace {
 
   private close(discard = false): void {
     if (this.model?.busy || (!discard && this.hasDraft)) { this.message('请先保存或明确放弃当前草稿，再关闭'); return; }
-    this.suspend(); this.model = null; this.activeKey = ''; this.badFields.clear();
+    this.suspend(); this.model = null; this.activeKey = ''; this.compositionKey = ''; this.layerId = ''; this.soloId = ''; this.badFields.clear();
+    this.combinations.replaceChildren(); this.timeline = undefined;
     this.fields.replaceChildren(); this.effects.replaceChildren(); this.previewError = '';
     this.sourceStatus.textContent = ''; this.message(''); this.sync();
   }
@@ -341,6 +377,7 @@ export class ParticleWorkspace {
   snapshot() {
     return {open: this.dialog.open, path: this.model?.path ?? null, key: this.activeKey, dirty: this.hasDraft,
       invalid: [...this.badFields.values()], busy: !!this.model?.busy, effect: this.effect ? structuredClone(this.effect) : null,
+      composition: this.combination ? {key:this.compositionKey, selected:this.layer?.id, solo:this.soloId || null, ...structuredClone(this.combination)} : null,
       preview: this.view?.snapshot() ?? null, previewError: this.previewError, lastReleased: this.lastReleased,
       viewportReleased: this.lastViewportReleased};
   }
@@ -352,7 +389,8 @@ export class ParticleWorkspace {
     const target = this.model ? `当前编辑与保存：${this.model.path} · v${this.model.sourceVersion}${pending ? '（打开路径已改，保存暂停）' : ''}` : '当前编辑与保存：未打开资产';
     if (this.saveTarget.textContent !== target) this.saveTarget.textContent = target;
     this.restorePathButton.hidden = !pending;
-    this.sourceControls.disabled = blocked; this.effects.disabled = !this.model;
+    this.sourceControls.disabled = blocked; this.effects.disabled = !this.model || !!this.compositionKey;
+    if (this.combinations) {this.combinations.disabled = blocked; this.combinations.hidden = !this.model;}
     this.fields.disabled = !this.model || blocked;
     this.transport.disabled = !clock || !!this.loading;
     this.saveButton.disabled = !this.model?.dirty || !!this.badFields.size || blocked || pending;
@@ -363,7 +401,8 @@ export class ParticleWorkspace {
     if (this.playButton.textContent !== button) this.playButton.textContent = button;
     const time = clock ? `${(clock.tick * SPRITE_PREVIEW_STEP).toFixed(2)} / ${(clock.endTick * SPRITE_PREVIEW_STEP).toFixed(2)} s · tick ${clock.tick} · seed ${clock.seed}` : '—';
     if (this.clock.textContent !== time) this.clock.textContent = time;
-    const diagnostic = this.previewError || (clock?.diagnostic ? `${clock.diagnostic}（实际 CPU 模拟 / WebGPU 绘制）`
+    if (this.model) this.timeline?.((clock?.tick ?? 0) * SPRITE_PREVIEW_STEP, this.model.value);
+    const diagnostic = this.previewError || (clock?.diagnostic ? (this.compositionKey ? clock.diagnostic + ' / WebGPU 绘制' : `${clock.diagnostic}（实际 CPU 模拟 / WebGPU 绘制）`)
       : clock?.backend ? `${clock.backend.toUpperCase()} 模拟 / WebGPU 绘制` : this.effect && this.view ? '等待粒子贴图或首帧…' : '打开资源并选择 Sprite 条目');
     if (this.previewStatus.textContent !== diagnostic) this.previewStatus.textContent = diagnostic;
   }

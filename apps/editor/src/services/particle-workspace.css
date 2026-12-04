@@ -54,6 +54,15 @@
 .particle-workspace .pw-curve-axis, .particle-workspace .pw-curve-hint { color: #b8c5d4; font-size: .82rem; }
 .particle-workspace .pw-curve-fields:not([hidden]) { display: grid; gap: 4px; }
 .particle-workspace .pw-curve-fields input[readonly] { color: #b8c5d4; }
+.particle-workspace .pw-sidebar fieldset[hidden] { display: none; }
+.particle-workspace .pw-combo-layers, .particle-workspace .pw-combo-options { display: grid; gap: 5px; }
+.particle-workspace .pw-combo-layers button[aria-pressed='true'] { outline: 1px solid #9bd2fb; }
+.particle-workspace .pw-combo-track { position: relative; height: 9px; overflow: hidden; background: #101822; border-radius: 2px; }
+.particle-workspace .pw-combo-track span, .particle-workspace .pw-combo-track i { position: absolute; top: 0; bottom: 0; }
+.particle-workspace .pw-combo-track span { min-width: 2px; background: #69b6f3; }
+.particle-workspace .pw-combo-track .pw-combo-tail { background: #668099; }
+.particle-workspace .pw-combo-track .is-disabled { opacity: .3; }
+.particle-workspace .pw-combo-track i { width: 2px; background: #ffd193; }
 @media (min-width: 751px) and (min-height: 600px) {
   .particle-workspace .pw-viewport { position: sticky; top: 0; align-self: start; }
 }

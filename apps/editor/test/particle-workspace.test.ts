@@ -2,8 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { gpuVfxReason, VFX_VERSION, type VfxAsset, type VfxEffectDefinition } from '@aether/scene';
 import { sceneFingerprint } from '@aether/runtime';
 import resource from '../../../assets/vfx/comic-gameplay-soft.vfx.json';
-import legacyCompute from '../../../assets/vfx/comic-compute.vfx.json';
-import legacyMotion from '../../../assets/vfx/comic-motion.vfx.json';
+import compute from '../../../assets/vfx/comic-compute.vfx.json';
+import motion from '../../../assets/vfx/comic-motion.vfx.json';
 import { sampleVfxVisual } from '../../../packages/render/src/vfx-visual';
 import { graphFixture } from '../../../packages/scene/test/vfx-graph-fixture';
 import { editParticleEffect, openParticleDocument, parseParticleNumber, particleSourcePath } from '../src/services/particle-asset';
@@ -24,7 +24,7 @@ function disk(source: unknown, meta: unknown) {
   });
 }
 
-it('opens an isolated working copy and preserves sibling fields, v9 and original CAS baseline', async () => {
+it('opens an isolated working copy and preserves sibling fields, v10 and original CAS baseline', async () => {
   const source = structuredClone(ASSET);
   delete source.effects.smoke!.backend;
   delete source.effects.smoke!.orientation;
@@ -67,7 +67,7 @@ it('rejects graph, invalid-schema, quarantined and mismatched sources without wi
   const graph = graphFixture();
   const cases = [
     [graph, {guid:graph.id, kind:'vfx'}, 'VFX · 可视节点图'],
-    [{...ASSET, version:8}, {guid:ASSET.id, kind:'vfx'}, '参数非法'], // v8 cannot contain v9 flow
+    [{...ASSET, version:8}, {guid:ASSET.id, kind:'vfx'}, '请先执行显式迁移'],
     [{...ASSET, version:99}, {guid:ASSET.id, kind:'vfx'}, '不支持 VFX 版本'],
     [ASSET, {guid:ASSET.id, kind:'vfx', userData:{status:'quarantined'}}, '资源被隔离'],
     [ASSET, {guid:'wrong', kind:'vfx'}, 'GUID 不匹配'],
@@ -77,25 +77,20 @@ it('rejects graph, invalid-schema, quarantined and mismatched sources without wi
     await expect(openParticleDocument(PATH, SIGNAL)).rejects.toThrow(message);
     expect(fetch.mock.calls.every(args => new URL(args[0], 'https://editor.test').pathname === '/__fs/file')).toBe(true);
   }
-  const model = new VfxDocument(PATH, ASSET, {preserveSourceVersion:true});
+  const model = new VfxDocument(PATH, ASSET);
   expect(() => editParticleEffect(model, 'flame', e => { e.texture.path = PATH; })).toThrow('参数非法');
 });
 
 it.each([
-  ['v4 GPU', legacyCompute as unknown as VfxAsset, 'gpu-sparks'],
-  ['v3 CPU', legacyMotion as unknown as VfxAsset, 'flame'],
-] as const)('opens and saves %s without migration', async (_label, source, key) => {
+  ['GPU', compute as unknown as VfxAsset, 'gpu-sparks'],
+  ['CPU', motion as unknown as VfxAsset, 'flame'],
+] as const)('opens and saves the migrated formal %s asset without changing optional values', async (_label, source, key) => {
   const meta = {guid:source.id, kind:'vfx'};
   vi.stubGlobal('fetch', disk(source, meta));
   const model = await openParticleDocument(PATH, SIGNAL);
   expect(model.sourceVersion).toBe(source.version);
   expect(model.value).toEqual(source);
-  expect(() => model.apply({...model.value, version: VFX_VERSION})).toThrow('不能改变 VFX 源版本');
-  if (source.version < 4) {
-    expect(() => editParticleEffect(model, key, e => { e.backend = 'cpu'; })).toThrow('参数非法');
-    expect(() => editParticleEffect(model, key, e => { e.emission!.acceleration = [0, 0, 0]; })).toThrow('参数非法');
-    expect(model.dirty).toBe(false);
-  }
+  expect(() => model.apply({...model.value, version: VFX_VERSION+1})).toThrow('不支持 VFX 版本');
   editParticleEffect(model, key, e => { e.color = '#21cc62'; e.emission!.speed = 2; });
   const expected = structuredClone(source);
   expected.effects[key]!.color = '#21cc62'; expected.effects[key]!.emission!.speed = 2;
@@ -121,7 +116,7 @@ function workspace(model: VfxDocument, activeKey: string, path: string) {
 }
 
 it('a rejected or merely typed path cannot disguise the target of the real workspace Save action', async () => {
-  const model = new VfxDocument(PATH, ASSET, {preserveSourceVersion:true});
+  const model = new VfxDocument(PATH, ASSET);
   const missing = '.smoke/editor-ui-pe01-test/missing.vfx.json';
   const request = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === 'POST') return new Response(JSON.stringify({ok:true}));
@@ -164,8 +159,11 @@ class CurveDom {
   private attributes = new Map<string, string>();
   children: CurveDom[] = [];
   classList = {toggle() {}};
+  style: Record<string,string> = {};
+  textContent = '';
   value = '';
   disabled = false;
+  checked = false;
   readOnly = false;
   oninput?: () => void;
   onchange?: () => void;
@@ -173,6 +171,7 @@ class CurveDom {
   get options() { return this.children; }
   get length() { return this.children.length; }
   constructor(readonly tag: string, readonly text = '', value = '') { this.value = value; }
+  get tagName() { return this.tag.toUpperCase(); }
   append(...children: (CurveDom | string)[]) { this.children.push(...children.filter(c => typeof c !== 'string')); }
   replaceChildren(...children: CurveDom[]) { this.children = children; }
   add(child: CurveDom) { this.append(child); }
@@ -192,8 +191,42 @@ function connectFields(ui: ReturnType<typeof workspace>) {
   return (label: string) => (ui.fields as CurveDom).all().find(e => e.getAttribute('aria-label') === label);
 }
 
+it('creates, reorders and solos layers in the real workspace handlers, then saves the reusable composition by CAS', async()=>{
+  const source=motion as unknown as VfxAsset, model=new VfxDocument(PATH,source), ui=workspace(model,'flame',PATH);
+  connectFields(ui);
+  ui.combinations=new CurveDom('fieldset'); ui.compositionKey=''; ui.layerId=''; ui.soloId=''; ui.seed={value:'7'};
+  ui.renderComposition();
+  const controls=()=>[...(ui.combinations as CurveDom).all(),...(ui.fields as CurveDom).all()];
+  const field=(label:string)=>controls().find(n=>n.getAttribute('aria-label')===label)!;
+  const click=(label:string)=>{const b=controls().find(n=>n.tag==='button'&&n.textContent===label)!;expect(b.disabled).toBe(false);b.onclick!();};
+  field('新组合键（可留空）').value='review-burst';click('新建组合');
+  expect(ui.compositionKey).toBe('review-burst');
+  click('新增层');click('复制层');
+  expect(model.value.compositions!['review-burst']!.layers.map(l=>l.id)).toEqual(['layer','layer-2','layer-2-copy']);
+  click('上移层');click('删除层');
+  expect(model.value.compositions!['review-burst']!.layers.map(l=>l.id)).toEqual(['layer','layer-2']);
+  const delay=field('开始延迟（s）');delay.value='0.4';delay.oninput!();
+  expect(controls().filter(n=>n.getAttribute('role')==='img').some(n=>n.getAttribute('aria-label')?.includes('0.4 s'))).toBe(true);
+  const mode=field('发射模式');mode.value='continuous';mode.onchange!();
+  const timeline=field('持续窗口（s）');timeline.value='';timeline.oninput!();expect(ui.saveButton.disabled).toBe(true);
+  timeline.value='0.5';timeline.oninput!();
+  const revision=model.revision;click('独显所选层');expect(ui.soloId).toBe('layer');expect(model.revision).toBe(revision);
+  const enabled=field('启用所选层');enabled.checked=false;enabled.onchange!();expect(ui.soloId).toBe('');
+  click('复制组合');expect(ui.compositionKey).toBe('review-burst-copy');
+  ui.history(false);expect(model.value.compositions!['review-burst-copy']).toBeUndefined();
+  ui.history(true);expect(model.value.compositions!['review-burst-copy']).toEqual(model.value.compositions!['review-burst']);
+  await model.save({write:async (_path, body)=>{
+    const saved=JSON.parse(body.content!);expect(body.baseHash).toBe(sceneFingerprint(source));
+    expect(saved.effects).toEqual(source.effects);
+    expect(saved.compositions['review-burst'].layers[0]).toMatchObject({startSec:.4,mode:'continuous',durationSec:.5,enabled:false});
+    expect(body.content).not.toContain('solo');vi.stubGlobal('fetch',disk(saved,{guid:source.id,kind:'vfx'}));
+    return {ok:true,status:200,error:null};
+  }});
+  expect((await openParticleDocument(PATH,SIGNAL)).value).toEqual(model.value);
+});
+
 it('edits lifetime keys through the controls and resamples the visible particle at the same paused tick', async () => {
-  const source = structuredClone(legacyCompute) as unknown as VfxAsset, key = 'gpu-sparks';
+  const source = structuredClone(compute) as unknown as VfxAsset, key = 'gpu-sparks';
   const e = source.effects[key]!;
   e.backend = 'cpu'; e.duration = 1; e.emission = {rate:30, maxParticles:32, speed:0, spreadDeg:0};
   delete e.sizeCurve; delete e.alphaCurve; delete e.colorCurve;
@@ -240,7 +273,7 @@ it('edits lifetime keys through the controls and resamples the visible particle 
   const edited = structuredClone(model.value);
   await model.save({write:async (_path, body) => {
     const saved = JSON.parse(body.content!);
-    expect(body.baseHash).toBe(sceneFingerprint(source)); expect(saved).toEqual(edited); expect(saved.version).toBe(4);
+    expect(body.baseHash).toBe(sceneFingerprint(source)); expect(saved).toEqual(edited); expect(saved.version).toBe(VFX_VERSION);
     vi.stubGlobal('fetch', disk(saved, {guid:source.id, kind:'vfx'}));
     return {ok:true, status:200, error:null};
   }});
@@ -248,9 +281,6 @@ it('edits lifetime keys through the controls and resamples the visible particle 
   expect(reopened.value).toEqual(edited); expect(reopened.dirty).toBe(false);
   click('颜色渐变：恢复默认'); expect(model.value.effects[key]!.colorCurve).toBeUndefined();
   expect(visual().color).toEqual([1,1,1]);
-  const old = legacyMotion as unknown as VfxAsset;
-  const oldField = connectFields(workspace(new VfxDocument(PATH, old, {preserveSourceVersion:true}), 'flame', PATH));
-  expect(oldField('发射加速度 Y（m/s²）')).toBeUndefined();
 });
 
 it('pauses, single-steps and replays the same visible population; edits rebuild the current frame', () => {

@@ -1,15 +1,18 @@
 import type { GpuContext } from '@aether/gfx';
 import { RendererCore, VfxPass, createModelDraw, packFrameUniforms, FRAME_FLOATS, LIGHTS_FLOATS, TOON_FLOATS, POST_FLOATS, SLOT_FLOATS, type ModelDraw } from '@aether/render';
-import { createPlane, type VfxEffectDefinition } from '@aether/scene';
+import { createPlane } from '@aether/scene';
 import { defaultParams } from '../params';
 import { orbitViewCamera, zoomViewCamera } from './play-observation-navigation';
 import type { ViewCameraState } from './play-camera';
 import { readVfxTexture } from './vfx-assets';
-import { ParticlePreviewClock } from './particle-preview-clock';
+import { ParticlePreviewClock, type ParticlePreviewSource } from './particle-preview-clock';
 import { SPRITE_PREVIEW_STEP } from './vfx-sprite-preview';
 
 const NEUTRAL = {...defaultParams(), outlineEnabled: false, halftoneEnabled: false, gradeEnabled: false,
   bloomEnabled: false, fogDensity: 0, vignette: 0, exposure: 1};
+const effects = (source: ParticlePreviewSource) => 'layers' in source ? source.layers.map(l => l.effect) : [source];
+const textureKey = (source: ParticlePreviewSource) => JSON.stringify([...new Set(effects(source)
+  .map(e => JSON.stringify([e.texture.guid, e.texture.path, e.frames])))].sort());
 
 /** Owns a preview-only canvas/core. The ground is a workbench reference, never a scene node. */
 export class ParticlePreviewView {
@@ -26,6 +29,8 @@ export class ParticlePreviewView {
   private camera: ViewCameraState = {target: [1, .65, 0], distance: 5, elevationDeg: 27, yaw: .42};
   private pointer: {id: number; x: number; y: number} | null = null;
   private pending: AbortController | null = null;
+  private textures = '';
+  private restore: {tick: number; paused: boolean} | null = null;
   private redraw = true;
   private frames = 0;
   private destroyed = false;
@@ -51,36 +56,55 @@ export class ParticlePreviewView {
     }
   }
 
-  async select(effect: VfxEffectDefinition, seed: number, loop: boolean): Promise<void> {
+  async select(source: ParticlePreviewSource, seed: number, loop: boolean, preserve = false,
+    textureSource: ParticlePreviewSource = source): Promise<void> {
+    const restore = preserve ? this.clock ? {tick: this.clock.tick, paused: this.clock.paused} : this.restore : null;
     this.releaseEffect();
     const pending = this.pending = new AbortController();
-    this.frameEffect(effect);
+    this.restore = restore;
+    if (!preserve) this.frameEffect(source);
     try {
-      const bitmap = await readVfxTexture(effect.texture, pending.signal);
-      try {
-        if (this.pending !== pending) return;
-        if (bitmap.width % effect.frames !== 0) throw new Error('贴图宽度不能被帧数整除，无法绘制粒子');
-        const pass = this.core.vfx = new VfxPass(this.core.device);
-        pass.addTexture(effect.texture.guid, bitmap);
-        this.clock = new ParticlePreviewClock(pass, effect, seed);
-        this.clock.loop = loop;
-        this.redraw = true;
-      } finally { bitmap.close(); }
+      let pass: VfxPass | null = null;
+      const bitmapWidths = new Map<string, number>();
+      for (const effect of effects(textureSource)) {
+        const {guid, path} = effect.texture, key = JSON.stringify([guid, path]);
+        let width = bitmapWidths.get(key);
+        if (width === undefined) {
+          const bitmap = await readVfxTexture(effect.texture, pending.signal);
+          try {
+            if (this.pending !== pending) return;
+            width = bitmap.width;
+            if (width % effect.frames !== 0) throw new Error('贴图宽度不能被帧数整除，无法绘制粒子');
+            pass ??= this.core.vfx = new VfxPass(this.core.device);
+            pass.addTexture(guid, bitmap); bitmapWidths.set(key, width);
+          } finally { bitmap.close(); }
+        }
+        if (width % effect.frames !== 0) throw new Error('贴图宽度不能被帧数整除，无法绘制粒子');
+      }
+      pass ??= this.core.vfx = new VfxPass(this.core.device);
+      this.clock = new ParticlePreviewClock(pass, source, seed);
+      this.clock.loop = loop;
+      if (restore) { this.clock.paused = restore.paused; this.clock.seek(restore.tick, () => this.draw()); }
+      this.textures = textureKey(textureSource);
+      this.redraw = true;
     } catch (error) {
       if (this.pending !== pending) return;
       this.releaseEffect();
       throw error;
-    } finally { if (this.pending === pending) this.pending = null; }
+    } finally { if (this.pending === pending) { this.pending = null; this.restore = null; } }
   }
 
-  replaceEffect(effect: VfxEffectDefinition): void {
-    this.clock?.replaceEffect(effect, () => this.draw());
+  replaceEffect(source: ParticlePreviewSource, textureSource: ParticlePreviewSource = source): boolean {
+    if (!this.clock || this.textures !== textureKey(textureSource)) return false;
+    this.clock.replaceEffect(source, () => this.draw());
     this.redraw = true;
+    return true;
   }
 
-  frameEffect(effect: VfxEffectDefinition): void {
-    const travel = (effect.emission?.speed ?? 0) * effect.duration;
-    const size = Math.max(...effect.size);
+  frameEffect(source: ParticlePreviewSource): void {
+    const all = effects(source);
+    const travel = Math.max(0, ...all.map(effect => (effect.emission?.speed ?? 0) * effect.duration));
+    const size = Math.max(0, ...all.flatMap(effect => effect.size));
     this.camera = {target: [Math.min(travel * .4, 30), .65, 0],
       distance: Math.min(100, Math.max(3.5, (travel + size) * 1.75)), elevationDeg: 27, yaw: .42};
     this.redraw = true;
@@ -139,6 +163,7 @@ export class ParticlePreviewView {
 
   private releaseEffect(): void {
     this.pending?.abort(); this.pending = null;
+    this.restore = null; this.textures = '';
     this.clock?.clear(); this.clock = null;
     if (this.core.vfx) {
       this.core.vfx.destroy(); this.lastReleased = {...this.core.vfx.stats}; this.core.vfx = null;

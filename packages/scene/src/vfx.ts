@@ -1,8 +1,9 @@
 import type { AssetRef, SceneDocument } from './document';
 import {validateVfxGraphAsset} from './vfx-graph';
+import {validateVfxCompositions, VFX_ENTRY_KEY, type VfxComposition} from './vfx-composition';
 
 /** Independent asset version; scene weapon bindings already carry AssetRef. */
-export const VFX_VERSION = 9;
+export const VFX_VERSION = 10;
 export type VfxKind = 'muzzle' | 'trail' | 'impact' | 'sprite' | 'ribbon' | 'decal';
 export interface VfxDecalDefinition {depth:number;maxAngle:number;normalOffset:number}
 export interface VfxDecalComponent {kind:'VfxDecal';enabled:boolean;resource:AssetRef & {guid:string};effectKey:string;playing:boolean;receivers:string[];layerMask:number;priority:number}
@@ -41,6 +42,7 @@ export interface VfxAsset {
   name: string;
   status: 'accepted' | 'quarantined';
   effects: Record<string, VfxEffectDefinition>;
+  compositions?: Record<string, VfxComposition>;
 }
 export function validVfxRef(value: unknown): value is AssetRef & {guid:string} {
   if (!value || typeof value !== 'object') return false;
@@ -64,14 +66,20 @@ export function validVfxEmitter(value:unknown):value is VfxEmitterComponent {
 export function validateVfxAsset(value: unknown): string[] {
   if (!value || typeof value !== 'object') return ['VFX 资源必须是对象'];
   if(Object.hasOwn(value,'graph'))return validateVfxGraphAsset(value);
+  const version = (value as Partial<VfxAsset>).version;
+  if (version !== VFX_VERSION) return [version !== undefined && Number.isInteger(version) && version >= 1 && version <= 9
+    ? '旧 VFX 效果表 v' + version + '：请先执行显式迁移' : '不支持 VFX 版本 ' + version];
+  return validateVfxEffectTable(value);
+}
+
+function validateVfxEffectTable(value: unknown): string[] {
   const a = value as VfxAsset, errors: string[] = [];
-  if (![1,2,3,4,5,6,7,8,VFX_VERSION].includes(a.version)) errors.push(`不支持 VFX 版本 ${a.version}`);
   if (typeof a.id !== 'string' || !a.id || typeof a.name !== 'string' || !a.name.trim()) errors.push('VFX 缺少 id/name');
   if (!['accepted', 'quarantined'].includes(a.status)) errors.push('VFX 验收状态非法');
   if (!a.effects || typeof a.effects !== 'object' || Array.isArray(a.effects) || !Object.keys(a.effects).length || Object.keys(a.effects).length > 32) return [...errors, 'VFX effects 数量必须为 1–32'];
   const finite = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
   for (const [key, e] of Object.entries(a.effects)) {
-    if (!/^[a-z][a-z0-9-]{0,63}$/.test(key) || !e || !(a.version===1?['muzzle','trail','impact']:a.version<5?['muzzle','trail','impact','sprite']:a.version<7?['muzzle','trail','impact','sprite','ribbon']:['muzzle','trail','impact','sprite','ribbon','decal']).includes(e.kind)
+    if (!VFX_ENTRY_KEY.test(key) || !e || !(a.version===1?['muzzle','trail','impact']:a.version<5?['muzzle','trail','impact','sprite']:a.version<7?['muzzle','trail','impact','sprite','ribbon']:['muzzle','trail','impact','sprite','ribbon','decal']).includes(e.kind)
       || !validVfxRef(e.texture) || !/\.(svg|png|webp)$/.test(e.texture.path)
       || !Number.isInteger(e.frames) || e.frames < 1 || e.frames > 16 || !finite(e.duration, .01, 5)
       || !Array.isArray(e.size) || e.size.length !== 2 || !e.size.every(n => finite(n, .001, 20))
@@ -88,16 +96,20 @@ export function validateVfxAsset(value: unknown): string[] {
       || !validVfxCurve(e.sizeCurve,'size') || !validVfxCurve(e.colorCurve,'color') || !validVfxCurve(e.alphaCurve,'alpha')) errors.push(`VFX 效果 ${key} 参数非法`);
     if(e?.kind==='ribbon' && e.softParticle!==undefined)errors.push(`VFX 效果 ${key}: Ribbon 暂不支持 softParticle，不能忽略交界衰减参数`);
   }
+  if (a.version === VFX_VERSION) errors.push(...validateVfxCompositions(a));
+  else if (Object.hasOwn(a, 'compositions')) errors.push('旧版 VFX 效果表不支持 compositions');
   return errors;
 }
 
 /** Explicit asset migration; callers retain the raw disk object for CAS. */
 export function migrateVfxAsset(value:unknown):VfxAsset {
   if(value && typeof value==='object' && Object.hasOwn(value,'graph'))throw new Error('VFX图必须通过图编译器读取；禁止把派生effects作为编辑真源');
-  const errors=validateVfxAsset(value);if(errors.length)throw new Error(errors.join('；'));
-  const next=structuredClone(value) as VfxAsset;next.version=VFX_VERSION;
-  for(const e of Object.values(next.effects)){e.orientation??=e.kind==='impact'?'surface':'camera';e.loop??=false;e.backend??='cpu';}
-  return next;
+  const version = (value as Partial<VfxAsset> | null)?.version;
+  const legacy = typeof version === 'number' && Number.isInteger(version) && version >= 1 && version <= 9;
+  const errors = legacy ? validateVfxEffectTable(value) : validateVfxAsset(value);
+  if (errors.length) throw new Error(errors.join('；'));
+  // Omitted fields already have consumer semantics. Preserve omissions and all effect values verbatim.
+  return {...structuredClone(value) as VfxAsset, version: VFX_VERSION};
 }
 
 /** Explicit compatibility, never submit unsorted alpha to the additive compute path. */
