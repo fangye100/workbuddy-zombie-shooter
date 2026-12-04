@@ -1,0 +1,45 @@
+{
+  "version": 10,
+  "id": "as_vfx_p01_barrel_burst",
+  "name": "P-01 油桶破坏粒子",
+  "status": "accepted",
+  "effects": {
+    "flash": {
+      "kind":"sprite", "texture":{"path":"assets/vfx/p01-flash.svg","guid":"as_vfx_p01_flash"}, "frames":1,
+      "duration":0.2, "size":[2.15,2.15], "color":"#ffffff", "blend":"additive", "orientation":"camera",
+      "sizeCurve":[{"t":0,"value":1},{"t":0.3,"value":1.36},{"t":1,"value":1.65}],
+      "alphaCurve":[{"t":0,"value":1},{"t":0.4,"value":0.7},{"t":1,"value":0}]
+    },
+    "fireball": {
+      "kind":"sprite", "texture":{"path":"assets/vfx/comic-blast.svg","guid":"as_vfx_comic_blast"}, "frames":3,
+      "duration":0.46, "size":[2.05,2.05], "color":"#ffffff", "blend":"additive", "orientation":"camera",
+      "sizeCurve":[{"t":0,"value":0.85},{"t":0.35,"value":1.42},{"t":1,"value":1.85}],
+      "alphaCurve":[{"t":0,"value":1},{"t":0.45,"value":0.91},{"t":1,"value":0}],
+      "colorCurve":[{"t":0,"color":"#fff9dd"},{"t":0.55,"color":"#ffaf49"},{"t":1,"color":"#d94b28"}]
+    },
+    "sparks": {
+      "kind":"sprite", "texture":{"path":"assets/vfx/comic-spark.svg","guid":"as_vfx_comic_spark"}, "frames":3,
+      "duration":0.52, "size":[0.22,0.22], "color":"#ffffff", "blend":"additive", "orientation":"camera",
+      "emission":{"rate":30,"maxParticles":24,"speed":4.2,"spreadDeg":180,"acceleration":[0,-11,0]},
+      "sizeCurve":[{"t":0,"value":1.35},{"t":1,"value":0.32}], "alphaCurve":[{"t":0,"value":1},{"t":1,"value":0}]
+    },
+    "smoke": {
+      "kind":"sprite", "texture":{"path":"assets/vfx/comic-smoke.svg","guid":"as_vfx_comic_smoke"}, "frames":3,
+      "duration":1.3, "size":[0.85,0.85], "color":"#aa9891", "blend":"alpha", "orientation":"camera",
+      "emission":{"rate":24,"maxParticles":20,"speed":1.1,"spreadDeg":150,"acceleration":[0,1,0]},
+      "sizeCurve":[{"t":0,"value":0.56},{"t":0.45,"value":1.3},{"t":1,"value":1.8}],
+      "alphaCurve":[{"t":0,"value":0.36},{"t":0.28,"value":0.82},{"t":1,"value":0}]
+    }
+  },
+  "compositions": {
+    "barrel-burst": {
+      "layers": [
+        {"id":"flash","effectKey":"flash","enabled":true,"startSec":0,"mode":"burst","burstCount":1,"priority":3},
+        {"id":"fireball","effectKey":"fireball","enabled":true,"startSec":0,"mode":"burst","burstCount":1,"priority":3},
+        {"id":"sparks","effectKey":"sparks","enabled":true,"startSec":0.067,"mode":"burst","burstCount":16,"coneDeg":78,"priority":2},
+        {"id":"smoke","effectKey":"smoke","enabled":true,"startSec":0.15,"mode":"continuous","durationSec":0.65}
+      ],
+      "mobile": {"sparks":{"burstCount":5},"smoke":{"rateScale":0.35}}
+    }
+  }
+}

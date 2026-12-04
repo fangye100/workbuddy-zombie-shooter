@@ -1,5 +1,6 @@
 import { fractureEventKey, type FractureCompanion, type FractureEvent, type VfxPool } from '@aether/runtime';
 import type { VfxPass } from '@aether/render';
+import { resolveVfxComposition } from '@aether/scene';
 import { readVfxAsset, readVfxTexture } from './vfx-assets';
 
 /** Play 和碎裂预览共用加载逻辑，各自拥有粒子池与 Pass。 */
@@ -17,6 +18,8 @@ export class FractureCompanionVfx {
     try {
       const asset = await readVfxAsset(companion.resource, {signal});
       if (signal.aborted) return;
+      // Compositions use the preloaded first-break path; this is the original single-effect adapter.
+      if (resolveVfxComposition(asset,companion.effectKey)) return;
       const effect = asset.effects[companion.effectKey];
       if (effect?.kind !== 'sprite' && effect?.kind !== 'impact' && effect?.kind !== 'muzzle') {
         throw new Error('需要 sprite、impact 或 muzzle 效果');

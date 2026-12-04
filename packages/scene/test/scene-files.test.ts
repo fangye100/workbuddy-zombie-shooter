@@ -117,6 +117,12 @@ it('VFX definitions, texture identities and weapon bindings resolve accepted res
     resolved[path]=a;check(path,{path:path.slice(1),guid:a.id},'vfx');
     for(const e of Object.values(a.effects))check(path,e.texture,'texture');
   }
+  for(const [path,value] of Object.entries(fractureModules)){
+    const profile=value as FractureAsset, companion=profile.playback?.companionVfx;if(!companion)continue;
+    const asset=resolved['/'+companion.resource.path],kind=asset?.effects[companion.effectKey]?.kind;
+    if(asset?.status!=='accepted' || (kind!=='sprite' && kind!=='muzzle' && kind!=='impact'
+       && !(profile.kind==='object' && resolveVfxComposition(asset,companion.effectKey))))failures.push(path+': invalid fracture companion '+companion.effectKey);
+  }
   for(const [path,data] of Object.entries(sceneModules))for(const node of (data as SceneDocument).nodes)for(const c of node.components) {
     if(c.kind==='VfxEmitter' || c.kind==='VfxDecal'){
       check(path,c.resource,'vfx');const a=resolved['/'+c.resource.path];

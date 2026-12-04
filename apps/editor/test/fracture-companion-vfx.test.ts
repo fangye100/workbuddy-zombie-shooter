@@ -1,5 +1,6 @@
 import { afterEach,expect,it,vi } from 'vitest';
 import { VfxPool,type FractureEvent } from '@aether/runtime';
+import { VFX_VERSION } from '@aether/scene';
 import { FractureCompanionVfx } from '../src/services/fracture-companion-vfx';
 
 const companion={resource:{path:'assets/vfx/puff.vfx.json',guid:'as_puff'},effectKey:'puff'};
@@ -19,7 +20,7 @@ it('取消挂起的贴图 sidecar 会取消请求，且三轮重开不会突破�
    signal:options.signal!,finish:()=>resolve(json({guid:texture.guid,kind:'texture'})),
   }));
   if(path===companion.resource.path+'.meta.json')return Promise.resolve(json({guid:companion.resource.guid,kind:'vfx'}));
-  if(path===companion.resource.path)return Promise.resolve(json({version:9,id:companion.resource.guid,name:'puff',status:'accepted',effects:{
+  if(path===companion.resource.path)return Promise.resolve(json({version:VFX_VERSION,id:companion.resource.guid,name:'puff',status:'accepted',effects:{
    puff:{kind:'sprite',texture,frames:1,duration:1,size:[1,1],color:'#ffffff',blend:'alpha'},
   }}));
   throw new Error('取消后不应读取贴图：'+path);

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_vfx_p01_flash",
+  "kind": "texture",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "vfx",
+    "file": "p01-flash.svg",
+    "status": "accepted",
+    "author": "PE-03 项目原创"
+  },
+  "sourceHash": "sha256:a87c7b468008c5ef846dac62163564f61254c421fc94919fdf701ff18f0171d1",
+  "updatedAt": "2026-12-04T00:00:00.000Z"
+}

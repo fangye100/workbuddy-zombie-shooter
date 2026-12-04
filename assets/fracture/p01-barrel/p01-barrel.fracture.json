@@ -571,7 +571,10 @@
     "priority": 2,
     "lifetimeSec": 4,
     "fadeSec": 0.8,
-    "companionVfx": null
+    "companionVfx": {
+      "resource": {"path":"assets/vfx/p01-barrel-burst.vfx.json","guid":"as_vfx_p01_barrel_burst"},
+      "effectKey": "barrel-burst"
+    }
   },
   "mobileDebris": {
     "path": "assets/fracture/p01-barrel/mobile-debris.glb",

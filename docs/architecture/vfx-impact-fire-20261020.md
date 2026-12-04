@@ -56,6 +56,24 @@ VfxPass 实例仍 **96B/24 floats**：20/21 保持 softDistance/bias，22/23 使
 
 主效果表只接受 v10。八份正式效果表已显式迁移，原 GUID、effectKey 和效果参数保持不变；配套 sidecar 只同步源哈希。需要迁移其他保留的旧效果表时，显式传入文件：`node tools/scene/migrate-vfx.mjs --write assets/vfx/<name>.vfx.json`，之后用 `--check` 核对版本与哈希。运行时、打开和保存不会隐式迁移。独立图资产及图 schema 保持原样，其编译结果使用当前 v10 效果表；较新的未知版本明确拒绝。场景 schema 没有因此升级。
 
+### P-01 破坏时的四层粒子（PE-03）
+
+正式 WU-06 场景中的 P-01 油桶通过已登记的碎裂 profile 引用 `p01-barrel-burst.vfx.json / barrel-burst`。Play/Reset 准备阶段按 profile 身份去重，限 8 个 profile、4 秒；AuthoredVfx 按资源 GUID、路径、组合键与质量档准入并缓存 program 和纹理。准备失败或超时只报该资源诊断，战斗恢复推进，不补播已错过的首拍。Stop/Reset 取消旧代读取并回收原 VfxPass。
+
+正式武器令 RuntimeSession 产生首次破坏事实。Play 在桌面碎片与手机离线轨道分流前，用同一事实的 tick/seed 同步投递共享调度器。中心采用完整渲染网格局部 bounds 中点经真实 TRS 变换；网格不匹配时采用该节点世界 collider bounds 中心。旧单 Sprite/Impact 伴随效果保持原碎块回调和接触点，NPC 和碎裂预览的原入口保留。组合不修改伤害、碰撞和导航；桌面仍跑原碎块，Android UA 仍用离线 GLB，碎块失败也不阻止组合。
+
+| 层 | 首次调度 | 桌面 | 手机 |
+|---|---|---|---|
+| 闪光、火球 | 破坏 tick | 各 1 颗 | 各 1 颗 |
+| 火星 | 延迟 0.067 s，30 Hz 第 3 tick | 16 颗 | 5 颗 |
+| 烟 | 延迟 0.15 s，发射窗口 0.65 s | 24 颗/s | 8.4 颗/s |
+
+稳定层 ID 的 `mobile` 配置只减少或禁用层；未配置的闪光、火球完全相同。粒子仍走既有 WebGPU Pass，火星使用 Burst 可选圆锥半角，不影响原持续发射方向。所有时间取首个不早于配置的固定 tick；追帧时第一可绘帧可已老化，首拍以事实 tick 为出生时刻。
+
+Audit 使用独占 Vite 和 Chrome、严格 TLS、DISPLAY1 真实 WebGPU。在正式场景用原武器分别打破甲桶和 B 桶；在 `window.__editor.vfx.snapshot().play.fractureComposition` 保存 ready、events、firstFrames（提交给 Pass 的 tick、年龄和 drawable）以及 instances，并保留 GPU 画面、碰撞/导航和 Reset/Stop 证据。负例只阻断对应碎片 GLB，不能拦 profile、VFX 源或纹理；再去掉故障重跑。第一帧实际像素与渲染提交统计须另取，`firstFrames` 不是 GPU 绘制收据。Android UA 只验证路由和档位；实体手机尚待测。C 桶原有落地边缘问题独立保留，不能用本任务结果放行。
+
+渐变值可用原拾色器或键入完整 `#RRGGBB`。两者共用一个关键点值；输入非法时保留上一颜色和预览，校正后用同 seed/tick 的像素确认。
+
 ## 验证与边界
 
 相关 owner 覆盖不可变投射物/终止、多 tick 追赶、精确来源去重、drawable失败回退、非武器受击、状态代次/暂停/单步/熄灭/Stop、flow边界/迁移、图编译与资源CAS。M4原图/compute/soft/Ribbon/decal相关回归仍运行；CPU替身通过不代替真实GPU。

@@ -479,14 +479,14 @@ async function boot(): Promise<void> {
     const playing = st !== 'stopped';
     if (btnPlay !== null) {
       btnPlay.classList.toggle('active', playing);
-      btnPlay.textContent = playCtl.preparingMobileDebris ? '正在准备废片…' : st === 'paused' ? `▶ ${t('继续')}` : '▶ Play';
+      btnPlay.textContent = playCtl.preparingFractureVfx ? '正在准备破坏特效…' : playCtl.preparingMobileDebris ? '正在准备废片…' : st === 'paused' ? `▶ ${t('继续')}` : '▶ Play';
     }
     if (btnPause !== null) {
       btnPause.disabled = !playing;
       btnPause.classList.toggle('active', st === 'paused');
       btnPause.textContent = st === 'paused' ? `⏸ ${t('已暂停')}` : `⏸ ${t('暂停')}`;
     }
-    if (btnStep !== null) btnStep.disabled = st !== 'paused' || playCtl.preparingMobileDebris;
+    if (btnStep !== null) btnStep.disabled = st !== 'paused' || playCtl.preparingMobileDebris || playCtl.preparingFractureVfx;
     if (btnReset !== null) btnReset.disabled = !playing;
     if (btnStop !== null) btnStop.disabled = !playing;
   }

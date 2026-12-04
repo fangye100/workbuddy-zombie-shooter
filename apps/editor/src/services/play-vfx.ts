@@ -1,4 +1,4 @@
-import {RibbonHistory,type FractureCompanion,type FractureEvent,type VfxAnchor} from '@aether/runtime';
+import {RibbonHistory,type FractureAssetIO,type FractureCompanion,type FractureEvent,type VfxAnchor} from '@aether/runtime';
 import {RibbonVfxPlanner,RIBBON_VFX_SLOTS} from '@aether/zombie-game/presentation/ribbon-vfx-planner';
 import {AuthoredDecals} from './authored-decals';
 import type {VfxDecalReceiver} from '@aether/render';
@@ -14,6 +14,8 @@ import {resolveVfxBindings,cpuVfxCompatibility} from '@aether/scene';
 import { CombatOverlay } from '@aether/zombie-game/presentation/combat-overlay';
 import { readVfxAsset, readVfxTexture } from './vfx-assets';
 import { FractureCompanionVfx } from './fracture-companion-vfx';
+import { FractureCompositionVfx } from './fracture-composition-vfx';
+import type { SceneObject } from '../renderer';
 
 /** Play owns every real VFX buffer/texture; generation protects asynchronous image completion. */
 export class PlayVfx {
@@ -24,6 +26,7 @@ export class PlayVfx {
   readonly ribbonHistory=new RibbonHistory();readonly ribbon=new RibbonVfxPlanner(this.ribbonHistory);
   readonly authored=new AuthoredVfx(this.planner.pool,this.ribbonHistory);
   readonly diagnostics:string[]=[];readonly decals:AuthoredDecals;
+  private readonly fractureCompositions=new FractureCompositionVfx(this.authored,message=>this.diagnostics.push(message));
   private generation=0;
   private pass:VfxPass|null=null;
   lastReleased:unknown=null;
@@ -63,6 +66,16 @@ export class PlayVfx {
     if(this.pass===null){this.pass=new VfxPass(this.core.device);this.core.vfx=this.pass;}
     return this.pass;
   }
+  get preparingFractureVfx(){return this.fractureCompositions.preparing;}
+  prepareFractureVfx(session:PlaySession,io:FractureAssetIO,mobile:boolean):Promise<void>{
+    const refs=session.runtime?.desc.destructibles.map(d=>d.profile)??[];
+    return this.fractureCompositions.prepare(refs,io,mobile?'mobile':'desktop',()=>this.ensurePass());
+  }
+  playFractureFact(session:PlaySession,event:FractureEvent,object:SceneObject|undefined):void {
+    if(event.target.kind!=='scene-object')return;
+    const nodeId=event.target.nodeId, b=session.runtime?.desc.destructibles.find(d=>d.nodeId===nodeId)?.bounds;
+    this.fractureCompositions.submit(event,object,b?[b.x,(b.minY+b.maxY)/2,b.z]:undefined);
+  }
   /** Generic decorative event; origin tick comes from the event, never from texture completion. */
   playComposition(session:PlaySession,ref:AssetRef & {guid:string},composition:string,event:{id:string;tick:number;seed:number;anchor:VfxAnchor}):Promise<void>|undefined {
     const runtime=session.runtime;if(!runtime)return;
@@ -70,6 +83,7 @@ export class PlayVfx {
       ()=>Math.max(0,runtime.tick-1),()=>this.ensurePass(),runtime.fixedStep);
   }
   playFractureCompanion(session:PlaySession,companion:FractureCompanion,event:FractureEvent):void {
+    if(this.fractureCompositions.owns(event,companion))return;
     void this.companion.play(companion,event,()=>{
       if(this.pass)return this.pass;
       const pass=this.ensurePass();
@@ -79,10 +93,10 @@ export class PlayVfx {
     },message=>{if(!this.diagnostics.includes(message))this.diagnostics.push(message);});
   }
   private async loadEnemy(tag:string,binding:VfxBinding,pass:VfxPass,generation:number){try{const asset=await readVfxAsset(binding.resource),source=asset.effects[binding.effectKey],effect=source?.backend==='gpu'?cpuVfxCompatibility(source):source;if(source?.backend==='gpu' && generation===this.generation)this.diagnostics.push(`${tag}: 游戏事实使用有界CPU兼容（120/s、128粒子），compute限作者节点/预览`);if(effect?.kind==='decal')throw new Error(tag+': 投影贴花仅支持VfxDecal作者，保留原游戏表现');if(!effect)throw new Error(`VFX tag ${tag} 缺少 ${binding.effectKey}`);const bitmap=await readVfxTexture(effect.texture);try{if(generation!==this.generation)return;pass.addTexture(effect.texture.guid,bitmap);}finally{bitmap.close();}if(generation===this.generation){if(tag==='combat.damage')this.planner.damageEffect=effect;if(effect.kind==='ribbon'){if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.ribbon.bindings.set(tag,effect);else this.diagnostics.push(tag+': Ribbon不支持此游戏绑定标签，保留原表现');}else if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.diagnostics.push(tag+': 需要Ribbon效果');else{this.enemy.bindings.set(tag,effect);this.continuous.bindings.set(tag,effect);}}}catch(error){if(generation===this.generation)this.diagnostics.push(String(error));}}
-  update(session:PlaySession):void {if(!session.runtime || !this.pass)return;this.planner.update(session.runtime,p=>this.pass!.drawable(p));this.enemy.update(session.runtime,p=>this.pass!.drawable(p));this.continuous.update(session.runtime,this.enemy.frameEvents,p=>this.pass!.drawable(p));this.ribbon.update(session.runtime,this.enemy.frameEvents,t=>this.pass!.ribbonDrawable(t));this.pass.ribbons=this.ribbonHistory.active;this.pass.instances=this.planner.pool.active;this.authored.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);this.pass.instances=this.planner.pool.active;this.pass.ribbons=this.ribbonHistory.active;this.decals.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);}
+  update(session:PlaySession):void {if(!session.runtime || !this.pass)return;this.planner.update(session.runtime,p=>this.pass!.drawable(p));this.enemy.update(session.runtime,p=>this.pass!.drawable(p));this.continuous.update(session.runtime,this.enemy.frameEvents,p=>this.pass!.drawable(p));this.ribbon.update(session.runtime,this.enemy.frameEvents,t=>this.pass!.ribbonDrawable(t));this.pass.ribbons=this.ribbonHistory.active;this.pass.instances=this.planner.pool.active;this.authored.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);this.pass.instances=this.planner.pool.active;this.fractureCompositions.recordFirstFrame(Math.max(0,session.runtime.tick-1),this.pass.instances,this.pass);this.pass.ribbons=this.ribbonHistory.active;this.decals.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);}
   stop():void {
-    this.generation++;this.companion.clear();this.pass?.destroy();if(this.pass)this.lastReleased={...this.pass.stats};
+    this.generation++;this.fractureCompositions.clear();this.companion.clear();this.pass?.destroy();if(this.pass)this.lastReleased={...this.pass.stats};
     if(this.core.vfx===this.pass)this.core.vfx=null;this.pass=null;this.authored.clear();this.decals.clear();this.ribbon.clear();this.continuous.clear();this.enemy.clear();this.planner.clear();this.diagnostics.length=0;CombatOverlay.gpuWeaponReady=()=>false;CombatOverlay.gpuEnemyReady=()=>false;CombatOverlay.gpuImpactReady=()=>false;
   }
-  snapshot(){return {decals:this.decals.snapshot(),authored:this.authored.snapshot(),ribbon:{...this.ribbon.snapshot(),gpu:this.pass?.ribbon?{...this.pass.ribbon.stats}:null},continuous:{ready:[...this.continuous.bindings.keys()],handles:this.continuous.emitters.activeHandles,stats:{...this.continuous.emitters.stats,...this.continuous.stats},events:[...this.continuous.recent],sourceFrames:[...this.continuous.recentFrames],instances:this.planner.pool.active.filter(p=>p.key.startsWith('emit:') || p.key.includes(':slash:') || p.key.includes(':enemy-melee:') || p.key.includes(':projectile:') || p.key.includes(':weapon-explosion:')).map(p=>({...p}))},ready:[...this.planner.ready.keys()],enemy:{ready:[...this.enemy.bindings.keys()],rendered:[...this.enemy.rendered],stats:{...this.enemy.stats},events:this.enemy.recentEvents.map(e=>({...e})),instances:this.planner.pool.active.filter(p=>p.key.startsWith('enemy:')).map(p=>({key:p.key,position:p.position,size:p.effect.size,age:p.age,lifetime:p.lifetime,normal:p.normal}))},damage:{...this.planner.damageStats},pool:{...this.planner.pool.stats,active:this.planner.pool.active.length,kinds:this.planner.pool.active.map(p=>p.effect.kind)},events:this.planner.recentEvents.map(e=>({...e})),gpu:this.pass?{...this.pass.stats}:null,lastReleased:this.lastReleased,diagnostics:[...this.diagnostics]};}
+  snapshot(){return {fractureComposition:{...this.fractureCompositions.snapshot(),instances:this.planner.pool.active.filter(p=>p.key.startsWith('combo:') && p.key.includes('fracture:')).map(p=>({key:p.key,texture:p.effect.texture.guid,age:p.age,position:p.position,velocity:p.velocity,seed:p.seed,drawable:this.pass?.drawable(p)??false}))},decals:this.decals.snapshot(),authored:this.authored.snapshot(),ribbon:{...this.ribbon.snapshot(),gpu:this.pass?.ribbon?{...this.pass.ribbon.stats}:null},continuous:{ready:[...this.continuous.bindings.keys()],handles:this.continuous.emitters.activeHandles,stats:{...this.continuous.emitters.stats,...this.continuous.stats},events:[...this.continuous.recent],sourceFrames:[...this.continuous.recentFrames],instances:this.planner.pool.active.filter(p=>p.key.startsWith('emit:') || p.key.includes(':slash:') || p.key.includes(':enemy-melee:') || p.key.includes(':projectile:') || p.key.includes(':weapon-explosion:')).map(p=>({...p}))},ready:[...this.planner.ready.keys()],enemy:{ready:[...this.enemy.bindings.keys()],rendered:[...this.enemy.rendered],stats:{...this.enemy.stats},events:this.enemy.recentEvents.map(e=>({...e})),instances:this.planner.pool.active.filter(p=>p.key.startsWith('enemy:')).map(p=>({key:p.key,position:p.position,size:p.effect.size,age:p.age,lifetime:p.lifetime,normal:p.normal}))},damage:{...this.planner.damageStats},pool:{...this.planner.pool.stats,active:this.planner.pool.active.length,kinds:this.planner.pool.active.map(p=>p.effect.kind)},events:this.planner.recentEvents.map(e=>({...e})),gpu:this.pass?{...this.pass.stats}:null,lastReleased:this.lastReleased,diagnostics:[...this.diagnostics]};}
 }

@@ -125,11 +125,16 @@ function curveControl<T>(spec: Curve<T>, read: () => VfxEffectDefinition, edit: 
   const time = document.createElement('input'); time.type = 'number'; time.step = 'any'; time.min = '0'; time.max = '1'; time.required = true;
   field('时间 t', time);
   const value = document.createElement('input'); const parseValue = spec.input(value); field('值', value);
+  const hex = value.type === 'color' ? document.createElement('input') : null;
+  if (hex) {
+    hex.type = 'text'; hex.placeholder = '#RRGGBB'; hex.maxLength = 7; hex.spellcheck = false;
+    hex.autocomplete = 'off'; hex.setAttribute('autocapitalize','none'); field('十六进制 #RRGGBB',hex);
+  }
   const hint = document.createElement('p'); hint.className = 'pw-curve-hint';
   group.append(plot, axis, actions, fields, hint);
 
   const defaults = (): Key<T>[] => [{t: 0, value: neutral}, {t: 1, value: neutral}];
-  const invalid = () => time.hasAttribute('aria-invalid') || value.hasAttribute('aria-invalid');
+  const invalid = () => time.hasAttribute('aria-invalid') || value.hasAttribute('aria-invalid') || !!hex?.hasAttribute('aria-invalid');
   const commit = (control: Parameters<ParticleFieldEdit>[0], change: (keys: Key<T>[]) => Key<T>[] | undefined) =>
     edit(control, e => spec.write(e, change(spec.read(e) ?? defaults())));
 
@@ -147,7 +152,10 @@ function curveControl<T>(spec: Curve<T>, read: () => VfxEffectDefinition, edit: 
     if (choice.length !== options.length) choice.replaceChildren(...options.map((text, i) => new Option(text, String(i))));
     else options.forEach((text, i) => { choice.options[i]!.text = text; });
     choice.value = String(selected);
-    if (loadInputs) { time.value = String(keys[selected]!.t); value.value = String(keys[selected]!.value).toLowerCase(); }
+    if (loadInputs) {
+      time.value = String(keys[selected]!.t); value.value = String(keys[selected]!.value).toLowerCase();
+      if(hex)hex.value=value.value;
+    }
     plot.classList.toggle('is-editable', !!authored && !invalid());
     spec.paint(plot, keys, authored ? selected : -1);
     hint.textContent = authored ? keys.length + ' / ' + MAX_KEYS + ' 点 · 端点时间固定，可编辑值'
@@ -182,7 +190,16 @@ function curveControl<T>(spec: Curve<T>, read: () => VfxEffectDefinition, edit: 
     sync(false);
   };
   value.oninput = () => {
-    commit(value, keys => { keys[selected]!.value = parseValue(value.value); return keys; });
+    // If a partial hex entry is visible, the picker replaces that same draft and clears its error.
+    const control = hex?.hasAttribute('aria-invalid') ? hex : value;
+    if(commit(control, keys => { keys[selected]!.value = parseValue(value.value); return keys; }) && hex)hex.value=value.value;
+    sync(false);
+  };
+  if(hex)hex.oninput=()=>{
+    if(commit(hex,keys=>{
+      if(!/^#[0-9a-f]{6}$/i.test(hex.value))throw new Error('颜色渐变需要 #RRGGBB，例如 #ff9020');
+      keys[selected]!.value=parseValue(hex.value.toLowerCase());return keys;
+    }))value.value=hex.value.toLowerCase();
     sync(false);
   };
   sync(true);

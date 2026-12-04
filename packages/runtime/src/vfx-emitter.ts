@@ -5,13 +5,20 @@ interface State {key:string;epoch:number;serial:number;fraction:number;tick:numb
 export interface VfxAnchor {position:VfxPoint;direction?:VfxPoint;normal?:VfxPoint}
 
 /** Common deterministic birth parameters for continuous emitters and composition layers. */
-export function vfxEmissionRequest(key:string,effect:VfxEffectDefinition,anchor:VfxAnchor,step:number,seed:number,serial:number,priority:number):VfxRequest {
+export function vfxEmissionRequest(key:string,effect:VfxEffectDefinition,anchor:VfxAnchor,step:number,seed:number,serial:number,priority:number,coneDeg?:number):VfxRequest {
  const emission=effect.emission;
  let bits=(seed^Math.imul(serial,0x9e3779b1))>>>0;
  const random=()=>{bits^=bits<<13;bits^=bits>>>17;bits^=bits<<5;return (bits>>>0)/4294967296;};
  const d=anchor.direction??[0,1,0],length=Math.hypot(...d)||1,speed=emission?.speed??0;
  const angle=(random()-.5)*(emission?.spreadDeg??0)*Math.PI/180,c=Math.cos(angle),sn=Math.sin(angle);
- const velocity:[number,number,number]=[(d[0]*c-d[2]*sn)/length*speed,d[1]/length*speed,(d[0]*sn+d[2]*c)/length*speed];
+ let velocity:[number,number,number]=[(d[0]*c-d[2]*sn)/length*speed,d[1]/length*speed,(d[0]*sn+d[2]*c)/length*speed];
+ if(coneDeg && speed>0 && Math.hypot(...d)>1e-8){
+  const [x,y,z]=[d[0]/length,d[1]/length,d[2]/length];
+  const [tx,ty,tz]=Math.abs(y!)<.9?[z!,0,-x!]:[0,z!,-y!];
+  const len=Math.hypot(tx!,ty!,tz!), a=random()*Math.PI*2, h=1-random()*(1-Math.cos(coneDeg*Math.PI/180));
+  const r=Math.sqrt(1-h*h), u=Math.cos(a)*r/len, v=Math.sin(a)*r/len;
+  velocity=[(x!*h+tx!*u+(y!*tz!-z!*ty!)*v)*speed,(y!*h+ty!*u+(z!*tx!-x!*tz!)*v)*speed,(z!*h+tz!*u+(x!*ty!-y!*tx!)*v)*speed];
+ }
  return {key,effect,position:anchor.position,velocity,simulationStep:step,...(anchor.direction?{direction:anchor.direction}:{}),
   ...(anchor.normal?{normal:anchor.normal}:{}),seed:Math.floor(random()*6283),priority};
 }

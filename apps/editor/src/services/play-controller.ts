@@ -262,6 +262,7 @@ export class PlayController {
     this.session.registerResource('dynamic-instances', () => this.renderer.core.releaseDynamicResources());
     this.session.registerResource('vfx-gpu-buffers-and-textures', () => this.vfx.stop());
     this.vfx.start(this.session,doc);
+    this.prepareFractureVfx();
 
     // R3：碎片运行时接入真实 Play（装配→固定 tick 驱动→Stop 释放）。
     // 场景 collider 镜像从 doc 重建 SceneGraph（与 loader 同一真源）。
@@ -365,6 +366,15 @@ export class PlayController {
 
   get preparingMobileDebris(): boolean { return this.mobileDebris?.preparing ?? false; }
 
+  get preparingFractureVfx(): boolean { return this.vfx.preparingFractureVfx; }
+
+  private prepareFractureVfx(): void {
+    const runtime=this.session.runtime,run=runtime?.runId;
+    void this.vfx.prepareFractureVfx(this.session,this.fractureIO,this.useMobileDebris).then(()=>{
+      if (runtime && this.session.runtime===runtime && runtime.runId===run) this.notify();
+    });
+  }
+
   /** 场景物体破坏→碎裂表现失败诊断（null = 无失败）。 */
   get destructibleError(): string | null {
     if (this.mobileDebris && this.renderer.core.dynamicBatchState(this.fractureBatches) === 'failed') {
@@ -396,6 +406,7 @@ export class PlayController {
       // 表现切换先于后端就绪：玩法事实成立时完整对象必须立即不可见，且物理镜像同步移除。
       if (firstBreak) {
         this.brokenNodes.add(nodeId);
+        this.vfx.playFractureFact(this.session,ev,index===null?undefined:this.renderer.state.objects[index]);
         this.brokenMirrorsDirty = !this.useMobileDebris;
         if (index !== null) this.renderer.setObjectVisible(index, false);
         if (!this.useMobileDebris) this.syncBrokenMirrors();
@@ -761,7 +772,7 @@ export class PlayController {
 
   /** 单步。只在暂停下有效（语义由 PlaySession 保证） */
   step(): void {
-    if (this.preparingMobileDebris) return;
+    if (this.preparingMobileDebris || this.preparingFractureVfx) return;
     this.npcParts?.checkDraws();
     this.session.stepOnce();
     this.consumeDestructibleEvents();
@@ -801,7 +812,7 @@ export class PlayController {
     this.optionsWeapons?.sync(this.session.runtime);
     this.syncPlayCamera();
     this.bridge.refresh();
-    this.vfx.start(this.session,this.renderer.getDocument()??undefined);this.vfx.update(this.session);
+    this.vfx.start(this.session,this.renderer.getDocument()??undefined);this.prepareFractureVfx();this.vfx.update(this.session);
     this.notify();
   }
 
@@ -846,7 +857,7 @@ export class PlayController {
 
   /** 每帧调用：推进固定步 → 同步实例数据 → 跟随相机。返回本帧走的步数 */
   update(dt: number): number {
-    if (this.preparingMobileDebris) return 0;
+    if (this.preparingMobileDebris || this.preparingFractureVfx) return 0;
     this.npcParts?.checkDraws();
     const n = this.session.advance(dt);
     this.consumeDestructibleEvents();

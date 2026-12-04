@@ -11,15 +11,20 @@ export interface VfxCompositionProgram {
 }
 
 /** Asset admission validates keys and bounds; preview solo only filters authored layers. */
-export function vfxCompositionProgram(asset: VfxAsset, key: string, solo?: string): VfxCompositionProgram {
+export function vfxCompositionProgram(asset: VfxAsset, key: string, solo?: string, quality: 'desktop'|'mobile' = 'desktop'): VfxCompositionProgram {
   const source = resolveVfxComposition(asset, key);
   if (!source) throw new Error('找不到 VFX 组合：' + key);
   let endSec = 0, particles = 0, cpuFallback = false;
-  const layers = source.layers.flatMap(layer => {
+  const layers = source.layers.flatMap(authored => {
+    const override = quality === 'mobile' && source.mobile && Object.hasOwn(source.mobile,authored.id) ? source.mobile[authored.id] : undefined;
+    if (override === false) return [];
+    const layer = authored.mode === 'burst' && override && 'burstCount' in override ? {...authored,burstCount:override.burstCount} : authored;
     if (!layer.enabled || solo !== undefined && solo !== layer.id) return [];
     const effect = asset.effects[layer.effectKey];
     if (effect?.kind !== 'sprite') throw new Error('找不到 Sprite：' + layer.effectKey);
-    const cpu = effect.backend === 'gpu' ? cpuVfxCompatibility(effect) : effect;
+    const base = effect.backend === 'gpu' ? cpuVfxCompatibility(effect) : effect;
+    const cpu = layer.mode === 'continuous' && base.emission && override && 'rateScale' in override
+      ? {...base,emission:{...base.emission,rate:base.emission.rate*override.rateScale}} : base;
     cpuFallback ||= effect.backend === 'gpu';
     endSec = Math.max(endSec, layer.startSec + (layer.mode === 'continuous' ? layer.durationSec : 0) + effect.duration);
     particles += layer.mode === 'burst' ? layer.burstCount : cpu.emission!.maxParticles;
@@ -107,7 +112,7 @@ export class VfxCompositionScheduler {
       const age = (now - at) * this.step;
       if (age + EPSILON >= effect.duration) { this.stats.skippedExpired++; continue; }
       const key = 'combo:' + JSON.stringify([job.key, layer.id, serial]);
-      const request = vfxEmissionRequest(key, effect, job.anchor, this.step, lane.seed, serial, vfxCompositionPriority(layer));
+      const request = vfxEmissionRequest(key, effect, job.anchor, this.step, lane.seed, serial, vfxCompositionPriority(layer),layer.mode==='burst'?layer.coneDeg:undefined);
       if (this.pool.upsert(request, age)) this.stats.born++; else this.stats.dropped++;
     }
   }

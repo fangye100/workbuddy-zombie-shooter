@@ -13,6 +13,9 @@ export class AuthoredVfx {
  private pendingCompositions: {key:string;program:VfxCompositionProgram;anchor:VfxAnchor;tick:number;seed:number}[]=[];
  private compositions:VfxCompositionScheduler|null=null;
  private compositionTime:{tick:number;step:number}|null=null;
+ private prepared=new Map<string,Promise<'ready'|'legacy'>>();
+ private programs=new Map<string,VfxCompositionProgram>();
+ private knownCompositions=new Set<string>();
  private pass:VfxPass|null=null;
  constructor(private readonly pool:VfxPool,readonly ribbons=new RibbonHistory()){this.emitters=new VfxEmitters(pool);}
  start(doc:SceneDocument,pass:VfxPass):void{this.clear();this.pass=pass;const generation=this.generation,graph=SceneGraph.fromDocument(doc);
@@ -55,6 +58,35 @@ export class AuthoredVfx {
  }
  private requests=new Set<string>();
  private inFlight=0;
+ private programKey(ref:VfxEmitterComponent['resource'],key:string,quality:string){return JSON.stringify([ref.path,ref.guid,key,quality]);}
+ /** Per-Play cache for start-time admission; texture loading is shared with authored/late composition playback. */
+ prepareComposition(ref:VfxEmitterComponent['resource'],key:string,quality:'desktop'|'mobile',getPass:()=>VfxPass,deadline:AbortSignal):Promise<'ready'|'legacy'>{
+  const cacheKey=this.programKey(ref,key,quality), existing=this.prepared.get(cacheKey);if(existing)return existing;
+  if(this.prepared.size>=8)return Promise.reject(new Error('组合预载资源预算已满'));
+  const signal=AbortSignal.any([this.loading.signal,deadline]);
+  const ready=(async()=>{
+   const asset=await readVfxAsset(ref,{signal});
+   if(!resolveVfxComposition(asset,key)){
+    if(Object.hasOwn(asset.effects,key))return 'legacy' as const;
+    throw new Error('VFX 缺少效果或组合：'+key);
+   }
+   this.knownCompositions.add(cacheKey);
+   const program=vfxCompositionProgram(asset,key,undefined,quality);
+   if(!await this.loadCompositionTextures(program,getPass,signal))throw new Error('组合没有可绘制的启用层');
+   signal.throwIfAborted();this.programs.set(cacheKey,program);return 'ready' as const;
+  })();
+  this.prepared.set(cacheKey,ready);return ready;
+ }
+ isPreparedComposition(ref:VfxEmitterComponent['resource'],key:string,quality:'desktop'|'mobile'):boolean {
+  return this.knownCompositions.has(this.programKey(ref,key,quality));
+ }
+ queuePreparedComposition(ref:VfxEmitterComponent['resource'],composition:string,quality:'desktop'|'mobile',key:string,
+   anchor:VfxAnchor,tick:number,seed:number):boolean {
+  const program=this.programs.get(this.programKey(ref,composition,quality));
+  if(!program || this.requests.has(key))return false;
+  if(this.requests.size>=512 || this.pendingCompositions.length>=16){this.diagnostics.push('组合触发身份或同帧队列预算已满');return false;}
+  this.requests.add(key);this.pendingCompositions.push({key,program,anchor:structuredClone(anchor),tick,seed});return true;
+ }
  /** Generic Play port. Identity is reserved before any await; Stop aborts late admissions. */
  async triggerComposition(ref:VfxEmitterComponent['resource'],composition:string,key:string,anchor:VfxAnchor,tick:number,seed:number, now:()=>number, getPass:()=>VfxPass,step=1/30):Promise<void>{
   if(this.requests.has(key))return;
@@ -75,14 +107,14 @@ export class AuthoredVfx {
     if(!stillVisible())return false;
     const {guid,path}=effect.texture,key=JSON.stringify([guid,path]);
     let item=bitmaps.get(key);
-    if(!item){item={guid,bitmap:await readVfxTexture(effect.texture,signal)};bitmaps.set(key,item);}
+     if(!item){item={guid,bitmap:await readVfxTexture(effect.texture,signal)};bitmaps.set(key,item);}
     signal.throwIfAborted();if(item.bitmap.width%effect.frames)throw new Error('组合图集宽度与帧数不匹配：'+path);
    }
    if(!bitmaps.size || !stillVisible())return false;
-   const target=pass();for(const {guid,bitmap} of bitmaps.values())target.addTexture(guid,bitmap);
+   signal.throwIfAborted();const target=pass();for(const {guid,bitmap} of bitmaps.values())target.addTexture(guid,bitmap);
    return true;
   }finally{for(const {bitmap} of bitmaps.values())bitmap.close();}
  }
  snapshot(){return {ready:this.jobs.map(j=>j.key),handles:this.emitters.activeHandles,stats:{...this.emitters.stats},gpu:this.pass?.gpu?.snapshot()??null,ribbons:this.ribbons.snapshot(),composition:this.compositions?.snapshot()??null,diagnostics:[...this.diagnostics]};}
- clear(){this.generation++;this.loading.abort();this.loading=new AbortController();this.requests.clear();this.pendingCompositions=[];this.compositionJobs=[];this.compositions=null;this.compositionTime=null;this.jobs=[];this.emitters.clear();this.diagnostics.length=0;this.run=-1;this.pass=null;}
+ clear(){this.generation++;this.loading.abort();this.loading=new AbortController();this.requests.clear();this.prepared.clear();this.programs.clear();this.knownCompositions.clear();this.pendingCompositions=[];this.compositionJobs=[];this.compositions=null;this.compositionTime=null;this.jobs=[];this.emitters.clear();this.diagnostics.length=0;this.run=-1;this.pass=null;}
 }

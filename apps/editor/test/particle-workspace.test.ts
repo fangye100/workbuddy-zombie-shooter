@@ -255,7 +255,13 @@ it('edits lifetime keys through the controls and resamples the visible particle 
   expect(model.value.effects[key]!.sizeCurve).toHaveLength(3);
   input('尺寸曲线：时间 t', '0.25'); input('尺寸曲线：值', '4');
   input('透明度曲线：值', '-1'); expect(visual().alpha).toBe(1);
-  input('透明度曲线：值', '0.25'); input('颜色渐变：值', '#ff0000');
+  input('透明度曲线：值', '0.25');
+  input('颜色渐变：十六进制 #RRGGBB', '#F20');
+  expect(ui.saveButton.disabled).toBe(true);expect(visual().color).toEqual([1,1,1]);
+  input('颜色渐变：值', '#ffbb22');
+  expect(field('颜色渐变：十六进制 #RRGGBB')!.value).toBe('#ffbb22');expect(ui.saveButton.disabled).toBe(false);
+  input('颜色渐变：十六进制 #RRGGBB', '#FF0000');
+  expect(field('颜色渐变：值')!.value).toBe('#ff0000');
   input('发射加速度 Y（m/s²）', '-31'); expect(visual().position[1]).toBe(.55);
   input('发射加速度 Y（m/s²）', '6');
   expect(clock.snapshot()).toMatchObject({tick:16, seed:7, paused:true});

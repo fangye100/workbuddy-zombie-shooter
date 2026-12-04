@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_vfx_p01_barrel_burst",
+  "kind": "vfx",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "vfx",
+    "file": "p01-barrel-burst.vfx.json",
+    "status": "accepted",
+    "author": "PE-03 项目原创"
+  },
+  "sourceHash": "sha256:cdcff3a275f0616639a6e4bd77607077e27839e347133661bdaee0461014cac3",
+  "updatedAt": "2026-12-04T00:00:00.000Z"
+}

@@ -84,7 +84,10 @@ export function particleCompositionControls(host: HTMLElement, asset: VfxAsset, 
     const id=firstFreeKey(layers.map(l=>l.id),layer.id+'-copy');
     if(change(input,rows=>rows.splice(index+1,0,{...rows[index]!,id})))port.selectLayer(id);
   },layers.length>=LIMIT.layers);
-  button(actions,'删除层',input=>{if(change(input,rows=>rows.splice(index,1)))port.selectLayer(layers[index===0?1:index-1]!.id);},layers.length<=1);
+  button(actions,'删除层',input=>{
+    if(port.edit(input,a=>{const combo=a.compositions![key]!;combo.layers.splice(index,1);if(combo.mobile)delete combo.mobile[layer.id];}))
+      port.selectLayer(layers[index===0?1:index-1]!.id);
+  },layers.length<=1);
   for(const [label,offset] of [['上移层',-1],['下移层',1]] as const)button(actions,label,input=>{
     if(change(input,rows=>{[rows[index],rows[index+offset]]=[rows[index+offset]!,rows[index]!];}))port.selectLayer(layer.id);
   },!layers[index+offset]);
@@ -95,8 +98,12 @@ export function particleCompositionControls(host: HTMLElement, asset: VfxAsset, 
   effect.onchange=()=>{if(selectedChange(effect,l=>{l.effectKey=effect.value;}))port.selectLayer(layer.id);else effect.value=layer.effectKey;}; bind(options,'层引用 Sprite',effect);
   const mode=document.createElement('select'); mode.replaceChildren(new Option('一次 Burst','burst'),new Option('持续窗口','continuous')); mode.value=layer.mode;
   mode.onchange=()=>{
-    if(change(mode,rows=>{const current=rows[index]!;const next={id:current.id,effectKey:current.effectKey,enabled:current.enabled,startSec:current.startSec,...(current.priority===undefined?{}:{priority:current.priority})};
-      rows[index]=mode.value==='burst'?{...next,mode:'burst',burstCount:1}:{...next,mode:'continuous',durationSec:1};}))port.selectLayer(layer.id);else mode.value=layer.mode;
+    if(port.edit(mode,a=>{
+      const combo=a.compositions![key]!, current=combo.layers[index]!;
+      const next={id:current.id,effectKey:current.effectKey,enabled:current.enabled,startSec:current.startSec,...(current.priority===undefined?{}:{priority:current.priority})};
+      combo.layers[index]=mode.value==='burst'?{...next,mode:'burst',burstCount:1}:{...next,mode:'continuous',durationSec:1};
+      if(combo.mobile?.[current.id])delete combo.mobile[current.id];
+    }))port.selectLayer(layer.id);else mode.value=layer.mode;
   }; bind(options,'发射模式',mode);
   const num=(label:string,n:number,min:number,max:number,step:string, apply:(layer:VfxCompositionLayer,n:number)=>void)=>{
     const input=document.createElement('input'); input.type='number'; input.step=step; input.min=String(min); input.max=String(max); input.value=String(n);
@@ -104,7 +111,10 @@ export function particleCompositionControls(host: HTMLElement, asset: VfxAsset, 
   };
   num('开始延迟（s）',layer.startSec,0,LIMIT.delay,'any',(l,n)=>{l.startSec=n;});
   if(layer.mode==='continuous')num('持续窗口（s）',layer.durationSec,LIMIT.minDuration,LIMIT.duration,'any',(l,n)=>{if(l.mode==='continuous')l.durationSec=n;});
-  else num('Burst 数量',layer.burstCount,1,LIMIT.burst,'1',(l,n)=>{if(l.mode==='burst')l.burstCount=n;});
+  else {
+    num('Burst 数量',layer.burstCount,1,LIMIT.burst,'1',(l,n)=>{if(l.mode==='burst')l.burstCount=n;});
+    num('Burst 圆锥半角（°）',layer.coneDeg??0,0,180,'any',(l,n)=>{if(l.mode==='burst'){if(n===0)delete l.coneDeg;else l.coneDeg=n;}});
+  }
   num('层优先级',layer.priority??1,0,3,'1',(l,n)=>{l.priority=n;});
   let last:VfxAsset|undefined, limit=.1;
   const update=(sec:number,current:VfxAsset)=>{
