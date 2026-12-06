@@ -118,6 +118,14 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 实例属性试验用 `AETHER_CROWD_INSTANCE_COMPARE=1` 配合 `detail` 运行，按同机位冻结颜色像素做逐字节回读。原／属性／属性／原的结果约有 0.5–0.7 ms GPU P95 差值，正常和注入非零受击、燃烧的对照颜色均一致；该注入不能替代完整武器或断肢验收。原始记录在 `.workbuddy/tmp/tb321fu-instance-vertex-production-90-222700/`、`.workbuddy/tmp/tb321fu-instance-vertex-receipts-223243/`。另试先合并四权重矩阵再做点乘：同一冻结像素并不一致，未接入。
 
+逐实例 Compute Skinning 对照以 05bd2a45 的 Adreno 实例属性直接蒙皮为 A。B 在同一 WebGPU 命令编码器里先对每个实例当前调色板和过渡快照计算位置与法线，再让原主面和描边共享 GPU 结果。按逐位相同的蒙皮输入去重，原索引、绕序、描边、着色和阴影输入不变。四批额外缓冲冻结轮合计规格 88,901,988 B（约 84.8 MiB）；每帧输出约 43.09 MB，按 60/90 FPS 外推为 2.59/3.88 GB/s 逻辑写入量。这个数字不等于硬件外存带宽或驱动显存峰值。
+
+同一冻结 tick 429，A/B/B/A 的已计时 GPU pass 合计 P95 为 17.17／18.48／18.55／17.17 ms。B 的 scene P95 为 15.27–15.34 ms（A 为 16.65–16.71 ms），但新增 Compute P95 为 2.75 ms，抵消收益。B 共 271 个 GPU 样本，每帧覆盖 1000 个实例、两遍 8 次绘制，无 miss。冻结正常、注入受击与燃烧的最终颜色逐字节一致，改色反例可检出；补轮的接触阴影输入 8,176 个浮点值亦逐字节一致。GPU 原始记录见 `.workbuddy/tmp/tb321fu-per-instance-cache-abba-v2-223810/`、`.workbuddy/tmp/tb321fu-per-instance-cache-shadow-224406/`。本实验未进入产品。
+
+90 Hz 前台全屏持续对照各约 35 秒，缓存 B／直接 A 平均 42.62／45.81 FPS，最慢 5 秒 42.2／44.8 FPS，rAF P95 均为 44.5 ms。逐帧均为 1000 个活体原网格、0 代理，主面与描边各中位数 3,650,100 三角形；B 的 1497 帧均记录两遍 8 次缓存绘制、无 miss，偶尔另含死亡尾段。两组都无组合预载诊断、Stop 回收 101/101，设备刷新设置已恢复，60 FPS 门禁都退出 1。记录见 `.workbuddy/tmp/tb321fu-per-instance-cache-live-v2-224601-A/` 和同名 `-B` 目录。此前一轮 B 的 live 缓存没有命中，且两组均出现预载超时，排除于性能对照。以上实测否决的是每帧写回每实例结果的实现；未外推到不会逐帧写回的常驻姿态表。
+
+另用同一平板 WU-07 正式手枪路径作单角色退化检查：混合姿态、断肢首次提交、飞行和落地四对 Chrome 截图逐字节相同；原武器真实扣血及击杀、切口与掉件同帧接触阴影、落地间隙、Reset 和 Stop 9/9 均通过。该轮复用了桌面探针参数，因此桌面专属后续断言失败；移动参数重跑在专用标签导航处超时。不能把这两轮合称移动死亡链验收通过，或拿单角色截图代替千人性能。见 `.workbuddy/tmp/tb321fu-skin-cache-wu07-225113/` 与 `.workbuddy/tmp/tb321fu-skin-cache-wu07-mobile-225158/`。
+
 第二层另用既有 A 档探针击破油桶（退出 0）：开始时 1000 活体、3,649,800 张角色主面三角形，手枪命中后 137 只 NPC 受影响、112 只死亡；tick 34 的闪光与爆炸图集同 tick 可绘制且年龄为 0，tick 35 绘制离线碎片。未发生预载重试或 GPU 错误，Stop 回收 104/104 并恢复完整油桶。此轮击破后剩 888 只，且开启截图，不作为千人帧率成绩。见 `.workbuddy/tmp/tb321fu-floor2-p01-composition-regression-215303/`。
 
 ~~~powershell
