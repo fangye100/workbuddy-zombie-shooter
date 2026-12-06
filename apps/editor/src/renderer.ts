@@ -2390,9 +2390,7 @@ export class LabRenderer {
       }
     }
 
-    // 材质 / 变换 buffer 由 core 持有，编辑器通过 this.core.* 上传
-    this.device.queue.writeBuffer(this.core.materialBuf, 0, this.materialData);
-    this.device.queue.writeBuffer(this.core.transformBuf, 0, this.transformData);
+    // 材质、变换和高亮表统一由 RendererCore 在编码前上传。
 
     // 悬停高亮的 toon / material：绿色细描边（与选中同规格，只是换个颜色）
     if (
@@ -2408,12 +2406,10 @@ export class LabRenderer {
         this.hoverToonData[20] = c[0];
         this.hoverToonData[21] = c[1];
         this.hoverToonData[22] = c[2];
-        this.device.queue.writeBuffer(this.core.secondaryToonBuf, 0, this.hoverToonData);
 
         const m = this.highlightMaterial(this.state.hoveredIndex, this.state.hoveredSub);
         packMaterial(this.hoverMatData, 0, m);
         this.hoverMatData[17] = Math.max((this.hoverMatData[17] ?? 0) * 1.1, 0.8);
-        this.device.queue.writeBuffer(this.core.secondaryMatBuf, 0, this.hoverMatData);
       }
     }
 
@@ -2428,12 +2424,10 @@ export class LabRenderer {
         this.selToonData[20] = c[0];
         this.selToonData[21] = c[1];
         this.selToonData[22] = c[2];
-        this.device.queue.writeBuffer(this.core.primaryToonBuf, 0, this.selToonData);
 
         const m = this.highlightMaterial(this.state.selectedIndex, this.state.selectedSub);
         packMaterial(this.selMatData, 0, m);
         this.selMatData[17] = Math.max((this.selMatData[17] ?? 0) * 1.1, 0.8);
-        this.device.queue.writeBuffer(this.core.primaryMatBuf, 0, this.selMatData);
       }
     }
 

@@ -133,6 +133,9 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
   }
   let receipt;
   let baselinePipelines;
+  // Reading each submitted row is necessary on the first draw of a packed
+  // revision. A second draw of unchanged rows has the same live/tail census.
+  const censusBySlot = new WeakMap();
   const poseSamples=[];
   core.drawDynamicBatches=function(...args) {
     if(!tracking || !perf.current) return draw.apply(this,args);
@@ -175,13 +178,18 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         poseSamples.push({frameId:perf.current.frameId,meshId:b.meshId,count,blended,poses:[...freq].sort((a,b)=>b[1]-a[1])});
       }
       receipt[slot.actor?'actor':'proxy']+=count;
-      for(let i=0;i<count;i++) {
-        const entity=slot.entities[i];
-        if(entity?.kind==='npc') {
-          if(entity.alive){receipt[liveKey]++;if(!main[3])receipt.liveTriangles+=main[0]/3;}
-          else receipt.dead++;
+      let census=censusBySlot.get(slot);
+      if(!census||census.revision!==slot.instanceRevision||census.count!==count){
+        census={revision:slot.instanceRevision,count,live:0,dead:0};
+        for(let i=0;i<count;i++) {
+          const entity=slot.entities[i];
+          if(entity?.kind==='npc') {if(entity.alive)census.live++;else census.dead++;}
         }
+        censusBySlot.set(slot,census);
       }
+      receipt[liveKey]+=census.live;
+      receipt.dead+=census.dead;
+      if(!main[3])receipt.liveTriangles+=census.live*main[0]/3;
       if(!main[3]) receipt.triangles+=main[0]*count/3;
     }
     if(ink && !ink[3]) receipt.outlinedTriangles+=ink[0]*ink[1]/3;
