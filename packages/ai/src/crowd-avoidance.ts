@@ -1,4 +1,5 @@
 import { SpatialHash } from './navigation';
+import { CONTACT_INDEX_MASK, CrowdContactCandidates } from './crowd-contact-candidates';
 
 export interface AvoidanceOptions {
   maxNeighbors: number;
@@ -38,6 +39,12 @@ export interface CrowdMovementConstraint {
   move(x:number,z:number,toX:number,toZ:number,radius:number,out:{x:number;z:number},agentIndex?:number): boolean;
 }
 
+export interface CrowdSolverConfig {
+  /** Opt in when the movement callback cannot mutate the packed actors' radii,
+   * layers, height intervals or count while the solver is running. */
+  readonly stableContactGeometry?: boolean;
+}
+
 export interface AvoidanceStats {
   agents: number; moving: number; candidateChecks: number; velocityConstraints: number;
   infeasibleVelocities: number; contactPairs: number; blockedMoves: number;
@@ -74,6 +81,7 @@ export class PredictiveCrowdSolver {
   private readonly correctionX: Float64Array;
   private readonly correctionZ: Float64Array;
   private readonly contacts: Uint32Array;
+  private contactCandidates: CrowdContactCandidates | undefined;
   private readonly historyGeneration: Uint32Array;
   private readonly identitySeen: Uint32Array;
   private identityEpoch = 0;
@@ -89,7 +97,8 @@ export class PredictiveCrowdSolver {
   private readonly includeNeighbor = (index: number): boolean => this.compatible(this.currentBuffers!,this.currentActor,index);
   private readonly metrics: AvoidanceStats={agents:0,moving:0,candidateChecks:0,velocityConstraints:0,infeasibleVelocities:0,contactPairs:0,blockedMoves:0,residualOverlapPairs:0,maxPenetrationM:0,stuckAgents:0};
 
-  constructor(minX:number,minZ:number,maxX:number,maxZ:number,cellSize:number,private readonly capacity:number) {
+  constructor(minX:number,minZ:number,maxX:number,maxZ:number,cellSize:number,private readonly capacity:number,
+    private readonly config: CrowdSolverConfig = {}) {
     this.hash=new SpatialHash(minX,minZ,maxX,maxZ,cellSize,capacity);
     this.candidates=new Int32Array(capacity);this.correctionX=new Float64Array(capacity);this.correctionZ=new Float64Array(capacity);this.contacts=new Uint32Array(capacity);
     this.historyGeneration=new Uint32Array(capacity);this.historyAge=new Float64Array(capacity);this.historyX=new Float32Array(capacity);this.historyZ=new Float32Array(capacity);
@@ -233,14 +242,27 @@ export class PredictiveCrowdSolver {
   }
 
   private resolveContacts(b:AvoidanceBuffers,p:Readonly<AvoidanceOptions>,maxRadius:number,world?:CrowdMovementConstraint): void {
+    let cache = this.config.stableContactGeometry && CrowdContactCandidates.supports(b.count, this.capacity, p.collisionIterations)
+      ? this.contactCandidates ??= new CrowdContactCandidates(this.capacity) : undefined;
+    let ready = false;
     for(let pass=0;pass<=p.collisionIterations;pass++) {
-      this.hash.build(b.nextX,b.nextZ,b.count);this.correctionX.fill(0,0,b.count);this.correctionZ.fill(0,0,b.count);this.contacts.fill(0,0,b.count);
+      if (ready && !cache!.withinMargin(b)) ready = false;
+      if (!ready) {
+        this.hash.build(b.nextX,b.nextZ,b.count);
+        if (cache) {
+          ready = cache.rebuild(b,p,maxRadius,this.hash,this.candidates);
+          if (!ready) cache = undefined;
+        }
+      }
+      if (ready) cache!.updateCells(b,this.hash);
+      const candidates = ready ? cache!.order : this.candidates;
+      this.correctionX.fill(0,0,b.count);this.correctionZ.fill(0,0,b.count);this.contacts.fill(0,0,b.count);
       let pairs=0,maxPenetration=0;
       for(let i=0;i<b.count;i++) {
         const x=b.nextX[i]!,z=b.nextZ[i]!,radius=b.radius[i]!+p.skinM;
-        const count=this.hash.queryRange(x,z,radius+maxRadius,this.candidates,i);
+        const count=ready?cache!.query(i):this.hash.queryRange(x,z,radius+maxRadius,this.candidates,i);
         for(let k=0;k<count;k++) {
-          const j=this.candidates[k]!;
+          const j=ready?candidates[k]! & CONTACT_INDEX_MASK:candidates[k]!;
           const dx=x-b.nextX[j]!,dz=z-b.nextZ[j]!,distanceSq=dx*dx+dz*dz;
           const combined=radius+b.radius[j]!;
           // Cheap squared-distance rejection before the height/layer check and

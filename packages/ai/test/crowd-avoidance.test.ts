@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAvoidanceBuffers, PredictiveCrowdSolver, type AvoidanceOptions } from '../src/crowd-avoidance';
+import { CrowdContactCandidates } from '../src/crowd-contact-candidates';
 import { FlowField, FlowFieldIntegrator, SpatialHash, UNREACHABLE } from '../src/navigation';
 const options:AvoidanceOptions={maxNeighbors:12,timeHorizonSec:1,skinM:.02,acceleration:100,collisionIterations:6,stuckWindowSec:.2,stuckProgressRatio:.2};
-function setup(count=2) {
-  const b=createAvoidanceBuffers(count),s=new PredictiveCrowdSolver(-20,-20,20,20,1,count);b.count=count;
+function setup(count=2, stableContactGeometry=false, bufferLength=count) {
+  const b=createAvoidanceBuffers(bufferLength),s=new PredictiveCrowdSolver(-20,-20,20,20,1,count,{stableContactGeometry});b.count=count;
   for(let i=0;i<count;i++){b.ids[i]=i;b.generation[i]=1;b.radius[i]=.3;b.maxSpeed[i]=2;b.movable[i]=1;b.maxY[i]=2;}
   return {b,s};
 }
@@ -78,6 +79,36 @@ describe('预测避让与群体接触',()=>{
     for(const [after,expected] of [[-1,[0,2,4,1,3,5]],[2,[4,3,5]],[4,[5]],[5,[]]] as const){
       const n=hash.queryRange(1.5,0,2,out,after);
       expect(Array.from(out.subarray(0,n))).toEqual(expected);
+    }
+  });
+  it('候选复用与逐轮查询完全一致：跨桶、超出余量、候选容量不足',()=>{
+    const count=256;
+    for(const scenario of ['cross-cells','over-margin','overflow','larger-buffers'] as const){
+      const length=scenario==='larger-buffers'?count*2:count;
+      const a=setup(count,true,length), b=setup(count,false,length);
+      for(const {b: data} of [a,b]) for(let i=0;i<count;i++){
+        const row=Math.floor(i/16), col=i%16;
+        data.x[i]=scenario==='overflow'?0:(col-8)*.51+.475;
+        data.z[i]=scenario==='overflow'?0:(row-8)*.49+.5;
+        data.radius[i]=.3+(i%3)*.02; data.preferredX[i]=((i%5)-2)*.7;
+        data.preferredZ[i]=((i%7)-3)*.3; data.movable[i]=i%9?1:0;
+        if(scenario==='cross-cells'&&i%8===0){data.minY[i]=3;data.maxY[i]=5;}
+      }
+      let moves=0;
+      const move={move(_x:number,_z:number,toX:number,toZ:number,_radius:number,out:{x:number;z:number}){
+        out.x=toX+(scenario==='over-margin'&&++moves>count? .25:0);out.z=toZ;return true;
+      }};
+      const rebuild=vi.spyOn(CrowdContactCandidates.prototype,'rebuild');
+      try {
+        a.s.solve(a.b,options,1/30,move);
+        if(scenario==='overflow')expect(rebuild.mock.results[0]?.value).toBe(false);
+        if(scenario==='over-margin')expect(rebuild.mock.calls.length).toBeGreaterThan(1);
+      } finally { rebuild.mockRestore(); }
+      moves=0;
+      b.s.solve(b.b,options,1/30,move);
+      for(const field of ['nextX','nextZ','outX','outZ','stuck'] as const)
+        expect(new Uint8Array(a.b[field].buffer)).toEqual(new Uint8Array(b.b[field].buffer));
+      expect(a.s.snapshot()).toEqual(b.s.snapshot());
     }
   });
 });

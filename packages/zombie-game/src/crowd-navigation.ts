@@ -55,7 +55,7 @@ export class ZombieCrowdNavigation {
     }
     f.bakeClearance(); f.applyClearanceToCost();
     this.integrator = new FlowFieldIntegrator(f);
-    this.solver = new PredictiveCrowdSolver(nav.minX,nav.minZ,nav.maxX,nav.maxZ,Math.max(.5,cs*2),capacity);
+    this.solver = new PredictiveCrowdSolver(nav.minX,nav.minZ,nav.maxX,nav.maxZ,Math.max(.5,cs*2),capacity,{stableContactGeometry:true});
     this.buffers = createAvoidanceBuffers(capacity);
     this.yieldUntil = new Float64Array(capacity); this.generation = new Uint32Array(capacity);
     this.reset(startX,startZ);

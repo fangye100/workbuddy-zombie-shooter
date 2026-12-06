@@ -468,7 +468,8 @@ export class SpatialHash {
     this.items = new Int32Array(capacity);
   }
 
-  private cellOf(x: number, z: number): number {
+  /** Row-major, clamped bucket key. Used when restoring queryRange order. */
+  cellOf(x: number, z: number): number {
     return this.rowOf(z) * this.cols + this.columnOf(x);
   }
 
