@@ -126,6 +126,17 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 另用同一平板 WU-07 正式手枪路径作单角色退化检查：混合姿态、断肢首次提交、飞行和落地四对 Chrome 截图逐字节相同；原武器真实扣血及击杀、切口与掉件同帧接触阴影、落地间隙、Reset 和 Stop 9/9 均通过。该轮复用了桌面探针参数，因此桌面专属后续断言失败；移动参数重跑在专用标签导航处超时。不能把这两轮合称移动死亡链验收通过，或拿单角色截图代替千人性能。见 `.workbuddy/tmp/tb321fu-skin-cache-wu07-225113/` 与 `.workbuddy/tmp/tb321fu-skin-cache-wu07-mobile-225158/`。
 
+常驻姿态表补验：生产源码为 `05bd2a4515c5471f349c3b3e8d41bde716c2ddd4`，测试 checkout 为 `83b88a41cf52f6869c9724c8e0bd45b0d2f3bd10`（仅新增上一轮记录）。同一 TB321FU（Android 16 / Chrome 158 / Adreno 7xx WebGPU），正式第二层、严格 HTTPS、前台全屏、1280×800。A 仍为生产的实例属性直接蒙皮；B 按原 WGSL 计算各角色在冻结 tick 实际使用的不同姿态的顶点位置与法线。第一次启用时在 GPU 预烘并等其完成；预烘不计时，后续计时帧无表写入。纹理和缓冲分别做各自的同机位 A/B/B/A，不能把两轮之间全部差异归因于存储介质。
+
+| 只读表 | 已计时 GPU pass 合计 P95，A/B/B/A | Scene P95，A/B/B/A | 表负载、一次构建墙钟 |
+|---|---:|---:|---:|
+| `rgba32uint` 纹理 | 17.236 / 26.411 / 26.608 / 17.236 ms | 16.777 / 25.887 / 26.083 / 16.777 ms | 18,120,704 B，223.2 ms |
+| `vec4f` storage buffer | 17.105 / 18.416 / 18.416 / 17.105 ms | 16.646 / 17.957 / 17.957 / 16.581 ms | 18,415,616 B，228.3 ms |
+
+两轮冻结 B 的每帧均为 1000 个原网格活体，主面和描边共 8 次绘制、合计 7,299,600 个原三角形；990 只命中，剩 10 只混合姿态走原蒙皮，无其他 miss。正常颜色回读和三张对应截图在各自轮内逐字节相同，故意改色反例可检出；注入非零受击及燃烧后的 B/A 最终颜色哈希相同，且不同于正常颜色。命中由计时帧实际绘制收据核实；颜色回读未单独记录常驻命中，也未比较 AUX 或深度。两轮 Stop 均回收 105/105，探针均退出 0；buffer 轮计时前有油桶组合预载超时。两组 GPU 计时均退化，候选均未进入正式路径。该实验没有测持续 FPS，计时前的实时战斗帧率属于原路径。
+
+原始记录在 `.workbuddy/tmp/tb321fu-resident-pose-abba-225800/`、`.workbuddy/tmp/tb321fu-resident-buffer-abba-230030/`，各自包含 `01-1000-resident-abba.json`、分配、像素回读、截图和 Stop 收据。冻结探针复跑：在仓库根用 `node .workbuddy/tmp/crowd-slack-cpu-20261206-b/resident-pose-probe.mjs <CDP端口> <专用标签> <HTTPS地址> <记录目录> detail 1000 9`，再把脚本名换成 `resident-buffer-probe.mjs` 重跑；两者均使用 `AETHER_CROWD_INSTANCE_COMPARE=1`，还需按正式探针设置当前 ADB 路径和 transport。这是本机实验脚本，正式验收仍用下文的 `tablet-crowd.mjs`。
+
 第二层另用既有 A 档探针击破油桶（退出 0）：开始时 1000 活体、3,649,800 张角色主面三角形，手枪命中后 137 只 NPC 受影响、112 只死亡；tick 34 的闪光与爆炸图集同 tick 可绘制且年龄为 0，tick 35 绘制离线碎片。未发生预载重试或 GPU 错误，Stop 回收 104/104 并恢复完整油桶。此轮击破后剩 888 只，且开启截图，不作为千人帧率成绩。见 `.workbuddy/tmp/tb321fu-floor2-p01-composition-regression-215303/`。
 
 ~~~powershell
