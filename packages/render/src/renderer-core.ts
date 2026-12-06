@@ -19,6 +19,7 @@ import * as m4 from '@aether/core';
 import { VERTEX_LAYOUT, SKIN_LAYOUT, packSkin } from '@aether/scene';
 import { SCENE_WGSL } from './shaders/scene.wgsl';
 import { DYNAMIC_WGSL } from './shaders/dynamic.wgsl';
+import { remapSkinnedOutline } from './outline-index';
 import { POST_WGSL } from './shaders/post.wgsl';
 import { GIZMO_WGSL } from './shaders/gizmo.wgsl';
 import { buildGizmoHandles, type GizmoMode } from './gizmo';
@@ -247,6 +248,8 @@ export interface CoreDynamicBatch {
    * flags bit0=0 跳过蒙皮 —— 管线声明了 slot 1 就必须绑，哪怕不读。
    */
   skin: { joints: Uint16Array; weights: Float32Array } | null;
+  /** Batch contract: every row is skinned and opaque, with no rigid transforms. */
+  opaqueSkin?: true;
   /** 实例数组，长度 ≥ count × DYNAMIC_INSTANCE_FLOATS */
   instances: Float32Array<ArrayBuffer>;
   /** 实际实例数（≤ instances.length / DYNAMIC_INSTANCE_FLOATS） */
@@ -279,6 +282,14 @@ export interface CoreDynamicBatch {
 export interface PreparedSnapshotDraw {
   valid(): boolean;
   draw(pass: GPURenderPassEncoder, outline: boolean): number;
+}
+
+interface DynamicMeshBuffers {
+  vbuf: GPUBuffer;
+  ibuf: GPUBuffer;
+  skinVb: GPUBuffer;
+  indexCount: number;
+  inkIbuf?: GPUBuffer;
 }
 
 export interface SnapshotDrawSlot extends PreparedSnapshotDraw {
@@ -423,6 +434,8 @@ export class RendererCore {
   private readonly dynamicMaterialLayout: GPUBindGroupLayout;
   private readonly dynamicPipeline: GPURenderPipeline;
   private readonly dynamicOutlinePipeline: GPURenderPipeline;
+  private readonly opaqueSkinPipeline: GPURenderPipeline;
+  private readonly opaqueSkinOutlinePipeline: GPURenderPipeline;
   /** 实例数组 storage buffer，按需求惰性扩容（容量只增不减） */
   /**
    * 🔴 动态实例 buffer 必须**每批次一份**。
@@ -449,7 +462,7 @@ export class RendererCore {
   /** 诊断：setDynamicPalette 实际上传次数（探针断言「重传已发生」的可观测信号） */
   paletteUploadCount = 0;
   /** meshId → 已上传的代理网格 GPU buffer（core 持有，调用方无需管理生命周期） */
-  private readonly dynamicMeshes = new Map<string, { vbuf: GPUBuffer; ibuf: GPUBuffer; skinVb: GPUBuffer; indexCount: number }>();
+  private readonly dynamicMeshes = new Map<string, DynamicMeshBuffers>();
 
   // ---- 渲染目标 ----
   private hdrTex: GPUTexture | null = null;
@@ -787,24 +800,35 @@ export class RendererCore {
       { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
       { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
     ] });
-    this.dynamicPipeline = this.device.createRenderPipeline({
+    const dyLayout = this.device.createPipelineLayout({ bindGroupLayouts: [this.dynamicLayout, this.dynamicMaterialLayout] });
+    const dyMain = {
       label: 'dynamic',
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.dynamicLayout, this.dynamicMaterialLayout] }),
+      layout: dyLayout,
       vertex: { ...dyVertex, entryPoint: 'vs_main' },
       fragment: { module: dyModule, entryPoint: 'fs_main', targets: targets.map(alphaBlendTarget) },
       primitive: { topology: 'triangle-list', cullMode: 'none', frontFace: 'ccw' },
       // 逐实例淡出需要 alpha 混合；alpha=1 的实例输出与原来一致。
       depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
-    });
-    this.dynamicOutlinePipeline = this.device.createRenderPipeline({
+    } satisfies GPURenderPipelineDescriptor;
+    const dyOutline = {
       label: 'dynamic-outline',
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.dynamicLayout, this.dynamicMaterialLayout] }),
+      layout: dyLayout,
       vertex: { ...dyVertex, entryPoint: 'vs_outline' },
       fragment: { module: dyModule, entryPoint: 'fs_outline', targets: targets.map(alphaBlendTarget) },
       // inverted hull：只画背面，让外扩的壳只在轮廓外圈露出一条边
       primitive: { topology: 'triangle-list', cullMode: 'front', frontFace: 'ccw' },
       depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less' },
+    } satisfies GPURenderPipelineDescriptor;
+    this.dynamicPipeline = this.device.createRenderPipeline(dyMain);
+    this.dynamicOutlinePipeline = this.device.createRenderPipeline(dyOutline);
+    const opaque = (p: typeof dyMain | typeof dyOutline, outline: boolean) => this.device.createRenderPipeline({ ...p,
+      label: p.label + '-opaque-skin', vertex: { ...p.vertex, constants: { opaqueActor: 1 } },
+      // The main shader writes aux.a=0: the original blend leaves the previous
+      // aux pixel intact. Only the outline replaces aux (its actor alpha is 1).
+      fragment: { ...p.fragment, targets: [targets[0]!, outline ? targets[1]! : { ...targets[1]!, writeMask: 0 }] },
     });
+    this.opaqueSkinPipeline = opaque(dyMain, false);
+    this.opaqueSkinOutlinePipeline = opaque(dyOutline, true);
 
     // 哑调色板（单个恒等 mat4，64 B）：dynamicLayout 声明了 binding 4，实例 bind group
     // 创建时必须给一个 storage buffer —— 纯胶囊 Play（未 setDynamicPalette）也要能画。
@@ -845,7 +869,7 @@ export class RendererCore {
    */
   private dynamicMesh(
     b: CoreDynamicBatch,
-  ): { vbuf: GPUBuffer; ibuf: GPUBuffer; skinVb: GPUBuffer; indexCount: number } | null {
+  ): DynamicMeshBuffers | null {
     const hit = this.dynamicMeshes.get(b.geometryKey ?? b.meshId);
     if (hit !== undefined) return hit;
     if (b.vertices.length === 0 || b.indices.length === 0) return null;
@@ -1033,7 +1057,7 @@ export class RendererCore {
   private buildDynamicMesh(
     b: CoreDynamicBatch,
     created: GPUBuffer[],
-  ): { vbuf: GPUBuffer; ibuf: GPUBuffer; skinVb: GPUBuffer; indexCount: number } | null {
+  ): DynamicMeshBuffers | null {
     const vbuf = this.device.createBuffer({
       label: `dyn-${b.meshId}-v`,
       size: b.vertices.byteLength,
@@ -1062,7 +1086,16 @@ export class RendererCore {
       b.skin === null ? new Uint8Array(vcount * 24) : packSkin(b.skin.joints, b.skin.weights, vcount),
     );
     // 几何与材质分离：材质按 textureKey（或 meshId）共享，避免同图重复建 GPUTexture。
-    const mesh = { vbuf, ibuf, skinVb, indexCount: b.indices.length };
+    const mesh: DynamicMeshBuffers = { vbuf, ibuf, skinVb, indexCount: b.indices.length };
+    if (b.skin && b.opaqueSkin && b.outline) {
+      const indices = remapSkinnedOutline(b.vertices, b.indices, b.skin.joints, b.skin.weights);
+      if (indices) {
+        mesh.inkIbuf = this.device.createBuffer({ label: `dyn-${b.meshId}-ink-i`,
+          size: indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+        created.push(mesh.inkIbuf);
+        this.device.queue.writeBuffer(mesh.inkIbuf, 0, indices);
+      }
+    }
     this.dynamicMeshes.set(b.geometryKey ?? b.meshId, mesh);
     this.dynamicErrors.delete(b.meshId);
     return mesh;
@@ -1136,6 +1169,7 @@ export class RendererCore {
       m.vbuf.destroy();
       m.ibuf.destroy();
       m.skinVb.destroy();
+      m.inkIbuf?.destroy();
     }
     this.dynamicMeshes.clear();
     this.dynamicBatchResults.clear();
@@ -1149,8 +1183,9 @@ export class RendererCore {
     }
   }
 
-  private removeDynamicMesh(id: string, m: { vbuf: GPUBuffer; ibuf: GPUBuffer; skinVb: GPUBuffer }): void {
+  private removeDynamicMesh(id: string, m: DynamicMeshBuffers): void {
     m.vbuf.destroy(); m.ibuf.destroy(); m.skinVb.destroy();
+    m.inkIbuf?.destroy();
     this.dynamicMeshes.delete(id);
     this.dynamicErrors.delete(id);
     this.dynamicBatchResults.delete(id);
@@ -1320,11 +1355,13 @@ export class RendererCore {
     pass.setVertexBuffer(0, mesh.vbuf);
     pass.setVertexBuffer(1, mesh.skinVb);
     pass.setIndexBuffer(mesh.ibuf, 'uint32');
-    pass.setPipeline(this.dynamicPipeline);
+    const opaque = b.opaqueSkin === true && b.skin !== null && !b.rigid;
+    pass.setPipeline(opaque ? this.opaqueSkinPipeline : this.dynamicPipeline);
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     if (!wantOutline || !b.outline) return 1;
-    pass.setPipeline(this.dynamicOutlinePipeline);
+    if (mesh.inkIbuf) pass.setIndexBuffer(mesh.inkIbuf, 'uint32');
+    pass.setPipeline(opaque ? this.opaqueSkinOutlinePipeline : this.dynamicOutlinePipeline);
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     return 2;

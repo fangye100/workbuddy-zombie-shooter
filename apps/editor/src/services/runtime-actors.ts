@@ -52,8 +52,6 @@ export interface ActorMesh {
   characterId: string;
   /** core 动态网格缓存键：`actor:<characterId>`（与胶囊 `capsule:r…:h…` 区分） */
   meshId: string;
-  /** 群体款保留蒙皮及 toon 光照，只省略额外的几何描边绘制。 */
-  crowdMesh?: true;
   /** 15 float 交错顶点（VERTEX_LAYOUT），资产原尺寸（不规整身高） */
   vertices: Float32Array<ArrayBuffer>;
   indices: Uint32Array<ArrayBuffer>;
@@ -93,7 +91,6 @@ export interface ActorClipMeta {
 
 /** LOD 标签关键字：manifest 里「+动画」档 = rigged_animated GLB（docs/20 §5） */
 const ANIMATED_LOD_LABEL = '+动画';
-const MOBILE_CROWD_LOD_LABEL = '+移动群体';
 
 // ------------------------------------------------ 装配数学（纯函数，M3 WU-1 抽出）
 
@@ -202,8 +199,6 @@ export class ActorLibrary {
   private readonly fetcher: (path: string) => Promise<ArrayBuffer>;
   /** 烘焙档位（P4 M4）：采样率与片段数上限，来自项目 render.targetTier */
   private bake: BakeProfile;
-  private preferCrowdMesh = false;
-  private fullTopologyActors: ReadonlySet<string> = new Set();
 
   /**
    * @param manifest asset-manifest.json 的原始 JSON（解析归 findCharacterLodPath）
@@ -303,10 +298,7 @@ export class ActorLibrary {
     if (this.manifestJson === null || this.manifestJson === undefined) return false;
 
     let path = findCharacterLodPath(this.manifestJson, characterId, ANIMATED_LOD_LABEL);
-    const fullRigPath = this.sharedMotions ? findCharacterLodPath(this.manifestJson, characterId, '+骨骼') : null;
-    const crowdPath = this.sharedMotions && this.preferCrowdMesh && !this.fullTopologyActors.has(characterId)
-      ? findCharacterLodPath(this.manifestJson, characterId, MOBILE_CROWD_LOD_LABEL) : null;
-    let rigPath = crowdPath ?? fullRigPath;
+    const rigPath = this.sharedMotions ? findCharacterLodPath(this.manifestJson, characterId, '+骨骼') : null;
     if (path === null && rigPath === null) {
       // B-02 等从未绑骨的角色走这里——「没档」是数据事实，降级到 warn 即可
       console.warn(`[actors] ${characterId} 无「${ANIMATED_LOD_LABEL}」LOD 档，退回胶囊`);
@@ -319,25 +311,11 @@ export class ActorLibrary {
       // Rig-only assets with a configured library are authoritative. A broken binding
       // is reported rather than silently falling back to stale embedded animations.
       let meta = rigPath ? await this.sharedMotions!.assetMeta(rigPath) : null;
-      if (crowdPath && !meta?.sharedMotion) {
-        rigPath = fullRigPath;
-        meta = rigPath ? await this.sharedMotions!.assetMeta(rigPath) : null;
-      }
       if (meta?.sharedMotion) path = rigPath;
       else meta = path && this.sharedMotions ? await this.sharedMotions.assetMeta(path) : null;
       if (!path) throw new Error('Rig-only GLB requires a shared motion binding');
       if (generation !== this.cacheGeneration) return false;
-      let buf: ArrayBuffer;
-      try {
-        buf = await this.fetcher(path);
-      } catch (error) {
-        if (path !== crowdPath || !fullRigPath || generation !== this.cacheGeneration) throw error;
-        this.errors.set(characterId, `移动群体网格读取失败，使用完整网格：` + String(error));
-        path = fullRigPath;
-        meta = await this.sharedMotions!.assetMeta(path);
-        if (!meta?.sharedMotion) throw error;
-        buf = await this.fetcher(path);
-      }
+      const buf = await this.fetcher(path);
       if (generation !== this.cacheGeneration) return false;
       // targetHeight = null：不做身高规整。碰撞/选中的真源是 stats 的胶囊尺寸，
       // 网格保持资产原尺寸（1.895m 家族）；强行归一化会把两者基差焊死在渲染里
@@ -397,7 +375,6 @@ export class ActorLibrary {
         albedo,
         characterId,
         meshId: `actor:${characterId}`,
-        ...(path === crowdPath ? { crowdMesh: true as const } : {}),
         vertices: mesh.vertices,
         indices: mesh.indices,
         joints: mesh.joints,
@@ -458,11 +435,7 @@ export class ActorLibrary {
   }
 
   /** New Play re-reads authored rig/binding data. Solved motion caches remain content-keyed. */
-  beginPlay(preferCrowdMesh = false, fullTopologyActors: ReadonlySet<string> = new Set()): void {
-    this.preferCrowdMesh = preferCrowdMesh;
-    this.fullTopologyActors = fullTopologyActors;
-    if (this.sharedMotions) this.clear(); else this.resetFailures();
-  }
+  beginPlay(): void { if (this.sharedMotions) this.clear(); else this.resetFailures(); }
 
   /**
    * 单角色清除失败名单（PR #19 review FR-A）：main 的预载循环跨 Stop 边界后，

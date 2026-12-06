@@ -45,6 +45,8 @@ export interface AvoidanceStats {
 }
 
 const EPS=1e-6,MAX_NEIGHBORS=32;
+// Inputs are finite float32; double precision has ample range for their squares.
+function len2(x: number, z: number): number { return Math.sqrt(x*x+z*z); }
 
 /** 稳定、互反的完全重合分离轴。没有墙钟、Math.random 或每帧重新随机。 */
 function pairAxis(id:number,generation:number,other:number,otherGeneration:number,out:{x:number;z:number}): void {
@@ -117,7 +119,7 @@ export class PredictiveCrowdSolver {
       const id=b.ids[i]!;
       if(this.identitySeen[id]===this.identityEpoch)throw new RangeError('Duplicate crowd identity');
       this.identitySeen[id]=this.identityEpoch;
-      maxRadius=Math.max(maxRadius,b.radius[i]!);maxSpeed=Math.max(maxSpeed,b.maxSpeed[i]!,Math.hypot(b.vx[i]!,b.vz[i]!));
+      maxRadius=Math.max(maxRadius,b.radius[i]!);maxSpeed=Math.max(maxSpeed,b.maxSpeed[i]!,len2(b.vx[i]!,b.vz[i]!));
       b.nextX[i]=b.x[i]!;b.nextZ[i]=b.z[i]!;b.outX[i]=0;b.outZ[i]=0;b.stuck[i]=0;
     }
     this.hash.build(b.x,b.z,b.count);
@@ -127,22 +129,24 @@ export class PredictiveCrowdSolver {
       const speed=b.maxSpeed[i]!,x=b.x[i]!,z=b.z[i]!;
       // 加速度只平滑期望速度；紧急避碰不再在求解后裁剪到一个不满足约束的速度。
       let px=b.preferredX[i]!,pz=b.preferredZ[i]!;
-      const change=Math.hypot(px-b.vx[i]!,pz-b.vz[i]!),step=p.acceleration*dt;
+      const change=len2(px-b.vx[i]!,pz-b.vz[i]!),step=p.acceleration*dt;
       if(change>step && change>EPS) {px=b.vx[i]!+(px-b.vx[i]!)*step/change;pz=b.vz[i]!+(pz-b.vz[i]!)*step/change;}
       const range=b.radius[i]!+maxRadius+p.skinM+(speed+maxSpeed)*p.timeHorizonSec;
       const count=this.neighbors(b,i,range,p.maxNeighbors);
       for(let k=0;k<count;k++)this.constraint(b,i,this.nearest[k]!,k,p,dt);
       this.metrics.velocityConstraints+=count;
-      if(!this.projectVelocity(count,speed,px,pz,0)) {
+      const length=len2(px,pz),scale=length>speed?speed/Math.max(EPS,length):1;
+      const clampedX=px*scale,clampedZ=pz*scale;
+      if(!this.projectVelocity(count,speed,px,pz,clampedX,clampedZ,0)) {
         this.metrics.infeasibleVelocities++;
         // 无可行解时最小化最大半平面违约；有限迭代，不假装已经无碰撞。
         let low=0,high=0;
         for(let k=0;k<count;k++)high=Math.max(high,this.limit[k]!+speed);
         for(let iteration=0;iteration<8;iteration++) {
           const slack=(low+high)*.5;
-          if(this.projectVelocity(count,speed,px,pz,slack))high=slack;else low=slack;
+          if(this.projectVelocity(count,speed,px,pz,clampedX,clampedZ,slack))high=slack;else low=slack;
         }
-        this.projectVelocity(count,speed,px,pz,high+EPS);
+        this.projectVelocity(count,speed,px,pz,clampedX,clampedZ,high+EPS);
       }
       let nextX=x+this.solutionX*dt,nextZ=z+this.solutionZ*dt;
       if(world) {
@@ -206,9 +210,8 @@ export class PredictiveCrowdSolver {
   }
 
   /** 二维圆盘与半平面交集的增量投影；所有暂存数组复用。 */
-  private projectVelocity(count:number,speed:number,desiredX:number,desiredZ:number,slack:number): boolean {
-    const length=Math.hypot(desiredX,desiredZ),scale=length>speed?speed/Math.max(EPS,length):1;
-    this.solutionX=desiredX*scale;this.solutionZ=desiredZ*scale;
+  private projectVelocity(count:number,speed:number,desiredX:number,desiredZ:number,clampedX:number,clampedZ:number,slack:number): boolean {
+    this.solutionX=clampedX;this.solutionZ=clampedZ;
     for(let i=0;i<count;i++) {
       const nx=this.nx[i]!,nz=this.nz[i]!,limit=this.limit[i]!-slack;
       if(nx*this.solutionX+nz*this.solutionZ>=limit-EPS)continue;
@@ -273,13 +276,13 @@ export class PredictiveCrowdSolver {
   }
 
   private updateHistory(b:AvoidanceBuffers,i:number,p:Readonly<AvoidanceOptions>,dt:number): void {
-    const id=b.ids[i]!,generation=b.generation[i]!,desired=Math.hypot(b.preferredX[i]!,b.preferredZ[i]!);
+    const id=b.ids[i]!,generation=b.generation[i]!,desired=len2(b.preferredX[i]!,b.preferredZ[i]!);
     if(this.historyGeneration[id]!==generation || desired<EPS) {
       this.historyGeneration[id]=generation;this.historyAge[id]=0;this.historyX[id]=b.nextX[i]!;this.historyZ[id]=b.nextZ[i]!;return;
     }
     this.historyAge[id]=this.historyAge[id]!+dt;
     if(this.historyAge[id]!+EPS<p.stuckWindowSec)return;
-    const progress=Math.hypot(b.nextX[i]!-this.historyX[id]!,b.nextZ[i]!-this.historyZ[id]!);
+    const progress=len2(b.nextX[i]!-this.historyX[id]!,b.nextZ[i]!-this.historyZ[id]!);
     if(progress<desired*this.historyAge[id]!*p.stuckProgressRatio){b.stuck[i]=1;this.metrics.stuckAgents++;}
     this.historyAge[id]=0;this.historyX[id]=b.nextX[i]!;this.historyZ[id]=b.nextZ[i]!;
   }

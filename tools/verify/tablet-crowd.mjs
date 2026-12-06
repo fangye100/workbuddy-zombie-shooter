@@ -6,12 +6,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
 const [port, tabId, origin, directory, mode, counts, length='22'] = process.argv.slice(2);
 const detailed=mode==='detail', duration=Number(length)*1000, requested=(counts??'').split(',').map(Number);
+const trace=process.env.AETHER_CROWD_CHROME_TRACE==='1';
 const adb=process.env.AETHER_CROWD_ADB, transport=process.env.AETHER_CROWD_TRANSPORT;
 if (!/^[0-9]+$/.test(port) || !tabId || !directory || !['light','detail'].includes(mode)
   || !Number.isFinite(duration) || duration<5000 || duration>300000
   || requested.some(n=>!Number.isInteger(n)||n<1||n>1000) || !adb || !/^[0-9]+$/.test(transport)) {
   throw Error('Set AETHER_CROWD_ADB and AETHER_CROWD_TRANSPORT; run tablet-crowd.mjs <port> <tabId> <HTTPS origin> <out> <light|detail> <count[,count]> [seconds]');
 }
+if(trace && (!detailed || duration>15000 || requested.length!==1)) throw Error('Chrome tracing requires one detail run, up to 15 seconds');
 const base=new URL(origin), scene='assets/scenes/act1/floor-2.scene.json', route=new URL(base);
 if(base.protocol!=='https:'||base.pathname!=='/'||base.search||base.hash||base.username||base.password)throw Error('HTTPS origin required');
 route.searchParams.set('scene',scene);
@@ -24,13 +26,37 @@ const ws=new WebSocket(ep.webSocketDebuggerUrl);await new Promise((ok,fail)=>{ws
 const c=new Cdp(ws,undefined,{timeoutMs:100000});
 const code=(fn,...args)=>c.eval('('+fn.toString()+')('+args.map(a=>JSON.stringify(a)).join(',')+')');
 const save=(name,d)=>writeFile(directory+'/'+name+'.json',JSON.stringify(d),{flag:'wx'});
+async function stopTrace() {
+  let timer, listener;
+  try {
+    const complete = new Promise(resolve => {
+      timer = setTimeout(() => resolve(null), 15000);
+      listener = event => {
+        const m = JSON.parse(event.data);
+        if (m.method === 'Tracing.tracingComplete') resolve(m.params);
+      };
+      ws.addEventListener('message', listener);
+    });
+    await c.send('Tracing.end');
+    const result = await complete;
+    if (!result?.stream || result.dataLossOccurred) throw Error('Chrome trace unavailable or incomplete');
+    const pieces = [];
+    try {
+      for (;;) {
+        const { data, base64Encoded, eof } = await c.send('IO.read', { handle: result.stream, size: 262144 });
+        pieces.push(Buffer.from(data, base64Encoded ? 'base64' : 'utf8'));
+        if (eof) return Buffer.concat(pieces);
+      }
+    } finally { await c.send('IO.close', { handle: result.stream }); }
+  } finally { clearTimeout(timer); ws.removeEventListener('message', listener); }
+}
 const thermal=()=>android('dumpsys','thermalservice').split(String.fromCharCode(10)).map(s=>s.trim()).filter(s=>s.startsWith('Thermal Status')||s.startsWith('Temperature{')&&(s.includes('mName=battery')||s.includes('mName=skin')));
 const stats=values=>{const s=values.filter(Number.isFinite).sort((a,b)=>a-b),n=s.length;const q=p=>s[Math.ceil(p*n)-1];if(!n)return null;return {n,mean:s.reduce((a,b)=>a+b,0)/n,p50:q(.5),p95:q(.95),p99:q(.99),max:s.at(-1),gt25:s.filter(x=>x>25).length,ge50:s.filter(x=>x>=49.95).length};};
 await mkdir(directory,{recursive:true});let token;
 try {
   await c.send('Page.enable');await c.send('Runtime.enable');await c.send('Page.bringToFront');
   // Separate capacity run without any GPU readbacks or deep CPU instrumentation.
-  token=(await c.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+crowdPerformanceBootstrap.toString()+')('+detailed+')'})).identifier;
+  token=(await c.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+crowdPerformanceBootstrap.toString()+')('+detailed+','+trace+')'})).identifier;
   const previous=await c.eval('performance.timeOrigin'), v=await c.send('Page.navigate',{url:route.href});if(v.errorText)throw Error(v.errorText);
   await waitForEditorReady(c,{timeout:85000,expectedScene:scene,afterTimeOrigin:previous});
   await code(installCrowdPerformance);
@@ -44,17 +70,25 @@ try {
       if(process.env.AETHER_CROWD_LEGACY_CAPACITY)await code(prepareCrowdCapacity,count);
       const meta=await code(prepareTabletCrowd,count,detailed);console.log('starting',id,JSON.stringify(meta));
       await c.eval('window.__tabletCrowd.start();true');await delay(5200);
-      await c.eval('window.__tabletCrowd.begin();true');await delay(duration);
-      const d=await c.eval('window.__tabletCrowd.finish()');d.thermal={start:t0,end:thermal()};d.display={start:displayStart,end:display()};d.cdp={exceptions:c.exceptions.slice(errorsAt[0]),consoleErrors:c.consoleErrors.slice(errorsAt[1])};
+      if(trace) await c.send('Tracing.start',{transferMode:'ReturnAsStream',traceConfig:{includedCategories:['devtools.timeline','blink.user_timing','cc','gpu','viz','disabled-by-default-v8.cpu_profiler']}});
+      let d, chromeTrace;
+      try {
+        await c.eval('window.__tabletCrowd.begin();true');await delay(duration);
+        d=await c.eval('window.__tabletCrowd.finish()');
+      } finally { if(trace) chromeTrace=await stopTrace(); }
+      d.thermal={start:t0,end:thermal()};d.display={start:displayStart,end:display()};d.cdp={exceptions:c.exceptions.slice(errorsAt[0]),consoleErrors:c.consoleErrors.slice(errorsAt[1])};
       await save(id+'-raw',d);
+      if(chromeTrace) await writeFile(directory+'/'+id+'-chrome-trace.json',chromeTrace,{flag:'wx'});
       const f=d.sample.frames, interval=stats(f.map(x=>x.intervalMs)), sim={}, gpu={all:stats(d.sample.gpu.map(p=>p.totalMs))}, steps={};
+      const frameIds=new Set(f.map(x=>x.frameId));
+      const unmatchedGpu=d.sample.gpu.filter(x=>!frameIds.has(x.frameId)).length;
       for(const name of ['cpuMs','simulationAndPresentationMs','totalMs','gameplayStepMs','bridgeRefreshMs','renderCpuMs','moveNpcsMs','solverMs','contactsMs','actorMoveMs','aiCombatMs','enemyAttackMs','fireMs','combatProjectilesMs'])sim[name]=stats(f.map(x=>x[name]??0));
       for(const name of new Set(d.steps.flatMap(s=>Object.keys(s)).filter(k=>k.endsWith('Ms'))))steps[name]=stats(d.steps.map(x=>x[name]));
       for(const name of new Set(d.sample.gpu.flatMap(g=>Object.keys(g.passes))))gpu[name]=stats(d.sample.gpu.map(g=>g.passes[name]));
       const movingWindows=[];for(let start=f[0].now;start+5000<=f.at(-1).now;start+=5000){const x=f.filter(q=>q.now>=start&&q.now<start+5000);movingWindows.push(x.length/5);}
       const reported={count,mode,fps:1000/interval.mean,interval,movingWindows,sim,steps,gpu,gameplay:d.sample.gameplay,full:d.fullscreen,raster:d.sample.raster,npc:d.sample.npc,
-        actors:stats(f.map(q=>q.actor)),proxy:stats(f.map(q=>q.proxy)),triangles:stats(f.map(q=>q.triangles)),gpuDropped:d.sample.droppedGpu,
-        activeTickRate:(d.sample.tick-d.sample.startTick)/(d.sample.elapsedMs/1000),long:d.long.length,thermal:d.thermal,display:d.display,cdp:d.cdp, nav:d.navigation.crowd};
+        actors:stats(f.map(q=>q.actor)),proxy:stats(f.map(q=>q.proxy)),liveActors:stats(f.map(q=>q.liveActor)),liveProxy:stats(f.map(q=>q.liveProxy)),deathTails:stats(f.map(q=>q.dead)),triangles:stats(f.map(q=>q.triangles)),outlinedTriangles:stats(f.map(q=>q.outlinedTriangles)),gpuDropped:d.sample.droppedGpu,
+        unmatchedGpu, chromeTrace:trace, activeTickRate:(d.sample.tick-d.sample.startTick)/(d.sample.elapsedMs/1000),long:d.long.length,thermal:d.thermal,display:d.display,cdp:d.cdp, nav:d.navigation.crowd};
       await save(id+'-summary',reported);
       if(process.env.AETHER_CROWD_EVIDENCE_SCREENSHOT){
         const {data}=await c.send('Page.captureScreenshot',{format:'png',fromSurface:true});
@@ -62,18 +96,24 @@ try {
       }
       console.log(id,JSON.stringify({fps:reported.fps,frame:interval,actor:reported.actors?.p50,proxy:reported.proxy?.max,gpu:gpu.all?.p95,sim:sim.simulationAndPresentationMs.p95,solver:steps.solverMs?.p95,contacts:steps.contactsMs?.p95,combat:steps.aiCombatMs?.p95,gameplay:d.sample.gameplay,dropped:reported.gpuDropped,details:d.cdp}));
       const native = !process.env.AETHER_CROWD_LEGACY_CAPACITY;
-      // 27 authored joints plus the loader's reserved identity slot.
-      const wrongAssets = native && (d.meta.capacity!==1024 || d.meta.actorMeshes.some(m=>!m.crowd || m.triangles>700 || m.joints!==28));
-      const invalid = d.display.start!==d.display.end || d.fullscreen!=='center'
-        || f.some(q=>!q.focused||!q.visible||q.full!==true||q.actor+q.proxy<count||q.proxy>1)
+      const originalAssets = [
+        ['E01_Shambler_900_animation_ready.glb',3000], ['E02_Lunger_1100_animation_ready.glb',3300],
+        ['E03_Spitter_1200_animation_ready.glb',3600], ['E04_Bulwark_1600_animation_ready.glb',4800],
+      ];
+      const wrongAssets = native && (d.meta.capacity!==1024 || d.meta.actorMeshes.some((m,i)=>
+        !m.path?.endsWith('/'+originalAssets[i][0]) || m.triangles!==originalAssets[i][1] || m.joints!==28));
+      const invalid = unmatchedGpu || frameIds.size!==f.length || d.display.start!==d.display.end || d.fullscreen!=='center' || d.sample.raster.join()!=='1280,800'
+        || f.some(q=>!q.focused||!q.visible||q.full!==true||q.drawMismatch!==false||q.liveActor+q.liveProxy!==count||q.proxy>1||q.outlinedTriangles!==q.triangles)
         || d.sample.startNpc!==count||d.sample.npc!==count||d.sample.outcome!=='running'||!d.sample.gameplay?.shots
         || d.sample.gameplay.minNpc!==count||d.sample.gameplay.maxNpc!==count||d.sample.errors.length||d.cdp.exceptions.length||(detailed&&!gpu.all);
       if(wrongAssets||invalid)throw Error(id+' failed capture checks');
+      // This dense, spawn-around-player fixture measures sustained load; it is
+      // not evidence of traversal while fighting through the warehouse.
       if(process.env.AETHER_CROWD_MIN_FPS && (count!==1000 || !movingWindows.length || reported.fps<Number(process.env.AETHER_CROWD_MIN_FPS)
         || movingWindows.some(fps=>fps<Number(process.env.AETHER_CROWD_MIN_FPS))))throw Error(id+' FPS gate failed');
     } finally {
       const done=await c.eval('(async()=>{const e=window.__editor,k=e.playCtl;if(k.isPlaying)document.getElementById("btn-stop").click();await e.renderer.device.queue.onSubmittedWorkDone();return {state:k.state,ledger:k.ledger,hook:!!window.__tabletCrowd};})()');
-      await save(id+'-cleanup',done);if(done.state!=='stopped'||done.ledger.pending||done.hook)throw Error('cleanup not complete');
+      await save(id+'-cleanup',done);if(done.state!=='stopped'||done.ledger.pending||done.ledger.disposed!==done.ledger.registered||done.hook)throw Error('cleanup not complete');
     }
     await delay(1700);
   }

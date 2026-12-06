@@ -36,6 +36,14 @@ describe('预测避让与群体接触',()=>{
     s.solve(b,{...options,maxNeighbors:1},1/30);
     expect(b.outX[0]).toBeLessThanOrEqual(0);
   });
+  it('导航边界外的重叠仍参与避让和接触',()=>{
+    const {b,s}=setup();b.x[0]=-25;b.x[1]=-24.75;
+    s.solve(b,options,1/30);
+    expect(s.snapshot().velocityConstraints).toBe(2);
+    expect(Math.hypot(b.nextX[0]!-b.nextX[1]!,b.nextZ[0]!-b.nextZ[1]!)).toBeGreaterThan(.619);
+    const blocked={move:()=>false};s.solve(b,options,1/30,blocked);
+    expect(s.snapshot().residualOverlapPairs).toBe(1);
+  });
   it('稳定身份的停滞历史不随打包下标变化，槽位复用清空历史',()=>{
     const {b,s}=setup();b.x[0]=-2;b.x[1]=2;b.preferredX.fill(1);
     const blocked={move:()=>false};s.solve(b,options,.1,blocked);
@@ -54,7 +62,7 @@ describe('预测避让与群体接触',()=>{
   });
   it('环形桶剪枝与穷举最近邻一致，包括边界和等距稳定排序',()=>{
     const n=64,h=new SpatialHash(-8,-8,8,8,1,n),x=new Float32Array(n),z=new Float32Array(n),ids=new Int32Array(n);
-    for(let i=0;i<n;i++){x[i]=((i*37)%157)/10-7.8;z[i]=((i*53)%157)/10-7.8;ids[i]=n-i;}
+    for(let i=0;i<n;i++){x[i]=((i*37)%237)/10-11.8;z[i]=((i*53)%237)/10-11.8;ids[i]=n-i;}
     h.build(x,z,n);
     const out=new Int32Array(12),distances=new Float64Array(12);
     for(let i=0;i<n;i++) {

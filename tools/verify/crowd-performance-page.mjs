@@ -3,17 +3,23 @@
  * Never import this in the product. GPU timings are timestamp-query pass durations,
  * not queue completion latency. CPU samples exclude profiling serialization.
  */
-export function crowdPerformanceBootstrap(gpuTimestamps = true) {
-  const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0 };
+export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false) {
+  const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0, trace };
   const raf = window.requestAnimationFrame, clocks = new WeakMap();
+  let nextFrameId = 0;
   window.requestAnimationFrame = function (callback) {
     if (!callback.toString().includes('renderer.render(')) return raf.call(window, callback);
     return raf.call(window, now => {
       const last = clocks.get(callback); clocks.set(callback, now);
-      const start = performance.now(); perf.current = {};
+      const start = performance.now(), frameId = ++nextFrameId;
+      perf.current = { frameId };
       callback(now);
-      if (perf.active) perf.frames.push({ now, intervalMs: last === undefined ? null : now - last, cpuMs: performance.now() - start, ...perf.current,
-        visible: document.visibilityState === 'visible', focused: document.hasFocus(), tick: window.__editor?.playCtl.tick });
+      if (perf.active) {
+        const cpuMs = performance.now() - start, intervalMs = last === undefined ? null : now - last;
+        perf.frames.push({ now, intervalMs, cpuMs, ...perf.current,
+          visible: document.visibilityState === 'visible', focused: document.hasFocus(), tick: window.__editor?.playCtl.tick });
+        if (trace && intervalMs >= 49.95) performance.mark('crowd:frame:' + frameId, { startTime: start });
+      }
     });
   };
   perf.restores.push(() => { window.requestAnimationFrame = raf; });
@@ -22,7 +28,7 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true) {
   const create = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit;
   GPUDevice.prototype.createCommandEncoder = function (descriptor) {
     const encoder = create.call(this, descriptor);
-    if (!perf.active || !perf.inMainDraw || !this.features.has('timestamp-query')) return encoder;
+    if (!perf.active || !perf.inMainDraw || !perf.current?.frameId || !this.features.has('timestamp-query')) return encoder;
     let pool = perf.pools.find(p => p.device === this && !p.busy);
     if (!pool && perf.pools.length < 4) {
       pool = { device: this, busy: false, queries: this.createQuerySet({ type: 'timestamp', count: 32 }),
@@ -41,7 +47,7 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true) {
     }
     if (!pool) { perf.droppedGpu++; return encoder; }
     pool.busy = true;
-    const capture = { pool, labels: [], generation: perf.generation };
+    const capture = { pool, labels: [], generation: perf.generation, frameId: perf.current.frameId };
     encoders.set(encoder, capture);
     const begin = encoder.beginRenderPass.bind(encoder), finish = encoder.finish.bind(encoder);
     encoder.beginRenderPass = desc => {
@@ -62,13 +68,13 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true) {
     const list = [...buffers]; submit.call(this, list);
     for (const command of list) {
       const capture = commands.get(command); if (!capture) continue;
-      const { pool, labels, generation } = capture;
+      const { pool, labels, generation, frameId } = capture;
       void pool.read.mapAsync(GPUMapMode.READ).then(() => {
         const ns = new BigUint64Array(pool.read.getMappedRange()), passes = {};
         for (let i = 0; i < labels.length; i++) passes[labels[i]] = (passes[labels[i]] ?? 0) + Number(ns[i * 2 + 1] - ns[i * 2]) / 1e6;
         pool.read.unmap();
-        if (generation === perf.generation) perf.gpu.push({ passes, totalMs: Object.values(passes).reduce((a, b) => a + b, 0) });
-      }).catch(error => { if (!pool.released) perf.errors.push(String(error)); }).finally(() => { pool.busy = false; });
+        if (generation === perf.generation) perf.gpu.push({ frameId, passes, totalMs: Object.values(passes).reduce((a, b) => a + b, 0) });
+      }).catch(error => { if (!pool.released && generation === perf.generation) perf.errors.push(String(error)); }).finally(() => { pool.busy = false; });
     }
   };
   perf.restores.push(() => { GPUDevice.prototype.createCommandEncoder = create; GPUQueue.prototype.submit = submit; });
@@ -99,8 +105,9 @@ export function installCrowdPerformance() {
     perf.generation++; perf.frames = []; perf.gpu = []; perf.errors = []; perf.droppedGpu = 0; perf.start = performance.now(); perf.active = true;
     perf.startNpc = editor.playCtl.session.runtime?.countNpc(); perf.startTick = editor.playCtl.tick;
     perf.gameplay?.reset();
+    if (perf.trace) performance.mark('crowd:begin');
   };
-  perf.end = () => { perf.active = false; perf.elapsedMs = performance.now() - perf.start; };
+  perf.end = () => { perf.active = false; perf.elapsedMs = performance.now() - perf.start; if (perf.trace) performance.mark('crowd:end'); };
   perf.snapshot = () => {
     const runtime = editor.playCtl.session.runtime, batches = editor.bridge.batches() ?? [];
     return { elapsedMs: perf.elapsedMs, frames: perf.frames, gpu: perf.gpu, errors: perf.errors, droppedGpu: perf.droppedGpu,

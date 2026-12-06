@@ -55,20 +55,24 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 本机逐帧原始记录、几何复算、资源回收记录分别在 `.workbuddy/tmp/tb321fu-floor2-500-final/` 和 `.workbuddy/tmp/tb321fu-floor2-1000-final/`，截图另存在 `.workbuddy/tmp/tb321fu-floor2-visual/`。
 
-### 第二层千人移动压测档
+### 第二层千人原画质压测
 
-第二层场景配置 `playCapacity: 1024` 和 `mobileCrowdRendering: true`。容量包括玩家，不占静态场景槽位，不改变正常首波 48 只的编成。移动 Play 优先选角色清单的 `+移动群体` 资产（E-01–E-04 原 3,000–4,800 面降至 690–700 面，保留 27 个作者关节、共享动作、贴图、受击和死亡表现），省去这批角色额外的一遍几何描边。配置了部位拆卸的角色仍加载原绑骨网格；桌面、其他未启用场景仍走原质量策略。碰撞规则、接触迭代数、玩家/敌人攻击与模拟 30 Hz 不变。
+第二层保留 `playCapacity: 1024`，包含玩家，不占静态场景槽位。正常首波仍是 48 只，压力探针沿调试刷怪路径补足至 1000 只活体。E-01–E-04 使用原始绑定网格（3,000 / 3,300 / 3,600 / 4,800 面），保留原骨骼动画、描边、1280×800 画布和 30 Hz 模拟。
 
-TB321FU（Android 16、Chrome 158.0.8127.107、Adreno 7xx）上，用严格 HTTPS、90 Hz 屏幕、1280×800 全屏 3D View。保留正常首波，沿原调试刷怪脚本补足 1000 个活体，交战中补回击杀。正式场景容量的首个 96 秒轻量采样平均 84.63 FPS，最慢 5 秒窗口 80.8 FPS；仓库探针 62 秒复测为 82.45 FPS，最慢 5 秒窗口 75.8 FPS。两轮帧时间 P50/P95/P99 均约 11.1/22.2/22.3 ms；合计 13,252 帧中有 11 帧超过 25 ms，没有达到约 50 ms 的帧。平均模拟约 30 tick/s，96 秒轮有 209 次真实枪击、12 次换弹、8 次击杀。只认证此密集交战工况，玩家大部分时间被人群堵住；不外推全程远距离跑图、多桶同时爆炸、所有 Android 设备或系统合成器实际呈现帧率。原始数据在本机 `.workbuddy/tmp/TB321FU-crowd-1000-20261206.zip`。
+历史低模试验使用了约 690–700 面网格并跳过角色描边，曾测得 82.45 和 84.63 FPS。该方案和数据已退出原画质验收；原始记录保存在 `.workbuddy/tmp/TB321FU-crowd-1000-20261206.zip`。旧单桶记录也使用该试验路径，且爆炸后活体从 1000 降到 888，不能代表千人持续负载。
 
-已授权的测试标签与无线 ADB 端口从当前设备发现。设备采用 90 Hz 时，可用下列命令复测；窗口必须全屏、前台，轻量验收和 GPU 分项轮分开。探针不更改屏幕系统设置。移动网格可用 `tools/art/build-mobile-crowd.mjs` 从原绑骨网格重生成，传入离线工具 Meshoptimizer 1.1.1 的本地模块路径和输出目录；游戏和编辑器运行不依赖该工具。
+2026-12-06，TB321FU（Android 16 / Chrome 158 / Adreno 7xx WebGPU）在默认 60 Hz、严格 HTTPS、全屏和前台下的 22 秒原画质诊断：735 个浏览器帧，33.28 FPS，rAF 间隔 P95 50.1 ms，142 帧间隔约 50 ms 或更长。实际 `drawIndexed` 记录的角色主绘制中位数为 3,649,800 三角形，描边相同；每帧的 1000 只活体不含死亡尾段，最多 1 只走原有远距代理。GPU render pass 合计 P95 22.61 ms，其中 `scene` P95 22.09 ms；群体求解单步 P95 19.70 ms（其中接触 7.30 ms）。本轮热状态全程为 3，角色大多堵在玩家身边，属于密集站桩诊断。数据与全屏截图在 `.workbuddy/tmp/tb321fu-full-mesh-encoded/`；尚未达到稳定 60 FPS，也未验证移动战斗或 Android 系统实际呈现帧率。
 
-同机 90 Hz 单桶回归两轮：从 1000 只开始，手枪打爆后 137 只受伤、112 只击杀，受击、闪光/火球、三块离线碎片和 Stop 清理均通过；爆炸首秒约 66–72 FPS、随后 1–5 秒约 70–75 FPS。该轮按爆炸结果从 1000 降至 888，不能用来证明持续 1000 只。系统自动刷新回到 60 Hz 的独立单桶轮为首秒约 54 FPS，不把 90 Hz 数字当作自动刷新成绩。
+已授权的测试标签与无线 ADB 端口从当前设备发现。轻量验收、GPU 分项和 Chrome trace 分开采集。用 [Chrome 远程调试](https://developer.chrome.com/docs/devtools/remote-debugging) 连接平板 Game Editor 标签，在 [Performance](https://developer.chrome.com/docs/devtools/performance/reference) 面板用 Frames 定位慢区间，再从 Main 和 Bottom-up 查 JS、GC 及长任务。分项原始数据用 `frameId` 对齐 rAF 回调、其中的模拟 tick 及异步读回的 [WebGPU pass 时间戳](https://www.w3.org/TR/webgpu/#timestamp-query)；不要按数组位置连接，也不要把 CPU 与 GPU 时间直接相加。诊断轮的 Chrome trace 可加载到 Performance 面板；在 Timings 查 `crowd:frame:<id>`，再回查同次采样的 JSON。需要查 Android 实际呈现时，用 [Perfetto FrameTimeline](https://perfetto.dev/docs/data-sources/frametimeline) 核实合成和呈现的截止点。
 
 ~~~powershell
 # 先设置 AETHER_CROWD_ADB（adb.exe 绝对路径）及 AETHER_CROWD_TRANSPORT（当前 adb transport ID）
 $env:AETHER_CROWD_MIN_FPS = '60'
 node tools/verify/tablet-crowd.mjs 52810 <tab-id> https://fangye-win11-office.tail6b29a2.ts.net:5100 .workbuddy/tmp/tb321fu-crowd-1k light 1000 96
+Remove-Item Env:AETHER_CROWD_MIN_FPS
+$env:AETHER_CROWD_CHROME_TRACE = '1'
+node tools/verify/tablet-crowd.mjs 52810 <tab-id> https://fangye-win11-office.tail6b29a2.ts.net:5100 .workbuddy/tmp/tb321fu-crowd-1k-trace detail 1000 9
+Remove-Item Env:AETHER_CROWD_CHROME_TRACE
 ~~~
 
 ### 直接测试酸液：第二层首房第二波

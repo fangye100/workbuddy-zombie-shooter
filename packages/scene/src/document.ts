@@ -736,8 +736,6 @@ export interface SceneDocument {
   act: string | null;
   environment: EnvironmentData;
   editorCamera: EditorCameraData;
-  /** 移动设备 Play 时允许使用保留骨骼和动作的低面数群体网格。 */
-  mobileCrowdRendering?: boolean;
   /** Play 动态实体容量（包括玩家）；留空沿用宿主默认容量。 */
   playCapacity?: number;
   /** Play mode 启动相机；null = 取场景里第一个启用的 Camera 组件，再没有就回落 EditorCamera */
@@ -917,8 +915,6 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
 
   if (typeof d.id !== 'string' || d.id.length === 0) err('/id', 'E_ID', 'id 必须是非空字符串');
   if (typeof d.name !== 'string' || d.name.length === 0) err('/name', 'E_NAME', 'name 必须是非空字符串');
-  if (d.mobileCrowdRendering !== undefined && typeof d.mobileCrowdRendering !== 'boolean')
-    err('/mobileCrowdRendering', 'E_MOBILE_CROWD_RENDERING', '移动群体渲染配置必须为布尔值');
   if (d.playCapacity !== undefined && !validPlayCapacity(d.playCapacity))
     err('/playCapacity', 'E_PLAY_CAPACITY', 'Play 动态实体容量必须为 2–2048 的整数');
 

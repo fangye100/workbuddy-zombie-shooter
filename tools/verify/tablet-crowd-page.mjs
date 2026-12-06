@@ -15,7 +15,7 @@ export async function prepareTabletCrowd(count, detailed) {
   }
   const actorMeshes = ids.map(id => {
     const actor = e.actorLib.get(id);
-    return { id, path: actor.binding?.path, triangles: actor.indices.length/3, joints: actor.palette.jointCount, crowd: actor.crowdMesh === true };
+    return { id, path: actor.binding?.path, triangles: actor.indices.length/3, joints: actor.palette.jointCount };
   });
   const population = perf.configure(count);
   e.bridge.notifyActorsChanged();
@@ -46,7 +46,7 @@ export async function prepareTabletCrowd(count, detailed) {
     for (const [obj,method,name] of [[r,'moveNpcs','moveNpcsMs'],[solver,'solve','solverMs'],[solver,'resolveContacts','contactsMs'],[nav.integrator,'step','flowMs'],[nav,'moveActor','actorMoveMs'],[r,'combatStep','aiCombatMs'],[r.enemyAttacks,'step','enemyAttackMs'],[r.weapons,'advance','weaponAdvanceMs'],[r,'fireStep','fireMs'],[r.weaponCombat,'step','combatProjectilesMs'],[r,'runScripts','scriptsMs']]) wrap(obj,method,name);
     r.step = function(...args) {
       if (!tracking) return originalStep.apply(this,args);
-      const row = { tick:r.tick }; for (const key of stepKeys) row[key]=0; step=row;
+      const row = { tick:r.tick, frameId:perf.current?.frameId }; for (const key of stepKeys) row[key]=0; step=row;
       const start=performance.now();
       try { return originalStep.apply(this,args); } finally {
         row.totalMs=performance.now()-start;row.projectAndAvoidMs=Math.max(0,row.solverMs-row.contactsMs);
@@ -69,21 +69,47 @@ export async function prepareTabletCrowd(count, detailed) {
   const deploymentStart=perf.restores.length;
   perf.drive(count);
   const driveRestore=perf.restores.splice(deploymentStart);
-  const draw=e.renderer.core.drawDynamicBatches;
-  e.renderer.core.drawDynamicBatches = function(pass,batches,...rest) {
-    const out = draw.call(this,pass,batches,...rest);
-    if(tracking && perf.current) {
-      let actor=0,proxy=0,triangles=0;
-      for(const b of batches) if(b.count>0 && (b.meshId.startsWith('actor:')||b.meshId.startsWith('capsule:'))) {
-        if(b.meshId.startsWith('actor:'))actor+=b.count;else proxy+=b.count;
-        triangles += b.count*(b.indexCount??b.indices.length)/3;
-      }
-      Object.assign(perf.current,{actor,proxy,triangles,full:document.fullscreenElement?.id==='center'});
+  const core=e.renderer.core,draw=core.drawDynamicBatches,encode=core.encodeDynamic;
+  let receipt;
+  core.drawDynamicBatches=function(...args) {
+    if(!tracking || !perf.current) return draw.apply(this,args);
+    const slots=new Map([...e.bridge.slots.values()].map(slot=>[slot.meshId,slot]));
+    receipt={slots,actor:0,proxy:0,liveActor:0,liveProxy:0,dead:0,triangles:0,outlinedTriangles:0,drawMismatch:false};
+    try {return draw.apply(this,args);}
+    finally {
+      const {slots:_,...counts}=receipt;receipt=undefined;
+      Object.assign(perf.current,{...counts,full:document.fullscreenElement?.id==='center'});
     }
-    return out;
+  };
+  core.encodeDynamic=function(pass,b,...rest) {
+    const slot=receipt?.slots.get(b.meshId);
+    if(!slot) return encode.call(this,pass,b,...rest);
+    const indexed=pass.drawIndexed,commands=[];
+    pass.drawIndexed=function(indexCount,instanceCount,...offsets) {
+      const value=indexed.call(this,indexCount,instanceCount,...offsets);
+      commands.push([indexCount,instanceCount,offsets[0]??0]);
+      return value;
+    };
+    let draws;
+    try {draws=encode.call(this,pass,b,...rest);}
+    finally {delete pass.drawIndexed;}
+    const [main,ink]=commands;
+    if(draws!==2 || commands.length!==2 || !main || !ink || ink.some((n,i)=>n!==main[i])
+      || main[1]!==slot.count || main[0]!==b.indices.length || main[2]!==0) receipt.drawMismatch=true;
+    if(main) {
+      const [,count]=main,liveKey=slot.actor?'liveActor':'liveProxy';
+      receipt[slot.actor?'actor':'proxy']+=count;
+      for(let i=0;i<count;i++) {
+        const entity=slot.entities[i];
+        if(entity?.kind==='npc') {if(entity.alive) receipt[liveKey]++;else receipt.dead++;}
+      }
+      receipt.triangles+=main[0]*count/3;
+    }
+    if(ink) receipt.outlinedTriangles+=ink[0]*ink[1]/3;
+    return draws;
   };
   k.session.registerResource('tablet-crowd-probe',()=>{
-    observer?.disconnect(); e.renderer.core.drawDynamicBatches=draw;
+    observer?.disconnect(); core.drawDynamicBatches=draw;core.encodeDynamic=encode;
     for(const fn of driveRestore.reverse()) fn();
     r.step=originalStep; for(const fn of restores.reverse()) fn(); delete perf.gameplay; delete window.__tabletCrowd;
   });

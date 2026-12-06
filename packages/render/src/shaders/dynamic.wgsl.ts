@@ -111,6 +111,8 @@ struct FragOut {
 };
 
 const OUTLINE_REF_DIST : f32 = 6.0;
+// Selected only for actor batches with skinned instances and no rigid alpha.
+override opaqueActor : bool = false;
 
 fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
   if (i.blend.x <= 0.0) { return snapshots[u32(i.blend.y) + joint]; }
@@ -123,7 +125,7 @@ fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
 }
 
 fn isRigid(i : DInst) -> bool {
-  return (u32(i.anim.z) & 2u) != 0u;
+  return !opaqueActor && (u32(i.anim.z) & 2u) != 0u;
 }
 
 fn partClip(i : DInst, part : f32, p : vec4f) -> vec4f {
@@ -147,9 +149,7 @@ fn rigidDir(ii : u32, n : vec3f) -> vec3f {
 }
 
 /** 绕 Y 轴旋转（yaw），再平移到实例位置。动态实体不俯仰不翻滚 */
-fn place(i : DInst, p : vec3f) -> vec3f {
-  let c = cos(i.posYaw.w);
-  let s = sin(i.posYaw.w);
+fn place(i : DInst, p : vec3f, c : f32, s : f32) -> vec3f {
   let scaled = p * i.scale.xyz;
   let rotated = vec3f(scaled.x * c + scaled.z * s, scaled.y, -scaled.x * s + scaled.z * c);
   return i.posYaw.xyz + rotated;
@@ -161,9 +161,10 @@ fn place(i : DInst, p : vec3f) -> vec3f {
  * flags bit0 = 0（胶囊代理 / 真模型未加载）原样返回 —— 这就是降级路径。
  */
 struct SkinFrame { position : vec3f, direction : vec3f }
+struct DynamicWorldVertex { position : vec3f, normal : vec3f, alpha : f32 }
 
 fn skinFrame(i : DInst, p : vec3f, d : vec3f, joints : vec4u, w : vec4f) -> SkinFrame {
-  if ((u32(i.anim.z) & 1u) == 0u) { return SkinFrame(p, d); }
+  if (!opaqueActor && (u32(i.anim.z) & 1u) == 0u) { return SkinFrame(p, d); }
   var acc = SkinFrame(vec3f(0.0), vec3f(0.0));
   for (var k = 0u; k < 4u; k = k + 1u) {
     let wi = w[k];
@@ -173,6 +174,19 @@ fn skinFrame(i : DInst, p : vec3f, d : vec3f, joints : vec4u, w : vec4f) -> Skin
     acc.direction = acc.direction + wi * (m * vec4f(d, 0.0)).xyz;
   }
   return acc;
+}
+
+fn toWorld(ii : u32, i : DInst, skin : SkinFrame) -> DynamicWorldVertex {
+  // select() evaluates both operands. A real branch keeps rigid fragments off
+  // the actor transform and avoids loading the rigid buffer for every NPC vertex.
+  if (isRigid(i)) {
+    return DynamicWorldVertex(rigidPos(ii, skin.position), rigidDir(ii, skin.direction), rigid[ii].m0.w);
+  }
+  let c = cos(i.posYaw.w);
+  let s = sin(i.posYaw.w);
+  let n = normalize(skin.direction / max(vec3f(1e-4), abs(i.scale.xyz)));
+  let yawN = normalize(vec3f(n.x * c + n.z * s, n.y, -n.x * s + n.z * c));
+  return DynamicWorldVertex(place(i, skin.position, c, s), yawN, 1.0);
 }
 
 @vertex
@@ -189,24 +203,15 @@ fn vs_main(
   var out : VSOut;
   // 先蒙皮再放置：蒙皮在「实例本地空间」做（调色板矩阵已是模型空间），
   // place() 的 yaw/缩放/平移随后叠加 —— 与静态通道「蒙皮矩阵 → 世界矩阵」同序
-  let skin = skinFrame(i, position, normal, joints, weights);
-  let p = skin.position;
-  let worldPos = select(place(i, p), rigidPos(ii, p), isRigid(i));
-  out.worldPos = worldPos;
-  // 非均匀缩放下的正确法线要乘逆转置；这里缩放只来自「胶囊半径 / 身高」两个标量，
-  // 直接除以缩放再归一化就够（且能自动处理负值退化）
-  let sn = skin.direction;
-  let n = normalize(sn / max(vec3f(1e-4), abs(i.scale.xyz)));
-  let c = cos(i.posYaw.w);
-  let s = sin(i.posYaw.w);
-  let yawN = normalize(vec3f(n.x * c + n.z * s, n.y, -n.x * s + n.z * c));
-  out.normal = select(yawN, rigidDir(ii, sn), isRigid(i));
+  let world = toWorld(ii, i, skinFrame(i, position, normal, joints, weights));
+  out.worldPos = world.position;
+  out.normal = world.normal;
   out.albedo = i.color.rgb;
   out.uv = uv;
   out.local=position;out.effects=i.blend.zw;
-  out.alpha = select(1.0, rigid[ii].m0.w, isRigid(i));
+  out.alpha = world.alpha;
   out.cap = vec4f(vertexColor.rgb, select(0.0, 1.0, (u32(i.anim.z) & 8u) != 0u && vertexColor.a < -0.5));
-  out.clip = partClip(i, vertexColor.a, frame.viewProj * vec4f(worldPos, 1.0));
+  out.clip = partClip(i, vertexColor.a, frame.viewProj * vec4f(world.position, 1.0));
   return out;
 }
 
@@ -222,19 +227,12 @@ fn vs_outline(
 ) -> VSOut {
   let i = inst[ii];
   var out : VSOut;
-  let skin = skinFrame(i, position, smoothNormal, joints, weights);
-  let p = skin.position;
-  let worldPos = select(place(i, p), rigidPos(ii, p), isRigid(i));
-
   // 与 scene.wgsl 的 vs_outline 同理由：外扩必须用 smoothNormal，
   // 硬边几何的着色法线在棱角处不连续，拿去外扩会让描边裂开。
   // smoothNormal 与 position 同过蒙皮（docs/20 §4：描边壳跟着姿态走）
-  let sn = skin.direction;
-  let n0 = normalize(sn / max(vec3f(1e-4), abs(i.scale.xyz)));
-  let c = cos(i.posYaw.w);
-  let s = sin(i.posYaw.w);
-  let yawN = normalize(vec3f(n0.x * c + n0.z * s, n0.y, -n0.x * s + n0.z * c));
-  let n = select(yawN, rigidDir(ii, sn), isRigid(i));
+  let world = toWorld(ii, i, skinFrame(i, position, smoothNormal, joints, weights));
+  let worldPos = world.position;
+  let n = world.normal;
 
   let dist = length(frame.cameraPos.xyz - worldPos);
   let pxHere = 2.0 * dist / max(1.0, frame.screen.y * frame.screen.z);
@@ -249,7 +247,7 @@ fn vs_outline(
   out.local=position;out.effects=i.blend.zw;
   out.cap = vec4f(0.0);
   out.clip = partClip(i, vertexColor.a, frame.viewProj * vec4f(expanded, 1.0));
-  out.alpha = select(1.0, rigid[ii].m0.w, isRigid(i));
+  out.alpha = world.alpha;
   return out;
 }
 
