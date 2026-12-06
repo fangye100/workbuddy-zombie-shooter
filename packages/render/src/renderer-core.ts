@@ -437,6 +437,9 @@ export class RendererCore {
   private readonly opaqueSkinPipeline: GPURenderPipeline;
   private readonly opaqueSkinOutlinePipeline: GPURenderPipeline;
   private readonly opaqueSkinQuietPipeline: GPURenderPipeline;
+  private readonly actorWholePipeline: GPURenderPipeline;
+  private readonly actorWholeQuietPipeline: GPURenderPipeline;
+  private readonly actorWholeOutlinePipeline: GPURenderPipeline;
   /** 实例数组 storage buffer，按需求惰性扩容（容量只增不减） */
   /**
    * 🔴 动态实例 buffer 必须**每批次一份**。
@@ -834,6 +837,14 @@ export class RendererCore {
       label:'dynamic-opaque-skin-quiet', vertex:{...dyMain.vertex,constants:{opaqueActor:1}},
       fragment:{...dyMain.fragment,constants:{omitTransientSurface:1},targets:[targets[0]!,{...targets[1]!,writeMask:0}]},
     });
+    const whole=(p:typeof dyMain|typeof dyOutline,outline:boolean,quiet:boolean)=>this.device.createRenderPipeline({...p,
+      label:p.label+'-opaque-whole'+(quiet?'-quiet':''),vertex:{...p.vertex,constants:{opaqueActor:1,noActorParts:1}},
+      fragment:{...p.fragment,constants:outline?{}:{noActorParts:1,omitTransientSurface:Number(quiet)},
+        targets:[targets[0]!,outline?targets[1]!:{...targets[1]!,writeMask:0}]},
+    });
+    this.actorWholePipeline=whole(dyMain,false,false);
+    this.actorWholeQuietPipeline=whole(dyMain,false,true);
+    this.actorWholeOutlinePipeline=whole(dyOutline,true,false);
 
     // 哑调色板（单个恒等 mat4，64 B）：dynamicLayout 声明了 binding 4，实例 bind group
     // 创建时必须给一个 storage buffer —— 纯胶囊 Play（未 setDynamicPalette）也要能画。
@@ -1361,24 +1372,30 @@ export class RendererCore {
     pass.setVertexBuffer(1, mesh.skinVb);
     pass.setIndexBuffer(mesh.ibuf, 'uint32');
     const opaque = b.opaqueSkin === true && b.skin !== null && !b.rigid;
-    pass.setPipeline(opaque ? (indirect?this.opaqueSkinPipeline:this.actorSurfacePipeline(b.instances,n)) : this.dynamicPipeline);
+    const whole=opaque&&!indirect&&this.canDrawWholeActor(b.instances,n);
+    pass.setPipeline(opaque ? (indirect?this.opaqueSkinPipeline:this.actorSurfacePipeline(b.instances,n,whole)) : this.dynamicPipeline);
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     if (!wantOutline || !b.outline) return 1;
     if (mesh.inkIbuf) pass.setIndexBuffer(mesh.inkIbuf, 'uint32');
-    pass.setPipeline(opaque ? this.opaqueSkinOutlinePipeline : this.dynamicOutlinePipeline);
+    pass.setPipeline(opaque ? (whole?this.actorWholeOutlinePipeline:this.opaqueSkinOutlinePipeline) : this.dynamicOutlinePipeline);
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     return 2;
   }
 
-  private actorSurfacePipeline(instances: Float32Array, count: number): GPURenderPipeline {
+  private canDrawWholeActor(instances:Float32Array,count:number):boolean {
+    for(let o=0;o<count*DYNAMIC_INSTANCE_FLOATS;o+=DYNAMIC_INSTANCE_FLOATS)if((instances[o+14]!&DYNAMIC_PART_MASK)!==0)return false;
+    return true;
+  }
+
+  private actorSurfacePipeline(instances: Float32Array, count: number, whole=false): GPURenderPipeline {
     // One nonzero row keeps the entire draw on the full shader. Splitting or
     // regrouping instances here would change depth ties and draw order.
     for(let o=0;o<count*DYNAMIC_INSTANCE_FLOATS;o+=DYNAMIC_INSTANCE_FLOATS) {
-      if(instances[o+18]!==0||instances[o+19]!==0)return this.opaqueSkinPipeline;
+      if(instances[o+18]!==0||instances[o+19]!==0)return whole?this.actorWholePipeline:this.opaqueSkinPipeline;
     }
-    return this.opaqueSkinQuietPipeline;
+    return whole?this.actorWholeQuietPipeline:this.opaqueSkinQuietPipeline;
   }
 
   /** 取（或按需扩容）第 `i` 个批次的实例 buffer + bind group。容量只增不减，避免每帧重建。 */

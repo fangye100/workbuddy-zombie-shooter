@@ -116,6 +116,7 @@ override opaqueActor : bool = false;
 override directBakedSkin : bool = true;
 override skipInactiveImpact : bool = true;
 override omitTransientSurface : bool = false;
+override noActorParts : bool = false;
 
 fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
   if (i.blend.x <= 0.0) { return snapshots[u32(i.blend.y) + joint]; }
@@ -132,6 +133,7 @@ fn isRigid(i : DInst) -> bool {
 }
 
 fn partClip(i : DInst, part : f32, p : vec4f) -> vec4f {
+  if(noActorParts) { return p; }
   let flags = u32(i.anim.z);
   if ((flags & 8u) == 0u || isRigid(i)) { return p; }
   let detached = (flags & 4u) != 0u;
@@ -226,7 +228,8 @@ fn vs_main(
   out.uv = uv;
   out.local=position;out.effects=i.blend.zw;
   out.alpha = world.alpha;
-  out.cap = vec4f(vertexColor.rgb, select(0.0, 1.0, (u32(i.anim.z) & 8u) != 0u && vertexColor.a < -0.5));
+  out.cap = vec4f(0.0);
+  if(!noActorParts) { out.cap = vec4f(vertexColor.rgb, select(0.0, 1.0, (u32(i.anim.z) & 8u) != 0u && vertexColor.a < -0.5)); }
   out.clip = partClip(i, vertexColor.a, frame.viewProj * vec4f(world.position, 1.0));
   return out;
 }
@@ -280,7 +283,8 @@ fn fs_main(in : VSOut) -> FragOut {
   let V = normalize(frame.cameraPos.xyz - in.worldPos);
   let L = normalize(lights.keyDir.xyz);
 
-  let albedo = mix(srgbToLinear(textureSample(albedoTex, albedoSampler, in.uv).rgb * in.albedo), in.cap.rgb, in.cap.a);
+  var albedo = srgbToLinear(textureSample(albedoTex, albedoSampler, in.uv).rgb * in.albedo);
+  if(!noActorParts) { albedo=mix(albedo,in.cap.rgb,in.cap.a); }
 
   // 与 scene.wgsl 同一套分阶参数，保证动态实体和静态关卡看起来是同一束光打的
   let shadowEnd = toon.params0.x;

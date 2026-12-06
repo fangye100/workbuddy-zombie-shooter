@@ -25,11 +25,11 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
   let step = null, finished = false, tracking = false, playerBefore, counter = 0, captured;
   if(allMeshes){
     const bridge=e.bridge, refresh=bridge.refreshLod, enabled=bridge.lodEnabled;
+    k.session.registerResource('tablet-crowd-full-mesh',()=>{bridge.refreshLod=refresh;bridge.lodEnabled=enabled;});
     // Keep the simulation inputs and tier updates intact. The probe renders
     // every active actor with its original mesh even when the game would pick a capsule.
     bridge.refreshLod=function(...args){const changed=refresh.apply(this,args);this.lodEnabled=false;return changed;};
     bridge.lodEnabled=false;
-    restores.push(()=>{bridge.refreshLod=refresh;bridge.lodEnabled=enabled;});
   }
   const long = [];
   let observer;
@@ -153,6 +153,7 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         const keys=['opaqueSkinPipeline','opaqueSkinOutlinePipeline'];
         const current=keys.map(key=>core[key]);
         const surface=core.actorSurfacePipeline;
+        const parts=core.canDrawWholeActor;
         const replacements=[];
         const create=device.createRenderPipeline;
         // The diagnostic installs this descriptor recorder before page boot.
@@ -167,7 +168,7 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
               :reference==='impact'&&d.fragment.entryPoint==='fs_main'?{...d.fragment,constants:{...d.fragment.constants,skipInactiveImpact:0}}:d.fragment}));
         }
         const set=values=>keys.forEach((key,i)=>{core[key]=values[i];});
-        baselinePipelines={set,current,replacements,reference,surface,restore:()=>{set(current);core.actorSurfacePipeline=surface;}};
+        baselinePipelines={set,current,replacements,reference,surface,parts,restore:()=>{set(current);core.actorSurfacePipeline=surface;core.canDrawWholeActor=parts;}};
       }
       if(baselinePipelines.reference!==reference)throw Error('Mixed shader comparisons in one Play session');
       const expected=useReference?baselinePipelines.replacements:baselinePipelines.current;
@@ -175,9 +176,11 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
       baselinePipelines.selected=expected;
       const surface=baselinePipelines.surface;
       const quiet=core.opaqueSkinQuietPipeline;
-      const useQuiet=reference==='quiet'&&!useReference;
+      const whole=reference==='whole'&&!useReference;
+      const useQuiet=reference==='whole'||reference==='quiet'&&!useReference;
+      core.canDrawWholeActor=whole?baselinePipelines.parts:()=>false;
       core.actorSurfacePipeline=useQuiet?surface:function(){return this.opaqueSkinPipeline;};
-      const observed=[0,0];let completePoses=0,submittedFrames=0,activeImpact=0,inactiveImpact=0,copiedDraws,quietDraws=0,fullSurfaceDraws=0,copiedQuiet;
+      const observed=[0,0];let completePoses=0,submittedFrames=0,activeImpact=0,inactiveImpact=0,copiedDraws,quietDraws=0,fullSurfaceDraws=0,copiedQuiet,wholeDraws=0,copiedWhole;
       const frame=core.drawFrame, encode=core.encodeDynamic;
       const upload=core.uploadDynamicInstances;
       if(testActive)core.uploadDynamicInstances=function(b,slot,n){
@@ -195,7 +198,10 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         let pipeline, indexed=false;
         pass.setPipeline=function(p){pipeline=p;return set.call(this,p);};
         pass.drawIndexed=function(...args){
-          const at=pipeline===quiet&&useQuiet?0:expected.indexOf(pipeline);
+          const wholeSurface=whole&&(pipeline===core.actorWholePipeline||pipeline===core.actorWholeQuietPipeline);
+          if(wholeSurface)wholeDraws++;
+          const at=(pipeline===quiet&&useQuiet)||wholeSurface?0
+            :whole&&pipeline===core.actorWholeOutlinePipeline?1:expected.indexOf(pipeline);
           if(at>=0){observed[at]++;indexed=true;if(at===0){if(pipeline===quiet)quietDraws++;else fullSurfaceDraws++;}}
           return draw.apply(this,args);
         };
@@ -210,9 +216,9 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         }
       };
       core.drawFrame=function(...args){
-        const before=observed.slice(), oldQuiet=quietDraws, out=frame.apply(this,args);
+        const before=observed.slice(), oldQuiet=quietDraws,oldWhole=wholeDraws,out=frame.apply(this,args);
         if(observed[0]>before[0])submittedFrames++;
-        if(copyFrame && perf.current?.frameId===copyFrame){copiedDraws=observed.map((n,i)=>n-before[i]);copiedQuiet=quietDraws-oldQuiet;}
+        if(copyFrame && perf.current?.frameId===copyFrame){copiedDraws=observed.map((n,i)=>n-before[i]);copiedQuiet=quietDraws-oldQuiet;copiedWhole=wholeDraws-oldWhole;}
         return out;
       };
       const width=core.width,height=core.height,bytesPerRow=Math.ceil(width*4/256)*256;
@@ -261,7 +267,7 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         error=await device.popErrorScope();
       }
       if(error || submittedFrames===0 || observed.some(n=>n===0) || completePoses===0) throw Error(error?.message??'No reference skin draw reached the frame queue');
-      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses,activeImpact,inactiveImpact,copyFrame,copiedDraws,quietDraws,fullSurfaceDraws,copiedQuiet},hash};
+      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses,activeImpact,inactiveImpact,copyFrame,copiedDraws,quietDraws,fullSurfaceDraws,copiedQuiet,wholeDraws,copiedWhole},hash};
     },
     async frozenGpu(ms) {
       if(!finished || !k.isPaused || !baselinePipelines)throw Error('Freeze and select a comparison pipeline first');

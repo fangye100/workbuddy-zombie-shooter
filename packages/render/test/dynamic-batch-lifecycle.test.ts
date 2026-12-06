@@ -28,14 +28,17 @@ describe('动态GPU实际上传回执与姿态网格退役',()=>{
     const b={...batch('actor:test'),rigid:undefined,opaqueSkin:true as const,
       skin:{joints:new Uint16Array(12),weights:new Float32Array(12)},count:2,instances:new Float32Array(40)};
     const full=gpu.opaqueSkinPipeline={},quiet=gpu.opaqueSkinQuietPipeline={},ink=gpu.opaqueSkinOutlinePipeline={};
+    const whole=gpu.actorWholePipeline={},wholeQuiet=gpu.actorWholeQuietPipeline={},wholeInk=gpu.actorWholeOutlinePipeline={};
     const draw=()=>{pass.setPipeline.mockClear();pass.drawIndexed.mockClear();
       expect(gpu.drawDynamicBatches(pass,[b],true)).toBe(2);
       expect(pass.drawIndexed.mock.calls).toEqual([[3,2,0],[3,2,0]]);
       return pass.setPipeline.mock.calls;};
-    expect(draw()).toEqual([[quiet],[ink]]);
+    expect(draw()).toEqual([[wholeQuiet],[wholeInk]]);
     b.instances[38]=0.25;
-    expect(draw()).toEqual([[full],[ink]]);
+    expect(draw()).toEqual([[whole],[wholeInk]]);
     b.instances[38]=0;b.instances[39]=2.5;
+    expect(draw()).toEqual([[whole],[wholeInk]]);
+    b.instances[34]=8;
     expect(draw()).toEqual([[full],[ink]]);
     b.instances[39]=0;
     expect(draw()).toEqual([[quiet],[ink]]);

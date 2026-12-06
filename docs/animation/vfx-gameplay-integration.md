@@ -87,6 +87,12 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 90 Hz 正式门禁在探针内明确保留所有原角色网格（模拟仍更新距离档位），35 秒内 1503 帧均为 1000 活体、0 代理，主绘制和描边各提交中位数 3,650,100 三角形。平均 42.78 FPS，最慢 5 秒为 41.8 FPS，最后 5 秒为 43.4 FPS，rAF P95 44.5 ms。60 FPS 门禁失败，平板恢复原刷新设置，Stop 资源 99/99 释放。见 `.workbuddy/tmp/tb321fu-quiet-90-all-mesh-gate/`。
 
+完整角色无断肢遮罩时，主面省掉切口材质混合和遮罩判断，描边只省掉遮罩判断；有任一遮罩标记、刚体或延后编码的冻结绘制沿原管线。角色实例不分批、不重排，燃烧/受击仍根据已有输入选择对应着色。冻结 GPU 配对 P95 从 18.61 ms 变为 17.76–17.83 ms，同帧回读完整一致（`AETHER_CROWD_WHOLE_COMPARE=1`）；动效、带遮罩及两遍索引保留均有定向测试。紧凑顶点布局另测原始精度不变，但 P95 只减少约 0.16 ms 且需要额外顶点缓冲，未接入。原始数据见 `.workbuddy/tmp/tb321fu-whole-actor/`、`.workbuddy/tmp/tb321fu-vertex-layout-compact/`。
+
+此后 90 Hz 门禁仍失败（`.workbuddy/tmp/tb321fu-whole-90-gate/`）：35 秒内 1554 帧均为 1000 活体原网格、0 代理，两个绘制遍各提交中位数 3,650,100 三角形，平均 44.20 FPS，最低 5 秒 42.4 FPS，最后 5 秒 44.0 FPS。平板刷新设置已还原，Stop 资源 100/100 释放。零代理探针在改写前登记回滚，准备阶段失败也随 Stop 恢复正常策略。
+
+复验读回帧实际选中专用主面管线的批次数为 4／0／4，像素逐字节一致，故意改色反例仍被识别；同次 GPU P95 为参考 18.61–18.68 ms、候选 17.83–17.89 ms。见 `.workbuddy/tmp/tb321fu-whole-actor-receipts/`。
+
 ~~~powershell
 # 先设置 AETHER_CROWD_ADB（adb.exe 绝对路径）及 AETHER_CROWD_TRANSPORT（当前 adb transport ID）
 $env:AETHER_CROWD_MIN_FPS = '60'
