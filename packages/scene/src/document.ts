@@ -1061,7 +1061,7 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         if(c.enabled && d.nodes!.some((other,ni)=>ni<i && other?.components?.some(x=>x.kind==='VfxBindings' && x.enabled)))err(at,'E_VFX_BINDINGS_DUP','场景只能启用一份 VfxBindings');
       }
       if(c.kind===ComponentKind.Destructible){
-        if(!validDestructible(c))err(at,'E_DESTRUCTIBLE','可破坏组件的 profile 引用、耐久或触发/碰撞/导航策略非法');
+        if(!validDestructible(c))err(at,'E_DESTRUCTIBLE','可破坏组件的 profile 引用、耐久、破坏策略或范围伤害非法');
         else if(!comps.some(x=>x.kind==='MeshRenderer' && x.enabled) || n.id===d.playerStart)err(at,'E_DESTRUCTIBLE_MESH','可破坏组件必须挂在启用 MeshRenderer 的非玩家物体节点');
       }
       if (c.kind === ComponentKind.Light) {

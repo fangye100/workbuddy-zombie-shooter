@@ -12,7 +12,7 @@ export function crowdPerformanceBootstrap() {
       const last = clocks.get(callback); clocks.set(callback, now);
       const start = performance.now(); perf.current = {};
       callback(now);
-      if (perf.active) perf.frames.push({ intervalMs: last === undefined ? null : now - last, cpuMs: performance.now() - start, ...perf.current,
+      if (perf.active) perf.frames.push({ now, intervalMs: last === undefined ? null : now - last, cpuMs: performance.now() - start, ...perf.current,
         visible: document.visibilityState === 'visible', focused: document.hasFocus(), tick: window.__editor?.playCtl.tick });
     });
   };

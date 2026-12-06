@@ -123,7 +123,9 @@
     "assets/art/models/WPN-06-FLAME/game_ready/WPN-06-FLAME-without-can_lod0.glb",
     "assets/art/models/WPN-FUEL-01/game_ready/WPN-FUEL-01-fit-can_lod0.glb",
     "assets/art/models/WPN-07-LAUNCHER/game_ready/WPN-07-LAUNCHER_lod0.glb",
-    "assets/art/models/WPN-SHELL-01/game_ready/WPN-07-LAUNCHER-round-derived_lod0.glb"
+    "assets/art/models/WPN-SHELL-01/game_ready/WPN-07-LAUNCHER-round-derived_lod0.glb",
+    "assets/environment/models/P-01/tex2/P-01_baked.glb",
+    "assets/fracture/p01-barrel/p01-barrel.fracture.json"
   ],
   "nodes": [
     {
@@ -4913,6 +4915,33 @@
         }
       ],
       "prefab": null
+    },
+    {
+      "id": "nd_f2_oil_barrel_entry",
+      "name": "P-01 汽油桶 · 爆炸范围伤害",
+      "parent": null,
+      "transform": { "position": [7, 0.9, 0], "rotation": [0, 0, 0, 1], "scale": [2, 2, 2] },
+      "visible": true,
+      "pickable": true,
+      "category": "道具",
+      "prefab": null,
+      "components": [
+        { "kind": "MeshRenderer", "enabled": true, "source": { "type": "asset", "ref": { "path": "assets/environment/models/P-01/tex2/P-01_baked.glb", "guid": "as_74w6e6hg" } }, "materials": [], "visible": true, "layer": 0, "importScale": 1 },
+        { "kind": "Collider", "enabled": true, "isTrigger": false, "shape": { "type": "box", "halfExtents": [0.3, 0.45, 0.3] }, "layer": 0 },
+        { "kind": "Destructible", "enabled": true, "profile": { "path": "assets/fracture/p01-barrel/p01-barrel.fracture.json", "guid": "as_p01frct" }, "maxDurability": 40, "trigger": { "direct": true, "explosion": true, "burn": false }, "onBroken": { "collider": "remove", "navigation": "keep" }, "blast": { "radiusM": 4, "damage": 100 } }
+      ]
+    },
+    {
+      "id": "nd_f2_oil_barrel_support",
+      "name": "仓储入口街面 · 碎片支撑",
+      "parent": null,
+      "transform": { "position": [10, -0.1, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        { "kind": "Collider", "enabled": true, "isTrigger": false, "shape": { "type": "box", "halfExtents": [10, 0.1, 8] }, "layer": 0 }
+      ]
     },
     {
       "id": "nd_f2_backdrop",

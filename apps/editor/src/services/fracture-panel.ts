@@ -20,6 +20,8 @@ export class FracturePanel {
   private readonly guid=document.createElement('input');
   private readonly enabled=document.createElement('input');
   private readonly durability=document.createElement('input');
+  private readonly blastRadius=document.createElement('input');
+  private readonly blastDamage=document.createElement('input');
   private readonly direct=document.createElement('input');private readonly explosion=document.createElement('input');private readonly burn=document.createElement('input');
   private readonly collider=document.createElement('select');private readonly navigation=document.createElement('select');
   private readonly json=document.createElement('textarea');
@@ -50,7 +52,10 @@ export class FracturePanel {
     for(const [label,input]of [['允许直接命中',this.direct],['允许爆炸',this.explosion],['允许燃烧',this.burn]]as const){input.type='checkbox';field(label,input);}
     for(const value of ['remove','keep'])this.collider.add(new Option(value,value));field('破坏后碰撞',this.collider);
     for(const value of ['clear-blocking','keep'])this.navigation.add(new Option(value,value));field('破坏后导航',this.navigation);
-    for(const input of [this.enabled,this.durability,this.direct,this.explosion,this.burn,this.collider,this.navigation])input.oninput=()=>this.capture();
+    this.blastRadius.type=this.blastDamage.type='number';this.blastRadius.step=this.blastDamage.step='any';
+    this.blastRadius.min='0.1';this.blastRadius.max='30';this.blastDamage.min='1';this.blastDamage.max='10000';
+    field('破坏范围伤害半径（米，留空关闭）',this.blastRadius);field('破坏范围伤害（NPC，留空关闭）',this.blastDamage);
+    for(const input of [this.enabled,this.durability,this.direct,this.explosion,this.burn,this.collider,this.navigation,this.blastRadius,this.blastDamage])input.oninput=()=>this.capture();
     this.button('应用碎裂配置',()=>this.applyNode());this.button('移除碎裂配置',()=>this.removeNode());
     this.button('放弃碎裂配置草稿',()=>{this.drafts.delete(this.key());this.fields();});
     this.button('撤销碎裂场景修改',()=>{this.preview.stop();this.port.undo();this.fields();});
@@ -108,10 +113,11 @@ export class FracturePanel {
       draft={baseline:JSON.stringify(node),initial:'',dirty:false,value:c?.kind==='Destructible'?structuredClone(c):{kind:'Destructible',enabled:!!ref,profile:ref?{...ref}:{path:'',guid:''},maxDurability:100,trigger:{direct:true,explosion:true,burn:false},onBroken:{collider:'remove',navigation:'clear-blocking'}}};draft.initial=JSON.stringify(draft.value);this.drafts.set(this.key(),draft);
     }return draft;
   }
-  private capture(){const d=this.getDraft();if(!d)return;d.value={kind:'Destructible',enabled:this.enabled.checked,profile:{path:this.path.value,guid:this.guid.value},maxDurability:this.durability.value.trim()?Number(this.durability.value):NaN,trigger:{direct:this.direct.checked,explosion:this.explosion.checked,burn:this.burn.checked},onBroken:{collider:this.collider.value as 'remove'|'keep',navigation:this.navigation.value as 'clear-blocking'|'keep'}};d.dirty=JSON.stringify(d.value)!==d.initial;}
+  private capture(){const d=this.getDraft();if(!d)return;const hasBlast=[this.blastRadius,this.blastDamage].some(i=>i.value!==''||i.validity.badInput);d.value={kind:'Destructible',enabled:this.enabled.checked,profile:{path:this.path.value,guid:this.guid.value},maxDurability:this.durability.value.trim()?Number(this.durability.value):NaN,trigger:{direct:this.direct.checked,explosion:this.explosion.checked,burn:this.burn.checked},onBroken:{collider:this.collider.value as 'remove'|'keep',navigation:this.navigation.value as 'clear-blocking'|'keep'},...(hasBlast?{blast:{radiusM:this.blastRadius.valueAsNumber,damage:this.blastDamage.valueAsNumber}}:{})};d.dirty=JSON.stringify(d.value)!==d.initial;}
   private fields(){const d=this.getDraft();if(!d)return;const v=d.value;this.node.value=this.selected;this.enabled.checked=v.enabled;this.durability.value=String(v.maxDurability);this.direct.checked=v.trigger.direct;this.explosion.checked=v.trigger.explosion;this.burn.checked=v.trigger.burn;this.collider.value=v.onBroken.collider;this.navigation.value=v.onBroken.navigation;
+    this.blastRadius.value=String(v.blast?.radiusM??'');this.blastDamage.value=String(v.blast?.damage??'');
     if(v.profile.path){this.path.value=v.profile.path;this.guid.value=v.profile.guid;}else{this.path.value='';this.guid.value='';}
-    const spawn=this.port.document()?.nodes.find(n=>n.id===this.selected)?.components.some(c=>c.kind==='SpawnPoint');for(const input of [this.durability,this.direct,this.explosion,this.burn,this.collider,this.navigation])input.disabled=!!spawn;
+    const spawn=this.port.document()?.nodes.find(n=>n.id===this.selected)?.components.some(c=>c.kind==='SpawnPoint');for(const input of [this.durability,this.direct,this.explosion,this.burn,this.collider,this.navigation,this.blastRadius,this.blastDamage])input.disabled=!!spawn;
   }
   private async open(path:string,refreshClean=false):Promise<boolean>{
     const id=++this.openId;this.applyingNode=0;this.applyingAsset=0;this.preview.stop();this.resourceLoading=true;this.status.textContent='正在读取碎裂配方，已有草稿保留';try{

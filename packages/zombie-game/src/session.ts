@@ -430,7 +430,7 @@ export class RuntimeSession {
   }
   /** 场景物体伤害：一次状态转换后再发不可变事实；表现失败不回滚本事实。 */
   damageSceneObject(nodeId:string,damage:number,facts:WeaponDamageFacts|undefined,kind:WeaponSceneDamageKind,
-    point?:readonly [number,number,number],normal?:readonly [number,number,number]):number{
+    point?:readonly [number,number,number],normal?:readonly [number,number,number],sourceSlot=-1):number{
     const s=this.destructibleStates.get(nodeId as NodeId);
     if(!s||s.broken||!Number.isFinite(damage)||damage<=0)return 0;
     const allowed=kind==='explosion'?s.desc.trigger.explosion:kind==='burn'?s.desc.trigger.burn:s.desc.trigger.direct;
@@ -462,7 +462,24 @@ export class RuntimeSession {
     };
     this.destructibleEventBuf.push(frozenFractureEvent(ev));
     this.syncGates();
+    if(d.blast)this.applyDestructibleBlast(d.nodeId,center,d.blast,sourceSlot,facts?.weaponId);
     return applied;
+  }
+  /** Use the same live solids and damage/reward owner as weapon combat. Debris remains visual. */
+  private applyDestructibleBlast(nodeId:NodeId,center:readonly [number,number,number],blast:NonNullable<DestructibleDesc['blast']>,sourceSlot:number,weaponId?:string):void {
+    const t=this.tbl, solids=this.liveSolids.filter(s=>s.nodeId!==nodeId), radiusSquared=blast.radiusM**2;
+    // Keep attribution, but do not attach a fabricated direct-hit sequence or part hit to the splash.
+    const cause=weaponId===undefined?undefined:{weaponId};
+    for(let i=0;i<t.capacity;i++){
+      if(this.kindOf[i]!==1||!t.isAlive(i)||t.health[i]!<=0)continue;
+      const dx=t.posX[i]!-center[0],dz=t.posZ[i]!-center[2];
+      const height=this.defIdToStats.get(t.defId[i]!)?.capsuleHeight??1.8;
+      const dy=t.posY[i]!+height/2-center[1],distanceSquared=dx*dx+dy*dy+dz*dz;
+      if(distanceSquared>radiusSquared) continue;
+      const distance=Math.sqrt(distanceSquared);
+      if(distance>1e-6&&nearestSolidHit(center,[dx/distance,dy/distance,dz/distance],solids,distance)!==null)continue;
+      this.applyDamage(i,blast.damage,sourceSlot,cause);
+    }
   }
   private syncGates():void {
     if(this.navigation instanceof ZombieSurfaceCrowdNavigation)this.navigation.surface.setDynamicObstacles([...this.navigationGates.obstacles(),...this.destructibleObstacles()]);
@@ -1613,7 +1630,7 @@ export class RuntimeSession {
       },
       solidImpact:(hit,from,direction,w,tick)=>{if(!['hitscan','pellets','piercing'].includes(w.behavior)&&(w.behavior!=='projectile'||w.effects.blastRadiusM>0))return;if(hit.surface)this.decalEvents.append(this.runId,{event:"weapon-solid-impact",tick,receiver:hit.surface.nodeId,point:[...hit.surface.point],normal:[...hit.surface.normal],from:[...from],direction:[...direction],weaponId:w.id});},
       sceneTargets:()=>this.sceneTargets(),
-      damageScene:(nodeId,damage,facts,kind,point,normal)=>this.damageSceneObject(nodeId,damage,facts,kind,point,normal),
+      damageScene:(nodeId,damage,facts,kind,point,normal)=>this.damageSceneObject(nodeId,damage,facts,kind,point,normal,p),
       blockedExcept:(from,to,ignoreNodeId)=>{
         const l=Math.hypot(to[0]-from[0],to[1]-from[1],to[2]-from[2]);if(l<=1e-6)return false;
         return nearestSolidHit(from,[(to[0]-from[0])/l,(to[1]-from[1])/l,(to[2]-from[2])/l],this.liveSolids.filter(s=>s.nodeId!==ignoreNodeId),l)!==null;

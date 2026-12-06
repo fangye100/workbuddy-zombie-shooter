@@ -253,6 +253,8 @@ export interface DestructibleComponent {
   /** 允许推进/完成破坏的伤害来源；DOT 不借用同帧直接命中序号。 */
   trigger: { direct: boolean; explosion: boolean; burn: boolean };
   onBroken: { collider: 'remove' | 'keep'; navigation: 'clear-blocking' | 'keep' };
+  /** Optional one-shot NPC splash on break; radius is in world metres. */
+  blast?: { radiusM: number; damage: number };
 }
 
 export function validDestructible(value: unknown): value is DestructibleComponent {
@@ -265,5 +267,7 @@ export function validDestructible(value: unknown): value is DestructibleComponen
     && [c.trigger.direct, c.trigger.explosion, c.trigger.burn].every(v => typeof v === 'boolean')
     && !!c.onBroken && typeof c.onBroken === 'object'
     && ['remove', 'keep'].includes(c.onBroken.collider as string)
-    && ['clear-blocking', 'keep'].includes(c.onBroken.navigation as string);
+    && ['clear-blocking', 'keep'].includes(c.onBroken.navigation as string)
+    && (c.blast === undefined || (!!c.blast && typeof c.blast === 'object'
+      && finite(c.blast.radiusM, 0.1, 30) && finite(c.blast.damage, 1, 10000)));
 }

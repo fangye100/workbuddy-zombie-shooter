@@ -136,6 +136,7 @@ export interface DestructibleDesc {
   maxDurability: number;
   trigger: DestructibleComponent['trigger'];
   onBroken: DestructibleComponent['onBroken'];
+  blast?: DestructibleComponent['blast'];
   world: Float32Array;
   position: [number, number, number];
   rotation: [number, number, number, number];
@@ -589,6 +590,7 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
       maxDurability: dtor.maxDurability,
       trigger: { ...dtor.trigger },
       onBroken: { ...dtor.onBroken },
+      ...(dtor.blast ? { blast: { ...dtor.blast } } : {}),
       world,
       position: [trs.t[0], trs.t[1], trs.t[2]],
       rotation: [trs.r[0], trs.r[1], trs.r[2], trs.r[3]],
