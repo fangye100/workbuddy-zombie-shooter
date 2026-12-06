@@ -502,14 +502,22 @@ export class SpatialHash {
     this.nearestCandidateChecks=0;
     const cs=this.cellSize,cx=this.columnOf(x),cz=this.rowOf(z),rangeSq=range*range;
     let n=0;
-    for(let ring=0;ring<=Math.ceil(range/cs)+1;ring++) {
+    const limit=Math.ceil(range/cs)+1;
+    for(let ring=0;ring<=limit;ring++) {
+      const leftCol=cx-ring,rightCol=cx+ring;
+      const col0=Math.max(0,leftCol),col1=Math.min(this.cols-1,rightCol);
       for(let row=Math.max(0,cz-ring);row<=Math.min(this.rows-1,cz+ring);row++) {
-        for(let col=Math.max(0,cx-ring);col<=Math.min(this.cols-1,cx+ring);col++) {
-          if(ring>0 && Math.abs(row-cz)!==ring && Math.abs(col-cx)!==ring)continue;
-          const left=this.minX+col*cs,top=this.minZ+row*cs;
+        const top=this.minZ+row*cs;
+        const dz=Math.max(row===0?0:top-z,0,row===this.rows-1?0:z-top-cs);
+        // 中间行只访问仍在网格内的两个环端点，保留原有的行列遍历顺序。
+        const interior=row!==cz-ring && row!==cz+ring;
+        const first=interior && leftCol<0 ? rightCol : col0;
+        const last=interior && rightCol>=this.cols ? leftCol : col1;
+        const step=interior ? 2*ring : 1;
+        for(let col=first;col<=last;col+=step) {
+          const left=this.minX+col*cs;
           // Edge buckets also contain all positions clipped into them by cellOf.
           const dx=Math.max(col===0?0:left-x,0,col===this.cols-1?0:x-left-cs);
-          const dz=Math.max(row===0?0:top-z,0,row===this.rows-1?0:z-top-cs);
           const threshold=n===max?Math.min(rangeSq,distances[n-1]!):rangeSq;
           if(dx*dx+dz*dz>threshold)continue;
           const cell=row*this.cols+col;
@@ -568,8 +576,11 @@ export class SpatialHash {
       // Buckets are packed in ascending input index. For pair queries, skip the
       // half already visited without copying it into the caller's scratch buffer.
       let start=this.start[cell]!;
-      if(after>=0){
-        let hi=end;
+      if(after>=0 && start<end && this.items[start]!<=after){
+        if(this.items[end-1]!<=after)continue;
+        // 首尾分属阈值两侧，只在混合桶的剩余区间内找第一个较大下标。
+        start++;
+        let hi=end-1;
         while(start<hi){const mid=(start+hi)>>>1;if(this.items[mid]!<=after)start=mid+1;else hi=mid;}
       }
       for (let k=start;k<end;k++) {

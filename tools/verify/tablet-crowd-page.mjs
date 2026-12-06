@@ -1,4 +1,4 @@
-export async function prepareTabletCrowd(count, detailed) {
+export async function prepareTabletCrowd(count, detailed, samplePoses = false, omitCrowdDraw = '') {
   const e = window.__editor, k = e.playCtl, perf = window.__crowdPerf, device = e.renderer.device;
   const { vendor, architecture, isFallbackAdapter } = device.adapterInfo;
   if (!isSecureContext || !/Android/.test(navigator.userAgent) || vendor !== 'qualcomm' || isFallbackAdapter !== false || document.fullscreenElement?.id !== 'center') throw Error('expected full-screen Android hardware');
@@ -19,7 +19,7 @@ export async function prepareTabletCrowd(count, detailed) {
   });
   const population = perf.configure(count);
   e.bridge.notifyActorsChanged();
-  const restores = [], stepRows = [], meta = { count, detailed, vendor, architecture, isFallbackAdapter, population, actorMeshes, seed:k.session.seed,
+  const restores = [], stepRows = [], meta = { count, detailed, omitCrowdDraw, vendor, architecture, isFallbackAdapter, population, actorMeshes, seed:k.session.seed,
     dpr:devicePixelRatio, screen:[screen.width,screen.height], viewport:[innerWidth,innerHeight], fixedStep:r.fixedStep, capacity:r.table.capacity,
     rayAndCollisionOwnership: 'moveActor for player/charge; moveNpcs / planar flow / predictive solver; combatStep includes melee LOS; weapon combat includes hit rays' };
   let step = null, finished = false, tracking = false, playerBefore, counter = 0, captured;
@@ -71,10 +71,12 @@ export async function prepareTabletCrowd(count, detailed) {
   const driveRestore=perf.restores.splice(deploymentStart);
   const core=e.renderer.core,draw=core.drawDynamicBatches,encode=core.encodeDynamic;
   let receipt;
+  let baselinePipelines;
+  const poseSamples=[];
   core.drawDynamicBatches=function(...args) {
     if(!tracking || !perf.current) return draw.apply(this,args);
     const slots=new Map([...e.bridge.slots.values()].map(slot=>[slot.meshId,slot]));
-    receipt={slots,actor:0,proxy:0,liveActor:0,liveProxy:0,dead:0,triangles:0,outlinedTriangles:0,drawMismatch:false};
+    receipt={slots,actor:0,proxy:0,liveActor:0,liveProxy:0,dead:0,triangles:0,outlinedTriangles:0,drawMismatch:false,omittedTriangles:0};
     try {return draw.apply(this,args);}
     finally {
       const {slots:_,...counts}=receipt;receipt=undefined;
@@ -86,29 +88,42 @@ export async function prepareTabletCrowd(count, detailed) {
     if(!slot) return encode.call(this,pass,b,...rest);
     const indexed=pass.drawIndexed,commands=[];
     pass.drawIndexed=function(indexCount,instanceCount,...offsets) {
-      const value=indexed.call(this,indexCount,instanceCount,...offsets);
-      commands.push([indexCount,instanceCount,offsets[0]??0]);
+      const omit = slot.actor && (omitCrowdDraw==='both' || omitCrowdDraw===(commands.length===0?'main':'ink'));
+      if(omit) receipt.omittedTriangles+=indexCount*instanceCount/3;
+      const value=omit ? undefined : indexed.call(this,indexCount,instanceCount,...offsets);
+      commands.push([indexCount,instanceCount,offsets[0]??0,omit]);
       return value;
     };
     let draws;
     try {draws=encode.call(this,pass,b,...rest);}
     finally {delete pass.drawIndexed;}
     const [main,ink]=commands;
-    if(draws!==2 || commands.length!==2 || !main || !ink || ink.some((n,i)=>n!==main[i])
+    if(draws!==2 || commands.length!==2 || !main || !ink || ink.slice(0,3).some((n,i)=>n!==main[i])
       || main[1]!==slot.count || main[0]!==b.indices.length || main[2]!==0) receipt.drawMismatch=true;
     if(main) {
       const [,count]=main,liveKey=slot.actor?'liveActor':'liveProxy';
+      if(samplePoses && slot.actor && perf.current.frameId % 7 === 0) {
+        const stride=e.bridge.instanceStride, freq=new Map();
+        let blended=0;
+        for(let i=0;i<count;i++) {
+          const o=i*stride, pose=b.instances[o+11];
+          if(b.instances[o+16]!==1){blended++;continue;}
+          freq.set(pose,(freq.get(pose)??0)+1);
+        }
+        poseSamples.push({frameId:perf.current.frameId,meshId:b.meshId,count,blended,poses:[...freq].sort((a,b)=>b[1]-a[1])});
+      }
       receipt[slot.actor?'actor':'proxy']+=count;
       for(let i=0;i<count;i++) {
         const entity=slot.entities[i];
         if(entity?.kind==='npc') {if(entity.alive) receipt[liveKey]++;else receipt.dead++;}
       }
-      receipt.triangles+=main[0]*count/3;
+      if(!main[3]) receipt.triangles+=main[0]*count/3;
     }
-    if(ink) receipt.outlinedTriangles+=ink[0]*ink[1]/3;
+    if(ink && !ink[3]) receipt.outlinedTriangles+=ink[0]*ink[1]/3;
     return draws;
   };
   k.session.registerResource('tablet-crowd-probe',()=>{
+    if(baselinePipelines) baselinePipelines.restore();
     observer?.disconnect(); core.drawDynamicBatches=draw;core.encodeDynamic=encode;
     for(const fn of driveRestore.reverse()) fn();
     r.step=originalStep; for(const fn of restores.reverse()) fn(); delete perf.gameplay; delete window.__tabletCrowd;
@@ -120,9 +135,30 @@ export async function prepareTabletCrowd(count, detailed) {
       if(finished) return captured;
       tracking=false; perf.end(); k.pause(); const end=performance.now();
       await device.queue.onSubmittedWorkDone();
-      captured={meta,sample:perf.snapshot(),steps:stepRows,long:long.filter(f=>f[0]>=perf.start&&f[0]<end),playerBefore,playerAfter:r.player(),
+      captured={meta,sample:perf.snapshot(),steps:stepRows,...(samplePoses?{poseSamples}:{}),long:long.filter(f=>f[0]>=perf.start&&f[0]<end),playerBefore,playerAfter:r.player(),
         navigation:nav.snapshot(), diagnostics:k.runtimeDiagnostics, fracture:k.fractureVfxError, fullscreen:document.fullscreenElement?.id};
       finished=true; return captured;
+    },
+    async referenceSkin(useReference){
+      if(!finished || !k.isPaused) throw Error('Freeze the sample before comparing pixels');
+      if(!baselinePipelines){
+        const keys=['opaqueSkinPipeline','opaqueSkinOutlinePipeline'];
+        const current=keys.map(key=>core[key]);
+        const replacements=[];
+        const create=device.createRenderPipeline;
+        // The diagnostic installs this descriptor recorder before page boot.
+        for(const label of ['dynamic-opaque-skin','dynamic-outline-opaque-skin']){
+          const d=perf.skinDescriptors?.get(label);
+          if(!d) throw Error('No original skin pipeline descriptor: '+label);
+          replacements.push(create.call(device,{...d,label:label+'-reference',vertex:{...d.vertex,constants:{...d.vertex.constants,directBakedSkin:0}}}));
+        }
+        const set=values=>keys.forEach((key,i)=>{core[key]=values[i];});
+        baselinePipelines={set, current, replacements, restore:()=>set(current)};
+      }
+      baselinePipelines.set(useReference?baselinePipelines.replacements:baselinePipelines.current);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      await device.queue.onSubmittedWorkDone();
+      return {tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]};
     },
   };
   return meta;

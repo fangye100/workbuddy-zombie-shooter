@@ -72,6 +72,14 @@ describe('预测避让与群体接触',()=>{
       expect(Array.from(out.slice(0,count))).toEqual(expected);
     }
   });
+  it('接触候选按桶序返回，包含混合桶中严格大于阈值的下标',()=>{
+    const hash=new SpatialHash(0,0,4,1,1,6),out=new Int32Array(6);
+    hash.build(Float32Array.of(.25,1.25,.25,3.25,.25,3.25),new Float32Array(6),6);
+    for(const [after,expected] of [[-1,[0,2,4,1,3,5]],[2,[4,3,5]],[4,[5]],[5,[]]] as const){
+      const n=hash.queryRange(1.5,0,2,out,after);
+      expect(Array.from(out.subarray(0,n))).toEqual(expected);
+    }
+  });
 });
 describe('分帧流场',()=>{
   it('积分和流向构建共用预算，完成前旧场保持原子可读',()=>{

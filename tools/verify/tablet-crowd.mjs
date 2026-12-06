@@ -7,6 +7,9 @@ import { execFileSync } from 'node:child_process';
 const [port, tabId, origin, directory, mode, counts, length='22'] = process.argv.slice(2);
 const detailed=mode==='detail', duration=Number(length)*1000, requested=(counts??'').split(',').map(Number);
 const trace=process.env.AETHER_CROWD_CHROME_TRACE==='1';
+const omitCrowdDraw=process.env.AETHER_CROWD_DIAG_OMIT??'';
+const compareSkin=process.env.AETHER_CROWD_SKIN_PARITY==='1';
+const fpsGate=process.env.AETHER_CROWD_MIN_FPS;
 const adb=process.env.AETHER_CROWD_ADB, transport=process.env.AETHER_CROWD_TRANSPORT;
 if (!/^[0-9]+$/.test(port) || !tabId || !directory || !['light','detail'].includes(mode)
   || !Number.isFinite(duration) || duration<5000 || duration>300000
@@ -14,6 +17,12 @@ if (!/^[0-9]+$/.test(port) || !tabId || !directory || !['light','detail'].includ
   throw Error('Set AETHER_CROWD_ADB and AETHER_CROWD_TRANSPORT; run tablet-crowd.mjs <port> <tabId> <HTTPS origin> <out> <light|detail> <count[,count]> [seconds]');
 }
 if(trace && (!detailed || duration>15000 || requested.length!==1)) throw Error('Chrome tracing requires one detail run, up to 15 seconds');
+if(omitCrowdDraw && (!['main','ink','both'].includes(omitCrowdDraw) || !detailed || fpsGate || trace || process.env.AETHER_CROWD_EVIDENCE_SCREENSHOT)) throw Error('Omitting draws is a detailed GPU diagnostic only');
+if(compareSkin && (omitCrowdDraw || trace || fpsGate)) throw Error('Skin parity must run separately from performance gates');
+if(fpsGate && (detailed || duration<30000 || !Number.isFinite(Number(fpsGate)) || Number(fpsGate)<60
+    || requested.some(n=>n!==1000) || process.env.AETHER_CROWD_LEGACY_CAPACITY || process.env.AETHER_CROWD_POSES)) {
+  throw Error('FPS gate requires original scene capacity, 1000 NPCs, at least 60 FPS and 30 seconds of light sampling');
+}
 const base=new URL(origin), scene='assets/scenes/act1/floor-2.scene.json', route=new URL(base);
 if(base.protocol!=='https:'||base.pathname!=='/'||base.search||base.hash||base.username||base.password)throw Error('HTTPS origin required');
 route.searchParams.set('scene',scene);
@@ -56,7 +65,8 @@ await mkdir(directory,{recursive:true});let token;
 try {
   await c.send('Page.enable');await c.send('Runtime.enable');await c.send('Page.bringToFront');
   // Separate capacity run without any GPU readbacks or deep CPU instrumentation.
-  token=(await c.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+crowdPerformanceBootstrap.toString()+')('+detailed+','+trace+')'})).identifier;
+  const paritySetup=compareSkin?`;(()=>{const perf=window.__crowdPerf, proto=GPUDevice.prototype, create=proto.createRenderPipeline;perf.skinDescriptors=new Map();proto.createRenderPipeline=function(d){if(d.label==='dynamic-opaque-skin'||d.label==='dynamic-outline-opaque-skin')perf.skinDescriptors.set(d.label,d);return create.call(this,d);};perf.restores.push(()=>{proto.createRenderPipeline=create;});})()`:'';
+  token=(await c.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+crowdPerformanceBootstrap.toString()+')('+detailed+','+trace+')'+paritySetup})).identifier;
   const previous=await c.eval('performance.timeOrigin'), v=await c.send('Page.navigate',{url:route.href});if(v.errorText)throw Error(v.errorText);
   await waitForEditorReady(c,{timeout:85000,expectedScene:scene,afterTimeOrigin:previous});
   await code(installCrowdPerformance);
@@ -68,7 +78,7 @@ try {
     try {
       const t0=thermal(), displayStart=display();
       if(process.env.AETHER_CROWD_LEGACY_CAPACITY)await code(prepareCrowdCapacity,count);
-      const meta=await code(prepareTabletCrowd,count,detailed);console.log('starting',id,JSON.stringify(meta));
+      const meta=await code(prepareTabletCrowd,count,detailed,process.env.AETHER_CROWD_POSES==='1',omitCrowdDraw);console.log('starting',id,JSON.stringify(meta));
       await c.eval('window.__tabletCrowd.start();true');await delay(5200);
       if(trace) await c.send('Tracing.start',{transferMode:'ReturnAsStream',traceConfig:{includedCategories:['devtools.timeline','blink.user_timing','cc','gpu','viz','disabled-by-default-v8.cpu_profiler']}});
       let d, chromeTrace;
@@ -86,10 +96,22 @@ try {
       for(const name of new Set(d.steps.flatMap(s=>Object.keys(s)).filter(k=>k.endsWith('Ms'))))steps[name]=stats(d.steps.map(x=>x[name]));
       for(const name of new Set(d.sample.gpu.flatMap(g=>Object.keys(g.passes))))gpu[name]=stats(d.sample.gpu.map(g=>g.passes[name]));
       const movingWindows=[];for(let start=f[0].now;start+5000<=f.at(-1).now;start+=5000){const x=f.filter(q=>q.now>=start&&q.now<start+5000);movingWindows.push(x.length/5);}
-      const reported={count,mode,fps:1000/interval.mean,interval,movingWindows,sim,steps,gpu,gameplay:d.sample.gameplay,full:d.fullscreen,raster:d.sample.raster,npc:d.sample.npc,
+      const reported={count,mode,omitCrowdDraw,fps:1000/interval.mean,interval,movingWindows,sim,steps,gpu,gameplay:d.sample.gameplay,full:d.fullscreen,raster:d.sample.raster,npc:d.sample.npc,
         actors:stats(f.map(q=>q.actor)),proxy:stats(f.map(q=>q.proxy)),liveActors:stats(f.map(q=>q.liveActor)),liveProxy:stats(f.map(q=>q.liveProxy)),deathTails:stats(f.map(q=>q.dead)),triangles:stats(f.map(q=>q.triangles)),outlinedTriangles:stats(f.map(q=>q.outlinedTriangles)),gpuDropped:d.sample.droppedGpu,
-        unmatchedGpu, chromeTrace:trace, activeTickRate:(d.sample.tick-d.sample.startTick)/(d.sample.elapsedMs/1000),long:d.long.length,thermal:d.thermal,display:d.display,cdp:d.cdp, nav:d.navigation.crowd};
+        omittedTriangles:stats(f.map(q=>q.omittedTriangles)),unmatchedGpu, chromeTrace:trace, activeTickRate:(d.sample.tick-d.sample.startTick)/(d.sample.elapsedMs/1000),long:d.long.length,thermal:d.thermal,display:d.display,cdp:d.cdp, nav:d.navigation.crowd};
       await save(id+'-summary',reported);
+      if(compareSkin){
+        const states=[], shots=[];
+        for(const reference of [false,true,false]){
+          states.push(await c.eval('window.__tabletCrowd.referenceSkin('+reference+')'));
+          shots.push((await c.send('Page.captureScreenshot',{format:'png',fromSurface:true})).data);
+        }
+        const names=['optimized','reference','repeat'];
+        for(let i=0;i<names.length;i++)await writeFile(directory+'/'+id+'-'+names[i]+'.png',Buffer.from(shots[i],'base64'),{flag:'wx'});
+        const same=shots.every(s=>s===shots[0]), frozen=states.every(s=>JSON.stringify(s)===JSON.stringify(states[0]));
+        await save(id+'-parity',{same,frozen,states});
+        if(!same||!frozen)throw Error('Frozen screenshots differ; inspect RGB and static repeat before claiming parity');
+      }
       if(process.env.AETHER_CROWD_EVIDENCE_SCREENSHOT){
         const {data}=await c.send('Page.captureScreenshot',{format:'png',fromSurface:true});
         await writeFile(directory+'/'+id+'-fullscreen.png',Buffer.from(data,'base64'),{flag:'wx'});
@@ -103,14 +125,15 @@ try {
       const wrongAssets = native && (d.meta.capacity!==1024 || d.meta.actorMeshes.some((m,i)=>
         !m.path?.endsWith('/'+originalAssets[i][0]) || m.triangles!==originalAssets[i][1] || m.joints!==28));
       const invalid = unmatchedGpu || frameIds.size!==f.length || d.display.start!==d.display.end || d.fullscreen!=='center' || d.sample.raster.join()!=='1280,800'
-        || f.some(q=>!q.focused||!q.visible||q.full!==true||q.drawMismatch!==false||q.liveActor+q.liveProxy!==count||q.proxy>1||q.outlinedTriangles!==q.triangles)
+        || f.some(q=>!q.focused||!q.visible||q.full!==true||q.drawMismatch!==false||q.liveActor+q.liveProxy!==count||q.proxy>1||(!omitCrowdDraw&&q.outlinedTriangles!==q.triangles))
         || d.sample.startNpc!==count||d.sample.npc!==count||d.sample.outcome!=='running'||!d.sample.gameplay?.shots
-        || d.sample.gameplay.minNpc!==count||d.sample.gameplay.maxNpc!==count||d.sample.errors.length||d.cdp.exceptions.length||(detailed&&!gpu.all);
+        || d.sample.gameplay.minNpc!==count||d.sample.gameplay.maxNpc!==count||d.sample.errors.length||d.cdp.exceptions.length||d.cdp.consoleErrors.length||(detailed&&!gpu.all);
       if(wrongAssets||invalid)throw Error(id+' failed capture checks');
+      if(omitCrowdDraw && !f.every(q=>q.omittedTriangles>0))throw Error(id+' requested isolation had no effect');
       // This dense, spawn-around-player fixture measures sustained load; it is
       // not evidence of traversal while fighting through the warehouse.
-      if(process.env.AETHER_CROWD_MIN_FPS && (count!==1000 || !movingWindows.length || reported.fps<Number(process.env.AETHER_CROWD_MIN_FPS)
-        || movingWindows.some(fps=>fps<Number(process.env.AETHER_CROWD_MIN_FPS))))throw Error(id+' FPS gate failed');
+      if(fpsGate && (!movingWindows.length || f.some(q=>q.liveActor!==count || q.liveProxy!==0)
+        || reported.fps<Number(fpsGate) || movingWindows.some(fps=>fps<Number(fpsGate))))throw Error(id+' FPS/full-mesh gate failed');
     } finally {
       const done=await c.eval('(async()=>{const e=window.__editor,k=e.playCtl;if(k.isPlaying)document.getElementById("btn-stop").click();await e.renderer.device.queue.onSubmittedWorkDone();return {state:k.state,ledger:k.ledger,hook:!!window.__tabletCrowd};})()');
       await save(id+'-cleanup',done);if(done.state!=='stopped'||done.ledger.pending||done.ledger.disposed!==done.ledger.registered||done.hook)throw Error('cleanup not complete');

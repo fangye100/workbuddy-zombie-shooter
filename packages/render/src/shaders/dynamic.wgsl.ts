@@ -113,6 +113,7 @@ struct FragOut {
 const OUTLINE_REF_DIST : f32 = 6.0;
 // Selected only for actor batches with skinned instances and no rigid alpha.
 override opaqueActor : bool = false;
+override directBakedSkin : bool = true;
 
 fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
   if (i.blend.x <= 0.0) { return snapshots[u32(i.blend.y) + joint]; }
@@ -165,6 +166,19 @@ struct DynamicWorldVertex { position : vec3f, normal : vec3f, alpha : f32 }
 
 fn skinFrame(i : DInst, p : vec3f, d : vec3f, joints : vec4u, w : vec4f) -> SkinFrame {
   if (!opaqueActor && (u32(i.anim.z) & 1u) == 0u) { return SkinFrame(p, d); }
+  if (opaqueActor && directBakedSkin && i.blend.x == 1.0) {
+    // Every influence uses the same baked pose. Resolve the row once and
+    // preserve the original weight tests and accumulation order.
+    let base = u32(i.scale.w) + u32(i.color.w) * u32(i.anim.w);
+    let point = vec4f(p, 1.0);
+    let vector = vec4f(d, 0.0);
+    var a = SkinFrame(vec3f(0.0), vec3f(0.0));
+    if (w.x > 0.0) { let m = palette[base+joints.x]; a.position += w.x*(m*point).xyz; a.direction += w.x*(m*vector).xyz; }
+    if (w.y > 0.0) { let m = palette[base+joints.y]; a.position += w.y*(m*point).xyz; a.direction += w.y*(m*vector).xyz; }
+    if (w.z > 0.0) { let m = palette[base+joints.z]; a.position += w.z*(m*point).xyz; a.direction += w.z*(m*vector).xyz; }
+    if (w.w > 0.0) { let m = palette[base+joints.w]; a.position += w.w*(m*point).xyz; a.direction += w.w*(m*vector).xyz; }
+    return a;
+  }
   var acc = SkinFrame(vec3f(0.0), vec3f(0.0));
   for (var k = 0u; k < 4u; k = k + 1u) {
     let wi = w[k];

@@ -65,6 +65,12 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 已授权的测试标签与无线 ADB 端口从当前设备发现。轻量验收、GPU 分项和 Chrome trace 分开采集。用 [Chrome 远程调试](https://developer.chrome.com/docs/devtools/remote-debugging) 连接平板 Game Editor 标签，在 [Performance](https://developer.chrome.com/docs/devtools/performance/reference) 面板用 Frames 定位慢区间，再从 Main 和 Bottom-up 查 JS、GC 及长任务。分项原始数据用 `frameId` 对齐 rAF 回调、其中的模拟 tick 及异步读回的 [WebGPU pass 时间戳](https://www.w3.org/TR/webgpu/#timestamp-query)；不要按数组位置连接，也不要把 CPU 与 GPU 时间直接相加。诊断轮的 Chrome trace 可加载到 Performance 面板；在 Timings 查 `crowd:frame:<id>`，再回查同次采样的 JSON。需要查 Android 实际呈现时，用 [Perfetto FrameTimeline](https://perfetto.dev/docs/data-sources/frametimeline) 核实合成和呈现的截止点。
 
+同设备复测：保持原两遍索引绘制，快速路径仅对未混合姿态把调色板行地址提到四权重累加之前，混合和姿态快照继续走原路径。在热状态 3 的短轮中，整帧 GPU pass P95 从 22.61 ms 到 21.50–21.56 ms，rAF 约 34.7–35.3 FPS。冻结 tick 516、同相机和画布，优化／旧 shader／优化三张实机 PNG 字节一致，见 `.workbuddy/tmp/tb321fu-direct-parity-v1/`。CPU 仅缩小最近邻和接触候选的遍历开销；Windows 上 1200 个等输入模拟 tick 的状态摘要一致，单步求解 P95 7.43→7.05 ms，Android 尚未测得可分离的 CPU 增益。
+
+90 Hz 轻量轮（无 GPU 时间戳，热状态 3）持续约 35 秒，1,358 帧，平均 38.61 FPS，各 5 秒窗口 38.0–39.4 FPS，rAF 间隔 P95 55.6 ms，149 帧间隔约 50 ms 或以上。设备全程实际模式 4，试验后还原原刷新设置。见 `.workbuddy/tmp/tb321fu-direct-skin-90/`。此轮继续证明原画质千人离 60 FPS 有差距。
+
+诊断开关 `AETHER_CROWD_DIAG_OMIT=main|ink|both` 会跳过一部分绘制，禁止与帧率门禁一起使用。单独少画描边／主绘制时，整帧 GPU pass P95 分别是 16.78／11.60 ms；深度和覆盖关系会变，差值不可相加。这两组成绩都不计入验收。两版缓存同姿态顶点的实机试验为 25.23／22.41 ms，没有足够收益，未保留该缓存实现。
+
 ~~~powershell
 # 先设置 AETHER_CROWD_ADB（adb.exe 绝对路径）及 AETHER_CROWD_TRANSPORT（当前 adb transport ID）
 $env:AETHER_CROWD_MIN_FPS = '60'
