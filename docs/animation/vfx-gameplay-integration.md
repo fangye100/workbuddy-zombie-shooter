@@ -79,6 +79,10 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 加上该分支后的 90 Hz、35 秒正式门禁返回失败：平均 38.93 FPS，各 5 秒窗口 38.2–39.8 FPS，最后 5 秒 38.4 FPS，rAF P95 55.6 ms；还观测到最多 1 个原有远距代理。Stop 资源 99/99 释放，平板刷新率已恢复原设置。见 `.workbuddy/tmp/tb321fu-impact-90-gated/`。
 
+紧凑矩阵试验未进入正式路径。将 GPU 调色板从每关节 64 字节改为 48 字节后，重建列向量的版本在同画面配对中从 20.97 ms 退至 21.76–21.82 ms（GPU P95）；直接点积版有 474 个像素变化，最大通道差 88。证据在 `.workbuddy/tmp/tb321fu-compact-palette-v1/` 和 `.workbuddy/tmp/tb321fu-compact-palette-dot/`。
+
+当前画质对照由真实 WebGPU 绘制编码，在同一提交复制 1280×800 渲染目标，对连续像素字节做 SHA-256；以故意改色为反例，Chrome 截图仅作环境记录。加强后的 1000 原网格受击对照像素完全一致，反例被识别，GPU 参考／优化 P95 为 21.17–21.23／20.97 ms，见 `.workbuddy/tmp/tb321fu-impact-exact-target/`。另用 `AETHER_CROWD_FLAT_DIAG=1` 做纯色隔离，保留两遍索引、深度及原相机，GPU P95 为 15.27–15.34 ms（正常着色 20.91–20.97 ms），更换着色的像素差异也被识别。该诊断禁止与 FPS 门禁或验收截图同时运行，不代表能在原画质下取得这一帧时间；见 `.workbuddy/tmp/tb321fu-flat-fragment-floor/`。
+
 ~~~powershell
 # 先设置 AETHER_CROWD_ADB（adb.exe 绝对路径）及 AETHER_CROWD_TRANSPORT（当前 adb transport ID）
 $env:AETHER_CROWD_MIN_FPS = '60'

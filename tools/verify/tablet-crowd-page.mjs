@@ -139,7 +139,7 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         navigation:nav.snapshot(), diagnostics:k.runtimeDiagnostics, fracture:k.fractureVfxError, fullscreen:document.fullscreenElement?.id};
       finished=true; return captured;
     },
-    async referenceSkin(useReference, reference = 'skin'){
+    async referenceSkin(useReference, reference = 'skin', capturePixels = false, negative = false){
       if(!finished || !k.isPaused) throw Error('Freeze the sample before comparing pixels');
       if(!baselinePipelines){
         const keys=['opaqueSkinPipeline','opaqueSkinOutlinePipeline'];
@@ -150,16 +150,21 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         for(const label of ['dynamic-opaque-skin','dynamic-outline-opaque-skin']){
           const d=perf.skinDescriptors?.get(label);
           if(!d) throw Error('No original skin pipeline descriptor: '+label);
+          const flat=reference==='flat'?device.createShaderModule({label:'probe-flat-fragment',code:
+            'struct Out { @location(0) color : vec4f, @location(1) aux : vec4f }; @fragment fn main()->Out {return Out(vec4f(0.35,0.42,0.29,1),vec4f(0,0,0,1));}' }):null;
           replacements.push(create.call(device,{...d,label:label+'-reference',
             vertex:reference==='skin'?{...d.vertex,constants:{...d.vertex.constants,directBakedSkin:0}}:d.vertex,
-            fragment:reference==='impact'&&d.fragment.entryPoint==='fs_main'?{...d.fragment,constants:{...d.fragment.constants,skipInactiveImpact:0}}:d.fragment}));
+            fragment:flat?{...d.fragment,module:flat,entryPoint:'main'}
+              :reference==='impact'&&d.fragment.entryPoint==='fs_main'?{...d.fragment,constants:{...d.fragment.constants,skipInactiveImpact:0}}:d.fragment}));
         }
         const set=values=>keys.forEach((key,i)=>{core[key]=values[i];});
-        baselinePipelines={set, current, replacements, restore:()=>set(current)};
+        baselinePipelines={set,current,replacements,reference,restore:()=>set(current)};
       }
+      if(baselinePipelines.reference!==reference)throw Error('Mixed shader comparisons in one Play session');
       const expected=useReference?baselinePipelines.replacements:baselinePipelines.current;
       baselinePipelines.set(expected);
-      const observed=[0,0];let completePoses=0,submittedFrames=0;
+      baselinePipelines.selected=expected;
+      const observed=[0,0];let completePoses=0,submittedFrames=0,activeImpact=0,inactiveImpact=0,copiedDraws;
       const frame=core.drawFrame, encode=core.encodeDynamic;
       core.encodeDynamic=function(pass,b,...rest){
         if(!b.opaqueSkin || b.rigid || !b.skin) return encode.call(this,pass,b,...rest);
@@ -174,35 +179,84 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         try {return encode.call(this,pass,b,...rest);}
         finally {
           delete pass.setPipeline;delete pass.drawIndexed;
-          if(indexed)for(let i=0;i<b.count;i++)if(b.instances[i*e.bridge.instanceStride+16]===1)completePoses++;
+          if(indexed)for(let i=0;i<b.count;i++) {
+            const o=i*e.bridge.instanceStride;
+            if(b.instances[o+16]===1)completePoses++;
+            if(b.instances[o+18]===0)inactiveImpact++;else activeImpact++;
+          }
         }
       };
       core.drawFrame=function(...args){
-        const before=observed[0], out=frame.apply(this,args);
-        if(observed[0]>before)submittedFrames++;
+        const before=observed.slice(), out=frame.apply(this,args);
+        if(observed[0]>before[0])submittedFrames++;
+        if(copyFrame && perf.current?.frameId===copyFrame)copiedDraws=observed.map((n,i)=>n-before[i]);
         return out;
       };
+      const width=core.width,height=core.height,bytesPerRow=Math.ceil(width*4/256)*256;
+      let error,target,read,hash;
+      const ctx=core.ctx, get=ctx.getCurrentTexture, create=device.createCommandEncoder;
+      let copied=false,copyFrame;
       device.pushErrorScope('validation');
-      let error;
       try {
+        if(capturePixels){
+          // Redirect exactly one ordinary frame to an equivalent texture and
+          // copy its finished pixels in the very same submission. The UI and
+          // the compositor are not part of this comparison.
+          const format=ctx.getConfiguration()?.format;
+          if(!['bgra8unorm','rgba8unorm'].includes(format))throw Error('Unexpected canvas format for pixel parity: '+format);
+          target=device.createTexture({label:'crowd-parity-target',size:[width,height],format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
+          read=device.createBuffer({label:'crowd-parity-read',size:bytesPerRow*height,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+          ctx.getCurrentTexture=function(){return !copied?target:get.call(this);};
+          device.createCommandEncoder=function(desc){
+            const enc=create.call(this,desc);
+            if(desc?.label!=='frame'||copied)return enc;
+            const finish=enc.finish.bind(enc);
+            enc.finish=descriptor=>{
+              if(negative)enc.beginRenderPass({colorAttachments:[{view:target.createView(),loadOp:'clear',storeOp:'store',clearValue:[1,0,1,1]}]}).end();
+              enc.copyTextureToBuffer({texture:target},{buffer:read,bytesPerRow},{width,height});
+              copied=true;copyFrame=perf.current?.frameId;
+              return finish(descriptor);
+            };
+            return enc;
+          };
+        }
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         await device.queue.onSubmittedWorkDone();
+        if(capturePixels){
+          if(!copied||!copyFrame||!copiedDraws?.every(n=>n>=4))throw Error('Compared GPU frame missing actor draws');
+          await read.mapAsync(GPUMapMode.READ);
+          const bytes=new Uint8Array(read.getMappedRange());
+          const tight=new Uint8Array(width*height*4);
+          for(let y=0;y<height;y++)tight.set(bytes.subarray(y*bytesPerRow,y*bytesPerRow+width*4),y*width*4);
+          hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',tight)),v=>v.toString(16).padStart(2,'0')).join('');
+          read.unmap();
+        }
       } finally {
         core.drawFrame=frame;core.encodeDynamic=encode;
+        if(capturePixels){delete ctx.getCurrentTexture;delete device.createCommandEncoder;read?.destroy();target?.destroy();}
         error=await device.popErrorScope();
       }
       if(error || submittedFrames===0 || observed.some(n=>n===0) || completePoses===0) throw Error(error?.message??'No reference skin draw reached the frame queue');
-      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses}};
+      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses,activeImpact,inactiveImpact,copyFrame,copiedDraws},hash};
     },
     async frozenGpu(ms) {
       if(!finished || !k.isPaused || !baselinePipelines)throw Error('Freeze and select a comparison pipeline first');
+      const expected=baselinePipelines.selected;
+      const frame=core.drawFrame;
+      core.drawFrame=function(...args){
+        if(perf.active && perf.current)perf.current.comparePipelines=core.opaqueSkinPipeline===expected[0]&&core.opaqueSkinOutlinePipeline===expected[1];
+        return frame.apply(this,args);
+      };
       perf.begin();
-      await new Promise(resolve=>setTimeout(resolve,ms));
-      perf.end();
+      try {await new Promise(resolve=>setTimeout(resolve,ms));}
+      finally {perf.end();core.drawFrame=frame;}
       await device.queue.onSubmittedWorkDone();
-      const {gpu,errors,droppedGpu}=perf.snapshot();
-      if(!gpu.length || errors.length)throw Error('Frozen GPU sample failed');
-      return {gpu,errors,droppedGpu};
+      const {gpu,frames,errors,droppedGpu}=perf.snapshot();
+      const ids=new Set(frames.map(f=>f.frameId));
+      if(gpu.length<30 || errors.length || droppedGpu>0 || new Set(gpu.map(g=>g.frameId)).size!==gpu.length
+        || frames.some(f=>f.tick!==k.tick || !f.visible || !f.focused || !f.comparePipelines) || gpu.length+1<frames.length
+        || gpu.some(g=>!ids.has(g.frameId)||!['scene','vfx','post'].every(p=>Number.isFinite(g.passes[p]))))throw Error('Incomplete frozen GPU sample');
+      return {gpu,errors,droppedGpu,frameCount:frames.length,tick:k.tick};
     },
   };
   return meta;
