@@ -163,6 +163,17 @@ TB321FU 90 Hz、前台全屏、1000 活体原网格、0 代理，主面和描边
 
 开发提交 `9ae943569b71ad13160633b84c9a7fd63a64f575` 的 90 Hz 轻量复测：35.23 秒平均 46.75 FPS、最慢 5 秒 46.2 FPS，rAF P95 44.5 ms；1646 帧中有 68 个约 50 ms 或更长的间隔。全程 1000 活体原网格、0 代理，两遍各中位数 3,650,100 三角形，油桶组合预载正常，Stop 101/101，刷新率已还原。60 FPS 门禁退出 1，玩家只移动 8.8 mm，未验证持续移动或本版系统呈现。首次冷加载等待超时；此轮只改为接上已完成加载的专用标签，其余沿正式轻量门禁。见 `.workbuddy/tmp/tb321fu-contact-warm-90-235737/`。
 
+移动战斗使用独立夹具 `floor2-traversal-v2`（`AETHER_CROWD_TRAVERSAL=1`）：保留正式首波 48 只，补足各类型 238 只，使用真正的固定步、碰撞、攻击、开火与换弹。从 tick 0 计时，保留逐帧原网格收据、逐 tick 实际位移与移动开火。布局初期大多数测试怪在玩家视距外，随正常规则参与战斗；部分测试出生胶囊有重叠，不是已验收的关卡布怪。移动轮与密集站桩轮分开看，不用二者差值估算代码收益。
+
+TB321FU 90 Hz 全屏，完整轻量轮 35.02 秒平均 **64.38 FPS**，完整 5 秒窗口为 70.0／59.4／57.6／58.0／70.2／72.2／63.2 FPS，rAF P95 **33.3 ms**。逐帧 1000 活体原网格、0 代理，主面和描边各中位数 3,649,800 三角形。采样帧范围内移动 116.75 m、移动中实际射击 60 次，末 5 秒移动 22.35 m；第三个 5 秒窗仅移动 0.08 m。油桶组合预载正常，Stop 206/206，60 FPS 门禁退出 1。见 `.workbuddy/tmp/tb321fu-contact-warm-90-001438/`。此前 61.67 FPS 的完整原网格轮也失败（最低 55.6），最初含两帧代理的轮次已排除。未测此夹具 Android 实际呈现。
+
+收紧同时间窗的路点、命中和换弹判据后复跑：35.08 秒平均 **63.30 FPS**、最低 5 秒 **57.2 FPS**，零代理及实际原网格收据通过；范围内移动 117.20 m、移动中射击 61 次、命中 68 次、换弹 4 次。该轮有油桶组合预载超时，门禁仍退出 1，Stop 307/307，刷新设置已还原。原始记录在 `.workbuddy/tmp/tb321fu-contact-warm-90-001756/`。
+
+同夹具分项诊断（`.workbuddy/tmp/tb321fu-travel-detail-90-001301/`）：GPU pass P95 13.89 ms，慢窗 GPU P95 13.83–14.09 ms，主线程回调 P95 19.3–20.5 ms。慢窗里完整 CPU 模拟单步 P95 约 9.4–10.0 ms，其余还含角色装配、宿主与绘制编码，不能用不同项的分位数相减来归因。另有唯一一个 GPU 时间戳丢样，诊断轮不计入帧率门禁。
+在该轮第 5–20 秒把 118 个主线程超 16.67 ms 的回调按 frameId 归并，回调、其内模拟步合计、角色实例刷新和 CPU 渲染各自的中位数分别为 19.1、8.1、3.5 和 2.4 ms；实例刷新独立于固定步计时，渲染包含编码。这些中位数不能直接相加，但说明减轻避让之外，实例刷新也是可测的优化点。
+
+另一项 CPU 诊断将原避让投影、八次松弛搜索移入 Float64 WebAssembly，不改约束顺序；同输入 720 tick 状态逐字节一致。TB321FU 密集站桩 A/B/B/A 中，求解除接触 P95 为 9.0／8.5／8.3／10.2 ms，总帧率为 46.37／46.37／45.83／45.66 FPS；两个 B 分别执行 394,694／391,882 次 Wasm 投影，未回退。两端热状态不同，GPU P95 均 17.89 ms，帧率没有稳定改善，因此未接入。见 `.workbuddy/tmp/tb321fu-velocity-wasm-abba-90-000457-{A1,B1,B2,A2}/`。
+
 同一生产渲染源码的冻结补测：在 GPU 上预计算每帧光照常量，保留原着色公式，计入新增 Compute 后 GPU 合计 P95 为 17.498 / 17.564 / 17.498 / 17.498 ms。另把当前姿态引用的原骨骼矩阵整理到每批连续的表，storage 候选 17.367 ms（A 为 17.170 ms，989 只命中），uniform 热点候选 23.593 ms（A 为 17.105–17.170 ms，657 只命中）。三项均提交原两遍共 7,299,600 三角形，冻结正常及注入受击、燃烧的最终像素一致；均未进入正式路径。原始记录：`.workbuddy/tmp/tb321fu-actor-light-abba-232852/`、`.workbuddy/tmp/tb321fu-compact-matrix-storage-233502/`、`.workbuddy/tmp/tb321fu-compact-matrix-uniform-233658/`。
 
 第二层另用既有 A 档探针击破油桶（退出 0）：开始时 1000 活体、3,649,800 张角色主面三角形，手枪命中后 137 只 NPC 受影响、112 只死亡；tick 34 的闪光与爆炸图集同 tick 可绘制且年龄为 0，tick 35 绘制离线碎片。未发生预载重试或 GPU 错误，Stop 回收 104/104 并恢复完整油桶。此轮击破后剩 888 只，且开启截图，不作为千人帧率成绩。见 `.workbuddy/tmp/tb321fu-floor2-p01-composition-regression-215303/`。
@@ -171,6 +182,10 @@ TB321FU 90 Hz、前台全屏、1000 活体原网格、0 代理，主面和描边
 # 先设置 AETHER_CROWD_ADB（adb.exe 绝对路径）及 AETHER_CROWD_TRANSPORT（当前 adb transport ID）
 $env:AETHER_CROWD_MIN_FPS = '60'
 node tools/verify/tablet-crowd.mjs 52810 <tab-id> https://fangye-win11-office.tail6b29a2.ts.net:5100 .workbuddy/tmp/tb321fu-crowd-1k light 1000 96
+# 移动战斗是独立配置，报告完整 5 秒帧率和同步的移动证据
+$env:AETHER_CROWD_TRAVERSAL = '1'
+node tools/verify/tablet-crowd.mjs 52810 <tab-id> https://fangye-win11-office.tail6b29a2.ts.net:5100 .workbuddy/tmp/tb321fu-crowd-traversal light 1000 35
+Remove-Item Env:AETHER_CROWD_TRAVERSAL
 Remove-Item Env:AETHER_CROWD_MIN_FPS
 $env:AETHER_CROWD_CHROME_TRACE = '1'
 node tools/verify/tablet-crowd.mjs 52810 <tab-id> https://fangye-win11-office.tail6b29a2.ts.net:5100 .workbuddy/tmp/tb321fu-crowd-1k-trace detail 1000 9

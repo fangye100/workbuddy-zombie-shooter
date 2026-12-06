@@ -29,13 +29,6 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
     const actor = e.actorLib.get(id);
     return { id, path: actor.binding?.path, triangles: actor.indices.length/3, joints: actor.palette.jointCount };
   });
-  const population = perf.configure(count);
-  e.bridge.notifyActorsChanged();
-  const restores = [], stepRows = [], meta = { count, detailed, omitCrowdDraw, allMeshes, vendor, architecture, isFallbackAdapter, population, actorMeshes, seed:k.session.seed,
-    dpr:devicePixelRatio, screen:[screen.width,screen.height], viewport:[innerWidth,innerHeight], fixedStep:r.fixedStep, capacity:r.table.capacity,
-    hiddenHud: ['talent-choices', 'weapon-select', 'weapon-info', 'weapon-upgrade'],
-    rayAndCollisionOwnership: 'moveActor for player/charge; moveNpcs / planar flow / predictive solver; combatStep includes melee LOS; weapon combat includes hit rays' };
-  let step = null, finished = false, tracking = false, playerBefore, counter = 0, captured;
   if(allMeshes){
     const bridge=e.bridge, refresh=bridge.refreshLod, enabled=bridge.lodEnabled;
     k.session.registerResource('tablet-crowd-full-mesh',()=>{bridge.refreshLod=refresh;bridge.lodEnabled=enabled;});
@@ -44,6 +37,15 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
     bridge.refreshLod=function(...args){const changed=refresh.apply(this,args);this.lodEnabled=false;return changed;};
     bridge.lodEnabled=false;
   }
+  // Build the first submitted batches with the same full-mesh policy as all
+  // timed frames. Waiting for the first simulation tick would hide a proxy frame.
+  const population = perf.configure(count);
+  e.bridge.notifyActorsChanged();
+  const restores = [], stepRows = [], meta = { count, detailed, omitCrowdDraw, allMeshes, vendor, architecture, isFallbackAdapter, population, actorMeshes, seed:k.session.seed,
+    dpr:devicePixelRatio, screen:[screen.width,screen.height], viewport:[innerWidth,innerHeight], fixedStep:r.fixedStep, capacity:r.table.capacity,
+    hiddenHud: ['talent-choices', 'weapon-select', 'weapon-info', 'weapon-upgrade'],
+    rayAndCollisionOwnership: 'moveActor for player/charge; moveNpcs / planar flow / predictive solver; combatStep includes melee LOS; weapon combat includes hit rays' };
+  let step = null, finished = false, tracking = false, playerBefore, counter = 0, captured;
   const long = [];
   let observer;
   if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) {
