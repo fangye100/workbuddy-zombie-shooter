@@ -9,6 +9,7 @@ const detailed=mode==='detail', duration=Number(length)*1000, requested=(counts?
 const trace=process.env.AETHER_CROWD_CHROME_TRACE==='1';
 const omitCrowdDraw=process.env.AETHER_CROWD_DIAG_OMIT??'';
 const compareSkin=process.env.AETHER_CROWD_SKIN_PARITY==='1';
+const compareImpact=process.env.AETHER_CROWD_IMPACT_COMPARE==='1';
 const fpsGate=process.env.AETHER_CROWD_MIN_FPS;
 const adb=process.env.AETHER_CROWD_ADB, transport=process.env.AETHER_CROWD_TRANSPORT;
 if (!/^[0-9]+$/.test(port) || !tabId || !directory || !['light','detail'].includes(mode)
@@ -18,7 +19,7 @@ if (!/^[0-9]+$/.test(port) || !tabId || !directory || !['light','detail'].includ
 }
 if(trace && (!detailed || duration>15000 || requested.length!==1)) throw Error('Chrome tracing requires one detail run, up to 15 seconds');
 if(omitCrowdDraw && (!['main','ink','both'].includes(omitCrowdDraw) || !detailed || fpsGate || trace || process.env.AETHER_CROWD_EVIDENCE_SCREENSHOT)) throw Error('Omitting draws is a detailed GPU diagnostic only');
-if(compareSkin && (omitCrowdDraw || trace || fpsGate)) throw Error('Skin parity must run separately from performance gates');
+if((compareSkin||compareImpact) && (omitCrowdDraw || trace || fpsGate || (compareImpact&&(!detailed||compareSkin)))) throw Error('Shader parity must run separately from performance gates');
 if(fpsGate && (detailed || duration<30000 || !Number.isFinite(Number(fpsGate)) || Number(fpsGate)<60
     || requested.some(n=>n!==1000) || process.env.AETHER_CROWD_LEGACY_CAPACITY || process.env.AETHER_CROWD_POSES)) {
   throw Error('FPS gate requires original scene capacity, 1000 NPCs, at least 60 FPS and 30 seconds of light sampling');
@@ -65,7 +66,7 @@ await mkdir(directory,{recursive:true});let token;
 try {
   await c.send('Page.enable');await c.send('Runtime.enable');await c.send('Page.bringToFront');
   // Separate capacity run without any GPU readbacks or deep CPU instrumentation.
-  const paritySetup=compareSkin?`;(()=>{const perf=window.__crowdPerf, proto=GPUDevice.prototype, create=proto.createRenderPipeline;perf.skinDescriptors=new Map();proto.createRenderPipeline=function(d){if(d.label==='dynamic-opaque-skin'||d.label==='dynamic-outline-opaque-skin')perf.skinDescriptors.set(d.label,d);return create.call(this,d);};perf.restores.push(()=>{proto.createRenderPipeline=create;});})()`:'';
+  const paritySetup=(compareSkin||compareImpact)?`;(()=>{const perf=window.__crowdPerf, proto=GPUDevice.prototype, create=proto.createRenderPipeline;perf.skinDescriptors=new Map();proto.createRenderPipeline=function(d){if(d.label==='dynamic-opaque-skin'||d.label==='dynamic-outline-opaque-skin')perf.skinDescriptors.set(d.label,d);return create.call(this,d);};perf.restores.push(()=>{proto.createRenderPipeline=create;});})()`:'';
   token=(await c.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+crowdPerformanceBootstrap.toString()+')('+detailed+','+trace+')'+paritySetup})).identifier;
   const previous=await c.eval('performance.timeOrigin'), v=await c.send('Page.navigate',{url:route.href});if(v.errorText)throw Error(v.errorText);
   await waitForEditorReady(c,{timeout:85000,expectedScene:scene,afterTimeOrigin:previous});
@@ -102,10 +103,10 @@ try {
         actors:stats(f.map(q=>q.actor)),proxy:stats(f.map(q=>q.proxy)),liveActors:stats(f.map(q=>q.liveActor)),liveProxy:stats(f.map(q=>q.liveProxy)),deathTails:stats(f.map(q=>q.dead)),triangles:stats(f.map(q=>q.triangles)),outlinedTriangles:stats(f.map(q=>q.outlinedTriangles)),gpuDropped:d.sample.droppedGpu,
         omittedTriangles:stats(f.map(q=>q.omittedTriangles)),unmatchedGpu, chromeTrace:trace, activeTickRate:(d.sample.tick-d.sample.startTick)/(d.sample.elapsedMs/1000),long:d.long.length,thermal:d.thermal,display:d.display,cdp:d.cdp, nav:d.navigation.crowd};
       await save(id+'-summary',reported);
-      if(compareSkin){
+      if(compareSkin||compareImpact){
         const states=[], shots=[];
         for(const reference of [false,true,false]){
-          states.push(await c.eval('window.__tabletCrowd.referenceSkin('+reference+')'));
+          states.push(await c.eval('window.__tabletCrowd.referenceSkin('+reference+','+JSON.stringify(compareImpact?'impact':'skin')+')'));
           shots.push((await c.send('Page.captureScreenshot',{format:'png',fromSurface:true})).data);
         }
         const names=['optimized','reference','repeat'];
@@ -114,6 +115,15 @@ try {
         const currentErrors={exceptions:c.exceptions.slice(errorsAt[0]),consoleErrors:c.consoleErrors.slice(errorsAt[1])};
         await save(id+'-parity',{same,frozen,states,currentErrors});
         if(!same||!frozen||Object.values(currentErrors).some(a=>a.length))throw Error('Frozen render parity failed; inspect screenshots, draw receipts and GPU errors');
+        if(compareImpact){
+          const paired=[];
+          for(const reference of [true,false,false,true]){
+            const state=await c.eval('window.__tabletCrowd.referenceSkin('+reference+',"impact")');
+            const result=await c.eval('window.__tabletCrowd.frozenGpu(3200)');
+            paired.push({reference,state,...result,total:stats(result.gpu.map(f=>f.totalMs)),scene:stats(result.gpu.map(f=>f.passes.scene))});
+          }
+          await save(id+'-impact-abba',paired);
+        }
       }
       if(process.env.AETHER_CROWD_EVIDENCE_SCREENSHOT){
         const {data}=await c.send('Page.captureScreenshot',{format:'png',fromSurface:true});

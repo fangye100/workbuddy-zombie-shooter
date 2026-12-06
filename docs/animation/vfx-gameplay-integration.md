@@ -73,6 +73,12 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 诊断开关 `AETHER_CROWD_DIAG_OMIT=main|ink|both` 会跳过一部分绘制，禁止与帧率门禁一起使用。单独少画描边／主绘制时，整帧 GPU pass P95 分别是 16.78／11.60 ms；深度和覆盖关系会变，差值不可相加。这两组成绩都不计入验收。两版缓存同姿态顶点的实机试验为 25.23／22.41 ms，没有足够收益，未保留该缓存实现。
 
+原网格索引顺序试验：四轮按原／重排／重排／原运行，均为 1000 个原网格活体、0 代理，主绘制和描边各提交中位数 3,649,800 三角形，三角形身份和绕序保持。GPU pass P95 分别为 21.56／20.45／20.38／21.56 ms；但冻结画面对照中，主绘制重排有 570 个不同像素，最大 RGB 通道差 39；单独重排描边仍有 4 个像素相差 1。没有将索引重排接入正式路径。原始证据在 `.workbuddy/tmp/tb321fu-index-order-abba-r5/` 和 `.workbuddy/tmp/tb321fu-index-order-parity-*/`。
+
+零强度受击分支：强度恰好为零时省去不改变颜色的受击计算；非零继续原有颜色算法。1000 个原网格活体的冻结 tick 426、同相机同画布，原／优化 GPU pass P95 分别是 21.17／20.97 ms，两次重复一致；优化／参考／优化 PNG 字节一致，实际使用相应管线并无 WebGPU 验证错误。对照测的是冻结场景 GPU 耗时，不能替代正式持续帧率。复跑用 `AETHER_CROWD_IMPACT_COMPARE=1` 配合 `detail`；原始证据在 `.workbuddy/tmp/tb321fu-impact-branch-abba/`。
+
+加上该分支后的 90 Hz、35 秒正式门禁返回失败：平均 38.93 FPS，各 5 秒窗口 38.2–39.8 FPS，最后 5 秒 38.4 FPS，rAF P95 55.6 ms；还观测到最多 1 个原有远距代理。Stop 资源 99/99 释放，平板刷新率已恢复原设置。见 `.workbuddy/tmp/tb321fu-impact-90-gated/`。
+
 ~~~powershell
 # 先设置 AETHER_CROWD_ADB（adb.exe 绝对路径）及 AETHER_CROWD_TRANSPORT（当前 adb transport ID）
 $env:AETHER_CROWD_MIN_FPS = '60'

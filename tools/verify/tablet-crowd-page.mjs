@@ -139,7 +139,7 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         navigation:nav.snapshot(), diagnostics:k.runtimeDiagnostics, fracture:k.fractureVfxError, fullscreen:document.fullscreenElement?.id};
       finished=true; return captured;
     },
-    async referenceSkin(useReference){
+    async referenceSkin(useReference, reference = 'skin'){
       if(!finished || !k.isPaused) throw Error('Freeze the sample before comparing pixels');
       if(!baselinePipelines){
         const keys=['opaqueSkinPipeline','opaqueSkinOutlinePipeline'];
@@ -150,7 +150,9 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         for(const label of ['dynamic-opaque-skin','dynamic-outline-opaque-skin']){
           const d=perf.skinDescriptors?.get(label);
           if(!d) throw Error('No original skin pipeline descriptor: '+label);
-          replacements.push(create.call(device,{...d,label:label+'-reference',vertex:{...d.vertex,constants:{...d.vertex.constants,directBakedSkin:0}}}));
+          replacements.push(create.call(device,{...d,label:label+'-reference',
+            vertex:reference==='skin'?{...d.vertex,constants:{...d.vertex.constants,directBakedSkin:0}}:d.vertex,
+            fragment:reference==='impact'&&d.fragment.entryPoint==='fs_main'?{...d.fragment,constants:{...d.fragment.constants,skipInactiveImpact:0}}:d.fragment}));
         }
         const set=values=>keys.forEach((key,i)=>{core[key]=values[i];});
         baselinePipelines={set, current, replacements, restore:()=>set(current)};
@@ -191,6 +193,16 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
       }
       if(error || submittedFrames===0 || observed.some(n=>n===0) || completePoses===0) throw Error(error?.message??'No reference skin draw reached the frame queue');
       return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses}};
+    },
+    async frozenGpu(ms) {
+      if(!finished || !k.isPaused || !baselinePipelines)throw Error('Freeze and select a comparison pipeline first');
+      perf.begin();
+      await new Promise(resolve=>setTimeout(resolve,ms));
+      perf.end();
+      await device.queue.onSubmittedWorkDone();
+      const {gpu,errors,droppedGpu}=perf.snapshot();
+      if(!gpu.length || errors.length)throw Error('Frozen GPU sample failed');
+      return {gpu,errors,droppedGpu};
     },
   };
   return meta;

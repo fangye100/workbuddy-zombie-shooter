@@ -114,6 +114,7 @@ const OUTLINE_REF_DIST : f32 = 6.0;
 // Selected only for actor batches with skinned instances and no rigid alpha.
 override opaqueActor : bool = false;
 override directBakedSkin : bool = true;
+override skipInactiveImpact : bool = true;
 
 fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
   if (i.blend.x <= 0.0) { return snapshots[u32(i.blend.y) + joint]; }
@@ -317,7 +318,9 @@ fn fs_main(in : VSOut) -> FragOut {
 
   var color = keyTerm + fillTerm + ambTerm + pointTerm + rimTermColor;
   color=burnSurface(color,N,V,in.local,in.effects.y);
-  color=impactSurface(color,N,V,in.local,in.effects.x);
+  if (!skipInactiveImpact || in.effects.x != 0.0) {
+    color=impactSurface(color,N,V,in.local,in.effects.x);
+  }
   color = applyFog(color, in.worldPos);
 
   // Share the comic halftone pass with the street, at half strength for silhouette
