@@ -2,6 +2,7 @@ import { Cdp, waitForEditorReady } from './editor-smoke-lib.mjs';
 import { crowdPerformanceBootstrap, installCrowdPerformance, prepareCrowdCapacity, configureCrowdPopulation, driveCrowdGameplay } from './crowd-performance-page.mjs';
 import { prepareTabletCrowd } from './tablet-crowd-page.mjs';
 import { evaluateFloor2Traversal, installFloor2CrowdTraversal } from './floor2-crowd-traversal.mjs';
+import { crowdCanvasCadence } from './crowd-canvas-cadence.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
@@ -73,12 +74,12 @@ async function stopTrace() {
 }
 const thermal=()=>android('dumpsys','thermalservice').split(String.fromCharCode(10)).map(s=>s.trim()).filter(s=>s.startsWith('Thermal Status')||s.startsWith('Temperature{')&&(s.includes('mName=battery')||s.includes('mName=skin')));
 const stats=values=>{const s=values.filter(Number.isFinite).sort((a,b)=>a-b),n=s.length;const q=p=>s[Math.ceil(p*n)-1];if(!n)return null;return {n,mean:s.reduce((a,b)=>a+b,0)/n,p50:q(.5),p95:q(.95),p99:q(.99),max:s.at(-1),gt25:s.filter(x=>x>25).length,ge50:s.filter(x=>x>=49.95).length};};
-await mkdir(directory,{recursive:true});let token;
+await mkdir(directory,{recursive:true});let token, runError;
 try {
   await c.send('Page.enable');await c.send('Runtime.enable');await c.send('Page.bringToFront');
   // Separate capacity run without any GPU readbacks or deep CPU instrumentation.
   const paritySetup=comparison?`;(()=>{const perf=window.__crowdPerf, proto=GPUDevice.prototype, create=proto.createRenderPipeline;perf.skinDescriptors=new Map();proto.createRenderPipeline=function(d){if(d.label==='dynamic-opaque-skin'||d.label==='dynamic-outline-opaque-skin')perf.skinDescriptors.set(d.label,d);return create.call(this,d);};perf.restores.push(()=>{proto.createRenderPipeline=create;});})()`:'';
-  token=(await c.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+crowdPerformanceBootstrap.toString()+')('+detailed+','+trace+')'+paritySetup})).identifier;
+  token=(await c.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+crowdPerformanceBootstrap.toString()+')('+detailed+','+trace+','+Boolean(fpsGate)+')'+paritySetup})).identifier;
   const previous=await c.eval('performance.timeOrigin'), v=await c.send('Page.navigate',{url:route.href});if(v.errorText)throw Error(v.errorText);
   await waitForEditorReady(c,{timeout:85000,expectedScene:scene,afterTimeOrigin:previous});
   await code(installCrowdPerformance);
@@ -88,7 +89,7 @@ try {
   if(full.exceptionDetails)throw Error(JSON.stringify(full.exceptionDetails));
   for(const [i,count] of requested.entries()) {
     const id=String(i+1).padStart(2,'0')+'-'+count, errorsAt=[c.exceptions.length,c.consoleErrors.length];
-    let gate;
+    let gate, captureError;
     try {
       const t0=thermal(), displayStart=display();
       if(process.env.AETHER_CROWD_LEGACY_CAPACITY)await code(prepareCrowdCapacity,count);
@@ -203,20 +204,38 @@ try {
       // not evidence of traversal while fighting through the warehouse.
       if(fpsGate) {
         const threshold=Number(fpsGate);
+        const canvas=crowdCanvasCadence(f);
+        const canvasPassed=!canvas.invalid&&!canvas.missing&&!canvas.duplicate&&canvas.spanMs>=duration-100&&canvas.fps!==null&&
+          canvas.fps>=threshold&&canvas.slowestWindowFps!==null&&canvas.slowestWindowFps>=threshold;
         const passed=d.fracture===null && (!traversal||movement.passed) && movingWindows.length>0 && d.sample.elapsedMs>=duration && sampledSpanMs>=duration-100
-          && fullGeometry
+          && fullGeometry && canvasPassed
           && reported.fps>=threshold && finalWindowFps>=threshold && movingWindows.every(fps=>fps>=threshold)
           && (!openArena||worstWindow!==null&&worstWindow.fps>=threshold);
         const fracturePreloadError=d.fracture===null||typeof d.fracture==='string'&&d.fracture.trim()?d.fracture:'碎裂组合预载诊断缺失或格式非法';
-        gate={passed,threshold,elapsedMs:d.sample.elapsedMs,sampledSpanMs,finalWindowFps,movingWindows,worstWindow,fracturePreloadError,fullGeometry,movement};
+        gate={passed,threshold,elapsedMs:d.sample.elapsedMs,sampledSpanMs,finalWindowFps,movingWindows,worstWindow,fracturePreloadError,fullGeometry,movement,canvas,canvasPassed};
       }
-    } finally {
-      const done=await c.eval('(async()=>{const e=window.__editor,k=e.playCtl;if(k.isPlaying)document.getElementById("btn-stop").click();await e.renderer.device.queue.onSubmittedWorkDone();return {state:k.state,ledger:k.ledger,hook:!!window.__tabletCrowd,clearView:!!document.getElementById("tablet-crowd-clear-view")};})()');
-      await save(id+'-cleanup',done);if(done.state!=='stopped'||done.ledger.pending||done.ledger.disposed!==done.ledger.registered||done.hook||done.clearView)throw Error('cleanup not complete');
+    } catch(error) { captureError=error; throw error; }
+    finally {
+      try {
+        const done=await c.eval('(async()=>{const e=window.__editor,k=e.playCtl;if(k.isPlaying)document.getElementById("btn-stop").click();await e.renderer.device.queue.onSubmittedWorkDone();return {state:k.state,ledger:k.ledger,hook:!!window.__tabletCrowd,clearView:!!document.getElementById("tablet-crowd-clear-view")};})()');
+        await save(id+'-cleanup',done);if(done.state!=='stopped'||done.ledger.pending||done.ledger.disposed!==done.ledger.registered||done.hook||done.clearView)throw Error('cleanup not complete');
+      } catch(error) {
+        if(captureError)throw new AggregateError([captureError,error],id+' capture and Stop failed');
+        throw error;
+      }
     }
     if(gate){await save(id+'-gate',gate);if(!gate.passed)throw Error(id+' FPS/full-mesh gate failed');}
     await delay(1700);
   }
-}finally{
-  try { if(token)await c.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:token}); await c.eval('(async()=>{await window.__crowdPerf?.dispose?.();if(document.fullscreenElement?.id==="center")await document.exitFullscreen()})()'); }finally{ws.close()}
+}catch(error){runError=error;throw error;}
+finally{
+  const errors=[];
+  try { if(token)await c.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:token}); }catch(error){errors.push(error);}
+  try { await c.eval('window.__crowdPerf?.dispose?.()'); }catch(error){errors.push(error);}
+  try { await c.eval('document.fullscreenElement?.id==="center" ? document.exitFullscreen() : undefined'); }catch(error){errors.push(error);}
+  finally{ws.close()}
+  if(errors.length){
+    if(runError)errors.unshift(runError);
+    throw errors.length===1?errors[0]:new AggregateError(errors,'Tablet crowd verification or cleanup failed');
+  }
 }

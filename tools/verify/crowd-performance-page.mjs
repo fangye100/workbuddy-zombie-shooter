@@ -3,8 +3,20 @@
  * Never import this in the product. GPU timings are timestamp-query pass durations,
  * not queue completion latency. CPU samples exclude profiling serialization.
  */
-export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false) {
+export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, recordCanvasSubmissions = false) {
   const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0, trace };
+  // Available before any hooks are installed, including when editor boot fails.
+  perf.dispose = async () => {
+    perf.active = false;
+    const errors = [];
+    try { await perf.waitForIdle?.(); } catch (error) { errors.push(error); }
+    for (const pool of [...perf.pools]) try { pool.release(); } catch (error) { errors.push(error); }
+    for (const restore of perf.restores.reverse()) try { restore(); } catch (error) { errors.push(error); }
+    try { perf.restoreSession?.(); } catch (error) { errors.push(error); }
+    delete window.__crowdPerf;
+    if (errors.length === 1) throw errors[0];
+    if (errors.length) throw new AggregateError(errors, 'Crowd probe cleanup failed');
+  };
   const raf = window.requestAnimationFrame, clocks = new WeakMap();
   let nextFrameId = 0;
   window.requestAnimationFrame = function (callback) {
@@ -23,6 +35,59 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false) {
     });
   };
   perf.restores.push(() => { window.requestAnimationFrame = raf; });
+  if (recordCanvasSubmissions) {
+    const textures = new WeakMap(), views = new WeakMap(), commands = new WeakMap();
+    const get = GPUCanvasContext.prototype.getCurrentTexture, view = GPUTexture.prototype.createView;
+    const create = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit;
+    const activeCore = () => perf.active && perf.inMainDraw && perf.current ? window.__editor?.renderer.core : undefined;
+    GPUCanvasContext.prototype.getCurrentTexture = function () {
+      const texture = get.call(this);
+      if (activeCore()?.ctx === this) textures.set(texture, perf.current);
+      return texture;
+    };
+    GPUTexture.prototype.createView = function (...args) {
+      const result = view.apply(this, args);
+      if (perf.current && textures.get(this) === perf.current) views.set(result, perf.current);
+      return result;
+    };
+    GPUDevice.prototype.createCommandEncoder = function (desc) {
+      const encoder = create.call(this, desc), core = activeCore();
+      if (core?.device !== this || desc?.label !== 'frame') return encoder;
+      const frame = perf.current, begin = encoder.beginRenderPass.bind(encoder), finish = encoder.finish.bind(encoder);
+      let scene = false, post = false;
+      encoder.beginRenderPass = desc => {
+        const pass = begin(desc);
+        if (desc.label === 'scene' && desc.depthStencilAttachment?.view === core.sceneDepth.view) scene = true;
+        if (scene && desc.label === 'post' && views.get(desc.colorAttachments[0]?.view) === frame) {
+          const draw = pass.draw.bind(pass), end = pass.end.bind(pass);
+          let drew = false;
+          pass.draw = (...args) => { draw(...args); if (args[0] >= 3 && (args[1] ?? 1) > 0) drew = true; };
+          pass.end = () => { end(); post = drew; };
+        }
+        return pass;
+      };
+      encoder.finish = desc => {
+        const command = finish(desc);
+        if (post) commands.set(command, frame);
+        return command;
+      };
+      return encoder;
+    };
+    GPUQueue.prototype.submit = function (buffers) {
+      if (activeCore()?.device.queue !== this) return submit.call(this, buffers);
+      const list = [...buffers];
+      const result = submit.call(this, list);
+      for (const command of list) if (commands.get(command) === perf.current) {
+        perf.current.canvasGpuSubmissions = (perf.current.canvasGpuSubmissions ?? 0) + 1;
+        perf.current.canvasSubmittedAt = performance.now();
+      }
+      return result;
+    };
+    perf.restores.push(() => {
+      GPUCanvasContext.prototype.getCurrentTexture = get; GPUTexture.prototype.createView = view;
+      GPUDevice.prototype.createCommandEncoder = create; GPUQueue.prototype.submit = submit;
+    });
+  }
   if (!gpuTimestamps) return;
   const encoders = new WeakMap(), commands = new WeakMap();
   const create = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit;
@@ -85,6 +150,12 @@ export function installCrowdPerformance() {
   if (!perf || !editor) throw new Error('Bootstrap/editor unavailable');
   if (perf.installed) return;
   perf.installed = true;
+  perf.waitForIdle = () => editor.renderer.device.queue.onSubmittedWorkDone();
+  perf.restoreSession = () => {
+    if (!perf.originalPlaySession) return;
+    if (editor.playCtl.state !== 'stopped') throw new Error('Stop Play before restoring the test session');
+    editor.playCtl.session = perf.originalPlaySession;
+  };
   const wrap = (owner, method, name, mainDraw = false) => {
     const original = owner[method];
     owner[method] = function (...args) {
@@ -121,15 +192,6 @@ export function installCrowdPerformance() {
         transitionCount: Array.from({ length: b.count }, (_, i) => b.instances[i * editor.bridge.instanceStride + 16]).filter(w => w < 1).length,
         snapshotBytes: b.poseTransitions?.data.byteLength ?? 0 })),
       heap: performance.memory ? { used: performance.memory.usedJSHeapSize, total: performance.memory.totalJSHeapSize } : null };
-  };
-  perf.dispose = async () => {
-    perf.active = false;
-    if (perf.originalPlaySession && editor.playCtl.state !== 'stopped') throw new Error('Stop Play before restoring the test session');
-    await editor.renderer.device.queue.onSubmittedWorkDone();
-    for (const pool of [...perf.pools]) pool.release();
-    for (const restore of perf.restores.reverse()) restore();
-    if (perf.originalPlaySession) editor.playCtl.session = perf.originalPlaySession;
-    delete window.__crowdPerf;
   };
 }
 
