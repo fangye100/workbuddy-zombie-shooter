@@ -123,6 +123,55 @@ describe('动态GPU实际上传回执与姿态网格退役',()=>{
     expect(pass.drawIndexedIndirect.mock.calls).toEqual([[args,0],[args,0]]);
     expect(pass.setPipeline.mock.calls).toEqual([[full],[ink]]);
   });
+  it('uses the optional unit-scale path only when all original rows and joints are eligible', async()=>{
+    const {gpu,pass,slot}=host();
+    vi.stubGlobal('GPUBufferUsage',{VERTEX:4});
+    Object.assign(slot.buf,{usage:4});
+    const {rigid: _rigid,...base}=batch('actor:unit');
+    const b={...base,count:2,instances:new Float32Array(40),opaqueSkin:true as const,
+      skin:{joints:new Uint16Array(12),weights:new Float32Array(12)}};
+    for (let o=0; o<40; o+=20) { b.instances.fill(1,o+4,o+7);b.instances[o+15]=28; }
+    const mesh=gpu.dynamicMesh(b);
+    mesh.jointReadLimit=28;
+    const original=gpu.actorAttributePipelines=Object.fromEntries(['full','quiet','ink','whole','wholeQuiet','wholeInk'].map(label=>[label,{label}]));
+    const unit={whole:{label:'unit hit/burn'},wholeQuiet:{label:'unit quiet'},wholeInk:{label:'unit outline'}};
+    const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+    const draw=()=>{
+      pass.setPipeline.mockClear();pass.drawIndexed.mockClear();
+      expect(gpu.encodeDynamic(pass,b,mesh,slot,{},b.count,true)).toBe(2);
+      expect(pass.drawIndexed.mock.calls).toEqual([[3,2,0],[3,2,0]]);
+      return pass.setPipeline.mock.calls;
+    };
+    try{
+      gpu.device.pushErrorScope=vi.fn();
+      gpu.device.popErrorScope=vi.fn().mockResolvedValueOnce({message:'invalid shader module'}).mockResolvedValue(null);
+      gpu.device.createShaderModule=vi.fn(()=>({}));
+      gpu.device.createRenderPipelineAsync=vi.fn(async (p:{label:string})=>{
+        if (p===unit.wholeInk) throw Error('outline failed');
+        return p;
+      });
+      await gpu.prepareUnitActorPipelines(()=>unit);
+      expect(gpu.device.pushErrorScope).toHaveBeenCalledWith('validation');
+      expect(gpu.device.popErrorScope).toHaveBeenCalledOnce();
+      expect(gpu.device.createRenderPipelineAsync).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledOnce();
+      expect(draw()).toEqual([[original.wholeQuiet],[original.wholeInk]]);
+      await gpu.prepareUnitActorPipelines(()=>unit);
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(draw()).toEqual([[original.wholeQuiet],[original.wholeInk]]);
+      gpu.device.createRenderPipelineAsync=vi.fn(async (p:unknown)=>p);
+      await gpu.prepareUnitActorPipelines(()=>unit);
+      expect(draw()).toEqual([[unit.wholeQuiet],[unit.wholeInk]]);
+      b.instances[39]=2.5;
+      expect(draw()).toEqual([[unit.whole],[unit.wholeInk]]);
+      b.instances[25]=1.1;
+      expect(draw()).toEqual([[original.whole],[original.wholeInk]]);
+      b.instances[25]=1;b.instances[35]=27;
+      expect(draw()).toEqual([[original.whole],[original.wholeInk]]);
+      b.instances[35]=28;b.instances[34]=8;
+      expect(draw()).toEqual([[original.full],[original.ink]]);
+    }finally{warn.mockRestore();vi.unstubAllGlobals();}
+  });
   it('validates isolated snapshot draws, holds their slots over palette replacement, and releases the shared texture once',async()=>{
     const {core,gpu,pass,draw}=host();
     const proto = RendererCore.prototype as unknown as Record<string, (...args: any[]) => any>;

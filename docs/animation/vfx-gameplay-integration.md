@@ -304,6 +304,27 @@ CPU 调度对照：保持先提交画面和同 tick 叠层，试验把之后的�
 
 本机复跑这些诊断用 `.workbuddy/tmp/crowd-slack-cpu-20261206-b/run-open-candidate.ps1`，将脚本内的 transport、转发端口和专用标签替换为当次核实值。拆批设 `AETHER_QUIET_RUNS_MODE=A/B`，选择 `quiet-live-v4-probe.mjs`、`-Kind light -Hz 90 -Seconds 90`；调度设 `AETHER_PAINT_FIRST_MODE=A/B` 并换为 `paint-first-v4-probe.mjs`，其余相同。降频轮选择 `hardware-frequencies-v4-probe.mjs`、`-Kind detail -Hz 90 -Seconds 90`。用 `summarize-series-present.py` 复算 Android 真实呈现，用 `summarize-hardware-frequencies-v4.py` 读取频率；两者通过 `uv run --no-project --offline --with perfetto python <脚本> <证据目录>` 读取原始 trace。
 
+#### V4 热态单位缩放蒙皮
+
+在 `dd04bfae2a2365729167c67f99844186de127da9` 线上，继续测同一设备和正式开阔场。候选在未混合的骨骼姿态中保持四项 FP32 矩阵运算及原权重累加次序，以 `select` 让权重为零的结果保持为零；实例缩放逐行精确为 1 时，去掉恒等位置缩放和法线逆缩放。混合姿态、材质、原索引顺序和主面／描边两遍不变。固定 tick 303／600 的硬件对照均为原活体三角形 3,758,400／遍，四路回读（最终颜色、HDR、AUX、深度）逐位一致，刻意改色／改采样反例可检出，tick 600 的注入受击及燃烧同样逐位一致。GPU pass 合计 P95 为 14.16→13.37 ms 和 12.39→11.80 ms。原始数据见 `.workbuddy/tmp/tb321fu-v4-predicated-unit-planes-034554/`。
+
+正常战斗的 90 秒细分诊断见下表。四轮都是同一条路径，1000–1023 个活体、两遍各 ≥3,675,000 个活体三角形，Stop 28/28；B 两轮每帧都真实绑定新路径的四个主面和四个描边。前两轮起始温度与 CPU 上限不同；热态两轮均到过 720 MHz，后 15 秒 CPU 簇上限相同。此处以系统呈现为准，诊断跑测不算轻量验收。
+
+| 90 秒跑测 | Android 平均／最慢滑动 5 秒 | 全程 GPU P95 | 末 15 秒 GPU P95 | GPU 频率记录 |
+|---|---:|---:|---:|---|
+| 原 A1 | 64.28／60.2 FPS | 13.83 ms | 14.09 ms | 903 MHz |
+| 候选 B1 | 67.92／63.8 FPS | 13.04 ms | 13.30 ms | 此轮无频率变化事件，不能认定频率 |
+| 原 A2 | 54.86／49.6 FPS | 17.04 ms | 17.37 ms | 21.2 秒起 720 MHz |
+| 候选 B2 | 58.21／50.8 FPS | 16.12 ms | 16.38 ms | 25.9 秒起 720 MHz |
+
+诊断目录为 `.workbuddy/tmp/tb321fu-open-v4-predicated-live-{A1-034925,B1-034729,A2-035324,B2-035121}/`。两个偏热样本中，尾段 GPU 省约 0.98 ms，CPU 主回调 P95 分别约 22.4／21.3 ms；候选未达到 60 FPS 底线。接入现有 `RendererCore` 只增加 Adreno 7xx 三个可选管线和随网格缓存的关节索引上界，不另建实例缓存或上传。三条管线均创建成功才启用，零权重关节也必须在每个实例的调色板行内，完整、直接且单位缩放的实例才准入；有部位遮罩、刚体、非单位缩放、间接绘制或创建失败均保留原管线。
+
+正式代码两轮 90 秒轻量跑测没有注入 shader。B1 Android 呈现平均 67.87 FPS、最慢滑动 5 秒 63.6 FPS，浏览器门禁退出 0；B2 平均 58.98 FPS、最慢 51.4 FPS，退出 1。B2 起止皮温 50.14→52.28°C。两轮分别在 6,163／5,341 个浏览器帧真实绑定四批新主面和四批新描边，无代理、无回退、无组合预载错误，逐帧原面数和路线通过、Stop 24/24。轻量轮未采集频率，不混作严格 720 MHz 对照；热态下仍未守住 60 FPS，也未接近 90 FPS。原始证据和截图见 `.workbuddy/tmp/tb321fu-open-v4-predicated-production-{B1-035751,B2-040054}/`。正式管线同帧 A/B（A 只禁用可选管线）也通过四路回读、注入动效和反例，Stop 26/26，见 `.workbuddy/tmp/tb321fu-v4-predicated-production-planes-035954/`。本次渲染 owner 测试 170 项、`typecheck` 和 `architecture:check` 均退出 0。
+
+独立审核发现可选模块在创建阶段报错时会触发全局错误处理；现在在同一同步段内用 WebGPU validation scope 捕获，失败时不尝试建三条可选管线。TB321FU 真实注入非法 WGSL 的 14 秒负对照（`.workbuddy/tmp/tb321fu-open-v4-predicated-production-failure2-040645/`）：956 帧均走原主面和描边（共 7,648 次），原网格与路线收据保持，无未捕获错误，Stop 28/28，退出 0，独立只读复审确认修正。另以构建后字符串校验原两份 WGSL 与基线逐字节相同，可选 WGSL 与硬件对照原型相同。渲染和角色桥共 208 项回归通过；现有未提交的知识目录变更校验仍报既有错误，单独以提交内目录验证为通过。
+
+修正验证作用域后，正常路径再跑 35 秒，Android 呈现平均 68.47 FPS、最慢 63.6 FPS；2,450 帧全部命中正式新管线，逐帧几何通过、Stop 24/24、退出 0。见 `.workbuddy/tmp/tb321fu-open-v4-predicated-production-scoped-040722/`。不以本轮短跑替代长跑热态门禁。
+
 ### 直接测试酸液：第二层首房第二波
 
 1. 打开上表第二层，Play 后按 **7** 换榴弹发射器，鼠标朝向追来的密集敌人，按住 J 或左键开火。用 WASD 在最初的大块道路内绕行；不要站桩等扑跃者贴身。可沿路面上侧向右、右侧向下、下侧向左循环，避免卡在路边掩体。

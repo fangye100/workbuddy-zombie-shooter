@@ -27,7 +27,7 @@ import {SURFACE_EFFECTS_WGSL} from './surface-effects.wgsl';
  *
  * 实例数组由 CPU 端按 `DYNAMIC_INSTANCE_FLOATS` 打包（见 renderer-core.ts）。
  */
-function dynamicShader(instanceAttributes: boolean): string {
+function dynamicShader(instanceAttributes: boolean, predicatedUnitSkin = false): string {
 const instanceInputs = instanceAttributes ? `  @location(8) rowPosYaw : vec4f,
   @location(9) rowScale : vec4f,
   @location(10) rowColor : vec4f,
@@ -35,6 +35,10 @@ const instanceInputs = instanceAttributes ? `  @location(8) rowPosYaw : vec4f,
   @location(12) rowBlend : vec4f,
 ` : '';
 const instanceRow = instanceAttributes ? 'DInst(rowPosYaw, rowScale, rowColor, rowAnim, rowBlend)' : 'inst[ii]';
+// Only the validated unit-scale path reads all four joints, including zero-weight lanes.
+const directWeights = [...'xyzw'].map(lane => predicatedUnitSkin
+  ? '    { let m = palette[base+joints.'+lane+']; a.position += select(vec3f(0.0), w.'+lane+'*(m*point).xyz, w.'+lane+' > 0.0); a.direction += select(vec3f(0.0), w.'+lane+'*(m*vector).xyz, w.'+lane+' > 0.0); }'
+  : '    if (w.'+lane+' > 0.0) { let m = palette[base+joints.'+lane+']; a.position += w.'+lane+'*(m*point).xyz; a.direction += w.'+lane+'*(m*vector).xyz; }').join('\n');
 return /* wgsl */ `
 ${COMMON_WGSL}
 ${SURFACE_EFFECTS_WGSL}
@@ -163,7 +167,7 @@ fn rigidDir(ii : u32, n : vec3f) -> vec3f {
 
 /** 绕 Y 轴旋转（yaw），再平移到实例位置。动态实体不俯仰不翻滚 */
 fn place(i : DInst, p : vec3f, c : f32, s : f32) -> vec3f {
-  let scaled = p * i.scale.xyz;
+  let scaled = ${predicatedUnitSkin ? 'p' : 'p * i.scale.xyz'};
   let rotated = vec3f(scaled.x * c + scaled.z * s, scaled.y, -scaled.x * s + scaled.z * c);
   return i.posYaw.xyz + rotated;
 }
@@ -185,10 +189,7 @@ fn skinFrame(i : DInst, p : vec3f, d : vec3f, joints : vec4u, w : vec4f) -> Skin
     let point = vec4f(p, 1.0);
     let vector = vec4f(d, 0.0);
     var a = SkinFrame(vec3f(0.0), vec3f(0.0));
-    if (w.x > 0.0) { let m = palette[base+joints.x]; a.position += w.x*(m*point).xyz; a.direction += w.x*(m*vector).xyz; }
-    if (w.y > 0.0) { let m = palette[base+joints.y]; a.position += w.y*(m*point).xyz; a.direction += w.y*(m*vector).xyz; }
-    if (w.z > 0.0) { let m = palette[base+joints.z]; a.position += w.z*(m*point).xyz; a.direction += w.z*(m*vector).xyz; }
-    if (w.w > 0.0) { let m = palette[base+joints.w]; a.position += w.w*(m*point).xyz; a.direction += w.w*(m*vector).xyz; }
+${directWeights}
     return a;
   }
   var acc = SkinFrame(vec3f(0.0), vec3f(0.0));
@@ -210,7 +211,7 @@ fn toWorld(ii : u32, i : DInst, skin : SkinFrame) -> DynamicWorldVertex {
   }
   let c = cos(i.posYaw.w);
   let s = sin(i.posYaw.w);
-  let n = normalize(skin.direction / max(vec3f(1e-4), abs(i.scale.xyz)));
+  let n = normalize(${predicatedUnitSkin ? 'skin.direction' : 'skin.direction / max(vec3f(1e-4), abs(i.scale.xyz))'});
   let yawN = normalize(vec3f(n.x * c + n.z * s, n.y, -n.x * s + n.z * c));
   return DynamicWorldVertex(place(i, skin.position, c, s), yawN, 1.0);
 }
@@ -362,3 +363,4 @@ fn fs_outline(in : VSOut) -> FragOut {
 
 export const DYNAMIC_WGSL = dynamicShader(false);
 export const DYNAMIC_INSTANCE_ATTRIBUTES_WGSL = dynamicShader(true);
+export const DYNAMIC_PREDICATED_UNIT_WGSL = dynamicShader(true, true);
