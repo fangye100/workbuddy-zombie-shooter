@@ -154,6 +154,8 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         const current=keys.map(key=>core[key]);
         const surface=core.actorSurfacePipeline;
         const parts=core.canDrawWholeActor;
+        const attributes=core.actorAttributePipelines;
+        if(reference==='attributes'&&!attributes)throw Error('No formal instance attributes pipelines');
         const replacements=[];
         const create=device.createRenderPipeline;
         // The diagnostic installs this descriptor recorder before page boot.
@@ -168,19 +170,22 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
               :reference==='impact'&&d.fragment.entryPoint==='fs_main'?{...d.fragment,constants:{...d.fragment.constants,skipInactiveImpact:0}}:d.fragment}));
         }
         const set=values=>keys.forEach((key,i)=>{core[key]=values[i];});
-        baselinePipelines={set,current,replacements,reference,surface,parts,restore:()=>{set(current);core.actorSurfacePipeline=surface;core.canDrawWholeActor=parts;}};
+        baselinePipelines={set,current,replacements,reference,surface,parts,attributes,restore:()=>{set(current);core.actorSurfacePipeline=surface;core.canDrawWholeActor=parts;core.actorAttributePipelines=attributes;}};
       }
       if(baselinePipelines.reference!==reference)throw Error('Mixed shader comparisons in one Play session');
-      const expected=useReference?baselinePipelines.replacements:baselinePipelines.current;
+      const expected=useReference&&reference!=='attributes'?baselinePipelines.replacements:baselinePipelines.current;
       baselinePipelines.set(expected);
       baselinePipelines.selected=expected;
+      const attributes=reference==='attributes'&&!useReference?baselinePipelines.attributes:undefined;
+      baselinePipelines.selectedAttributes=attributes;
+      core.actorAttributePipelines=attributes;
       const surface=baselinePipelines.surface;
       const quiet=core.opaqueSkinQuietPipeline;
-      const whole=reference==='whole'&&!useReference;
-      const useQuiet=reference==='whole'||reference==='quiet'&&!useReference;
+      const whole=reference==='attributes'||reference==='whole'&&!useReference;
+      const useQuiet=reference==='attributes'||reference==='whole'||reference==='quiet'&&!useReference;
       core.canDrawWholeActor=whole?baselinePipelines.parts:()=>false;
       core.actorSurfacePipeline=useQuiet?surface:function(){return this.opaqueSkinPipeline;};
-      const observed=[0,0];let completePoses=0,submittedFrames=0,activeImpact=0,inactiveImpact=0,copiedDraws,quietDraws=0,fullSurfaceDraws=0,copiedQuiet,wholeDraws=0,copiedWhole;
+      const observed=[0,0];let completePoses=0,submittedFrames=0,activeImpact=0,inactiveImpact=0,copiedDraws,quietDraws=0,fullSurfaceDraws=0,copiedQuiet,wholeDraws=0,copiedWhole,attributeDraws=0,copiedAttributes;
       const frame=core.drawFrame, encode=core.encodeDynamic;
       const upload=core.uploadDynamicInstances;
       if(testActive)core.uploadDynamicInstances=function(b,slot,n){
@@ -188,9 +193,9 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         const rows=b.instances.slice();rows[18]=0.8;rows[19]=2.5;
         return upload.call(this,{...b,instances:rows},slot,n);
       };
-      if(testActive&&useQuiet)core.actorSurfacePipeline=function(instances,n){
+      if(testActive&&useQuiet)core.actorSurfacePipeline=function(instances,n,whole,attributes){
         const rows=instances.slice();rows[18]=0.8;rows[19]=2.5;
-        return surface.call(this,rows,n);
+        return surface.call(this,rows,n,whole,attributes);
       };
       core.encodeDynamic=function(pass,b,...rest){
         if(!b.opaqueSkin || b.rigid || !b.skin) return encode.call(this,pass,b,...rest);
@@ -200,8 +205,11 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         pass.drawIndexed=function(...args){
           const wholeSurface=whole&&(pipeline===core.actorWholePipeline||pipeline===core.actorWholeQuietPipeline);
           if(wholeSurface)wholeDraws++;
-          const at=(pipeline===quiet&&useQuiet)||wholeSurface?0
-            :whole&&pipeline===core.actorWholeOutlinePipeline?1:expected.indexOf(pipeline);
+          const attributeMain=attributes&&[attributes.full,attributes.quiet,attributes.whole,attributes.wholeQuiet].includes(pipeline);
+          const attributeInk=attributes&&[attributes.ink,attributes.wholeInk].includes(pipeline);
+          if(attributeMain||attributeInk)attributeDraws++;
+          const at=attributeMain||(pipeline===quiet&&useQuiet)||wholeSurface?0
+            :attributeInk||whole&&pipeline===core.actorWholeOutlinePipeline?1:expected.indexOf(pipeline);
           if(at>=0){observed[at]++;indexed=true;if(at===0){if(pipeline===quiet)quietDraws++;else fullSurfaceDraws++;}}
           return draw.apply(this,args);
         };
@@ -216,9 +224,9 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         }
       };
       core.drawFrame=function(...args){
-        const before=observed.slice(), oldQuiet=quietDraws,oldWhole=wholeDraws,out=frame.apply(this,args);
+        const before=observed.slice(), oldQuiet=quietDraws,oldWhole=wholeDraws,oldAttributes=attributeDraws,out=frame.apply(this,args);
         if(observed[0]>before[0])submittedFrames++;
-        if(copyFrame && perf.current?.frameId===copyFrame){copiedDraws=observed.map((n,i)=>n-before[i]);copiedQuiet=quietDraws-oldQuiet;copiedWhole=wholeDraws-oldWhole;}
+        if(copyFrame && perf.current?.frameId===copyFrame){copiedDraws=observed.map((n,i)=>n-before[i]);copiedQuiet=quietDraws-oldQuiet;copiedWhole=wholeDraws-oldWhole;copiedAttributes=attributeDraws-oldAttributes;}
         return out;
       };
       const width=core.width,height=core.height,bytesPerRow=Math.ceil(width*4/256)*256;
@@ -267,26 +275,52 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         error=await device.popErrorScope();
       }
       if(error || submittedFrames===0 || observed.some(n=>n===0) || completePoses===0) throw Error(error?.message??'No reference skin draw reached the frame queue');
-      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses,activeImpact,inactiveImpact,copyFrame,copiedDraws,quietDraws,fullSurfaceDraws,copiedQuiet,wholeDraws,copiedWhole},hash};
+      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses,activeImpact,inactiveImpact,copyFrame,copiedDraws,quietDraws,fullSurfaceDraws,copiedQuiet,wholeDraws,copiedWhole,copiedAttributes},hash};
     },
     async frozenGpu(ms) {
       if(!finished || !k.isPaused || !baselinePipelines)throw Error('Freeze and select a comparison pipeline first');
-      const expected=baselinePipelines.selected;
+      const expected=baselinePipelines.selected, attributes=baselinePipelines.selectedAttributes;
+      const attributeMode=baselinePipelines.reference==='attributes';
+      const allowed=baselinePipelines.attributes;
+      const attrMain=[allowed?.full,allowed?.quiet,allowed?.whole,allowed?.wholeQuiet].filter(Boolean);
+      const attrInk=[allowed?.ink,allowed?.wholeInk].filter(Boolean);
+      const oldMain=[core.opaqueSkinPipeline,core.opaqueSkinQuietPipeline,core.actorWholePipeline,core.actorWholeQuietPipeline];
+      const oldInk=[core.opaqueSkinOutlinePipeline,core.actorWholeOutlinePipeline];
+      let activeMain=0,activeInk=0,storageMain=0,storageInk=0,unknown=0;
+      const encode=core.encodeDynamic;
+      if(attributeMode)core.encodeDynamic=function(pass,b,...rest){
+        if(!perf.active||!perf.current||!b.opaqueSkin||!b.skin||b.rigid||!b.meshId.startsWith('actor:'))return encode.call(this,pass,b,...rest);
+        const set=pass.setPipeline, indexed=pass.drawIndexed;
+        let pipeline,draw=0;
+        pass.setPipeline=function(p){pipeline=p;return set.call(this,p);};
+        pass.drawIndexed=function(...args){
+          if(draw++===0){if(attrMain.includes(pipeline))activeMain++;else if(oldMain.includes(pipeline))storageMain++;else unknown++;}
+          else {if(attrInk.includes(pipeline))activeInk++;else if(oldInk.includes(pipeline))storageInk++;else unknown++;}
+          return indexed.apply(this,args);
+        };
+        try{return encode.call(this,pass,b,...rest);}
+        finally{pass.setPipeline=set;pass.drawIndexed=indexed;}
+      };
       const frame=core.drawFrame;
       core.drawFrame=function(...args){
-        if(perf.active && perf.current)perf.current.comparePipelines=core.opaqueSkinPipeline===expected[0]&&core.opaqueSkinOutlinePipeline===expected[1];
-        return frame.apply(this,args);
+        if(!perf.active||!perf.current)return frame.apply(this,args);
+        const before=[activeMain,activeInk,storageMain,storageInk,unknown];
+        const out=frame.apply(this,args);
+        perf.current.comparePipelines=core.opaqueSkinPipeline===expected[0]&&core.opaqueSkinOutlinePipeline===expected[1]&&(!attributeMode||
+          unknown===before[4]&&(attributes ? activeMain>before[0]&&activeInk>before[1]&&storageMain===before[2]&&storageInk===before[3]
+            : activeMain===before[0]&&activeInk===before[1]&&storageMain>before[2]&&storageInk>before[3]));
+        return out;
       };
       perf.begin();
       try {await new Promise(resolve=>setTimeout(resolve,ms));}
-      finally {perf.end();core.drawFrame=frame;}
+      finally {perf.end();core.drawFrame=frame;core.encodeDynamic=encode;}
       await device.queue.onSubmittedWorkDone();
       const {gpu,frames,errors,droppedGpu}=perf.snapshot();
       const ids=new Set(frames.map(f=>f.frameId));
       if(gpu.length<30 || errors.length || droppedGpu>0 || new Set(gpu.map(g=>g.frameId)).size!==gpu.length
         || frames.some(f=>f.tick!==k.tick || !f.visible || !f.focused || !f.comparePipelines) || gpu.length+1<frames.length
         || gpu.some(g=>!ids.has(g.frameId)||!['scene','vfx','post'].every(p=>Number.isFinite(g.passes[p]))))throw Error('Incomplete frozen GPU sample');
-      return {gpu,errors,droppedGpu,frameCount:frames.length,tick:k.tick};
+      return {gpu,errors,droppedGpu,frameCount:frames.length,tick:k.tick,...(attributeMode&&{attributeReceipts:{activeMain,activeInk,storageMain,storageInk,unknown}})};
     },
   };
   return meta;

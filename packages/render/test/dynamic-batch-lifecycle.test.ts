@@ -23,6 +23,59 @@ function host() {
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
+  it('binds the uploaded row as instance attributes only for direct opaque actor draws',()=>{
+    const {gpu,pass,slot}=host();
+    vi.stubGlobal('GPUBufferUsage',{VERTEX:4});
+    Object.assign(slot.buf,{usage:4});
+    try {
+    const b={...batch('actor:test'),rigid:undefined,opaqueSkin:true as const,
+      skin:{joints:new Uint16Array(12),weights:new Float32Array(12)},
+      count:2,instances:new Float32Array(40),syncPartFlags:vi.fn()};
+    const baseMain=gpu.opaqueSkinPipeline={label:'storage main'},baseInk=gpu.opaqueSkinOutlinePipeline={label:'storage ink'};
+    const attrs=gpu.actorAttributePipelines=Object.fromEntries(['full','quiet','ink','whole','wholeQuiet','wholeInk'].map(label=>[label,{label}]));
+    const mesh=gpu.dynamicMesh(b);
+    const args={label:'indirect'};
+    b.syncPartFlags.mockImplementation(()=>{b.instances[34]=8;b.instances[38]=.25;});
+    expect(gpu.drawDynamicBatches(pass,[b],true)).toBe(2);
+    expect(gpu.device.queue.writeBuffer.mock.calls[0][0]).toBe(slot.buf);
+    expect(gpu.device.queue.writeBuffer.mock.calls[0][2]).toBe(b.instances);
+    expect(pass.setVertexBuffer.mock.calls[2]).toEqual([2,slot.buf]);
+    expect(pass.setPipeline.mock.calls).toEqual([[attrs.full],[attrs.ink]]);
+    expect(pass.drawIndexed.mock.calls).toEqual([[3,2,0],[3,2,0]]);
+    pass.setVertexBuffer.mockClear();pass.setPipeline.mockClear();
+    expect(gpu.encodeDynamic(pass,b,mesh,slot,{},b.count,true,args)).toBe(2);
+    expect(pass.setVertexBuffer.mock.calls.map(([index])=>index)).toEqual([0,1]);
+    expect(pass.setPipeline.mock.calls).toEqual([[baseMain],[baseInk]]);
+    const dyn=gpu.dynamicPipeline={label:'rigid main'},dynInk=gpu.dynamicOutlinePipeline={label:'rigid ink'};
+    pass.setVertexBuffer.mockClear();pass.setPipeline.mockClear();
+    expect(gpu.encodeDynamic(pass,{...b,rigid:new Float32Array(24)},mesh,slot,{},b.count,true)).toBe(2);
+    expect(pass.setVertexBuffer.mock.calls.map(([index])=>index)).toEqual([0,1]);
+    expect(pass.setPipeline.mock.calls).toEqual([[dyn],[dynInk]]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('keeps direct actor draws on storage when any optional pipeline fails to compile',async()=>{
+    const {gpu,pass,slot}=host();
+    const pipeline=(label:string)=>({label});
+    const full=gpu.actorWholeQuietPipeline=pipeline('storage whole quiet');
+    const ink=gpu.actorWholeOutlinePipeline=pipeline('storage whole ink');
+    const keys=['full','quiet','ink','whole','wholeQuiet','wholeInk'];
+    const descriptors=Object.fromEntries(keys.map(key=>[key,{label:key}]));
+    gpu.device.createRenderPipelineAsync=vi.fn(async ({label}:{label:string})=>{
+      if(label==='ink')throw Error('test pipeline failed');
+      return pipeline(label);
+    });
+    const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+    try{
+      await gpu.prepareActorAttributePipelines(descriptors);
+      expect(warn).toHaveBeenCalledOnce();
+      const b={...batch('actor:fallback'),rigid:undefined,opaqueSkin:true as const,
+        skin:{joints:new Uint16Array(12),weights:new Float32Array(12)}};
+      expect(gpu.encodeDynamic(pass,b,gpu.dynamicMesh(b),slot,{},1,true)).toBe(2);
+      expect(pass.setVertexBuffer.mock.calls.map(([index])=>index)).toEqual([0,1]);
+      expect(pass.setPipeline.mock.calls).toEqual([[full],[ink]]);
+      expect(pass.drawIndexed.mock.calls).toEqual([[3,1,0],[3,1,0]]);
+    }finally{warn.mockRestore();}
+  });
   it('keeps one hit or burning instance in the full surface draw without splitting the batch',()=>{
     const {gpu,pass}=host();
     const b={...batch('actor:test'),rigid:undefined,opaqueSkin:true as const,

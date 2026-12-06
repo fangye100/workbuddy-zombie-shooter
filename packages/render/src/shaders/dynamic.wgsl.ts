@@ -27,7 +27,15 @@ import {SURFACE_EFFECTS_WGSL} from './surface-effects.wgsl';
  *
  * 实例数组由 CPU 端按 `DYNAMIC_INSTANCE_FLOATS` 打包（见 renderer-core.ts）。
  */
-export const DYNAMIC_WGSL = /* wgsl */ `
+function dynamicShader(instanceAttributes: boolean): string {
+const instanceInputs = instanceAttributes ? `  @location(8) rowPosYaw : vec4f,
+  @location(9) rowScale : vec4f,
+  @location(10) rowColor : vec4f,
+  @location(11) rowAnim : vec4f,
+  @location(12) rowBlend : vec4f,
+` : '';
+const instanceRow = instanceAttributes ? 'DInst(rowPosYaw, rowScale, rowColor, rowAnim, rowBlend)' : 'inst[ii]';
+return /* wgsl */ `
 ${COMMON_WGSL}
 ${SURFACE_EFFECTS_WGSL}
 
@@ -215,9 +223,9 @@ fn vs_main(
   @location(4) vertexColor : vec4f,
   @location(5) joints : vec4u,
   @location(6) weights : vec4f,
-  @builtin(instance_index) ii : u32,
+${instanceInputs}  @builtin(instance_index) ii : u32,
 ) -> VSOut {
-  let i = inst[ii];
+  let i = ${instanceRow};
   var out : VSOut;
   // 先蒙皮再放置：蒙皮在「实例本地空间」做（调色板矩阵已是模型空间），
   // place() 的 yaw/缩放/平移随后叠加 —— 与静态通道「蒙皮矩阵 → 世界矩阵」同序
@@ -242,9 +250,9 @@ fn vs_outline(
   @location(4) vertexColor : vec4f,
   @location(5) joints : vec4u,
   @location(6) weights : vec4f,
-  @builtin(instance_index) ii : u32,
+${instanceInputs}  @builtin(instance_index) ii : u32,
 ) -> VSOut {
-  let i = inst[ii];
+  let i = ${instanceRow};
   var out : VSOut;
   // 与 scene.wgsl 的 vs_outline 同理由：外扩必须用 smoothNormal，
   // 硬边几何的着色法线在棱角处不连续，拿去外扩会让描边裂开。
@@ -350,3 +358,7 @@ fn fs_outline(in : VSOut) -> FragOut {
   return out;
 }
 `;
+}
+
+export const DYNAMIC_WGSL = dynamicShader(false);
+export const DYNAMIC_INSTANCE_ATTRIBUTES_WGSL = dynamicShader(true);

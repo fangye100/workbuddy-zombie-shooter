@@ -18,7 +18,7 @@ import type { GpuContext } from '@aether/gfx';
 import * as m4 from '@aether/core';
 import { VERTEX_LAYOUT, SKIN_LAYOUT, packSkin } from '@aether/scene';
 import { SCENE_WGSL } from './shaders/scene.wgsl';
-import { DYNAMIC_WGSL } from './shaders/dynamic.wgsl';
+import { DYNAMIC_INSTANCE_ATTRIBUTES_WGSL, DYNAMIC_WGSL } from './shaders/dynamic.wgsl';
 import { remapSkinnedOutline } from './outline-index';
 import { POST_WGSL } from './shaders/post.wgsl';
 import { GIZMO_WGSL } from './shaders/gizmo.wgsl';
@@ -200,6 +200,11 @@ export interface CoreCylinderOverlay {
  * （三处同步的第三处在 runtime-bridge 的打包循环）。
  */
 export const DYNAMIC_INSTANCE_FLOATS = 20;
+const DYNAMIC_INSTANCE_ATTRIBUTES: GPUVertexBufferLayout = {
+  arrayStride: DYNAMIC_INSTANCE_FLOATS * 4,
+  stepMode: 'instance',
+  attributes: Array.from({length: 5}, (_, i) => ({ shaderLocation: 8 + i, offset: 16 * i, format: 'float32x4' })),
+};
 /** Dynamic.wgsl partClip shares these instance bits. */
 export const DYNAMIC_PART_DETACHED = 4;
 export const DYNAMIC_PART_MASK = 8;
@@ -440,6 +445,11 @@ export class RendererCore {
   private readonly actorWholePipeline: GPURenderPipeline;
   private readonly actorWholeQuietPipeline: GPURenderPipeline;
   private readonly actorWholeOutlinePipeline: GPURenderPipeline;
+  private actorAttributePipelines?: {
+    full: GPURenderPipeline; quiet: GPURenderPipeline; ink: GPURenderPipeline;
+    whole: GPURenderPipeline; wholeQuiet: GPURenderPipeline; wholeInk: GPURenderPipeline;
+  };
+  private actorAttributeBuffers = false;
   /** 实例数组 storage buffer，按需求惰性扩容（容量只增不减） */
   /**
    * 🔴 动态实例 buffer 必须**每批次一份**。
@@ -825,26 +835,38 @@ export class RendererCore {
     } satisfies GPURenderPipelineDescriptor;
     this.dynamicPipeline = this.device.createRenderPipeline(dyMain);
     this.dynamicOutlinePipeline = this.device.createRenderPipeline(dyOutline);
-    const opaque = (p: typeof dyMain | typeof dyOutline, outline: boolean) => this.device.createRenderPipeline({ ...p,
-      label: p.label + '-opaque-skin', vertex: { ...p.vertex, constants: { opaqueActor: 1 } },
-      // The main shader writes aux.a=0: the original blend leaves the previous
-      // aux pixel intact. Only the outline replaces aux (its actor alpha is 1).
-      fragment: { ...p.fragment, targets: [targets[0]!, outline ? targets[1]! : { ...targets[1]!, writeMask: 0 }] },
-    });
-    this.opaqueSkinPipeline = opaque(dyMain, false);
-    this.opaqueSkinOutlinePipeline = opaque(dyOutline, true);
-    this.opaqueSkinQuietPipeline = this.device.createRenderPipeline({ ...dyMain,
-      label:'dynamic-opaque-skin-quiet', vertex:{...dyMain.vertex,constants:{opaqueActor:1}},
-      fragment:{...dyMain.fragment,constants:{omitTransientSurface:1},targets:[targets[0]!,{...targets[1]!,writeMask:0}]},
-    });
-    const whole=(p:typeof dyMain|typeof dyOutline,outline:boolean,quiet:boolean)=>this.device.createRenderPipeline({...p,
-      label:p.label+'-opaque-whole'+(quiet?'-quiet':''),vertex:{...p.vertex,constants:{opaqueActor:1,noActorParts:1}},
-      fragment:{...p.fragment,constants:outline?{}:{noActorParts:1,omitTransientSurface:Number(quiet)},
-        targets:[targets[0]!,outline?targets[1]!:{...targets[1]!,writeMask:0}]},
-    });
-    this.actorWholePipeline=whole(dyMain,false,false);
-    this.actorWholeQuietPipeline=whole(dyMain,false,true);
-    this.actorWholeOutlinePipeline=whole(dyOutline,true,false);
+    const actor = (outline: boolean, whole: boolean, quiet: boolean, attributes?: GPUShaderModule): GPURenderPipelineDescriptor => {
+      const p = outline ? dyOutline : dyMain;
+      return { ...p,
+        label: p.label + (whole ? '-opaque-whole' : '-opaque-skin') + (quiet ? '-quiet' : '') + (attributes ? '-attributes' : ''),
+        vertex: { ...p.vertex, ...(attributes && { module: attributes, buffers: [...dyVertex.buffers, DYNAMIC_INSTANCE_ATTRIBUTES] }),
+          constants: { opaqueActor: 1, ...(whole && { noActorParts: 1 }) } },
+        // Opaque main surfaces preserve AUX; outline keeps its existing writes.
+        fragment: { ...p.fragment,
+          constants: outline ? {} : { ...(whole && { noActorParts: 1 }), ...(quiet && { omitTransientSurface: 1 }) },
+          targets: [targets[0]!, outline ? targets[1]! : { ...targets[1]!, writeMask: 0 }] },
+      };
+    };
+    const build = (outline: boolean, whole: boolean, quiet: boolean) => this.device.createRenderPipeline(actor(outline, whole, quiet));
+    this.opaqueSkinPipeline = build(false, false, false);
+    this.opaqueSkinQuietPipeline = build(false, false, true);
+    this.opaqueSkinOutlinePipeline = build(true, false, false);
+    this.actorWholePipeline = build(false, true, false);
+    this.actorWholeQuietPipeline = build(false, true, true);
+    this.actorWholeOutlinePipeline = build(true, true, false);
+    // Limit the measured GPU fast path to the adapter family it was measured on.
+    const info = this.device.adapterInfo, limits = this.device.limits;
+    if (info.vendor === 'qualcomm' && info.architecture === 'adreno-7xx' && !info.isFallbackAdapter &&
+      limits.maxVertexBuffers >= 3 && limits.maxVertexAttributes >= 13 && limits.maxVertexBufferArrayStride >= DYNAMIC_INSTANCE_ATTRIBUTES.arrayStride) {
+      // Allocate ordinary slots with both usages from the start. Publishing
+      // the optional pipelines never replaces a valid storage slot in flight.
+      this.actorAttributeBuffers = true;
+      const attributes = this.device.createShaderModule({ label: 'dynamic-instance-attributes', code: DYNAMIC_INSTANCE_ATTRIBUTES_WGSL });
+      void this.prepareActorAttributePipelines({
+        full: actor(false, false, false, attributes), quiet: actor(false, false, true, attributes), ink: actor(true, false, false, attributes),
+        whole: actor(false, true, false, attributes), wholeQuiet: actor(false, true, true, attributes), wholeInk: actor(true, true, false, attributes),
+      });
+    }
 
     // 哑调色板（单个恒等 mat4，64 B）：dynamicLayout 声明了 binding 4，实例 bind group
     // 创建时必须给一个 storage buffer —— 纯胶囊 Play（未 setDynamicPalette）也要能画。
@@ -856,6 +878,18 @@ export class RendererCore {
     });
     const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
     this.device.queue.writeBuffer(this.dummyPaletteBuf, 0, identity);
+  }
+
+  private async prepareActorAttributePipelines(descriptors: Record<keyof NonNullable<RendererCore['actorAttributePipelines']>,GPURenderPipelineDescriptor>): Promise<void> {
+    try {
+      const pipeline = (key: keyof typeof descriptors) => this.device.createRenderPipelineAsync(descriptors[key]);
+      const [full,quiet,ink,whole,wholeQuiet,wholeInk] = await Promise.all([
+        pipeline('full'),pipeline('quiet'),pipeline('ink'),pipeline('whole'),pipeline('wholeQuiet'),pipeline('wholeInk'),
+      ]);
+      if (!this.destroyed) this.actorAttributePipelines = {full,quiet,ink,whole,wholeQuiet,wholeInk};
+    } catch (error) {
+      if (!this.destroyed) console.warn('[render] 实例属性管线不可用，保留 storage 蒙皮:', error);
+    }
   }
 
   /** WGSL 编译错误默认只在控制台里一闪而过，这里把行号一起打出来 */
@@ -1373,12 +1407,15 @@ export class RendererCore {
     pass.setIndexBuffer(mesh.ibuf, 'uint32');
     const opaque = b.opaqueSkin === true && b.skin !== null && !b.rigid;
     const whole=opaque&&!indirect&&this.canDrawWholeActor(b.instances,n);
-    pass.setPipeline(opaque ? (indirect?this.opaqueSkinPipeline:this.actorSurfacePipeline(b.instances,n,whole)) : this.dynamicPipeline);
+    const attributes = this.actorAttributePipelines && opaque && !indirect && (slot.buf.usage & GPUBufferUsage.VERTEX)
+      ? this.actorAttributePipelines : undefined;
+    if (attributes) pass.setVertexBuffer(2, slot.buf);
+    pass.setPipeline(opaque ? (indirect?this.opaqueSkinPipeline:this.actorSurfacePipeline(b.instances,n,whole,attributes)) : this.dynamicPipeline);
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     if (!wantOutline || !b.outline) return 1;
     if (mesh.inkIbuf) pass.setIndexBuffer(mesh.inkIbuf, 'uint32');
-    pass.setPipeline(opaque ? (whole?this.actorWholeOutlinePipeline:this.opaqueSkinOutlinePipeline) : this.dynamicOutlinePipeline);
+    pass.setPipeline(opaque ? (whole ? attributes?.wholeInk ?? this.actorWholeOutlinePipeline : attributes?.ink ?? this.opaqueSkinOutlinePipeline) : this.dynamicOutlinePipeline);
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     return 2;
@@ -1389,13 +1426,13 @@ export class RendererCore {
     return true;
   }
 
-  private actorSurfacePipeline(instances: Float32Array, count: number, whole=false): GPURenderPipeline {
+  private actorSurfacePipeline(instances: Float32Array, count: number, whole=false, attributes?: RendererCore['actorAttributePipelines']): GPURenderPipeline {
     // One nonzero row keeps the entire draw on the full shader. Splitting or
     // regrouping instances here would change depth ties and draw order.
     for(let o=0;o<count*DYNAMIC_INSTANCE_FLOATS;o+=DYNAMIC_INSTANCE_FLOATS) {
-      if(instances[o+18]!==0||instances[o+19]!==0)return whole?this.actorWholePipeline:this.opaqueSkinPipeline;
+      if(instances[o+18]!==0||instances[o+19]!==0)return whole ? attributes?.whole ?? this.actorWholePipeline : attributes?.full ?? this.opaqueSkinPipeline;
     }
-    return whole?this.actorWholeQuietPipeline:this.opaqueSkinQuietPipeline;
+    return whole ? attributes?.wholeQuiet ?? this.actorWholeQuietPipeline : attributes?.quiet ?? this.opaqueSkinQuietPipeline;
   }
 
   /** 取（或按需扩容）第 `i` 个批次的实例 buffer + bind group。容量只增不减，避免每帧重建。 */
@@ -1406,6 +1443,7 @@ export class RendererCore {
     if (owner) this.dynamicOwnedInstSlots.set(owner, slots);
     const slot = slots[i];
     const needRigid = Math.max(count * RIGID_INSTANCE_FLOATS * 4, 64);
+    const vertexUsage = this.actorAttributeBuffers && !staticOnly ? GPUBufferUsage.VERTEX : 0;
     if (slot !== undefined && slot.cap >= need && slot.poseBuf.size >= poseBytes && slot.rigidCap >= needRigid
       && !!slot.paletteIndependent === staticOnly) {
       return slot;
@@ -1420,7 +1458,8 @@ export class RendererCore {
       const buf = this.device.createBuffer({
         label: `dynamic-instances-${i}`,
         size: Math.max(need, slot?.cap ?? 0),
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        // Direct actor draws use the same uploaded instance bytes at vertex rate.
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | vertexUsage,
       });
       created.push(buf);
       // 刚体基向量槽：即使本帧没有刚体批次也要存在（binding 6 必须可绑）。

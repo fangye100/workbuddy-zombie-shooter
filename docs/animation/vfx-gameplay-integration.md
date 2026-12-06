@@ -114,6 +114,10 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 系统呈现复验：同一基线、90 Hz、全屏、1000 原网格活体、0 代理、不引爆油桶。仅采集 Perfetto 的 `android.surfaceflinger.frametimeline`；按 Chrome 游戏 Surface 和实际显示 token 去重，取配对显示帧的实际结束时间计算。34.89 秒内实际呈现 1553 帧，间隔法平均 44.48 FPS，完整 5 秒窗口最低 43.6 FPS，间隔 P95 44.45 ms，其中 54 个间隔约 50 ms 或以上。同轮 rAF 平均 44.45 FPS，千人门禁退出 1，Stop 回收 100/100，设备刷新设置已还原。此证据说明慢帧同样发生于系统呈现；它不把每一帧的合成截止失约归因给某一个线程。原始 trace、消除 ADB 换行转换后的 trace 和逐帧统计在 `.workbuddy/tmp/tb321fu-crowd-present-90-221704/`。转换后重新编码可逐字节还原原始流，Trace Processor 已成功解析帧时间线；移动战斗仍待实测。
 
+在 TB321FU 同类 Adreno 7xx 上，常规直接绘制的蒙皮角色复用原 80 字节实例缓冲，通过实例顶点属性读取原行，GPU 蒙皮运算、姿态快照、两遍索引与材质不变。六条可选管线都通过异步创建后才启用，失败保持 storage 绘制；缓冲由原槽持有，间接冻结和刚体继续用原路径。35 秒真机轻量轮仍是 1000 活体、0 代理，主面和描边各中位数 3,650,100 三角形，平均 45.70 FPS、最慢 5 秒 44.8 FPS，60 FPS 门禁失败（退出 1）；无预载诊断，Stop 回收 100/100。此前 44.48 FPS 为独立测试轮，此差值不能代替同状态 A/B。
+
+实例属性试验用 `AETHER_CROWD_INSTANCE_COMPARE=1` 配合 `detail` 运行，按同机位冻结颜色像素做逐字节回读。原／属性／属性／原的结果约有 0.5–0.7 ms GPU P95 差值，正常和注入非零受击、燃烧的对照颜色均一致；该注入不能替代完整武器或断肢验收。原始记录在 `.workbuddy/tmp/tb321fu-instance-vertex-production-90-222700/`、`.workbuddy/tmp/tb321fu-instance-vertex-receipts-223243/`。另试先合并四权重矩阵再做点乘：同一冻结像素并不一致，未接入。
+
 第二层另用既有 A 档探针击破油桶（退出 0）：开始时 1000 活体、3,649,800 张角色主面三角形，手枪命中后 137 只 NPC 受影响、112 只死亡；tick 34 的闪光与爆炸图集同 tick 可绘制且年龄为 0，tick 35 绘制离线碎片。未发生预载重试或 GPU 错误，Stop 回收 104/104 并恢复完整油桶。此轮击破后剩 888 只，且开启截图，不作为千人帧率成绩。见 `.workbuddy/tmp/tb321fu-floor2-p01-composition-regression-215303/`。
 
 ~~~powershell
