@@ -287,6 +287,10 @@ async function boot(): Promise<void> {
   let observationNavigation:PlayObservationNavigation|null=null;
   let viewNavigationControl:ViewNavigationControl|null=null;
   const runtimeDecals=new RuntimeDecals(renderer);
+  const adapter = gpu.device.adapterInfo;
+  // 只启用已实测的 Android 硬件路径；选择与移动碎片策略无关。
+  const submitCrowdBeforeStep = /Android/i.test(navigator.userAgent) && adapter.vendor === 'qualcomm'
+    && adapter.architecture === 'adreno-7xx' && !adapter.isFallbackAdapter;
   const playCtl = new PlayController(renderer, bridge, {
     mobileDebris: usesMobileDebris(navigator),
     weapons:weaponModels,
@@ -4291,10 +4295,15 @@ async function boot(): Promise<void> {
       const eye = m4.orbitEye(camera.target, camera.distance, camera.yaw, panel.params.cameraElevation);
       bridge.refreshLod(eye[0], eye[2]);
     }
-    playCtl.update(dt);
+    // 高负载原网格 Play 先提交上一步已同步的画面，GPU 可与本回调的模拟重叠。
+    // 输入仍在原回调消费，命中和碰撞使用同一个固定步；新增的延迟只是呈现一帧。
+    const stepAfterDraw = submitCrowdBeforeStep && playCtl.state === 'playing' && !playCtl.observing
+      && !playCtl.preparingMobileDebris && !playCtl.preparingFractureVfx
+      && renderer.getDocument()?.playNpcMeshes === 'original';
+    if (!stepAfterDraw) playCtl.update(dt);
     holdSlotViewport.updateEditingState();
     gatePanel.update();
-    gameAudio.update(playCtl.session,camera.yaw);
+    if (!stepAfterDraw) gameAudio.update(playCtl.session,camera.yaw);
     if (elapsed - lastWorkspaceUiTime >= 0.1) {
       lastWorkspaceUiTime = elapsed;
       gameHud.update(playCtl.session.runtime, playCtl.isPaused);
@@ -4328,6 +4337,11 @@ async function boot(): Promise<void> {
 
     renderer.render(panel.params, camera, elapsed, dpr());
     gameHud.updateFeedback(playCtl.session.runtime);
+    if (stepAfterDraw) {
+      // 叠层使用刚提交的相机、武器可见性与 VFX 状态。声音仍在开火所在回调消费。
+      playCtl.update(dt);
+      gameAudio.update(playCtl.session,camera.yaw);
+    }
     animationDebugPanel.update(now);
     editorAgentConnection?.afterFrame(canvas!);
     panel.tickAnimation();
