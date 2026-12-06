@@ -1,4 +1,4 @@
-export async function prepareTabletCrowd(count, detailed, samplePoses = false, omitCrowdDraw = '', allMeshes = false) {
+export async function prepareTabletCrowd(count, detailed, samplePoses = false, omitCrowdDraw = '', allMeshes = false, openArena = false) {
   const e = window.__editor, k = e.playCtl, perf = window.__crowdPerf, device = e.renderer.device;
   const { vendor, architecture, isFallbackAdapter } = device.adapterInfo;
   if (!isSecureContext || !/Android/.test(navigator.userAgent) || vendor !== 'qualcomm' || isFallbackAdapter !== false || document.fullscreenElement?.id !== 'center') throw Error('expected full-screen Android hardware');
@@ -29,7 +29,8 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
     const actor = e.actorLib.get(id);
     return { id, path: actor.binding?.path, triangles: actor.indices.length/3, joints: actor.palette.jointCount };
   });
-  if(allMeshes){
+  if(openArena&&e.renderer.getDocument()?.playNpcMeshes!=='original')throw Error('Open arena must pin the original models in ordinary Play');
+  if(allMeshes&&!openArena){
     const bridge=e.bridge, refresh=bridge.refreshLod, enabled=bridge.lodEnabled;
     k.session.registerResource('tablet-crowd-full-mesh',()=>{bridge.refreshLod=refresh;bridge.lodEnabled=enabled;});
     // Keep the simulation inputs and tier updates intact. The probe renders
@@ -93,17 +94,55 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
   perf.drive(count);
   const driveRestore=perf.restores.splice(deploymentStart);
   const core=e.renderer.core,draw=core.drawDynamicBatches,encode=core.encodeDynamic;
+  const coverage=[], previousActors=new Map();
+  const entries=new Map();
+  // Project actor centers with the actual Play view. This measures distribution,
+  // not pixel visibility behind other NPCs, and is intentionally sampled sparsely.
+  const sampleCoverage=()=>{
+    const m=core.viewProj, cells=new Array(15).fill(0);
+    let onScreen=0,minX=1,minY=1,maxX=0,maxY=0,matched=0,moved=0,total=0,targeting=0;
+    const player=r.player();
+    for(const v of r.view()){
+      if(v.kind!=='npc')continue;
+      total++;
+      if(v.targetId===player?.id&&v.behavior!==0)targeting++;
+      const {id,generation,x,z}=v, previous=previousActors.get(id);
+      if(previous?.generation===generation){matched++;if(Math.hypot(x-previous.x,z-previous.z)>=.1)moved++;}
+      previousActors.set(id,{generation,x,z});
+      const y=(v.y??0)+.85, w=m[3]*x+m[7]*y+m[11]*z+m[15];
+      if(w<=0)continue;
+      const u=.5+.5*(m[0]*x+m[4]*y+m[8]*z+m[12])/w;
+      const t=.5-.5*(m[1]*x+m[5]*y+m[9]*z+m[13])/w;
+      const key=id+':'+generation, entry=v.sourceNodeId?.startsWith('nd_co_entry_');
+      if(entry){
+        const record=entries.get(key)??{source:v.sourceNodeId,firstTick:r.tick,seenOffscreen:false,entered:false};
+        if(u<0||u>=1||t<0||t>=1)record.seenOffscreen=true;
+        else if(record.seenOffscreen)record.entered=true;
+        entries.set(key,record);
+      }
+      if(u<0||u>=1||t<0||t>=1)continue;
+      cells[Math.floor(t*3)*5+Math.floor(u*5)]++;onScreen++;
+      minX=Math.min(minX,u);maxX=Math.max(maxX,u);minY=Math.min(minY,t);maxY=Math.max(maxY,t);
+    }
+    coverage.push({tick:r.tick,total,targeting,onScreen,cells,bounds:[minX,minY,maxX,maxY],matched,moved});
+  };
+  if(openArena){
+    // Wait until the paused starting composition has been drawn at least once.
+    await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
+    sampleCoverage();
+  }
   let receipt;
   let baselinePipelines;
   const poseSamples=[];
   core.drawDynamicBatches=function(...args) {
     if(!tracking || !perf.current) return draw.apply(this,args);
     const slots=new Map([...e.bridge.slots.values()].map(slot=>[slot.meshId,slot]));
-    receipt={slots,actor:0,proxy:0,liveActor:0,liveProxy:0,dead:0,triangles:0,outlinedTriangles:0,drawMismatch:false,omittedTriangles:0};
+    receipt={slots,actor:0,proxy:0,liveActor:0,liveProxy:0,dead:0,triangles:0,outlinedTriangles:0,liveTriangles:0,drawMismatch:false,omittedTriangles:0};
     try {return draw.apply(this,args);}
     finally {
       const {slots:_,...counts}=receipt;receipt=undefined;
-      Object.assign(perf.current,{...counts,full:document.fullscreenElement?.id==='center'});
+      Object.assign(perf.current,{...counts,runtimeNpc:r.table.aliveCount-1,full:document.fullscreenElement?.id==='center'});
+      if(openArena&&r.tick-coverage.at(-1).tick>=30)sampleCoverage();
     }
   };
   core.encodeDynamic=function(pass,b,...rest) {
@@ -138,7 +177,10 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
       receipt[slot.actor?'actor':'proxy']+=count;
       for(let i=0;i<count;i++) {
         const entity=slot.entities[i];
-        if(entity?.kind==='npc') {if(entity.alive) receipt[liveKey]++;else receipt.dead++;}
+        if(entity?.kind==='npc') {
+          if(entity.alive){receipt[liveKey]++;if(!main[3])receipt.liveTriangles+=main[0]/3;}
+          else receipt.dead++;
+        }
       }
       if(!main[3]) receipt.triangles+=main[0]*count/3;
     }
@@ -158,7 +200,9 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
       if(finished) return captured;
       tracking=false; perf.end(); k.pause(); const end=performance.now();
       await device.queue.onSubmittedWorkDone();
-      captured={meta,sample:perf.snapshot(),steps:stepRows,...(samplePoses?{poseSamples}:{}),long:long.filter(f=>f[0]>=perf.start&&f[0]<end),playerBefore,playerAfter:r.player(),
+      captured={meta,sample:perf.snapshot(),steps:stepRows,...(samplePoses?{poseSamples}:{}),...(openArena?{
+        coverage, entries:[...entries.values()], waves:r.sessionEvents.filter(event=>event.type==='wave-start'),
+      }:{}),long:long.filter(f=>f[0]>=perf.start&&f[0]<end),playerBefore,playerAfter:r.player(),
         navigation:nav.snapshot(), diagnostics:k.runtimeDiagnostics, fracture:k.fractureVfxError, fullscreen:document.fullscreenElement?.id};
       finished=true; return captured;
     },

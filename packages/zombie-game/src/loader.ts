@@ -59,6 +59,7 @@ export interface RoomDesc {
   clearRule: RoomVolumeComponent['clearRule'];
   clearTarget?: NodeId | null;
   depth: number;
+  reinforcements?: NonNullable<RoomVolumeComponent['reinforcements']>;
   minX: number;
   maxX: number;
   minZ: number;
@@ -79,6 +80,7 @@ export interface SpawnDesc {
   delaySec: number;
   /** 生成散布半径（米） */
   radius: number;
+  formation?: NonNullable<SpawnPointComponent['formation']>;
   x: number;
   y?: number;
   z: number;
@@ -192,7 +194,7 @@ export interface LoadResult {
 }
 
 /** 本轮**支持**的触发类型。其余一律出 diagnostic，不静默当 room-enter 处理 */
-const SUPPORTED_TRIGGERS: ReadonlySet<string> = new Set(['room-enter']);
+const SUPPORTED_TRIGGERS: ReadonlySet<string> = new Set(['room-enter', 'timer']);
 
 function aabbToXZ(b: AabbData): { minX: number; maxX: number; minZ: number; maxZ: number } {
   const [cx, , cz] = b.center;
@@ -315,8 +317,11 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
     return { desc: null, diagnostics: diags };
   }
   let graph: SceneGraph;
-  if(doc.nodes.some(n=>n.components.some(c=>c.kind==='NavigationGate'))){
-    for(const d of validateSceneDocument(doc).filter(d=>d.severity==='error'&&(d.code.startsWith('E_NAV_GATE')||d.code==='E_COMPONENT_DUP')))err(d.code,d.message);
+  const gates = doc.nodes.some(n => n.components.some(c => c.kind === 'NavigationGate'));
+  if(gates || doc.playNpcMeshes !== undefined || doc.nodes.some(n=>n.components.some(c=>
+    c.kind==='SpawnPoint'&&c.formation!==undefined || c.kind==='RoomVolume'&&c.reinforcements!==undefined))){
+    for(const d of validateSceneDocument(doc).filter(d=>d.severity==='error'&&((gates&&(d.code.startsWith('E_NAV_GATE')||d.code==='E_COMPONENT_DUP'))
+      ||d.code==='E_SPAWN_FORMATION'||d.code==='E_ROOM_REINFORCEMENTS'||d.code==='E_PLAY_NPC_MESHES')))err(d.code,d.message);
     if(diags.length)return {desc:null,diagnostics:diags};
   }
   try {
@@ -382,6 +387,7 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
           theme: r.theme,
           clearRule: r.clearRule,
           clearTarget: r.clearTarget ?? null,
+          ...(r.reinforcements ? { reinforcements: { ...r.reinforcements } } : {}),
           depth: r.depth,
           minX: b.minX,
           maxX: b.maxX,
@@ -415,7 +421,7 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
 
         // delaySec 是非零的默认值 0：本轮没有波次/延迟调度，`delaySec = 10` 会
         // **立即**刷怪 —— 那是"读取了字段却没有执行语义"。明确告知，不静默。
-        if (s.delaySec > 0) {
+        if (s.delaySec > 0 && s.trigger !== 'timer') {
           warn(
             'W_SPAWN_DELAY_UNSUPPORTED',
             `delaySec=${s.delaySec} 本轮未实现，该刷怪点将**立即**投放而不是延迟 ${s.delaySec} 秒`,
@@ -432,7 +438,9 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
         // 这个刷怪点被**静默跳过**，作者只看到"怪少了一批"却查不到原因。
         // 校验器（document.ts E_SPAWN_WAVE）已拦住入库文件；装载期再兜一道，
         // 因为 desc 也可能来自测试/程序生成，不止磁盘 JSON 一条路。
-        if (s.wave > 0 && !Number.isInteger(s.wave)) {
+        if (s.trigger==='timer' && s.enabled && (!Number.isSafeInteger(s.wave) || s.wave < 1)) {
+          err('E_SPAWN_WAVE','定时补波的波号必须为正整数',n.id);
+        } else if (s.wave > 0 && !Number.isInteger(s.wave)) {
           warn(
             'W_SPAWN_WAVE_FRACTIONAL',
             `wave=${s.wave} 不是整数：调度器按整数波号推进，该刷怪点将**永不投放**（改成整数，或 ≤0 走旧数据归 1）`,
@@ -449,6 +457,7 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
           trigger: s.trigger,
           delaySec: s.delaySec,
           radius: s.radius,
+          ...(s.formation ? { formation: { ...s.formation } } : {}),
           x: n.world.position[0],
           y: n.world.position[1],
           z: n.world.position[2],
@@ -652,6 +661,31 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
   }
   if (ruleComponents.length > 1 || ruleComponents.some(c => !validRunRules(c))) err('E_RUN_RULES', '场景成长规则无效或重复');
   const runRules = ruleComponents[0] as RunRulesComponent | undefined;
+  for (const room of rooms) {
+    if (!room.enabled || !room.reinforcements) continue;
+    const managed = spawns.filter(s => s.enabled && s.roomNodeId === room.nodeId && s.count > 0);
+    const opening = managed.filter(s => s.trigger === 'room-enter');
+    const timed = managed.filter(s => s.trigger === 'timer');
+    if (room.clearRule !== 'none' || !opening.length || !timed.length || opening.some(s => Math.max(1, s.wave) !== Math.max(1, opening[0]!.wave))
+      || opening.reduce((n, s) => n + s.count, 0) > room.reinforcements.maxAlive || !surfaceNav || surfaceNav.surface) {
+      err('E_ROOM_REINFORCEMENTS', '持续补波需要不判定通关的房间、平面导航、一组进入波及定时刷怪点；首波不能超过活体上限', room.nodeId);
+    }
+  }
+  for (const spawn of spawns) if (spawn.enabled && spawn.trigger === 'timer') {
+    if (!rooms.some(room => room.enabled && room.reinforcements && room.nodeId === spawn.roomNodeId)) {
+      warn('W_SPAWN_TRIGGER_UNSUPPORTED', '定时刷怪点未归属启用持续补波的房间，不会投放', spawn.nodeId);
+    } else {
+      const stats=lookupCharacterStats(spawn.characterId);
+      const radius=stats?.capsuleRadius??0, rows=spawn.formation?Math.ceil(spawn.count/spawn.formation.columns):0;
+      const dx=spawn.formation?(Math.min(spawn.count,spawn.formation.columns)-1)*spawn.formation.spacingM/2:spawn.radius;
+      const dz=spawn.formation?(rows-1)*spawn.formation.spacingM/2:spawn.radius;
+      if(spawn.count>0&&surfaceNav&&(spawn.x-dx-radius<surfaceNav.minX||spawn.x+dx+radius>surfaceNav.maxX
+        ||spawn.z-dz-radius<surfaceNav.minZ||spawn.z+dz+radius>surfaceNav.maxZ)) {
+        err('E_ROOM_REINFORCEMENTS', '补波入口的出生范围必须位于导航边界内',spawn.nodeId);
+      }
+      if (spawn.delaySec > 0) warn('W_SPAWN_DELAY_UNSUPPORTED', '定时刷怪点使用房间补波间隔，单点 delaySec 未生效', spawn.nodeId);
+    }
+  }
   if (runRules?.bossAttack && !spawns.some(s => s.nodeId === runRules.bossAttack!.source && s.enabled)) err('E_BOSS_SOURCE', 'Boss 攻击必须引用可用的刷怪点');
   const hasError = diags.some((d) => d.severity === 'error');
   if (hasError || playerStart === null) {

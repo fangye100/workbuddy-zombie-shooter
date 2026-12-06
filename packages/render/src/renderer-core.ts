@@ -257,6 +257,8 @@ export interface CoreDynamicBatch {
   opaqueSkin?: true;
   /** 实例数组，长度 ≥ count × DYNAMIC_INSTANCE_FLOATS */
   instances: Float32Array<ArrayBuffer>;
+  /** Optional producer revision: increment on every write to this array. Omit for late mutations. */
+  instanceRevision?: number;
   /** 实际实例数（≤ instances.length / DYNAMIC_INSTANCE_FLOATS） */
   count: number;
   /**
@@ -462,6 +464,7 @@ export class RendererCore {
    */
   private dynamicInstSlots: { buf: GPUBuffer; bg: GPUBindGroup; cap: number; poseBuf: GPUBuffer; rigidBuf: GPUBuffer; rigidCap: number;
     paletteIndependent?: boolean; snapshotArgs?: GPUBuffer;
+    instanceData?: Float32Array<ArrayBuffer> | undefined; instanceRevision?: number; instanceCount?: number;
     poseData?: Float32Array<ArrayBuffer>; poseRevision?: number }[] = [];
   /**
    * 烘焙姿态调色板 storage buffer（binding 4，docs/20 §3.2）：所有角色的
@@ -1382,7 +1385,17 @@ export class RendererCore {
 
   private uploadDynamicInstances(b: CoreDynamicBatch, slot: RendererCore['dynamicInstSlots'][number], n: number): void {
     b.syncPartFlags?.();
-    this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
+    const revision = b.syncPartFlags ? undefined : b.instanceRevision;
+    if (revision === undefined || slot.instanceData !== b.instances || slot.instanceRevision !== revision || slot.instanceCount !== n) {
+      // An unversioned upload invalidates any prior receipt in this slot.
+      slot.instanceData = undefined;
+      this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
+      if (revision !== undefined) {
+        slot.instanceData = b.instances;
+        slot.instanceRevision = revision;
+        slot.instanceCount = n;
+      }
+    }
     if (b.rigid && b.rigid.length > 0) {
       const nRigid = Math.min(n, Math.floor(b.rigid.length / RIGID_INSTANCE_FLOATS));
       this.device.queue.writeBuffer(slot.rigidBuf, 0, b.rigid, 0, nRigid * RIGID_INSTANCE_FLOATS);

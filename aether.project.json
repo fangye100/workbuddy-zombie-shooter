@@ -273,6 +273,12 @@
       "path": "assets/scenes/sandbox/fracture-wu07.scene.json",
       "name": "致死碎裂 WU-07 · NPC 当前姿态/真实kill/死亡保底",
       "enabled": true
+    },
+    {
+      "id": "sc_crowd_open_1000",
+      "path": "assets/scenes/sandbox/crowd-open-1000.scene.json",
+      "name": "千人压力测试 · 开阔战斗场",
+      "enabled": true
     }
   ],
   "startIndex": 1,

@@ -343,6 +343,8 @@ export interface SpawnPointComponent extends ComponentBase {
   delaySec: number;
   /** 生成散布半径（米），避免重叠穿模 */
   radius: number;
+  /** Optional deterministic centered formation; uses X columns and Z rows instead of radius. */
+  formation?: { columns: number; spacingM: number };
   /** 显式指定 prefab；null = 按 characterId 查默认角色 prefab */
   prefab: AssetRef | null;
   /**
@@ -373,6 +375,8 @@ export interface RoomVolumeComponent extends ComponentBase {
   clearRule: 'kill-all' | 'elite-dead' | 'interact' | 'none';
   /** SpawnPoint NodeId whose full cohort must die for elite-dead. null means unconfigured. */
   clearTarget?: NodeId | null;
+  /** Cycle this room's timer groups while below the scene-authored living NPC cap. */
+  reinforcements?: { intervalSec: number; maxAlive: number };
   /** 楼层深度 1..3（GDD §4.1 固定 3 层） */
   depth: number;
 }
@@ -513,6 +517,8 @@ export interface RunRulesComponent extends ComponentBase {
   /** Concurrent ordinary attackers. Elites/bosses keep their authored encounter slot. */
   attackTokenCount: number;
   npcTiming: { decisionMinSec: number; decisionMaxSec: number; recoveryMinSec: number; recoveryMaxSec: number; windupJitterFrac: number; cooldownJitterFrac: number };
+  /** Omitted/sight retains normal acquisition and disengagement (per roster). */
+  npcAggro?: 'sight' | 'global';
   campaign: string;
   scrapPerKill: number;
   firstChoiceKills: number;
@@ -537,6 +543,7 @@ export function validRunRules(value: unknown): value is RunRulesComponent {
   if (!validWeaponArsenal(r.arsenal)) return false;
   if (r.audio != null && !validGameplayAudio(r.audio)) return false;
   if (r.kind !== 'RunRules' || typeof r.enabled !== 'boolean' || typeof r.campaign !== 'string' || !r.campaign.trim() || typeof r.aimAssist !== 'boolean') return false;
+  if (r.npcAggro !== undefined && r.npcAggro !== 'sight' && r.npcAggro !== 'global') return false;
   if (!Number.isSafeInteger(r.attackTokenCount) || r.attackTokenCount < 1 || r.attackTokenCount > 32) return false;
   const timing=r.npcTiming;
   if (!timing || ![timing.decisionMinSec,timing.decisionMaxSec,timing.recoveryMinSec,timing.recoveryMaxSec].every(n=>Number.isFinite(n)&&n>=0&&n<=5) || timing.decisionMaxSec < timing.decisionMinSec || timing.recoveryMaxSec < timing.recoveryMinSec || ![timing.windupJitterFrac,timing.cooldownJitterFrac].every(n=>Number.isFinite(n)&&n>=0&&n<=1)) return false;
@@ -738,6 +745,8 @@ export interface SceneDocument {
   editorCamera: EditorCameraData;
   /** Play 动态实体容量（包括玩家）；留空沿用宿主默认容量。 */
   playCapacity?: number;
+  /** Dedicated Play fixtures may pin the original models at every distance. */
+  playNpcMeshes?: 'original';
   /** Play mode 启动相机；null = 取场景里第一个启用的 Camera 组件，再没有就回落 EditorCamera */
   entryCamera: NodeId | null;
   /**
@@ -917,6 +926,8 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
   if (typeof d.name !== 'string' || d.name.length === 0) err('/name', 'E_NAME', 'name 必须是非空字符串');
   if (d.playCapacity !== undefined && !validPlayCapacity(d.playCapacity))
     err('/playCapacity', 'E_PLAY_CAPACITY', 'Play 动态实体容量必须为 2–2048 的整数');
+  if (d.playNpcMeshes !== undefined && d.playNpcMeshes !== 'original')
+    err('/playNpcMeshes', 'E_PLAY_NPC_MESHES', 'playNpcMeshes 仅支持 original 或省略');
 
   if (!Array.isArray(d.nodes)) {
     err('/nodes', 'E_NODES', 'nodes 必须是数组（扁平节点表）');
@@ -1088,11 +1099,17 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         if (!Number.isInteger(s.count) || s.count < 0) {
           err(`${at}/count`, 'E_SPAWN_COUNT', 'count 必须是非负整数');
         }
+        if (s.formation !== undefined && (!s.formation || !Number.isSafeInteger(s.formation.columns) || s.formation.columns < 1
+          || s.formation.columns > 128 || !Number.isFinite(s.formation.spacingM) || s.formation.spacingM <= 0 || s.formation.spacingM > 20)) {
+          err(at, 'E_SPAWN_FORMATION', 'formation 需要 1–128 列和大于 0、最多 20m 的间距');
+        }
         // wave 语义（P5 C4）：≤0 = 旧数据（装载时归 1，触发即全量），**正值必须是整数**。
         // 小数（如 1.5）是致命的：调度器按整数 nextWave 推进，1.5 会参与 lastWave 的
         // max 计算却永远匹配不上任何 nextWave —— 这个刷怪点被**静默跳过**，
         // 作者看到的只是"怪怎么少了一批"。宁可校验期报错，也不让它在运行时消失。
-        if (typeof s.wave === 'number' && s.wave > 0 && !Number.isInteger(s.wave)) {
+        if (s.trigger === 'timer' && s.enabled && (!Number.isSafeInteger(s.wave) || s.wave < 1)) {
+          err(`${at}/wave`, 'E_SPAWN_WAVE', '定时补波的波号必须为正整数');
+        } else if (typeof s.wave === 'number' && s.wave > 0 && !Number.isInteger(s.wave)) {
           err(`${at}/wave`, 'E_SPAWN_WAVE', `wave=${s.wave} 不是整数：正值波号必须是整数（≤0 才按旧数据归 1）`);
         }
         if (s.deathFracture !== undefined && s.deathFracture !== null && !validFractureProfileRef(s.deathFracture.profile)) {
@@ -1105,6 +1122,12 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
       }
       if (c.kind === ComponentKind.RoomVolume) {
         const r = c as RoomVolumeComponent;
+        if (r.reinforcements !== undefined && (!r.reinforcements || !Number.isFinite(r.reinforcements.intervalSec)
+          || r.reinforcements.intervalSec < .25 || r.reinforcements.intervalSec > 3600
+          || !Number.isSafeInteger(r.reinforcements.maxAlive) || r.reinforcements.maxAlive < 1
+          || r.reinforcements.maxAlive >= (d.playCapacity ?? 512))) {
+          err(at, 'E_ROOM_REINFORCEMENTS', '持续补波需要 0.25–3600 秒间隔，活体上限需为正整数并给玩家留一个席位');
+        }
         if ((d.schemaVersion ?? 0) >= 6 && r.clearTarget === undefined) err(`${at}/clearTarget`, 'E_CLEAR_TARGET', 'v6 房间必须声明 clearTarget（无目标用 null）');
         if (r.clearTarget != null && !d.nodes!.some(n => n?.id === r.clearTarget && Array.isArray(n.components) && n.components.some(c => c?.kind === ComponentKind.SpawnPoint))) {
           err(`${at}/clearTarget`, 'E_CLEAR_TARGET', 'clearTarget 必须指向有效的 SpawnPoint 节点');

@@ -17,7 +17,8 @@ const compareWhole=process.env.AETHER_CROWD_WHOLE_COMPARE==='1';
 const compareAttributes=process.env.AETHER_CROWD_INSTANCE_COMPARE==='1';
 const comparison=flatDiagnostic?'flat':compareAttributes?'attributes':compareWhole?'whole':compareQuiet?'quiet':compareImpact?'impact':compareSkin?'skin':'';
 const fpsGate=process.env.AETHER_CROWD_MIN_FPS;
-const traversal=process.env.AETHER_CROWD_TRAVERSAL==='1';
+const openArena=process.env.AETHER_CROWD_TRAVERSAL==='open';
+const traversal=process.env.AETHER_CROWD_TRAVERSAL==='1'||openArena;
 const adb=process.env.AETHER_CROWD_ADB, transport=process.env.AETHER_CROWD_TRANSPORT;
 if (!/^[0-9]+$/.test(port) || !tabId || !directory || !['light','detail'].includes(mode)
   || !Number.isFinite(duration) || duration<5000 || duration>300000
@@ -34,7 +35,7 @@ if(fpsGate && (detailed || duration<30000 || !Number.isFinite(Number(fpsGate)) |
     || requested.some(n=>n!==1000) || process.env.AETHER_CROWD_LEGACY_CAPACITY || process.env.AETHER_CROWD_POSES)) {
   throw Error('FPS gate requires original scene capacity, 1000 NPCs, at least 60 FPS and 30 seconds of light sampling');
 }
-const base=new URL(origin), scene='assets/scenes/act1/floor-2.scene.json', route=new URL(base);
+const base=new URL(origin), scene=openArena?'assets/scenes/sandbox/crowd-open-1000.scene.json':'assets/scenes/act1/floor-2.scene.json', route=new URL(base);
 if(base.protocol!=='https:'||base.pathname!=='/'||base.search||base.hash||base.username||base.password)throw Error('HTTPS origin required');
 route.searchParams.set('scene',scene);
 const android=(...args)=>execFileSync(adb,['-t',transport,'shell',...args],{encoding:'utf8',timeout:5000});
@@ -82,7 +83,7 @@ try {
   await waitForEditorReady(c,{timeout:85000,expectedScene:scene,afterTimeOrigin:previous});
   await code(installCrowdPerformance);
   await c.eval('Object.assign(window.__crowdPerf,{configure:('+configureCrowdPopulation.toString()+'),drive:('+driveCrowdGameplay.toString()+')});true');
-  if(traversal)await code(installFloor2CrowdTraversal);
+  if(traversal)await code(installFloor2CrowdTraversal,openArena);
   const full=await c.send('Runtime.evaluate',{expression:'document.getElementById("center").requestFullscreen({navigationUI:"hide"})',userGesture:true,awaitPromise:true});
   if(full.exceptionDetails)throw Error(JSON.stringify(full.exceptionDetails));
   for(const [i,count] of requested.entries()) {
@@ -91,7 +92,7 @@ try {
     try {
       const t0=thermal(), displayStart=display();
       if(process.env.AETHER_CROWD_LEGACY_CAPACITY)await code(prepareCrowdCapacity,count);
-      const meta=await code(prepareTabletCrowd,count,detailed,process.env.AETHER_CROWD_POSES==='1',omitCrowdDraw,Boolean(fpsGate)||compareAttributes||traversal);console.log('starting',id,JSON.stringify(meta));
+      const meta=await code(prepareTabletCrowd,count,detailed,process.env.AETHER_CROWD_POSES==='1',omitCrowdDraw,Boolean(fpsGate)||compareAttributes||traversal,openArena);console.log('starting',id,JSON.stringify(meta));
       if(!traversal){await c.eval('window.__tabletCrowd.start();true');await delay(5200);}
       if(trace) await c.send('Tracing.start',{transferMode:'ReturnAsStream',traceConfig:{includedCategories:['devtools.timeline','blink.user_timing','cc','gpu','viz','disabled-by-default-v8.cpu_profiler']}});
       let d, chromeTrace;
@@ -111,13 +112,30 @@ try {
       const movingWindows=[];for(let start=f[0].now;start+5000<=f.at(-1).now;start+=5000){const x=f.filter(q=>q.now>=start&&q.now<start+5000);movingWindows.push(x.length/5);}
       const lastFrame=f.at(-1).now, sampledSpanMs=lastFrame-f[0].now;
       const finalWindowFps=f.filter(q=>q.now>lastFrame-5000&&q.now<=lastFrame).length/5;
+      // The slowest sliding window can straddle the reporting buckets. Its
+      // minimum occurs immediately after a frame exits (left-open window).
+      let worstWindow=null;
+      if(openArena&&sampledSpanMs>=5000){
+        worstWindow={fps:finalWindowFps,startMs:sampledSpanMs-5000};
+        let end=1;
+        for(let start=0;start<f.length&&f[start].now+5000<=lastFrame;start++){
+          while(end<f.length&&f[end].now<=f[start].now+5000)end++;
+          const fps=(end-start-1)/5;
+          if(fps<worstWindow.fps)worstWindow={fps,startMs:f[start].now-f[0].now};
+        }
+      }
       const movement=traversal?evaluateFloor2Traversal(d.sample.gameplay,f[0].now,lastFrame):null;
-      const fullGeometry=f.every(q=>q.liveActor===count && q.proxy===0 && q.omittedTriangles===0 && q.drawMismatch===false && q.outlinedTriangles===q.triangles);
+      const enough=n=>openArena?n>=count&&n<d.meta.capacity:n===count;
+      const openingFaces=openArena?d.meta.actorMeshes.reduce((sum,m,i)=>sum+m.triangles*d.meta.population.counts[i],0):0;
+      const fullGeometry=f.every(q=>enough(q.liveActor) && q.liveActor===q.runtimeNpc && q.proxy===0 && q.omittedTriangles===0
+        && q.drawMismatch===false && q.outlinedTriangles===q.triangles && q.liveTriangles>=openingFaces);
       const gameplay=traversal?(({samples,...rest})=>rest)(d.sample.gameplay):d.sample.gameplay;
       const reported={count,mode,omitCrowdDraw,fps:1000/interval.mean,interval,movingWindows,finalWindowFps,sampledSpanMs,sim,steps,gpu,gameplay,full:d.fullscreen,raster:d.sample.raster,npc:d.sample.npc,
         actors:stats(f.map(q=>q.actor)),proxy:stats(f.map(q=>q.proxy)),liveActors:stats(f.map(q=>q.liveActor)),liveProxy:stats(f.map(q=>q.liveProxy)),deathTails:stats(f.map(q=>q.dead)),triangles:stats(f.map(q=>q.triangles)),outlinedTriangles:stats(f.map(q=>q.outlinedTriangles)),gpuDropped:d.sample.droppedGpu,
         omittedTriangles:stats(f.map(q=>q.omittedTriangles)),unmatchedGpu, chromeTrace:trace, activeTickRate:(d.sample.tick-d.sample.startTick)/(d.sample.elapsedMs/1000),long:d.long.length,thermal:d.thermal,display:d.display,cdp:d.cdp, nav:d.navigation.crowd};
-      await save(id+'-summary',{...reported,fullGeometry,movement});
+      const coverage=d.coverage??null;
+      await save(id+'-summary',{...reported,fullGeometry,movement,coverage,worstWindow,entries:d.entries??null,waves:d.waves??null,
+        liveTriangles:stats(f.map(q=>q.liveTriangles))});
       if(comparison){
         const select=(reference,pixels=false,negative=false,active=false)=>c.eval('window.__tabletCrowd.referenceSkin('+[reference,JSON.stringify(comparison),pixels,negative,active].join(',')+')');
         const states=[], shots=[];
@@ -171,11 +189,15 @@ try {
       const wrongAssets = native && (d.meta.capacity!==1024 || d.meta.actorMeshes.some((m,i)=>
         !m.path?.endsWith('/'+originalAssets[i][0]) || m.triangles!==originalAssets[i][1] || m.joints!==28));
       const invalid = unmatchedGpu || frameIds.size!==f.length || d.display.start!==d.display.end || d.fullscreen!=='center' || d.sample.raster.join()!=='1280,800'
-        || f.some(q=>!q.focused||!q.visible||q.full!==true||q.drawMismatch!==false||q.liveActor+q.liveProxy!==count||q.proxy>1||(!omitCrowdDraw&&q.outlinedTriangles!==q.triangles))
-        || d.sample.startNpc!==count||d.sample.npc!==count||d.sample.outcome!=='running'||!d.sample.gameplay?.shots
-        || d.sample.gameplay.minNpc!==count||d.sample.gameplay.maxNpc!==count||d.sample.errors.length||d.cdp.exceptions.length||d.cdp.consoleErrors.length||(detailed&&!gpu.all);
+        || f.some(q=>!q.focused||!q.visible||q.full!==true||q.drawMismatch!==false||!enough(q.liveActor+q.liveProxy)||q.proxy>1||(!omitCrowdDraw&&q.outlinedTriangles!==q.triangles))
+        || d.sample.startNpc!==count||!enough(d.sample.npc)||d.sample.outcome!=='running'||!d.sample.gameplay?.shots
+        || !enough(d.sample.gameplay.minNpc)||!enough(d.sample.gameplay.maxNpc)||d.sample.errors.length||d.cdp.exceptions.length||d.cdp.consoleErrors.length||(detailed&&!gpu.all);
       if(wrongAssets||invalid)throw Error(id+' failed capture checks');
       if(traversal&&!fullGeometry)throw Error(id+' traversal did not submit the full original meshes');
+      if(openArena&&(!coverage||coverage.length<2||coverage[0].tick!==0||coverage[0].onScreen!==count
+        ||coverage[0].cells.some(n=>n===0)||coverage.some(c=>c.targeting!==c.total)
+        ||coverage.slice(1).some(c=>c.moved===0)||d.waves.length<2||new Set(d.entries.filter(e=>e.entered).map(e=>e.source.split('_')[3])).size<2))
+        throw Error(id+' open arena did not demonstrate full opening coverage, global pursuit and offscreen entry');
       if(omitCrowdDraw && !f.every(q=>q.omittedTriangles>0))throw Error(id+' requested isolation had no effect');
       // This dense, spawn-around-player fixture measures sustained load; it is
       // not evidence of traversal while fighting through the warehouse.
@@ -183,9 +205,10 @@ try {
         const threshold=Number(fpsGate);
         const passed=d.fracture===null && (!traversal||movement.passed) && movingWindows.length>0 && d.sample.elapsedMs>=duration && sampledSpanMs>=duration-100
           && fullGeometry
-          && reported.fps>=threshold && finalWindowFps>=threshold && movingWindows.every(fps=>fps>=threshold);
+          && reported.fps>=threshold && finalWindowFps>=threshold && movingWindows.every(fps=>fps>=threshold)
+          && (!openArena||worstWindow!==null&&worstWindow.fps>=threshold);
         const fracturePreloadError=d.fracture===null||typeof d.fracture==='string'&&d.fracture.trim()?d.fracture:'碎裂组合预载诊断缺失或格式非法';
-        gate={passed,threshold,elapsedMs:d.sample.elapsedMs,sampledSpanMs,finalWindowFps,movingWindows,fracturePreloadError,fullGeometry,movement};
+        gate={passed,threshold,elapsedMs:d.sample.elapsedMs,sampledSpanMs,finalWindowFps,movingWindows,worstWindow,fracturePreloadError,fullGeometry,movement};
       }
     } finally {
       const done=await c.eval('(async()=>{const e=window.__editor,k=e.playCtl;if(k.isPlaying)document.getElementById("btn-stop").click();await e.renderer.device.queue.onSubmittedWorkDone();return {state:k.state,ledger:k.ledger,hook:!!window.__tabletCrowd,clearView:!!document.getElementById("tablet-crowd-clear-view")};})()');

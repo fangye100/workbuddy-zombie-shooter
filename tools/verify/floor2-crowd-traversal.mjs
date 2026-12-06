@@ -1,9 +1,11 @@
-/** Controlled Floor 2 combat route. Only the test driver changes; all movement
+/** Controlled warehouse and open-arena combat routes. All movement
  * and collision go through the original fixed-step runtime. */
-export function installFloor2CrowdTraversal() {
+export function installFloor2CrowdTraversal(openArena = false) {
   const perf=window.__crowdPerf;
   const ids=['E-01','E-02','E-03','E-04'];
-  const waypoints=[[3,5],[9,6],[17,6],[20,0],[16,-6],[7,-6],[2,-6],[1,0]];
+  const waypoints=openArena ? [[12.5,-17],[25,-17],[25,-8],[25,0],[25,8],[25,14],[12.5,14],[0,14],
+    [-11.5,14],[-23,14],[-23,0],[-23,-17],[-11.5,-17],[0,-17]]
+    : [[3,5],[9,6],[17,6],[20,0],[16,-6],[7,-6],[2,-6],[1,0]];
   const headings=[0,.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4,1.75,-1.75,2.15,-2.15,2.65,-2.65,Math.PI];
   let state;
 
@@ -11,11 +13,18 @@ export function installFloor2CrowdTraversal() {
     const editor=window.__editor, runtime=editor.playCtl.session.runtime;
     const nav=runtime.navigation, {world,field}=nav, t=runtime.table, player=runtime.player();
     const existing=runtime.countNpc();
-    if(count!==1000||existing!==48||t.capacity!==1024||!world?.canOccupy||!field?.cellIndexAtWorld)
-      throw Error('Floor 2 traversal requires its formal first wave, planar navigation and capacity');
+    if(count!==1000||existing!==(openArena?count:48)||t.capacity!==1024||!world?.canOccupy||!field?.cellIndexAtWorld)
+      throw Error('Traversal requires the authored first wave, planar navigation and original capacity');
     if(ids.some(id=>!editor.actorLib.get(id)))throw Error('The four original actor meshes are required');
     t.health[player.id]=t.maxHp[player.id]=1e8;
     const grid=[];
+    if(openArena){
+      const counts=ids.map(()=>0);
+      for(const entity of runtime.view()) if(entity.kind==='npc') counts[ids.indexOf(entity.characterId)]++;
+      if(counts.some(n=>n!==250))throw Error('Open arena must begin with 250 of each original model');
+      state={runtime,world,field,grid,t,skin:nav.settings.skinM};
+      return {existing,made:0,npc:count,tick:runtime.tick,player:[player.x,player.z],layout:'open-arena-horde-v4',counts};
+    }
     for(let row=0;row<22;row++)for(let col=0;col<69;col++){
       const x=24.55+col*.77+(row%2)*.385,z=-8.4+row*.80;
       grid.push([x,z,(row+col)%4]);
@@ -43,6 +52,7 @@ export function installFloor2CrowdTraversal() {
     const reset=()=>{
       const p=runtime.player();
       stats={distance:0,maxDistance:0,waypoints:0,shots:0,hits:0,kills:0,reloads:0,choices:0,refills:0,steps:0,movingSteps:0,movingFireSteps:0,movingShots:0,minNpc:count,maxNpc:count,start:[p.x,p.z],samples:[]};
+      if(openArena)stats.playerOutside=0;
     };
     reset();runtime.progress.reserve=1000000;
     const refill=()=>{
@@ -83,12 +93,18 @@ export function installFloor2CrowdTraversal() {
       }
       runtime.setInput(vx,vz);runtime.setAim(null,null);runtime.setFire(true);
       const reloading=runtime.progress.reloadRemaining>0,result=original.apply(this,args),after=runtime.player();
-      const missing=count-runtime.countNpc();
+      // The open arena must refill through its own timed, offscreen spawns.
+      const missing=openArena?0:count-runtime.countNpc();
       for(let i=0;i<missing;i++){
         if(!refill()){if(perf.active)perf.errors.push('Traversal refill failed');break;}
         if(perf.active)stats.refills++;
       }
       if(perf.active){
+        if(openArena){
+          const m=window.__editor.renderer.core.viewProj, {x,z}=after, y=(after.y??0)+.85;
+          const w=m[3]*x+m[7]*y+m[11]*z+m[15], u=m[0]*x+m[4]*y+m[8]*z+m[12], v=m[1]*x+m[5]*y+m[9]*z+m[13];
+          if(!(w>0)||Math.abs(u)>w||Math.abs(v)>w)stats.playerOutside++;
+        }
         const distance=Math.hypot(after.x-before.x,after.z-before.z);
         stats.steps++;stats.distance+=distance;stats.kills+=runtime.progress.kills-oldKills;
         stats.maxDistance=Math.max(stats.maxDistance,Math.hypot(after.x-stats.start[0],after.z-stats.start[1]));
@@ -118,5 +134,5 @@ export function evaluateFloor2Traversal(gameplay,firstFrameMs,lastFrameMs) {
   const windowDistances=[];
   for(let start=firstFrameMs;start+5000<=lastFrameMs;start+=5000)windowDistances.push(traveled(start,start+5000));
   return {passed:!!gameplay&&distance>=30&&maxDistance>=10&&waypoints>=4&&lastDistance>=2
-    &&movingShots>0&&hits>0&&reloads>0,distance,lastDistance,maxDistance,movingShots,waypoints,hits,reloads,windowDistances};
+    &&movingShots>0&&hits>0&&reloads>0&&(gameplay.playerOutside??0)===0,distance,lastDistance,maxDistance,movingShots,waypoints,hits,reloads,windowDistances};
 }

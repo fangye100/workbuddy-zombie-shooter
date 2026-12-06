@@ -234,8 +234,23 @@ export class PlayController {
       }
     }
 
-    this.bridge.attach(this.session.runtime);
+    this.bridge.attach(this.session.runtime, doc.playNpcMeshes === 'original');
     const runtime = this.session.runtime;
+    if (runtime) runtime.setReinforcementVisibility((x,y,z,radius,height) => {
+      const {viewProj:m,width,height:rasterHeight} = this.renderer.core;
+      if (width <= 0 || rasterHeight <= 0) return false;
+      // Reject unless the whole conservative box lies beyond a single side of
+      // the actual Play frustum. Solver bounds and editor aspect can differ.
+      let outside=15;
+      for (const sx of [-1,1]) for (const dz of [-1,1]) for (const dy of [-radius,height+radius]) {
+        const px=x+sx*radius, py=y+dy, pz=z+dz*radius;
+        const w=m[3]!*px+m[7]!*py+m[11]!*pz+m[15]!;
+        const u=m[0]!*px+m[4]!*py+m[8]!*pz+m[12]!, v=m[1]!*px+m[5]!*py+m[9]!*pz+m[13]!;
+        if (!(w>0)) return false;
+        outside&=(u< -w?1:0)|(u>w?2:0)|(v< -w?4:0)|(v>w?8:0);
+      }
+      return outside!==0;
+    });
     this.startNpcParts();
     if (runtime && this.npcParts) this.session.registerResource('npc-part-surfaces', () => {
       this.npcParts?.dispose(runtime);

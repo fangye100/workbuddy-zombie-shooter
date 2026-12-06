@@ -23,6 +23,25 @@ function host() {
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
+  it('reuses only the exact uploaded instance rows in the current slot',()=>{
+    const {gpu,draw}=host(), {writeBuffer}=gpu.device.queue;
+    const {rigid: _rigid,...base}=batch('actor:a');
+    const a={...base,instanceRevision:1};
+    const b={...a,instances:new Float32Array(20)};
+    const {instanceRevision:_,...unversioned}=b;
+    draw([a]);draw([a]);
+    expect(writeBuffer).toHaveBeenCalledTimes(1);
+    draw([b]);draw([a]);
+    expect(writeBuffer).toHaveBeenCalledTimes(3);
+    draw([unversioned]);draw([a]);
+    expect(writeBuffer).toHaveBeenCalledTimes(5);
+    a.instances[14]=8;a.instanceRevision++;
+    draw([a]);draw([a]);
+    expect(writeBuffer).toHaveBeenCalledTimes(6);
+    const late=vi.fn(()=>{a.instances[14]=12;});
+    draw([{...a,syncPartFlags:late}]);draw([a]);
+    expect(late).toHaveBeenCalledOnce();expect(writeBuffer).toHaveBeenCalledTimes(8);
+  });
   it('binds the uploaded row as instance attributes only for direct opaque actor draws',()=>{
     const {gpu,pass,slot}=host();
     vi.stubGlobal('GPUBufferUsage',{VERTEX:4});

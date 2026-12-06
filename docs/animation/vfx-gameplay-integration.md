@@ -192,6 +192,30 @@ node tools/verify/tablet-crowd.mjs 52810 <tab-id> https://fangye-win11-office.ta
 Remove-Item Env:AETHER_CROWD_CHROME_TRACE
 ~~~
 
+### 开阔场 · 千人追击与场外补波
+
+[打开千人压力测试 · 开阔战斗场](https://fangye-win11-office.tail6b29a2.ts.net:5100/?scene=assets%2Fscenes%2Fsandbox%2Fcrowd-open-1000.scene.json)，等资源加载完成后按 Play。固定 60° 斜俯相机；场地没有建筑和围墙。1000 只 NPC 从分散的 5×5 编队开始（四种原网格各 250 只），全部直接锁定玩家。它们会随玩家移动聚拢，攻击前摇和收势仍正常；开局填满视野，后续密度随战斗变化。四边配置屏幕外定时入口，每秒尝试补一小波。最多 1023 个活体，满员等击杀腾出席位；入口被占用时跳过重叠出生位。Stop / Reset 清除波次状态，原 Act1 仓储区不受影响。
+
+场景用 `SpawnPoint.formation` 描述确定性出生网格，`RunRules.npcAggro` 选择全场追击，`RoomVolume.reinforcements` 依次循环房间内 `trigger: "timer"` 的波次组。普通进房／清场波沿原流程。新增项均为可选，旧场景保持原行为。编队占用或无可用导航会被拒绝并诊断。固定 Android 横屏验收使用如下参数，目标标签须能访问上述同源页面：
+
+~~~powershell
+$env:AETHER_CROWD_TRAVERSAL = 'open'
+$env:AETHER_CROWD_MIN_FPS = '60'
+# AETHER_CROWD_ADB、AETHER_CROWD_TRANSPORT 以及转发端口 / tab-id 以当次设备发现结果为准。
+node tools/verify/tablet-crowd.mjs <cdp-port> <tab-id> https://fangye-win11-office.tail6b29a2.ts.net:5100 .workbuddy/tmp/tb321fu-open-horde light 1000 35
+Remove-Item Env:AETHER_CROWD_TRAVERSAL,Env:AETHER_CROWD_MIN_FPS
+~~~
+
+TB321FU，90 Hz，前台全屏 1280×800、Adreno 7xx WebGPU：首帧 1000 只原模型中心分布在画面 15/15 个采样区，实测 24 只从画面外补入后进入视口。35 秒内实际绘制 1000–1023 个存活 NPC，零代理，主面／描边各中位数 3,758,400 三角形。玩家完成 13 个路点，移动 157.65 m、移动时射击 78 次，Stop 24/24。首轮平均 62.58 FPS，最慢滑动 5 秒 59.0 FPS，退出 1，尚未达到 60 FPS 底线。第 35 秒有 1020 个移动中 NPC，求解器单 tick 的最大残余穿入约 1.3 cm；这不是全时段的最大值。原始数据见 `.workbuddy/tmp/tb321fu-open-v3-B1-011233/`。GPU 分项 P95 13.37 ms（另跑的详细诊断，丢 5 个样本），接近 90 FPS 仍须缩短 CPU 慢帧及 GPU 时间。不可和旧仓储区路线跨场景算加速百分比。
+
+系统呈现同样未达标：平板 Perfetto FrameTimeline 选 Chrome 游戏画面层，按实际显示 token 去重，34.93 秒呈现 2188 帧，平均 62.60 FPS，最慢滑动 5 秒 57.6 FPS，P95 33.33 ms；同轮浏览器 62.52 / 57.4 FPS。原始 trace、帧收据、逐帧呈现和截图在 `.workbuddy/tmp/tb321fu-open-v3-present3-012645/`。三个时间窗不同的探索轮不用于证明 CPU 候选有稳定增益。
+
+收紧后的 `open-arena-horde-v4` 从普通 Play 的 `playNpcMeshes: "original"` 获得原网格，测试不覆盖 LOD。补波在正式 Play 中用当前视锥和角色保守包围体避开可见位置；无相机的 CLI 只检查导航和占用。TB321FU 运行 35 秒验证玩家通过 14 个路点、出框 tick 为 0、四边均有 NPC 从屏外进入。每帧活体 NPC 主面与描边各至少 3,675,000 个三角形；Stop 23/23。浏览器平均 60.53 FPS、最慢滑动 5 秒 56.4 FPS、60 帧门禁退出 1，证据见 `.workbuddy/tmp/tb321fu-open-v4-013332/`；上一版本的系统帧数据不可替代本次结果。
+
+原模型模式跳过无消费者的距离 LOD 扫描后，另一次同路线轻量真机轮为平均 63.17 FPS、最慢滑动 5 秒 58.6 FPS；仍未通过。两轮的温度及浏览器调度可能不同，不能把差值全归给扫表。缩短描边顶点到片元接口的实验为平均 61.05、最慢 56.2，已撤回。证据分别在 `.workbuddy/tmp/tb321fu-open-v4-no-lod-scan-013916/` 和 `.workbuddy/tmp/tb321fu-open-v4-outline-013625/`。
+
+同一 V4 布局另一次轻量复验：35.14 秒，平均 63.06 FPS、最慢滑动 5 秒 60.2 FPS，原网格、路线、油桶预载、Stop 23/23 均通过，退出 0。仍有同路线不足 60 FPS 的独立复跑，不将单次通过视为稳定达标或接近 90 FPS。证据在 `.workbuddy/tmp/tb321fu-open-v4-final-014332/`。
+
 ### 直接测试酸液：第二层首房第二波
 
 1. 打开上表第二层，Play 后按 **7** 换榴弹发射器，鼠标朝向追来的密集敌人，按住 J 或左键开火。用 WASD 在最初的大块道路内绕行；不要站桩等扑跃者贴身。可沿路面上侧向右、右侧向下、下侧向左循环，避免卡在路边掩体。

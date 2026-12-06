@@ -242,6 +242,14 @@ interface RoomWaveState {
   /** 投放下一波的 tick；-1 = 正在等当前波清空 */
   nextWaveAtTick: number;
   cleared: boolean;
+  reinforcements?: {
+    groups: LevelRuntimeDesc['spawns'][];
+    interval: number;
+    limit: number;
+    due: number;
+    next: number;
+    wave: number;
+  };
 }
 
 /** 两波之间的间隔。[PLACEHOLDER 2.0s] docs/23 §2.4（playtest 后调） */
@@ -603,6 +611,8 @@ export class RuntimeSession {
   private playerId = -1;
   private tickCount = 0;
   private readonly capacity: number;
+  private readonly globalNpcAggro: boolean;
+  private reinforcementVisibility: ((x:number,y:number,z:number,radius:number,height:number)=>boolean) | null = null;
 
   /**
    * 行为执行器（宿主注入，ADR-018 R3：runtime 不 import 行为代码）。
@@ -626,6 +636,7 @@ export class RuntimeSession {
 
   constructor(opts: SessionOptions) {
     this.desc = opts.desc;
+    this.globalNpcAggro = opts.desc.runRules?.npcAggro === 'global';
     this.npcParts = new NpcPartCombat(this.desc.spawns);
     this.seed = opts.seed ?? 1;
     this.weapons=this.createWeapons();this.weaponCombat=new WeaponCombat(this.seed);
@@ -686,6 +697,11 @@ export class RuntimeSession {
 
   get playerEntityId(): number {
     return this.playerId;
+  }
+
+  /** The headed Play host can defer entrances that intersect the current view. Headless simulation has no camera. */
+  setReinforcementVisibility(outside: (x:number,y:number,z:number,radius:number,height:number)=>boolean): void {
+    this.reinforcementVisibility = outside;
   }
 
   /** 存活实体的视图。CLI 指标、渲染 Bridge、断言都从这里取 */
@@ -1181,7 +1197,7 @@ export class RuntimeSession {
       }
 
       try { spawned += this.spawnWave(wave1); }
-      catch(error){this.pushDiag('W_SPAWN_NAVIGATION',`房间 ${room.nodeId} 三维波次投放拒绝：${String(error)}`,room.nodeId);continue;}
+      catch(error){this.pushDiag('W_SPAWN_NAVIGATION',`房间 ${room.nodeId} 波次投放拒绝：${String(error)}`,room.nodeId);continue;}
       // 真的投了才发事件：无刷怪点的房间（如 clearRule=interact 的过场房）
       // 不该发出"wave 1 已投"——那是把"没有波"说成"投了一波"。
       if (first !== 0) {
@@ -1192,6 +1208,17 @@ export class RuntimeSession {
           wave: first,
         });
       }
+      const config = room.reinforcements;
+      const timers = config ? this.desc.spawns.filter(s => s.enabled && s.count > 0 && s.roomNodeId === room.nodeId && s.trigger === 'timer') : [];
+      const timerWaves = [...new Set(timers.map(s => Math.max(1, s.wave)))].sort((a,b) => a-b);
+      const interval = config ? Math.max(1, Math.round(config.intervalSec / this.fixedStep)) : 0;
+      for (const wave of timerWaves) {
+        const group=timers.filter(s => Math.max(1,s.wave)===wave);
+        if (!group.some(s=>{
+          const stats=lookupCharacterStats(s.characterId);
+          return stats&&this.prepareNpcBatch(s,wave).some(([x,,z])=>this.validPlanarSpawn(x,z,stats.capsuleRadius));
+        })) this.pushDiag('W_REINFORCEMENT_ENTRY', `第 ${wave} 组补波入口暂时没有通过静态导航的出生位`,group[0]!.nodeId);
+      }
       this.waveRooms.set(room.nodeId, {
         nextWave: waves.length > 1 ? waves[1]! : Number.POSITIVE_INFINITY,
         lastWave,
@@ -1199,6 +1226,13 @@ export class RuntimeSession {
         // 🔴 cleared 不许在投放时预置（单波房触发时怪还活着）；清空的唯一
         // 判定路径在 updateWaves（投完全部波且房内活敌归零）——两处判定会漂移
         cleared: false,
+        ...(config && timerWaves.length ? { reinforcements: {
+          groups: timerWaves.map(wave => timers.filter(s => Math.max(1, s.wave) === wave)),
+          interval,
+          limit: Math.min(config.maxAlive, this.table.capacity - 1),
+          due: this.tickCount + interval,
+          next: 0, wave: first,
+        } } : {}),
       });
       this.triggered.add(room.nodeId);
     }
@@ -1224,6 +1258,10 @@ export class RuntimeSession {
       if (!room.enabled) continue;
       const st = this.waveRooms.get(room.nodeId);
       if (st === undefined || st.cleared) continue;
+      if (st.reinforcements) {
+        spawned += this.updateReinforcements(room.nodeId, st.reinforcements);
+        continue;
+      }
 
       if (room.clearRule === 'elite-dead' && this.eliteSatisfied(room, st)) {
         st.cleared = true;
@@ -1319,6 +1357,52 @@ export class RuntimeSession {
     return false;
   }
 
+  private updateReinforcements(roomNodeId: NodeId, wave: NonNullable<RoomWaveState['reinforcements']>): number {
+    if (this.tickCount < wave.due) return 0;
+    wave.due = this.tickCount + wave.interval;
+    let free = wave.limit - (this.table.aliveCount - 1);
+    if (free <= 0) return 0;
+    const group = wave.groups[wave.next]!;
+    // Build from the original formation, even when only part of its capacity is free.
+    // A busy entry can skip occupied positions; nobody spawns inside another capsule.
+    const births: Array<{ s: LevelRuntimeDesc['spawns'][number]; points: [number, number, number][] }> = [];
+    const reserved: {x:number; z:number; radius:number}[] = [];
+    for (const s of group) {
+      const stats = lookupCharacterStats(s.characterId);
+      if (!stats) continue;
+      const points: [number, number, number][] = [];
+      for (const point of this.prepareNpcBatch(s, wave.wave+1)) {
+        if (!free) break;
+        const [x,y,z] = point, r = stats.capsuleRadius;
+        if (this.reinforcementVisibility && !this.reinforcementVisibility(x,y,z,r,stats.capsuleHeight)) continue;
+        if (!this.canSpawnPlanar(x, z, r, reserved)) continue;
+        points.push(point); reserved.push({x,z,radius:r}); free--;
+      }
+      if (points.length) births.push({s,points});
+      if (!free) break;
+    }
+    wave.next = (wave.next+1) % wave.groups.length;
+    let made = 0;
+    for (const {s,points} of births) made += this.spawnBatch(s, points);
+    if (made) this.sessionEventBuf.push({type:'wave-start',tick:this.tickCount,roomNodeId,wave:++wave.wave});
+    return made;
+  }
+
+  private canSpawnPlanar(x:number,z:number,radius:number,reserved:readonly {x:number;z:number;radius:number}[]): boolean {
+    if (!this.validPlanarSpawn(x,z,radius)) return false;
+    const nav = this.navigation;
+    const skin=nav.settings.skinM, t=this.table;
+    for(let i=0;i<t.capacity;i++) if(t.isAlive(i) && (t.posX[i]!-x)**2+(t.posZ[i]!-z)**2 < (t.radius[i]!+radius+skin)**2) return false;
+    return !reserved.some(p => (p.x-x)**2+(p.z-z)**2 < (p.radius+radius+skin)**2);
+  }
+
+  private validPlanarSpawn(x:number,z:number,radius:number): boolean {
+    const nav = this.navigation;
+    if (!(nav instanceof ZombieCrowdNavigation) || !nav.world.canOccupy(x,z,radius)) return false;
+    const cell = nav.field.cellIndexAtWorld(x,z);
+    return cell>=0&&!nav.field.isBlocked(cell);
+  }
+
   private eliteSatisfied(room: LevelRuntimeDesc['rooms'][number], state: RoomWaveState): boolean {
     const target = this.desc.spawns.find(s => s.nodeId === room.clearTarget && s.roomNodeId === room.nodeId
       && s.enabled && s.count > 0 && s.trigger === 'room-enter');
@@ -1397,7 +1481,7 @@ export class RuntimeSession {
     this.npcDecisionAt[i]=this.tickCount*this.fixedStep+this.npcDecisionDelay(i);
     this.npcRecoveryUntil[i]=0;
     this.npcRecoveryStartedAt[i]=0;
-    this.table.behavior[i] = this.desc.runRules?.npcTiming ? BEHAVIOR_IDLE : BEHAVIOR_CHASE;
+    this.table.behavior[i] = this.desc.runRules?.npcTiming && !this.globalNpcAggro ? BEHAVIOR_IDLE : BEHAVIOR_CHASE;
     // P5：血量真源（stats.npc[].hp，roster 交叉校验过）
     this.table.maxHp[i] = stats.hp;
     this.table.health[i] = stats.hp;
@@ -1439,9 +1523,20 @@ export class RuntimeSession {
   private spawnWave(spawns:LevelRuntimeDesc['spawns']):number{
     // 同波所有刷怪点完成预检后才分配；任一失败不会留下半波或幽灵槽位。
     const batches=spawns.map(s=>({s,points:this.prepareNpcBatch(s)}));
+    if (this.navigation instanceof ZombieCrowdNavigation && spawns.some(s => s.formation)) {
+      const reserved: {x:number; z:number; radius:number}[] = [];
+      for (const {s,points} of batches) {
+        const stats=lookupCharacterStats(s.characterId);
+        if (!stats) continue;
+        for (const [x,,z] of points) {
+          if (!this.canSpawnPlanar(x,z,stats.capsuleRadius,reserved)) throw new Error('刷怪网格重叠或位于不可用位置：'+s.nodeId);
+          reserved.push({x,z,radius:stats.capsuleRadius});
+        }
+      }
+    }
     let made=0;for(const {s,points} of batches)made+=this.spawnBatch(s,points);return made;
   }
-  private prepareNpcBatch(s:LevelRuntimeDesc['spawns'][number]):[number,number,number][]{
+  private prepareNpcBatch(s:LevelRuntimeDesc['spawns'][number], reinforcementWave?:number):[number,number,number][]{
     const stats = lookupCharacterStats(s.characterId);
     if (stats === undefined) return []; // loader 已报 error，这里不重复生成
     // 🔴 每个刷怪点一条**独立**随机流（种子 = 会话种子 ⊗ 节点 id）。
@@ -1449,10 +1544,17 @@ export class RuntimeSession {
     // 取点被整体平移 —— 作者以为自己在做"局部编辑"，实际上整关重排了一遍。
     // WU-5 的 A/B 探针正是靠"没改的地方必须逐位不变"来证明改动是局部的，
     // 共享流会让这条断言对 count 永远不成立。
-    const rng = makeRng(mixSeed(this.initialSeed, s.nodeId));
+    const rng = makeRng(mixSeed(this.initialSeed, reinforcementWave === undefined ? s.nodeId : s.nodeId + ':' + reinforcementWave));
     this.checkNavigationSize(stats);
     const points:[number,number,number][]=[];
-    for (let k = 0; k < Math.min(s.count,this.capacity); k++) {
+    const count=Math.min(s.count,this.capacity);
+    for (let k = 0; k < count; k++) {
+      if (s.formation) {
+        const {columns,spacingM} = s.formation, row=Math.floor(k/columns), rowCount=Math.min(columns,count-row*columns);
+        const x=s.x+(k%columns-(rowCount-1)/2)*spacingM, z=s.z+(row-(Math.ceil(count/columns)-1)/2)*spacingM;
+        points.push(this.npcPosition(stats,x,s.y??0,z,s.x,s.z));
+        continue;
+      }
       // 圆内均匀取点：半径乘 sqrt(u)，否则会向圆心堆积
       const ang = rng() * Math.PI * 2;
       const r = Math.sqrt(rng()) * s.radius;
@@ -1524,21 +1626,23 @@ export class RuntimeSession {
       const atk = stats?.attack;
       if (!stats) continue;
 
-      const dx = t.posX[i]! - px;
-      const dz = t.posZ[i]! - pz;
-      const dy=t.posY[i]!-t.posY[p]!;
-      const dist = Math.hypot(dx,dy,dz);
       const b = t.behavior[i]!;
 
       if (this.enemyAttacks.moving(i,t.generation[i]!)) continue;
+      // Most chasers are waiting for their next decision. A windup still
+      // advances on every tick, independently of its decision timer.
+      if (b === BEHAVIOR_IDLE || b === BEHAVIOR_RECOVER || b === BEHAVIOR_CHASE) {
+        if (now < this.npcDecisionAt[i]! || b === BEHAVIOR_RECOVER && now < this.npcRecoveryUntil[i]!) continue;
+      } else if (b !== BEHAVIOR_WINDUP) continue;
       if (b === BEHAVIOR_IDLE || b === BEHAVIOR_RECOVER) {
-        if(now < this.npcDecisionAt[i]! || b===BEHAVIOR_RECOVER && now<this.npcRecoveryUntil[i]!) continue;
-        t.behavior[i]=dist<=stats!.sightRange?BEHAVIOR_CHASE:BEHAVIOR_IDLE;
+        t.behavior[i]=this.globalNpcAggro||Math.hypot(t.posX[i]!-px,t.posY[i]!-t.posY[p]!,t.posZ[i]!-pz)<=stats.sightRange?BEHAVIOR_CHASE:BEHAVIOR_IDLE;
         this.npcDecisionAt[i]=now+this.npcDecisionDelay(i);
       } else if (b === BEHAVIOR_CHASE) {
-        if(now<this.npcDecisionAt[i]!)continue;
         this.npcDecisionAt[i]=now+this.npcDecisionDelay(i);
-        if(this.desc.runRules?.npcTiming && dist>stats!.sightRange*1.1){t.behavior[i]=BEHAVIOR_IDLE;continue;}
+        if(this.globalNpcAggro && (!atk || now < t.cooldownUntil[i]!)) continue;
+        const dx=t.posX[i]!-px,dy=t.posY[i]!-t.posY[p]!,dz=t.posZ[i]!-pz;
+        const dist=Math.hypot(dx,dy,dz);
+        if(!this.globalNpcAggro && this.desc.runRules?.npcTiming && dist>stats.sightRange*1.1){t.behavior[i]=BEHAVIOR_IDLE;continue;}
         if (!atk) continue; // Undefined attacks can still acquire/lose a chase target.
         if (dist <= (atk.triggerRangeM ?? atk.rangeM) && now >= t.cooldownUntil[i]!) {
           const elite = stats!.id.startsWith('B-') || stats!.id === 'E-04';
@@ -1554,6 +1658,8 @@ export class RuntimeSession {
         if (!atk) { t.behavior[i]=BEHAVIOR_CHASE;continue; }
         t.windupRemain[i] = t.windupRemain[i]! - this.fixedStep;
         if (t.windupRemain[i]! <= 0) {
+          const dx=t.posX[i]!-px,dy=t.posY[i]!-t.posY[p]!,dz=t.posZ[i]!-pz;
+          const dist=Math.hypot(dx,dy,dz);
           // strike（瞬时）：扇形判定 —— 攻击朝向 = 指向玩家的向量，命中 =
           // 距离在 range 内且攻击朝向与「NPC→玩家」夹角 ≤ arcDeg/2。
           // 无输入控制的朝向模型下这个夹角恒 0（打的就是眼前那只），
