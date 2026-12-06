@@ -115,6 +115,7 @@ const OUTLINE_REF_DIST : f32 = 6.0;
 override opaqueActor : bool = false;
 override directBakedSkin : bool = true;
 override skipInactiveImpact : bool = true;
+override omitTransientSurface : bool = false;
 
 fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
   if (i.blend.x <= 0.0) { return snapshots[u32(i.blend.y) + joint]; }
@@ -317,9 +318,11 @@ fn fs_main(in : VSOut) -> FragOut {
   }
 
   var color = keyTerm + fillTerm + ambTerm + pointTerm + rimTermColor;
-  color=burnSurface(color,N,V,in.local,in.effects.y);
-  if (!skipInactiveImpact || in.effects.x != 0.0) {
-    color=impactSurface(color,N,V,in.local,in.effects.x);
+  if(!omitTransientSurface) {
+    color=burnSurface(color,N,V,in.local,in.effects.y);
+    if (!skipInactiveImpact || in.effects.x != 0.0) {
+      color=impactSurface(color,N,V,in.local,in.effects.x);
+    }
   }
   color = applyFog(color, in.worldPos);
 

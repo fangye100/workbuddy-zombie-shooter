@@ -1,4 +1,4 @@
-export async function prepareTabletCrowd(count, detailed, samplePoses = false, omitCrowdDraw = '') {
+export async function prepareTabletCrowd(count, detailed, samplePoses = false, omitCrowdDraw = '', allMeshes = false) {
   const e = window.__editor, k = e.playCtl, perf = window.__crowdPerf, device = e.renderer.device;
   const { vendor, architecture, isFallbackAdapter } = device.adapterInfo;
   if (!isSecureContext || !/Android/.test(navigator.userAgent) || vendor !== 'qualcomm' || isFallbackAdapter !== false || document.fullscreenElement?.id !== 'center') throw Error('expected full-screen Android hardware');
@@ -19,10 +19,18 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
   });
   const population = perf.configure(count);
   e.bridge.notifyActorsChanged();
-  const restores = [], stepRows = [], meta = { count, detailed, omitCrowdDraw, vendor, architecture, isFallbackAdapter, population, actorMeshes, seed:k.session.seed,
+  const restores = [], stepRows = [], meta = { count, detailed, omitCrowdDraw, allMeshes, vendor, architecture, isFallbackAdapter, population, actorMeshes, seed:k.session.seed,
     dpr:devicePixelRatio, screen:[screen.width,screen.height], viewport:[innerWidth,innerHeight], fixedStep:r.fixedStep, capacity:r.table.capacity,
     rayAndCollisionOwnership: 'moveActor for player/charge; moveNpcs / planar flow / predictive solver; combatStep includes melee LOS; weapon combat includes hit rays' };
   let step = null, finished = false, tracking = false, playerBefore, counter = 0, captured;
+  if(allMeshes){
+    const bridge=e.bridge, refresh=bridge.refreshLod, enabled=bridge.lodEnabled;
+    // Keep the simulation inputs and tier updates intact. The probe renders
+    // every active actor with its original mesh even when the game would pick a capsule.
+    bridge.refreshLod=function(...args){const changed=refresh.apply(this,args);this.lodEnabled=false;return changed;};
+    bridge.lodEnabled=false;
+    restores.push(()=>{bridge.refreshLod=refresh;bridge.lodEnabled=enabled;});
+  }
   const long = [];
   let observer;
   if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) {
@@ -139,11 +147,12 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         navigation:nav.snapshot(), diagnostics:k.runtimeDiagnostics, fracture:k.fractureVfxError, fullscreen:document.fullscreenElement?.id};
       finished=true; return captured;
     },
-    async referenceSkin(useReference, reference = 'skin', capturePixels = false, negative = false){
+    async referenceSkin(useReference, reference = 'skin', capturePixels = false, negative = false, testActive = false){
       if(!finished || !k.isPaused) throw Error('Freeze the sample before comparing pixels');
       if(!baselinePipelines){
         const keys=['opaqueSkinPipeline','opaqueSkinOutlinePipeline'];
         const current=keys.map(key=>core[key]);
+        const surface=core.actorSurfacePipeline;
         const replacements=[];
         const create=device.createRenderPipeline;
         // The diagnostic installs this descriptor recorder before page boot.
@@ -158,22 +167,36 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
               :reference==='impact'&&d.fragment.entryPoint==='fs_main'?{...d.fragment,constants:{...d.fragment.constants,skipInactiveImpact:0}}:d.fragment}));
         }
         const set=values=>keys.forEach((key,i)=>{core[key]=values[i];});
-        baselinePipelines={set,current,replacements,reference,restore:()=>set(current)};
+        baselinePipelines={set,current,replacements,reference,surface,restore:()=>{set(current);core.actorSurfacePipeline=surface;}};
       }
       if(baselinePipelines.reference!==reference)throw Error('Mixed shader comparisons in one Play session');
       const expected=useReference?baselinePipelines.replacements:baselinePipelines.current;
       baselinePipelines.set(expected);
       baselinePipelines.selected=expected;
-      const observed=[0,0];let completePoses=0,submittedFrames=0,activeImpact=0,inactiveImpact=0,copiedDraws;
+      const surface=baselinePipelines.surface;
+      const quiet=core.opaqueSkinQuietPipeline;
+      const useQuiet=reference==='quiet'&&!useReference;
+      core.actorSurfacePipeline=useQuiet?surface:function(){return this.opaqueSkinPipeline;};
+      const observed=[0,0];let completePoses=0,submittedFrames=0,activeImpact=0,inactiveImpact=0,copiedDraws,quietDraws=0,fullSurfaceDraws=0,copiedQuiet;
       const frame=core.drawFrame, encode=core.encodeDynamic;
+      const upload=core.uploadDynamicInstances;
+      if(testActive)core.uploadDynamicInstances=function(b,slot,n){
+        if(!b.opaqueSkin||!b.skin||b.rigid||!n)return upload.call(this,b,slot,n);
+        const rows=b.instances.slice();rows[18]=0.8;rows[19]=2.5;
+        return upload.call(this,{...b,instances:rows},slot,n);
+      };
+      if(testActive&&useQuiet)core.actorSurfacePipeline=function(instances,n){
+        const rows=instances.slice();rows[18]=0.8;rows[19]=2.5;
+        return surface.call(this,rows,n);
+      };
       core.encodeDynamic=function(pass,b,...rest){
         if(!b.opaqueSkin || b.rigid || !b.skin) return encode.call(this,pass,b,...rest);
         const set=pass.setPipeline, draw=pass.drawIndexed;
         let pipeline, indexed=false;
         pass.setPipeline=function(p){pipeline=p;return set.call(this,p);};
         pass.drawIndexed=function(...args){
-          const at=expected.indexOf(pipeline);
-          if(at>=0){observed[at]++;indexed=true;}
+          const at=pipeline===quiet&&useQuiet?0:expected.indexOf(pipeline);
+          if(at>=0){observed[at]++;indexed=true;if(at===0){if(pipeline===quiet)quietDraws++;else fullSurfaceDraws++;}}
           return draw.apply(this,args);
         };
         try {return encode.call(this,pass,b,...rest);}
@@ -187,9 +210,9 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         }
       };
       core.drawFrame=function(...args){
-        const before=observed.slice(), out=frame.apply(this,args);
+        const before=observed.slice(), oldQuiet=quietDraws, out=frame.apply(this,args);
         if(observed[0]>before[0])submittedFrames++;
-        if(copyFrame && perf.current?.frameId===copyFrame)copiedDraws=observed.map((n,i)=>n-before[i]);
+        if(copyFrame && perf.current?.frameId===copyFrame){copiedDraws=observed.map((n,i)=>n-before[i]);copiedQuiet=quietDraws-oldQuiet;}
         return out;
       };
       const width=core.width,height=core.height,bytesPerRow=Math.ceil(width*4/256)*256;
@@ -232,12 +255,13 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
           read.unmap();
         }
       } finally {
-        core.drawFrame=frame;core.encodeDynamic=encode;
+        core.drawFrame=frame;core.encodeDynamic=encode;core.uploadDynamicInstances=upload;
+        if(testActive)core.actorSurfacePipeline=useQuiet?surface:function(){return this.opaqueSkinPipeline;};
         if(capturePixels){delete ctx.getCurrentTexture;delete device.createCommandEncoder;read?.destroy();target?.destroy();}
         error=await device.popErrorScope();
       }
       if(error || submittedFrames===0 || observed.some(n=>n===0) || completePoses===0) throw Error(error?.message??'No reference skin draw reached the frame queue');
-      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses,activeImpact,inactiveImpact,copyFrame,copiedDraws},hash};
+      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses,activeImpact,inactiveImpact,copyFrame,copiedDraws,quietDraws,fullSurfaceDraws,copiedQuiet},hash};
     },
     async frozenGpu(ms) {
       if(!finished || !k.isPaused || !baselinePipelines)throw Error('Freeze and select a comparison pipeline first');

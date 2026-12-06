@@ -436,6 +436,7 @@ export class RendererCore {
   private readonly dynamicOutlinePipeline: GPURenderPipeline;
   private readonly opaqueSkinPipeline: GPURenderPipeline;
   private readonly opaqueSkinOutlinePipeline: GPURenderPipeline;
+  private readonly opaqueSkinQuietPipeline: GPURenderPipeline;
   /** 实例数组 storage buffer，按需求惰性扩容（容量只增不减） */
   /**
    * 🔴 动态实例 buffer 必须**每批次一份**。
@@ -829,6 +830,10 @@ export class RendererCore {
     });
     this.opaqueSkinPipeline = opaque(dyMain, false);
     this.opaqueSkinOutlinePipeline = opaque(dyOutline, true);
+    this.opaqueSkinQuietPipeline = this.device.createRenderPipeline({ ...dyMain,
+      label:'dynamic-opaque-skin-quiet', vertex:{...dyMain.vertex,constants:{opaqueActor:1}},
+      fragment:{...dyMain.fragment,constants:{omitTransientSurface:1},targets:[targets[0]!,{...targets[1]!,writeMask:0}]},
+    });
 
     // 哑调色板（单个恒等 mat4，64 B）：dynamicLayout 声明了 binding 4，实例 bind group
     // 创建时必须给一个 storage buffer —— 纯胶囊 Play（未 setDynamicPalette）也要能画。
@@ -1356,7 +1361,7 @@ export class RendererCore {
     pass.setVertexBuffer(1, mesh.skinVb);
     pass.setIndexBuffer(mesh.ibuf, 'uint32');
     const opaque = b.opaqueSkin === true && b.skin !== null && !b.rigid;
-    pass.setPipeline(opaque ? this.opaqueSkinPipeline : this.dynamicPipeline);
+    pass.setPipeline(opaque ? (indirect?this.opaqueSkinPipeline:this.actorSurfacePipeline(b.instances,n)) : this.dynamicPipeline);
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     if (!wantOutline || !b.outline) return 1;
@@ -1365,6 +1370,15 @@ export class RendererCore {
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     return 2;
+  }
+
+  private actorSurfacePipeline(instances: Float32Array, count: number): GPURenderPipeline {
+    // One nonzero row keeps the entire draw on the full shader. Splitting or
+    // regrouping instances here would change depth ties and draw order.
+    for(let o=0;o<count*DYNAMIC_INSTANCE_FLOATS;o+=DYNAMIC_INSTANCE_FLOATS) {
+      if(instances[o+18]!==0||instances[o+19]!==0)return this.opaqueSkinPipeline;
+    }
+    return this.opaqueSkinQuietPipeline;
   }
 
   /** 取（或按需扩容）第 `i` 个批次的实例 buffer + bind group。容量只增不减，避免每帧重建。 */

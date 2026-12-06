@@ -23,6 +23,23 @@ function host() {
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
+  it('keeps one hit or burning instance in the full surface draw without splitting the batch',()=>{
+    const {gpu,pass}=host();
+    const b={...batch('actor:test'),rigid:undefined,opaqueSkin:true as const,
+      skin:{joints:new Uint16Array(12),weights:new Float32Array(12)},count:2,instances:new Float32Array(40)};
+    const full=gpu.opaqueSkinPipeline={},quiet=gpu.opaqueSkinQuietPipeline={},ink=gpu.opaqueSkinOutlinePipeline={};
+    const draw=()=>{pass.setPipeline.mockClear();pass.drawIndexed.mockClear();
+      expect(gpu.drawDynamicBatches(pass,[b],true)).toBe(2);
+      expect(pass.drawIndexed.mock.calls).toEqual([[3,2,0],[3,2,0]]);
+      return pass.setPipeline.mock.calls;};
+    expect(draw()).toEqual([[quiet],[ink]]);
+    b.instances[38]=0.25;
+    expect(draw()).toEqual([[full],[ink]]);
+    b.instances[38]=0;b.instances[39]=2.5;
+    expect(draw()).toEqual([[full],[ink]]);
+    b.instances[39]=0;
+    expect(draw()).toEqual([[quiet],[ink]]);
+  });
   it('validates isolated snapshot draws, holds their slots over palette replacement, and releases the shared texture once',async()=>{
     const {core,gpu,pass,draw}=host();
     const proto = RendererCore.prototype as unknown as Record<string, (...args: any[]) => any>;

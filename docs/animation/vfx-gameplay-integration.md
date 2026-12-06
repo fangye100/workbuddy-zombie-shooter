@@ -83,6 +83,10 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 当前画质对照由真实 WebGPU 绘制编码，在同一提交复制 1280×800 渲染目标，对连续像素字节做 SHA-256；以故意改色为反例，Chrome 截图仅作环境记录。加强后的 1000 原网格受击对照像素完全一致，反例被识别，GPU 参考／优化 P95 为 21.17–21.23／20.97 ms，见 `.workbuddy/tmp/tb321fu-impact-exact-target/`。另用 `AETHER_CROWD_FLAT_DIAG=1` 做纯色隔离，保留两遍索引、深度及原相机，GPU P95 为 15.27–15.34 ms（正常着色 20.91–20.97 ms），更换着色的像素差异也被识别。该诊断禁止与 FPS 门禁或验收截图同时运行，不代表能在原画质下取得这一帧时间；见 `.workbuddy/tmp/tb321fu-flat-fragment-floor/`。
 
+整批角色的燃烧和受击输入都是零时，使用不包含这两段计算的片元管线；任何一个非零输入让原批按原顺序走完整着色。不提前划分实例，也不改变索引或描边。真机冻结画面中，主路径和完整着色的 GPU 回读一致；人为给四批各注入一行非零燃烧和受击的数据后，画面和效果未注入时不同，四批均走完整着色并且和参考画面逐字节一致。实际战斗后的冻结对照为 20.97→19.20 ms（P95；计时不含人为注入），四批都符合条件的另一轮为 20.91→18.61 ms。见 `.workbuddy/tmp/tb321fu-quiet-surface-active/` 和 `.workbuddy/tmp/tb321fu-quiet-surface/`。提前在 CPU 计算灯光常量时原画面一致，但两组都是 20.97 ms，没有保留该实验。
+
+90 Hz 正式门禁在探针内明确保留所有原角色网格（模拟仍更新距离档位），35 秒内 1503 帧均为 1000 活体、0 代理，主绘制和描边各提交中位数 3,650,100 三角形。平均 42.78 FPS，最慢 5 秒为 41.8 FPS，最后 5 秒为 43.4 FPS，rAF P95 44.5 ms。60 FPS 门禁失败，平板恢复原刷新设置，Stop 资源 99/99 释放。见 `.workbuddy/tmp/tb321fu-quiet-90-all-mesh-gate/`。
+
 ~~~powershell
 # 先设置 AETHER_CROWD_ADB（adb.exe 绝对路径）及 AETHER_CROWD_TRANSPORT（当前 adb transport ID）
 $env:AETHER_CROWD_MIN_FPS = '60'

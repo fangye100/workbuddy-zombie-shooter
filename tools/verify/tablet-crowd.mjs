@@ -11,7 +11,8 @@ const omitCrowdDraw=process.env.AETHER_CROWD_DIAG_OMIT??'';
 const compareSkin=process.env.AETHER_CROWD_SKIN_PARITY==='1';
 const compareImpact=process.env.AETHER_CROWD_IMPACT_COMPARE==='1';
 const flatDiagnostic=process.env.AETHER_CROWD_FLAT_DIAG==='1';
-const comparison=flatDiagnostic?'flat':compareImpact?'impact':compareSkin?'skin':'';
+const compareQuiet=process.env.AETHER_CROWD_QUIET_COMPARE==='1';
+const comparison=flatDiagnostic?'flat':compareQuiet?'quiet':compareImpact?'impact':compareSkin?'skin':'';
 const fpsGate=process.env.AETHER_CROWD_MIN_FPS;
 const adb=process.env.AETHER_CROWD_ADB, transport=process.env.AETHER_CROWD_TRANSPORT;
 if (!/^[0-9]+$/.test(port) || !tabId || !directory || !['light','detail'].includes(mode)
@@ -21,7 +22,7 @@ if (!/^[0-9]+$/.test(port) || !tabId || !directory || !['light','detail'].includ
 }
 if(trace && (!detailed || duration>15000 || requested.length!==1)) throw Error('Chrome tracing requires one detail run, up to 15 seconds');
 if(omitCrowdDraw && (!['main','ink','both'].includes(omitCrowdDraw) || !detailed || fpsGate || trace || process.env.AETHER_CROWD_EVIDENCE_SCREENSHOT)) throw Error('Omitting draws is a detailed GPU diagnostic only');
-if(comparison && (omitCrowdDraw || trace || fpsGate || [compareSkin,compareImpact,flatDiagnostic].filter(Boolean).length!==1 || (!compareSkin&&!detailed))) throw Error('Shader comparison must run separately from performance gates');
+if(comparison && (omitCrowdDraw || trace || fpsGate || [compareSkin,compareImpact,compareQuiet,flatDiagnostic].filter(Boolean).length!==1 || (!compareSkin&&!detailed))) throw Error('Shader comparison must run separately from performance gates');
 if(flatDiagnostic&&process.env.AETHER_CROWD_EVIDENCE_SCREENSHOT)throw Error('Changed-shading diagnostic does not write acceptance screenshots');
 if(fpsGate && (detailed || duration<30000 || !Number.isFinite(Number(fpsGate)) || Number(fpsGate)<60
     || requested.some(n=>n!==1000) || process.env.AETHER_CROWD_LEGACY_CAPACITY || process.env.AETHER_CROWD_POSES)) {
@@ -82,7 +83,7 @@ try {
     try {
       const t0=thermal(), displayStart=display();
       if(process.env.AETHER_CROWD_LEGACY_CAPACITY)await code(prepareCrowdCapacity,count);
-      const meta=await code(prepareTabletCrowd,count,detailed,process.env.AETHER_CROWD_POSES==='1',omitCrowdDraw);console.log('starting',id,JSON.stringify(meta));
+      const meta=await code(prepareTabletCrowd,count,detailed,process.env.AETHER_CROWD_POSES==='1',omitCrowdDraw,Boolean(fpsGate));console.log('starting',id,JSON.stringify(meta));
       await c.eval('window.__tabletCrowd.start();true');await delay(5200);
       if(trace) await c.send('Tracing.start',{transferMode:'ReturnAsStream',traceConfig:{includedCategories:['devtools.timeline','blink.user_timing','cc','gpu','viz','disabled-by-default-v8.cpu_profiler']}});
       let d, chromeTrace;
@@ -107,7 +108,7 @@ try {
         omittedTriangles:stats(f.map(q=>q.omittedTriangles)),unmatchedGpu, chromeTrace:trace, activeTickRate:(d.sample.tick-d.sample.startTick)/(d.sample.elapsedMs/1000),long:d.long.length,thermal:d.thermal,display:d.display,cdp:d.cdp, nav:d.navigation.crowd};
       await save(id+'-summary',reported);
       if(comparison){
-        const select=(reference,pixels=false,negative=false)=>c.eval('window.__tabletCrowd.referenceSkin('+[reference,JSON.stringify(comparison),pixels,negative].join(',')+')');
+        const select=(reference,pixels=false,negative=false,active=false)=>c.eval('window.__tabletCrowd.referenceSkin('+[reference,JSON.stringify(comparison),pixels,negative,active].join(',')+')');
         const states=[], shots=[];
         for(const reference of [false,true,false]){
           states.push(await select(reference,true));
@@ -122,7 +123,13 @@ try {
         const baselineRepeat=Boolean(states[0].hash&&states[0].hash===states[2].hash);
         await save(id+(flatDiagnostic?'-changed-shading':'-parity'),{same,frozen,negativeDetected,baselineRepeat,states,negative,compositorPngEqual:shots.length?shots.every(s=>s===shots[0]):null,currentErrors});
         if(same===flatDiagnostic||!baselineRepeat||!frozen||!negativeDetected||Object.values(currentErrors).some(a=>a.length))throw Error('Unexpected frozen render result; inspect texture hashes, draw receipts and GPU errors');
-        if(compareImpact||flatDiagnostic){
+        if(compareQuiet){
+          if(!states[0].receipt.copiedQuiet||!states[2].receipt.copiedQuiet)throw Error('Quiet surface draw missing in compared frame');
+          const active=[await select(false,true,false,true),await select(true,true,false,true)];
+          await save(id+'-surface-active-parity',active);
+          if(!active[0].hash||active[0].hash!==active[1].hash||active[0].hash===states[0].hash||active.some(s=>s.receipt.copiedQuiet!==0||JSON.stringify(s.state)!==JSON.stringify(states[0].state)))throw Error('Active effects did not use the full surface draw');
+        }
+        if(compareImpact||compareQuiet||flatDiagnostic){
           const paired=[];
           for(const reference of [true,false,false,true]){
             const state=await select(reference);
