@@ -72,7 +72,7 @@ export class AuthoredVfx {
    }
    this.knownCompositions.add(cacheKey);
    const program=vfxCompositionProgram(asset,key,undefined,quality);
-   if(!await this.loadCompositionTextures(program,getPass,signal))throw new Error('组合没有可绘制的启用层');
+   if(!await this.loadCompositionTextures(program,getPass,signal,undefined,true))throw new Error('组合没有可绘制的启用层');
    signal.throwIfAborted();this.programs.set(cacheKey,program);return 'ready' as const;
   })();
   this.prepared.set(cacheKey,ready);return ready;
@@ -100,20 +100,41 @@ export class AuthoredVfx {
    signal.throwIfAborted();this.pendingCompositions.push({key,program,anchor:position,tick,seed});
   }catch(error){if(!signal.aborted)this.diagnostics.push(key+': '+String(error));}finally{this.inFlight--;}
  }
- private async loadCompositionTextures(program:VfxCompositionProgram,pass:()=>VfxPass,signal:AbortSignal,stillVisible=()=>true):Promise<boolean>{
-  const bitmaps=new Map<string,{guid:string;bitmap:ImageBitmap}>();
+ private async loadCompositionTextures(program:VfxCompositionProgram,pass:()=>VfxPass,signal:AbortSignal,stillVisible=()=>true,preloading=false):Promise<boolean>{
+  if(!stillVisible())return false;
+  const textures=new Map<string,VfxEffectDefinition['texture']>();
+  for(const {effect:{texture}} of program.layers){
+   const key=JSON.stringify([texture.guid,texture.path]);
+   if(!textures.has(key))textures.set(key,texture);
+  }
+  const bitmaps=new Map<string,ImageBitmap>();
   try{
+   const entries=[...textures];
+   if(preloading){
+    // These atlases are independent. Only the deadline-bound Play admission
+    // overlaps reads; late triggers retain their fail-fast, per-layer reads.
+    for(let i=0;i<entries.length;i+=4){
+     signal.throwIfAborted();
+     // Wait for peers so any late decoded bitmap is closed on failure, with no partial upload.
+     const results=await Promise.allSettled(entries.slice(i,i+4).map(async ([key,texture])=>{
+      bitmaps.set(key,await readVfxTexture(texture,signal));
+     }));
+     for(const result of results)if(result.status==='rejected')throw result.reason;
+    }
+   }
    for(const {effect} of program.layers){
     if(!stillVisible())return false;
     const {guid,path}=effect.texture,key=JSON.stringify([guid,path]);
-    let item=bitmaps.get(key);
-     if(!item){item={guid,bitmap:await readVfxTexture(effect.texture,signal)};bitmaps.set(key,item);}
-    signal.throwIfAborted();if(item.bitmap.width%effect.frames)throw new Error('组合图集宽度与帧数不匹配：'+path);
+    let bitmap=bitmaps.get(key);
+    if(!bitmap){bitmap=await readVfxTexture(effect.texture,signal);bitmaps.set(key,bitmap);}
+    signal.throwIfAborted();
+    if(bitmap.width%effect.frames)throw new Error('组合图集宽度与帧数不匹配：'+path);
    }
    if(!bitmaps.size || !stillVisible())return false;
-   signal.throwIfAborted();pass().addTextureBatch([...bitmaps.values()].map(({guid,bitmap})=>({key:guid,bitmap})));
+   signal.throwIfAborted();
+   pass().addTextureBatch(entries.map(([key,{guid}])=>({key:guid,bitmap:bitmaps.get(key)!})));
    return true;
-  }finally{for(const {bitmap} of bitmaps.values())bitmap.close();}
+  }finally{for(const bitmap of bitmaps.values())bitmap.close();}
  }
  snapshot(){return {ready:this.jobs.map(j=>j.key),handles:this.emitters.activeHandles,stats:{...this.emitters.stats},gpu:this.pass?.gpu?.snapshot()??null,ribbons:this.ribbons.snapshot(),composition:this.compositions?.snapshot()??null,diagnostics:[...this.diagnostics]};}
  clear(){this.generation++;this.loading.abort();this.loading=new AbortController();this.requests.clear();this.prepared.clear();this.programs.clear();this.knownCompositions.clear();this.pendingCompositions=[];this.compositionJobs=[];this.compositions=null;this.compositionTime=null;this.jobs=[];this.emitters.clear();this.diagnostics.length=0;this.run=-1;this.pass=null;}

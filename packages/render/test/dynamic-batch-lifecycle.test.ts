@@ -27,8 +27,8 @@ describe('动态GPU实际上传回执与姿态网格退役',()=>{
     const {gpu,pass}=host();
     const b={...batch('actor:test'),rigid:undefined,opaqueSkin:true as const,
       skin:{joints:new Uint16Array(12),weights:new Float32Array(12)},count:2,instances:new Float32Array(40)};
-    const full=gpu.opaqueSkinPipeline={},quiet=gpu.opaqueSkinQuietPipeline={},ink=gpu.opaqueSkinOutlinePipeline={};
-    const whole=gpu.actorWholePipeline={},wholeQuiet=gpu.actorWholeQuietPipeline={},wholeInk=gpu.actorWholeOutlinePipeline={};
+    const full=gpu.opaqueSkinPipeline={label:'masked full'},quiet=gpu.opaqueSkinQuietPipeline={label:'masked quiet'},ink=gpu.opaqueSkinOutlinePipeline={label:'masked ink'};
+    const whole=gpu.actorWholePipeline={label:'whole full'},wholeQuiet=gpu.actorWholeQuietPipeline={label:'whole quiet'},wholeInk=gpu.actorWholeOutlinePipeline={label:'whole ink'};
     const draw=()=>{pass.setPipeline.mockClear();pass.drawIndexed.mockClear();
       expect(gpu.drawDynamicBatches(pass,[b],true)).toBe(2);
       expect(pass.drawIndexed.mock.calls).toEqual([[3,2,0],[3,2,0]]);
@@ -42,6 +42,14 @@ describe('动态GPU实际上传回执与姿态网格退役',()=>{
     expect(draw()).toEqual([[full],[ink]]);
     b.instances[39]=0;
     expect(draw()).toEqual([[quiet],[ink]]);
+    b.instances[34]=0;
+    pass.setPipeline.mockClear();pass.drawIndexed.mockClear();
+    const args={label:'snapshot indirect args'};
+    const mesh=gpu.dynamicMesh(b),slot=gpu.dynamicInstSlot();
+    expect(gpu.encodeDynamic(pass,b,mesh,slot,{},b.count,true,args)).toBe(2);
+    expect(pass.drawIndexed).not.toHaveBeenCalled();
+    expect(pass.drawIndexedIndirect.mock.calls).toEqual([[args,0],[args,0]]);
+    expect(pass.setPipeline.mock.calls).toEqual([[full],[ink]]);
   });
   it('validates isolated snapshot draws, holds their slots over palette replacement, and releases the shared texture once',async()=>{
     const {core,gpu,pass,draw}=host();

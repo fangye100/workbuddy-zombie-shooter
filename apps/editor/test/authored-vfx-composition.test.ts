@@ -100,3 +100,38 @@ it('preloaded composition rechecks live Pass capacity after decoding and cannot 
   expect(play.authored.queuePreparedComposition(ref,'layered-sprite-demo','desktop','failure',{position:[0,0,0]},0,7)).toBe(false);
   pass.addTexture('legacy-recovery',bitmap);expect(pass.stats.textures).toBe(16);play.stop();
 });
+
+it('a failed atlas read closes late siblings and never publishes a partial composition',async()=>{
+  const {play,core,ref}=formalPlay(false);
+  await vi.waitFor(()=>expect(play.planner.ready.has('pistol')).toBe(true));
+  const pass=core.vfx!, before=pass.stats.textures;
+  const close=vi.fn(), bitmap={width:96,close} as unknown as ImageBitmap;
+  let complete!:(value:ImageBitmap)=>void;
+  vi.mocked(readVfxTexture).mockReset()
+    .mockRejectedValueOnce(new Error('atlas unavailable'))
+    .mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}))
+    .mockResolvedValue(bitmap);
+  try{
+    const prep=play.authored.prepareComposition(ref,'layered-sprite-demo','desktop',()=>pass,new AbortController().signal);
+    const rejected=expect(prep).rejects.toThrow('atlas unavailable');
+    await vi.waitFor(()=>expect(complete).toBeDefined());
+    expect(pass.stats.textures).toBe(before);
+    complete(bitmap);await rejected;
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(pass.stats.textures).toBe(before);
+    expect(play.authored.queuePreparedComposition(ref,'layered-sprite-demo','desktop','failure',{position:[0,0,0]},0,7)).toBe(false);
+  }finally{play.stop();}
+});
+
+it('late trigger stops at its first bad atlas without waiting for other layers',async()=>{
+  const {play,session,ref}=formalPlay(false);
+  await vi.waitFor(()=>expect(play.planner.ready.has('pistol')).toBe(true));
+  vi.mocked(readVfxTexture).mockReset().mockRejectedValueOnce(new Error('first atlas missing'));
+  const event={id:'late-failure',tick:0,seed:7,anchor:{position:[0,1,0]} as const};
+  try{
+    await play.playComposition(session,ref,'layered-sprite-demo',event);
+    expect(readVfxTexture).toHaveBeenCalledTimes(1);
+    expect(play.authored.snapshot().diagnostics).toEqual([expect.stringContaining('Error: first atlas missing')]);
+    expect(play.snapshot().authored.composition).toBeNull();
+  }finally{play.stop();}
+});

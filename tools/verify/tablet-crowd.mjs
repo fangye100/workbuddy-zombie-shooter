@@ -164,10 +164,11 @@ try {
       // not evidence of traversal while fighting through the warehouse.
       if(fpsGate) {
         const threshold=Number(fpsGate);
-        const passed=movingWindows.length>0 && d.sample.elapsedMs>=duration && sampledSpanMs>=duration-100
+        const passed=d.fracture===null && movingWindows.length>0 && d.sample.elapsedMs>=duration && sampledSpanMs>=duration-100
           && f.every(q=>q.liveActor===count && q.proxy===0 && q.omittedTriangles===0)
           && reported.fps>=threshold && finalWindowFps>=threshold && movingWindows.every(fps=>fps>=threshold);
-        await save(id+'-gate',{passed,threshold,elapsedMs:d.sample.elapsedMs,sampledSpanMs,finalWindowFps,movingWindows});
+        const fracturePreloadError=d.fracture===null||typeof d.fracture==='string'&&d.fracture.trim()?d.fracture:'碎裂组合预载诊断缺失或格式非法';
+        await save(id+'-gate',{passed,threshold,elapsedMs:d.sample.elapsedMs,sampledSpanMs,finalWindowFps,movingWindows,fracturePreloadError});
         if(!passed)throw Error(id+' FPS/full-mesh gate failed');
       }
     } finally {
