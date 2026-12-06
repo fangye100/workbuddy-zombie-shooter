@@ -155,10 +155,42 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
         const set=values=>keys.forEach((key,i)=>{core[key]=values[i];});
         baselinePipelines={set, current, replacements, restore:()=>set(current)};
       }
-      baselinePipelines.set(useReference?baselinePipelines.replacements:baselinePipelines.current);
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      await device.queue.onSubmittedWorkDone();
-      return {tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]};
+      const expected=useReference?baselinePipelines.replacements:baselinePipelines.current;
+      baselinePipelines.set(expected);
+      const observed=[0,0];let completePoses=0,submittedFrames=0;
+      const frame=core.drawFrame, encode=core.encodeDynamic;
+      core.encodeDynamic=function(pass,b,...rest){
+        if(!b.opaqueSkin || b.rigid || !b.skin) return encode.call(this,pass,b,...rest);
+        const set=pass.setPipeline, draw=pass.drawIndexed;
+        let pipeline, indexed=false;
+        pass.setPipeline=function(p){pipeline=p;return set.call(this,p);};
+        pass.drawIndexed=function(...args){
+          const at=expected.indexOf(pipeline);
+          if(at>=0){observed[at]++;indexed=true;}
+          return draw.apply(this,args);
+        };
+        try {return encode.call(this,pass,b,...rest);}
+        finally {
+          delete pass.setPipeline;delete pass.drawIndexed;
+          if(indexed)for(let i=0;i<b.count;i++)if(b.instances[i*e.bridge.instanceStride+16]===1)completePoses++;
+        }
+      };
+      core.drawFrame=function(...args){
+        const before=observed[0], out=frame.apply(this,args);
+        if(observed[0]>before)submittedFrames++;
+        return out;
+      };
+      device.pushErrorScope('validation');
+      let error;
+      try {
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        await device.queue.onSubmittedWorkDone();
+      } finally {
+        core.drawFrame=frame;core.encodeDynamic=encode;
+        error=await device.popErrorScope();
+      }
+      if(error || submittedFrames===0 || observed.some(n=>n===0) || completePoses===0) throw Error(error?.message??'No reference skin draw reached the frame queue');
+      return {state:{tick:k.tick,viewProj:Array.from(core.viewProj),raster:[core.width,core.height]},receipt:{useReference,submittedFrames,observed,completePoses}};
     },
   };
   return meta;

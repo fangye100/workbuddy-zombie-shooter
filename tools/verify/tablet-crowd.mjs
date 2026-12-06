@@ -96,7 +96,9 @@ try {
       for(const name of new Set(d.steps.flatMap(s=>Object.keys(s)).filter(k=>k.endsWith('Ms'))))steps[name]=stats(d.steps.map(x=>x[name]));
       for(const name of new Set(d.sample.gpu.flatMap(g=>Object.keys(g.passes))))gpu[name]=stats(d.sample.gpu.map(g=>g.passes[name]));
       const movingWindows=[];for(let start=f[0].now;start+5000<=f.at(-1).now;start+=5000){const x=f.filter(q=>q.now>=start&&q.now<start+5000);movingWindows.push(x.length/5);}
-      const reported={count,mode,omitCrowdDraw,fps:1000/interval.mean,interval,movingWindows,sim,steps,gpu,gameplay:d.sample.gameplay,full:d.fullscreen,raster:d.sample.raster,npc:d.sample.npc,
+      const lastFrame=f.at(-1).now, sampledSpanMs=lastFrame-f[0].now;
+      const finalWindowFps=f.filter(q=>q.now>lastFrame-5000&&q.now<=lastFrame).length/5;
+      const reported={count,mode,omitCrowdDraw,fps:1000/interval.mean,interval,movingWindows,finalWindowFps,sampledSpanMs,sim,steps,gpu,gameplay:d.sample.gameplay,full:d.fullscreen,raster:d.sample.raster,npc:d.sample.npc,
         actors:stats(f.map(q=>q.actor)),proxy:stats(f.map(q=>q.proxy)),liveActors:stats(f.map(q=>q.liveActor)),liveProxy:stats(f.map(q=>q.liveProxy)),deathTails:stats(f.map(q=>q.dead)),triangles:stats(f.map(q=>q.triangles)),outlinedTriangles:stats(f.map(q=>q.outlinedTriangles)),gpuDropped:d.sample.droppedGpu,
         omittedTriangles:stats(f.map(q=>q.omittedTriangles)),unmatchedGpu, chromeTrace:trace, activeTickRate:(d.sample.tick-d.sample.startTick)/(d.sample.elapsedMs/1000),long:d.long.length,thermal:d.thermal,display:d.display,cdp:d.cdp, nav:d.navigation.crowd};
       await save(id+'-summary',reported);
@@ -108,9 +110,10 @@ try {
         }
         const names=['optimized','reference','repeat'];
         for(let i=0;i<names.length;i++)await writeFile(directory+'/'+id+'-'+names[i]+'.png',Buffer.from(shots[i],'base64'),{flag:'wx'});
-        const same=shots.every(s=>s===shots[0]), frozen=states.every(s=>JSON.stringify(s)===JSON.stringify(states[0]));
-        await save(id+'-parity',{same,frozen,states});
-        if(!same||!frozen)throw Error('Frozen screenshots differ; inspect RGB and static repeat before claiming parity');
+        const same=shots.every(s=>s===shots[0]), frozen=states.every(s=>JSON.stringify(s.state)===JSON.stringify(states[0].state));
+        const currentErrors={exceptions:c.exceptions.slice(errorsAt[0]),consoleErrors:c.consoleErrors.slice(errorsAt[1])};
+        await save(id+'-parity',{same,frozen,states,currentErrors});
+        if(!same||!frozen||Object.values(currentErrors).some(a=>a.length))throw Error('Frozen render parity failed; inspect screenshots, draw receipts and GPU errors');
       }
       if(process.env.AETHER_CROWD_EVIDENCE_SCREENSHOT){
         const {data}=await c.send('Page.captureScreenshot',{format:'png',fromSurface:true});
@@ -132,8 +135,14 @@ try {
       if(omitCrowdDraw && !f.every(q=>q.omittedTriangles>0))throw Error(id+' requested isolation had no effect');
       // This dense, spawn-around-player fixture measures sustained load; it is
       // not evidence of traversal while fighting through the warehouse.
-      if(fpsGate && (!movingWindows.length || f.some(q=>q.liveActor!==count || q.liveProxy!==0)
-        || reported.fps<Number(fpsGate) || movingWindows.some(fps=>fps<Number(fpsGate))))throw Error(id+' FPS/full-mesh gate failed');
+      if(fpsGate) {
+        const threshold=Number(fpsGate);
+        const passed=movingWindows.length>0 && d.sample.elapsedMs>=duration && sampledSpanMs>=duration-100
+          && f.every(q=>q.liveActor===count && q.proxy===0 && q.omittedTriangles===0)
+          && reported.fps>=threshold && finalWindowFps>=threshold && movingWindows.every(fps=>fps>=threshold);
+        await save(id+'-gate',{passed,threshold,elapsedMs:d.sample.elapsedMs,sampledSpanMs,finalWindowFps,movingWindows});
+        if(!passed)throw Error(id+' FPS/full-mesh gate failed');
+      }
     } finally {
       const done=await c.eval('(async()=>{const e=window.__editor,k=e.playCtl;if(k.isPlaying)document.getElementById("btn-stop").click();await e.renderer.device.queue.onSubmittedWorkDone();return {state:k.state,ledger:k.ledger,hook:!!window.__tabletCrowd};})()');
       await save(id+'-cleanup',done);if(done.state!=='stopped'||done.ledger.pending||done.ledger.disposed!==done.ledger.registered||done.hook)throw Error('cleanup not complete');
