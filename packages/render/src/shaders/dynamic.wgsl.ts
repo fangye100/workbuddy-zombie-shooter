@@ -160,32 +160,17 @@ fn place(i : DInst, p : vec3f) -> vec3f {
  * scene.wgsl 的 skinMatrix 同一数学，只是矩阵来自烘焙调色板而非每帧上传）。
  * flags bit0 = 0（胶囊代理 / 真模型未加载）原样返回 —— 这就是降级路径。
  */
-fn skinPos(i : DInst, p : vec3f, joints : vec4u, w : vec4f) -> vec3f {
-  if ((u32(i.anim.z) & 1u) == 0u) { return p; }
-  var acc = vec3f(0.0);
-  for (var k = 0u; k < 4u; k = k + 1u) {
-    let wi = w[k];
-    if (wi <= 0.0) { continue; }
-    let m = poseMatrix(i, joints[k]);
-    acc = acc + wi * (m * vec4f(p, 1.0)).xyz;
-  }
-  return acc;
-}
+struct SkinFrame { position : vec3f, direction : vec3f }
 
-/**
- * 蒙皮方向向量（法线 / smoothNormal）：与 skinPos 同一套权重，取矩阵的
- * 线性部分（w=0）变换方向。蒙皮矩阵含非均匀缩放时严格做法是逆转置，
- * 但骨架缩放接近均匀，混合后 normalize 的误差远小于 1 像素 —— 与静态通道
- * scene.wgsl 的处理一致，不另算逆转置。
- */
-fn skinDir(i : DInst, d : vec3f, joints : vec4u, w : vec4f) -> vec3f {
-  if ((u32(i.anim.z) & 1u) == 0u) { return d; }
-  var acc = vec3f(0.0);
+fn skinFrame(i : DInst, p : vec3f, d : vec3f, joints : vec4u, w : vec4f) -> SkinFrame {
+  if ((u32(i.anim.z) & 1u) == 0u) { return SkinFrame(p, d); }
+  var acc = SkinFrame(vec3f(0.0), vec3f(0.0));
   for (var k = 0u; k < 4u; k = k + 1u) {
     let wi = w[k];
     if (wi <= 0.0) { continue; }
     let m = poseMatrix(i, joints[k]);
-    acc = acc + wi * (m * vec4f(d, 0.0)).xyz;
+    acc.position = acc.position + wi * (m * vec4f(p, 1.0)).xyz;
+    acc.direction = acc.direction + wi * (m * vec4f(d, 0.0)).xyz;
   }
   return acc;
 }
@@ -204,12 +189,13 @@ fn vs_main(
   var out : VSOut;
   // 先蒙皮再放置：蒙皮在「实例本地空间」做（调色板矩阵已是模型空间），
   // place() 的 yaw/缩放/平移随后叠加 —— 与静态通道「蒙皮矩阵 → 世界矩阵」同序
-  let p = skinPos(i, position, joints, weights);
+  let skin = skinFrame(i, position, normal, joints, weights);
+  let p = skin.position;
   let worldPos = select(place(i, p), rigidPos(ii, p), isRigid(i));
   out.worldPos = worldPos;
   // 非均匀缩放下的正确法线要乘逆转置；这里缩放只来自「胶囊半径 / 身高」两个标量，
   // 直接除以缩放再归一化就够（且能自动处理负值退化）
-  let sn = skinDir(i, normal, joints, weights);
+  let sn = skin.direction;
   let n = normalize(sn / max(vec3f(1e-4), abs(i.scale.xyz)));
   let c = cos(i.posYaw.w);
   let s = sin(i.posYaw.w);
@@ -236,13 +222,14 @@ fn vs_outline(
 ) -> VSOut {
   let i = inst[ii];
   var out : VSOut;
-  let p = skinPos(i, position, joints, weights);
+  let skin = skinFrame(i, position, smoothNormal, joints, weights);
+  let p = skin.position;
   let worldPos = select(place(i, p), rigidPos(ii, p), isRigid(i));
 
   // 与 scene.wgsl 的 vs_outline 同理由：外扩必须用 smoothNormal，
   // 硬边几何的着色法线在棱角处不连续，拿去外扩会让描边裂开。
   // smoothNormal 与 position 同过蒙皮（docs/20 §4：描边壳跟着姿态走）
-  let sn = skinDir(i, smoothNormal, joints, weights);
+  let sn = skin.direction;
   let n0 = normalize(sn / max(vec3f(1e-4), abs(i.scale.xyz)));
   let c = cos(i.posYaw.w);
   let s = sin(i.posYaw.w);

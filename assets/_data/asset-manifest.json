@@ -114,6 +114,13 @@
      "tris": 3000,
      "verts": 4209,
      "bytes": 3105528
+    },
+    {
+     "label": "LOD4 · +移动群体",
+     "file": "characters/models/E-01/rigged/E-01-mobile-crowd.glb",
+     "tris": 690,
+     "verts": 867,
+     "bytes": 2884168
     }
    ],
    "animations": [
@@ -183,6 +190,13 @@
      "tris": 3300,
      "verts": 5350,
      "bytes": 3227480
+    },
+    {
+     "label": "LOD4 · +移动群体",
+     "file": "characters/models/E-02/rigged/E-02-mobile-crowd.glb",
+     "tris": 690,
+     "verts": 943,
+     "bytes": 2945584
     }
    ],
    "animations": [
@@ -252,6 +266,13 @@
      "tris": 3600,
      "verts": 4862,
      "bytes": 2915252
+    },
+    {
+     "label": "LOD4 · +移动群体",
+     "file": "characters/models/E-03/rigged/E-03-mobile-crowd.glb",
+     "tris": 698,
+     "verts": 837,
+     "bytes": 2651468
     }
    ],
    "animations": [
@@ -321,6 +342,13 @@
      "tris": 4800,
      "verts": 6515,
      "bytes": 2908132
+    },
+    {
+     "label": "LOD4 · +移动群体",
+     "file": "characters/models/E-04/rigged/E-04-mobile-crowd.glb",
+     "tris": 700,
+     "verts": 803,
+     "bytes": 2542056
     }
    ],
    "animations": [

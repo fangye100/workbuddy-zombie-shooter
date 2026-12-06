@@ -378,7 +378,10 @@ async function boot(): Promise<void> {
     particleWorkspace.suspend();
     fracturePanel.stop();
     actorPreloader.stop();
-    actorLib.beginPlay();
+    const actorDocument = renderer.getDocument();
+    const fullTopologyActors = new Set(actorDocument?.nodes.flatMap(n => n.components.flatMap(c =>
+      c.kind === 'SpawnPoint' && c.liveFracture ? [c.characterId] : [])));
+    actorLib.beginPlay(usesMobileDebris(navigator) && actorDocument?.mobileCrowdRendering === true, fullTopologyActors);
     const ok = playCtl.start();
     if (ok) {
       playAuthorParams ??= paramsBeforePlay;

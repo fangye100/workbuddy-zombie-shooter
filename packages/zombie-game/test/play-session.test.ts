@@ -9,14 +9,29 @@ import type { SceneDocument } from '@aether/scene';
  * runtime 包而不是塞进 UI 代码的原因：「按钮显示暂停但循环还在推进」这类
  * 只有实机才复现的鬼故事，在这里就是一行断言。
  */
-const MODULES = import.meta.glob('../../../assets/scenes/act1/floor-1.scene.json', { eager: true });
+const MODULES = import.meta.glob('../../../assets/scenes/act1/floor-{1,2}.scene.json', { eager: true });
 
 function floor1(): SceneDocument {
-  const key = Object.keys(MODULES)[0]!;
+  const key = Object.keys(MODULES).find(p => p.endsWith('/floor-1.scene.json'))!;
   return JSON.parse(JSON.stringify((MODULES[key] as { default: unknown }).default)) as SceneDocument;
 }
 
 describe('PlaySession —— 状态机', () => {
+  it('正式第二层容纳一千个动态 NPC，其他场景沿用宿主容量，非法容量拒绝启动', () => {
+    const key = Object.keys(MODULES).find(p => p.endsWith('/floor-2.scene.json'))!;
+    const floor = structuredClone((MODULES[key] as { default: SceneDocument }).default);
+    const s = new PlaySession();
+    expect(s.play(floor).ok).toBe(true);
+    const r = s.runtime!;
+    expect(r.debugSpawn('E-01', 10, 4, 1000-r.countNpc(), 1)).toBe(952);
+    expect(r.countNpc()).toBe(1000);
+    s.stop();
+    expect(s.play(floor1()).ok).toBe(true);
+    expect(s.runtime?.table.capacity).toBe(512);
+    expect(s.play({...floor,playCapacity:100000}).ok).toBe(false);
+    expect(s.diagnostics.some(d => d.code==='E_PLAY_CAPACITY')).toBe(true);
+    expect(s.state).toBe('stopped');
+  });
   it('初始是 stopped，没有世界', () => {
     const s = new PlaySession();
     expect(s.state).toBe('stopped');

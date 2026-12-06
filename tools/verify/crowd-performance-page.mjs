@@ -3,7 +3,7 @@
  * Never import this in the product. GPU timings are timestamp-query pass durations,
  * not queue completion latency. CPU samples exclude profiling serialization.
  */
-export function crowdPerformanceBootstrap() {
+export function crowdPerformanceBootstrap(gpuTimestamps = true) {
   const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0 };
   const raf = window.requestAnimationFrame, clocks = new WeakMap();
   window.requestAnimationFrame = function (callback) {
@@ -17,6 +17,7 @@ export function crowdPerformanceBootstrap() {
     });
   };
   perf.restores.push(() => { window.requestAnimationFrame = raf; });
+  if (!gpuTimestamps) return;
   const encoders = new WeakMap(), commands = new WeakMap();
   const create = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit;
   GPUDevice.prototype.createCommandEncoder = function (descriptor) {

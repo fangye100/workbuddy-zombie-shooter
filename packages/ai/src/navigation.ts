@@ -560,13 +560,21 @@ export class SpatialHash {
   }
 
   /** 有明确半径的完整候选集合；out 容量由调用方持有，不截断碰撞约束。 */
-  queryRange(x: number,z: number,radius: number,out: Int32Array): number {
+  queryRange(x: number,z: number,radius: number,out: Int32Array,after = -1): number {
     const x0=Math.max(0,Math.floor((x-radius-this.minX)/this.cellSize)),x1=Math.min(this.cols-1,Math.floor((x+radius-this.minX)/this.cellSize));
     const z0=Math.max(0,Math.floor((z-radius-this.minZ)/this.cellSize)),z1=Math.min(this.rows-1,Math.floor((z+radius-this.minZ)/this.cellSize));
     let n=0;
     for (let cz=z0;cz<=z1;cz++) for (let cx=x0;cx<=x1;cx++) {
       const cell=cz*this.cols+cx;
-      for (let k=this.start[cell]!;k<this.start[cell+1]!;k++) {
+      const end=this.start[cell+1]!;
+      // Buckets are packed in ascending input index. For pair queries, skip the
+      // half already visited without copying it into the caller's scratch buffer.
+      let start=this.start[cell]!;
+      if(after>=0){
+        let hi=end;
+        while(start<hi){const mid=(start+hi)>>>1;if(this.items[mid]!<=after)start=mid+1;else hi=mid;}
+      }
+      for (let k=start;k<end;k++) {
         if (n===out.length) throw new RangeError('SpatialHash query output is too small');
         out[n++]=this.items[k]!;
       }

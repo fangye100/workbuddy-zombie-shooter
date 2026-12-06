@@ -24,7 +24,7 @@
  * position"，那只对了没有旋转和缩放的场景 —— 一旦有父级缩放，刷怪点就会飘。
  */
 
-import { SceneGraph, decomposeMatrixToTrs, validateSceneDocument, validRunRules, validNavigationSettings, validSurfaceNavigationSettings, type SurfaceNavigationSettings, type NavigationSettings, type RunRulesComponent } from '@aether/scene';
+import { SceneGraph, decomposeMatrixToTrs, validateSceneDocument, validRunRules, validPlayCapacity, validNavigationSettings, validSurfaceNavigationSettings, type SurfaceNavigationSettings, type NavigationSettings, type RunRulesComponent } from '@aether/scene';
 import type { NavigationSurface } from '@aether/ai';
 import { lookupCharacterStats } from '@aether/content';
 import { solidCollider, type SolidColliderDesc, type NavigationGateDesc } from "@aether/runtime";
@@ -310,6 +310,10 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
     diags.push({ severity: 'warning', code, message, nodeId });
   };
 
+  if (doc.playCapacity !== undefined && !validPlayCapacity(doc.playCapacity)) {
+    err('E_PLAY_CAPACITY', 'Play 动态实体容量必须为 2–2048 的整数');
+    return { desc: null, diagnostics: diags };
+  }
   let graph: SceneGraph;
   if(doc.nodes.some(n=>n.components.some(c=>c.kind==='NavigationGate'))){
     for(const d of validateSceneDocument(doc).filter(d=>d.severity==='error'&&(d.code.startsWith('E_NAV_GATE')||d.code==='E_COMPONENT_DUP')))err(d.code,d.message);

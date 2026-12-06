@@ -55,6 +55,22 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 本机逐帧原始记录、几何复算、资源回收记录分别在 `.workbuddy/tmp/tb321fu-floor2-500-final/` 和 `.workbuddy/tmp/tb321fu-floor2-1000-final/`，截图另存在 `.workbuddy/tmp/tb321fu-floor2-visual/`。
 
+### 第二层千人移动压测档
+
+第二层场景配置 `playCapacity: 1024` 和 `mobileCrowdRendering: true`。容量包括玩家，不占静态场景槽位，不改变正常首波 48 只的编成。移动 Play 优先选角色清单的 `+移动群体` 资产（E-01–E-04 原 3,000–4,800 面降至 690–700 面，保留 27 个作者关节、共享动作、贴图、受击和死亡表现），省去这批角色额外的一遍几何描边。配置了部位拆卸的角色仍加载原绑骨网格；桌面、其他未启用场景仍走原质量策略。碰撞规则、接触迭代数、玩家/敌人攻击与模拟 30 Hz 不变。
+
+TB321FU（Android 16、Chrome 158.0.8127.107、Adreno 7xx）上，用严格 HTTPS、90 Hz 屏幕、1280×800 全屏 3D View。保留正常首波，沿原调试刷怪脚本补足 1000 个活体，交战中补回击杀。正式场景容量的首个 96 秒轻量采样平均 84.63 FPS，最慢 5 秒窗口 80.8 FPS；仓库探针 62 秒复测为 82.45 FPS，最慢 5 秒窗口 75.8 FPS。两轮帧时间 P50/P95/P99 均约 11.1/22.2/22.3 ms；合计 13,252 帧中有 11 帧超过 25 ms，没有达到约 50 ms 的帧。平均模拟约 30 tick/s，96 秒轮有 209 次真实枪击、12 次换弹、8 次击杀。只认证此密集交战工况，玩家大部分时间被人群堵住；不外推全程远距离跑图、多桶同时爆炸、所有 Android 设备或系统合成器实际呈现帧率。原始数据在本机 `.workbuddy/tmp/TB321FU-crowd-1000-20261206.zip`。
+
+已授权的测试标签与无线 ADB 端口从当前设备发现。设备采用 90 Hz 时，可用下列命令复测；窗口必须全屏、前台，轻量验收和 GPU 分项轮分开。探针不更改屏幕系统设置。移动网格可用 `tools/art/build-mobile-crowd.mjs` 从原绑骨网格重生成，传入离线工具 Meshoptimizer 1.1.1 的本地模块路径和输出目录；游戏和编辑器运行不依赖该工具。
+
+同机 90 Hz 单桶回归两轮：从 1000 只开始，手枪打爆后 137 只受伤、112 只击杀，受击、闪光/火球、三块离线碎片和 Stop 清理均通过；爆炸首秒约 66–72 FPS、随后 1–5 秒约 70–75 FPS。该轮按爆炸结果从 1000 降至 888，不能用来证明持续 1000 只。系统自动刷新回到 60 Hz 的独立单桶轮为首秒约 54 FPS，不把 90 Hz 数字当作自动刷新成绩。
+
+~~~powershell
+# 先设置 AETHER_CROWD_ADB（adb.exe 绝对路径）及 AETHER_CROWD_TRANSPORT（当前 adb transport ID）
+$env:AETHER_CROWD_MIN_FPS = '60'
+node tools/verify/tablet-crowd.mjs 52810 <tab-id> https://fangye-win11-office.tail6b29a2.ts.net:5100 .workbuddy/tmp/tb321fu-crowd-1k light 1000 96
+~~~
+
 ### 直接测试酸液：第二层首房第二波
 
 1. 打开上表第二层，Play 后按 **7** 换榴弹发射器，鼠标朝向追来的密集敌人，按住 J 或左键开火。用 WASD 在最初的大块道路内绕行；不要站桩等扑跃者贴身。可沿路面上侧向右、右侧向下、下侧向左循环，避免卡在路边掩体。

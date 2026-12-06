@@ -50,12 +50,32 @@ export class DiscCollisionWorld {
 
   /** 移动、击退和突扑经过同一 sweep；false 表示起点也无法找到合法位置。 */
   move(x: number, z: number, toX: number, toZ: number, radius: number, out: DiscPoint): boolean {
-    if (![x,z,toX,toZ,radius].every(Number.isFinite) || radius<0) throw new RangeError('Invalid disc movement');
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(toX) || !Number.isFinite(toZ)
+      || !Number.isFinite(radius) || radius<0) throw new RangeError('Invalid disc movement');
     const b=this.bounds;
     if (2*radius>b.maxX-b.minX || 2*radius>b.maxZ-b.minZ) {out.x=x;out.z=z;return false;}
+    // An expanded obstacle disjoint from the swept AABB cannot intersect the
+    // segment or its endpoints. Keep the exact old sweep for nearby obstacles.
+    const left=Math.min(x,toX)-radius-EPS,right=Math.max(x,toX)+radius+EPS;
+    const front=Math.min(z,toZ)-radius-EPS,back=Math.max(z,toZ)+radius+EPS;
+    const dx0=toX-x,dz0=toZ-z;
+    if (left>b.minX && right<b.maxX && front>b.minZ && back<b.maxZ) {
+      let clear=true;
+      for(const s of this.solids){
+        if(!s.enabled)continue;
+        const hx=s.shape==='box'?s.halfX:s.radius,hz=s.shape==='box'?s.halfZ:s.radius;
+        if(left<=s.x+hx && right>=s.x-hx && front<=s.z+hz && back>=s.z-hz){clear=false;break;}
+      }
+      if(clear){
+        const moving=dx0*dx0+dz0*dz0>EPS*EPS;
+        out.x=moving?x+dx0:x;out.z=moving?z+dz0:z;return true;
+      }
+    }
     // 初始重叠显式去穿透；不是跨墙 teleport 到目标。
     let px=Math.min(b.maxX-radius,Math.max(b.minX+radius,x)),pz=Math.min(b.maxZ-radius,Math.max(b.minZ+radius,z));
-    for (let pass=0;pass<4;pass++) for (const s of this.solids) {
+    for (let pass=0;pass<4;pass++) {
+      const startX=px,startZ=pz;
+      for (const s of this.solids) {
       if (!s.enabled) continue;
       const dx=px-s.x,dz=pz-s.z;
       if (s.shape==='box') {
@@ -68,6 +88,8 @@ export class DiscCollisionWorld {
         if (length<r) {px=s.x+(length>EPS?dx/length:1)*(r+EPS);pz=s.z+(length>EPS?dz/length:0)*(r+EPS);}
       }
       px=Math.min(b.maxX-radius,Math.max(b.minX+radius,px));pz=Math.min(b.maxZ-radius,Math.max(b.minZ+radius,pz));
+      }
+      if(px===startX && pz===startZ)break;
     }
     if (!this.canOccupy(px,pz,radius)) {out.x=x;out.z=z;return false;}
     let dx=toX-x,dz=toZ-z;

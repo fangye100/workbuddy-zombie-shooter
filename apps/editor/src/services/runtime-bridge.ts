@@ -302,7 +302,7 @@ export class RuntimeBridge {
         albedo: s.actor?.albedo ?? null,
         instances: s.instances,
         count: s.count,
-        outline: true,
+        outline: !s.actor?.crowdMesh,
         ...(s.poseTransitions ? { poseTransitions: s.poseTransitions } : {}),
         ...part,
         ...(part ? { syncPartFlags } : {}),

@@ -234,12 +234,16 @@ export class PredictiveCrowdSolver {
       this.hash.build(b.nextX,b.nextZ,b.count);this.correctionX.fill(0,0,b.count);this.correctionZ.fill(0,0,b.count);this.contacts.fill(0,0,b.count);
       let pairs=0,maxPenetration=0;
       for(let i=0;i<b.count;i++) {
-        const count=this.hash.queryRange(b.nextX[i]!,b.nextZ[i]!,b.radius[i]!+maxRadius+p.skinM,this.candidates);
+        const x=b.nextX[i]!,z=b.nextZ[i]!,radius=b.radius[i]!+p.skinM;
+        const count=this.hash.queryRange(x,z,radius+maxRadius,this.candidates,i);
         for(let k=0;k<count;k++) {
           const j=this.candidates[k]!;
-          if(j<=i || !this.compatible(b,i,j))continue;
-          const dx=b.nextX[i]!-b.nextX[j]!,dz=b.nextZ[i]!-b.nextZ[j]!,distance=Math.hypot(dx,dz);
-          const penetration=b.radius[i]!+b.radius[j]!+p.skinM-distance;
+          const dx=x-b.nextX[j]!,dz=z-b.nextZ[j]!,distanceSq=dx*dx+dz*dz;
+          const combined=radius+b.radius[j]!;
+          // Cheap squared-distance rejection before the height/layer check and
+          // square root. Positions/radii are finite float32, squared in float64.
+          if(distanceSq>=combined*combined || !this.compatible(b,i,j))continue;
+          const distance=Math.sqrt(distanceSq),penetration=combined-distance;
           if(penetration<=EPS)continue;
           pairs++;maxPenetration=Math.max(maxPenetration,penetration);
           const a=b.movable[i]?1:0,c=b.movable[j]?1:0,total=a+c;
@@ -256,8 +260,8 @@ export class PredictiveCrowdSolver {
       for(let i=0;i<b.count;i++) {
         if(!this.contacts[i])continue;
         let dx=this.correctionX[i]!/this.contacts[i]!,dz=this.correctionZ[i]!/this.contacts[i]!;
-        const length=Math.hypot(dx,dz),cap=Math.max(.02,b.radius[i]!*.5);
-        if(length>cap){dx*=cap/length;dz*=cap/length;}
+        const lengthSq=dx*dx+dz*dz,cap=Math.max(.02,b.radius[i]!*.5);
+        if(lengthSq>cap*cap){const scale=cap/Math.sqrt(lengthSq);dx*=scale;dz*=scale;}
         let x=b.nextX[i]!+dx,z=b.nextZ[i]!+dz;
         if(world) {
           if(world.move(b.nextX[i]!,b.nextZ[i]!,x,z,b.radius[i]!,this.constrained,i)){x=this.constrained.x;z=this.constrained.z;}

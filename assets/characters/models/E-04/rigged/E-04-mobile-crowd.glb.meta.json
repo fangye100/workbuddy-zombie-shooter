@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_706958bded72",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": 2.05,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "sourceHash": "sha256:48434fcc3ac50134a156be8ab3c8c70d08845716cda726c664f5fdb6c10b45c5",
+  "updatedAt": "2026-12-06T10:00:00.000Z",
+  "sharedMotion": {
+    "library": {
+      "path": "assets/animations/mixamo/shared.motion.json",
+      "guid": "as_mixamo_shared_motion"
+    },
+    "profile": "npc",
+    "defaultState": "idle",
+    "speed": 1
+  },
+  "userData": {
+    "characterId": "E-04",
+    "characterName": "盾卫",
+    "file": "E-04-mobile-crowd.glb",
+    "variant": "mobile-crowd",
+    "sourceAsset": {
+      "path": "assets/characters/models/E-04/rigged/E04_Bulwark_1600_animation_ready.glb",
+      "guid": "as_08f37057b48bb7ee"
+    },
+    "sourceHash": "sha256:5ad333832fa23ebeab0c18327b6327c9547267e6346f39d33cf13f5d0213da2c",
+    "simplifier": "meshoptimizer@1.1.1",
+    "targetTriangles": 700
+  }
+}
