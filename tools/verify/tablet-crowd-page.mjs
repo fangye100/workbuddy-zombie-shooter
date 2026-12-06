@@ -5,6 +5,18 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
   if (detailed && !device.features.has('timestamp-query')) throw Error('actual GPU device does not expose timestamp-query');
   document.getElementById('btn-play').click();
   if (!k.isPlaying) throw Error(k.error || 'Play failed');
+  const clearView = document.createElement('style');
+  clearView.id = 'tablet-crowd-clear-view';
+  // The choosing panel owns the dim backdrop through box-shadow, so hiding
+  // just its buttons would still cover the frame. Keep the ordinary ammo HUD.
+  clearView.textContent = `
+    #center .run-hud.choosing,
+    #center .run-hud .weapon-select,
+    #center .run-hud .weapon-info,
+    #center .run-hud .weapon-upgrade { display: none !important; }
+  `;
+  k.session.registerResource('tablet-crowd-clear-view', () => clearView.remove());
+  document.head.append(clearView);
   k.pause();
   const r = k.session.runtime, nav = r.navigation, solver = nav.solver;
   if (nav.constructor.name !== 'ZombieCrowdNavigation' || !solver) throw Error('expected floor 2 planar crowd owner');
@@ -21,6 +33,7 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
   e.bridge.notifyActorsChanged();
   const restores = [], stepRows = [], meta = { count, detailed, omitCrowdDraw, allMeshes, vendor, architecture, isFallbackAdapter, population, actorMeshes, seed:k.session.seed,
     dpr:devicePixelRatio, screen:[screen.width,screen.height], viewport:[innerWidth,innerHeight], fixedStep:r.fixedStep, capacity:r.table.capacity,
+    hiddenHud: ['talent-choices', 'weapon-select', 'weapon-info', 'weapon-upgrade'],
     rayAndCollisionOwnership: 'moveActor for player/charge; moveNpcs / planar flow / predictive solver; combatStep includes melee LOS; weapon combat includes hit rays' };
   let step = null, finished = false, tracking = false, playerBefore, counter = 0, captured;
   if(allMeshes){

@@ -179,8 +179,8 @@ try {
         if(!passed)throw Error(id+' FPS/full-mesh gate failed');
       }
     } finally {
-      const done=await c.eval('(async()=>{const e=window.__editor,k=e.playCtl;if(k.isPlaying)document.getElementById("btn-stop").click();await e.renderer.device.queue.onSubmittedWorkDone();return {state:k.state,ledger:k.ledger,hook:!!window.__tabletCrowd};})()');
-      await save(id+'-cleanup',done);if(done.state!=='stopped'||done.ledger.pending||done.ledger.disposed!==done.ledger.registered||done.hook)throw Error('cleanup not complete');
+      const done=await c.eval('(async()=>{const e=window.__editor,k=e.playCtl;if(k.isPlaying)document.getElementById("btn-stop").click();await e.renderer.device.queue.onSubmittedWorkDone();return {state:k.state,ledger:k.ledger,hook:!!window.__tabletCrowd,clearView:!!document.getElementById("tablet-crowd-clear-view")};})()');
+      await save(id+'-cleanup',done);if(done.state!=='stopped'||done.ledger.pending||done.ledger.disposed!==done.ledger.registered||done.hook||done.clearView)throw Error('cleanup not complete');
     }
     await delay(1700);
   }

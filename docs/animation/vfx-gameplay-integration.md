@@ -137,6 +137,15 @@ node tools/verify/floor2-barrel-ab.mjs 52810 <tab-id> https://fangye-win11-offic
 
 原始记录在 `.workbuddy/tmp/tb321fu-resident-pose-abba-225800/`、`.workbuddy/tmp/tb321fu-resident-buffer-abba-230030/`，各自包含 `01-1000-resident-abba.json`、分配、像素回读、截图和 Stop 收据。冻结探针复跑：在仓库根用 `node .workbuddy/tmp/crowd-slack-cpu-20261206-b/resident-pose-probe.mjs <CDP端口> <专用标签> <HTTPS地址> <记录目录> detail 1000 9`，再把脚本名换成 `resident-buffer-probe.mjs` 重跑；两者均使用 `AETHER_CROWD_INSTANCE_COMPARE=1`，还需按正式探针设置当前 ADB 路径和 transport。这是本机实验脚本，正式验收仍用下文的 `tablet-crowd.mjs`。
 
+同一生产源码另测两项保留原顶点、索引顺序和两遍画质的优化，均未接入：
+
+- 每帧在 GPU 按实例算一次朝向的 `sin/cos`，两遍共用。通过 storage 读时 Scene P95 17.039 → 17.236 ms，且该轮新增 Compute 漏打点，不能用其合计当完整 GPU 耗时；改用实例顶点输入并补计 Compute 后，A/B/B/A 的合计 P95 均为 17.170 ms，新增 Compute P95 约 0.066 ms。候选每千人每帧上传 80,064 B、写出 8,000 B；原实际绘制和冻结色彩均核对。见 `.workbuddy/tmp/tb321fu-instance-yaw-abba-230831/`、`.workbuddy/tmp/tb321fu-instance-yaw-vertex-abba-231130/`。
+- 只把正式主面和描边的 32 位 GPU 索引等值换成 16 位，保持每个索引及其位置。GPU 合计 P95 的 A/B/B/A 为 17.170 / 17.039 / 17.039 / 17.105 ms；四批八个索引缓冲总计 352,800 → 176,400 B，不代表实测带宽。两遍仍提交 7,299,600 个原三角形，正常和注入受击、燃烧的冻结像素一致，改色反例可检出。实测差值只有 0.07–0.13 ms，且未做持续 FPS 复验。见 `.workbuddy/tmp/tb321fu-index16-abba-231334/`。
+
+另试走廊两侧分批布置（保留正式 48 只，加 952 只测试怪，各类型 238 只）：90 Hz、35 秒平均 53.45 FPS，最慢 5 秒 52.6 FPS，rAF P95 44.4 ms。全程 1000 活体原网格、无代理，79 次射击、77 次命中；玩家只移动 4.70 m，最后仍被围住。60 FPS 门禁退出 1，同时出现油桶组合预载超时，也未通过持续移动条件。此轮布局、可见覆盖和接触负载不同，不能用与站桩的数据差当作代码加速。原始数据见 `.workbuddy/tmp/tb321fu-traversal-corridor-v1-90-231720/`。
+
+千人压测启动后仅在当前测试页临时隐藏强化选择面板（含整屏暗幕）、切枪下拉框、武器属性和升级按钮。保留生命、弹药、雷达及其他 HUD；强化仍由探针按正式规则选择。Stop 会随 Play 会话还原；普通游戏和手动 UI 验收不注入此样式。
+
 第二层另用既有 A 档探针击破油桶（退出 0）：开始时 1000 活体、3,649,800 张角色主面三角形，手枪命中后 137 只 NPC 受影响、112 只死亡；tick 34 的闪光与爆炸图集同 tick 可绘制且年龄为 0，tick 35 绘制离线碎片。未发生预载重试或 GPU 错误，Stop 回收 104/104 并恢复完整油桶。此轮击破后剩 888 只，且开启截图，不作为千人帧率成绩。见 `.workbuddy/tmp/tb321fu-floor2-p01-composition-regression-215303/`。
 
 ~~~powershell
