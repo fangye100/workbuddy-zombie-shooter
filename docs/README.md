@@ -33,6 +33,7 @@ ID 不依赖文档编号：项目有两份 `39-*` 和两份 `40-*` 文档。引�
 | 碎裂联合运行、成本与交付边界 | [WU-09 运行与测量](architecture/fracture-delivery-20261026.md) | 两例正式用户路径、三模式实测、预算/实际资源释放、原能力继承与最终审核边界 |
 | 碎裂系统需求追踪与后续开发 | [需求矩阵与开发依据](architecture/fracture-requirements-matrix-20261026.md) | 产品需求的意义/责任/验收、原W09-01..12矩阵、证据入口与后续范围边界 |
 | 实际 Act1 三层 VFX 试玩 | [实战接入与操作](animation/vfx-gameplay-integration.md) | 1–7 换枪、第二层酸液清波与第三层爆尸原路进入、真实阶段/回收/坏资源保底验证及限制 |
+| TB321FU 千人真机性能复审 | [2026-12-07 技术报告](evidence/android-crowd-20261207/technical-report.md) | 原画质、原面数、GPU/CPU A/B、热态帧时间、满屏覆盖和可复算证据；历史成绩不等同当前达标 |
 | 敌人与地面 VFX | [M2 实现与验证](architecture/vfx-m2-20261019.md) | 通用标签绑定、v16/v2 兼容、真实敌人事实与平面 GPU、持久化及失败保底 |
 | 持续与动作 VFX、M4 决策 | [M3 实现与验证](architecture/vfx-m3-20261019.md) | 固定tick/seed发射器、曲线作者流程、真实火焰/烟尘/火花/冲锋/近战与预算测量 |
 | M4 进阶 VFX 与分阶段验收 | [M4 实施与验证](architecture/vfx-m4-20261019.md) | 五阶段已实现并通过分阶段独立验收及完整复审；compute、Ribbon、soft、跨面投影、typed DAG的批准目标、作者保存/预算和支持限制 |

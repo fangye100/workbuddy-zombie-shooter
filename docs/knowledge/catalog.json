@@ -4,6 +4,28 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "android-crowd-review-20261207",
+      "path": "docs/evidence/android-crowd-20261207/technical-report.md",
+      "title": "TB321FU 千人原画质压力测试：开发与 A/B 复审报告",
+      "role": "validation",
+      "authority": "evidence",
+      "status": "historical",
+      "topics": [
+        "vfx",
+        "android",
+        "crowd",
+        "performance",
+        "gpu",
+        "review"
+      ],
+      "read": "2026-12-06/07 仓储油桶、原画质千人、GPU 与 CPU A/B、热态系统帧时间、实际画布提交与覆盖复审；门槛未达，附原始收据和复算入口",
+      "sourceRefs": [
+        "project-rules",
+        "architecture-policy",
+        "scene-schema"
+      ]
+    },
+    {
       "id": "fracture-system-development-plan-20261020",
       "path": "docs/architecture/fracture-system-development-plan-20261020.md",
       "title": "离线预破碎与实时三维碎片系统开发计划",
