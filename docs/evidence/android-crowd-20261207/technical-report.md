@@ -4,7 +4,7 @@
 
 **后续记录（2026-12-07）：** [附录 B：千人 90 FPS 独立优化记录](#crowd90-record)逐项列出后续一轮实际试过的渲染与避让方案、画质差异和去留。最终 Android 实际呈现为 **66.97 FPS 平均／63.2 FPS 最慢 5 秒**，未达 90；正文及附录 A 保留原轮次和原门槛。
 
-另见[附录 C：Unity 公开实现对照与待验证方向](#unity-crowd-research)。其中的候选没有计入实测成绩。
+另见[附录 C：Unity 公开实现对照与待验证方向](#unity-crowd-research)和[附录 D：Unreal、Godot、PlayCanvas、Babylon.js 渲染技术对照](#four-engine-crowd-research)。其中的候选没有计入实测成绩。
 
 ## 1. 供审阅者先读的结论
 
@@ -785,3 +785,29 @@ Unity 6.0 [Jobs 手册](https://docs.unity3d.com/6000.0/Documentation/Manual/job
 蒙皮另有两个容易混淆的来源：[官方 Animation-Instancing 示例](https://github.com/Unity-Technologies/Animation-Instancing/blob/13a820d2b4b7f160c417a9ad99c5264d0817d77f/Assets/AniInstancing/Shader/AnimationInstancingBase.cginc#L21-L81)从纹理读取骨骼矩阵，使用 `half` 并先合并权重矩阵；项目曾实测改为先合矩阵会改变像素。[Entities Graphics 1.4.21](https://docs.unity3d.com/Packages/com.unity.entities.graphics@1.4/manual/mesh_deformations.html)则明确其试验性变形不做视锥或遮挡剔除。两者都不能作为本项目“免费省掉不可见蒙皮”的依据。
 
 **下一轮顺序：** 先在同一条战斗路线低开销统计可合并特效帧占比和速度求解的真实等待，再只实现有预算空间的一项。两项若都没有空间，就保留否定结果。只有逐位画面对照及 90 秒完整画布、Android 实际呈现同时达标，才能改写附录 B 的未达标结论。
+
+<a id="four-engine-crowd-research"></a>
+
+## 附录 D：Unreal、Godot、PlayCanvas、Babylon.js 的渲染机制对照（2026-12-07）
+
+**结论：新增两个值得先测的 GPU 方向：无点光时简化角色主面、为大面积透明精灵收紧绘制轮廓。** 两者都不能单凭引擎文档预测帧率。以下以本项目 `5bc2a24c` 对照引擎的固定版本；本轮复算既有收据，没有修改游戏或新增真机跑分。千人原网格、主面与描边、移动射击、原分辨率和 90 秒双门禁沿用附录 B。
+
+### D.1 先量角色主面和透明特效
+
+| 来源和机制 | 本项目可独立验证的实验 | 否决或回退条件 |
+|---|---|---|
+| **Godot 4.5，按灯数选择着色管线。** [移动前向渲染器](https://github.com/godotengine/godot/blob/4.5-stable/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp#L2077-L2084)把实例的点光、聚光等数量编码为管线特化条件，[着色器](https://github.com/godotengine/godot/blob/4.5-stable/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile_inc.glsl#L154-L175)消费对应常量。 | [角色主面](../../../packages/render/src/shaders/dynamic.wgsl.ts)逐片元判断 `lights.pointColor.a > 0.001`。先统计慢窗内该条件为假的帧；若覆盖高，只在[实际上传的 FP32 灯值](../../../packages/render/src/frame-uniforms.ts)按 WGSL 同精度比较为假时，选预编译的无点光主面。点光仍能随时开启，不拆批、不改其他算式或描边。区别于先前的灯常量及平静状态主面实验：这里按实际灯态移除整条不可达分支。 | 不能根据场景文件只有主光就永久关灯。动态开关、阈值两侧、大于阈值的微弱点光都做逐位对照；管线未就绪或条件未知走原路径。GPU 可能已低成本处理这个统一分支，两个固定战斗点做原／试／试／原对照；改善不超过原路径复测波动即停。 |
+| **Unreal Engine 5.6，Niagara 精灵裁边。** [Epic 的 Sprite Renderer / Cutout](https://dev.epicgames.com/documentation/en-us/unreal-engine/render-module-reference-for-niagara-effects-in-unreal-engine?application_version=5.6)支持按图集纹理生成 4 或 8 顶点外框，用更多三角形换更少的透明像素着色。 | 本项目[普通精灵](../../../packages/render/src/vfx-sprite-shader.ts)画矩形，采样后才丢弃透明片元。与附录 C.1 同次采样记录普通精灵数、投影面积、各图集帧可安全去除的透明面积；枪口闪光等少数大图若在最慢窗口占比高才试。保持原 UV、过滤、透明阈值、混合和绘制顺序，不减少角色面数。 | 外框必须包住过滤足迹及所有可能贡献的纹素；软粒子、流动 UV 或无法证明边界的材质沿用矩形。检查图集切帧、缩放、旋转和亚像素边缘；最终色、HDR、AUX、深度任一不同即否决。小而密的精灵可能因额外三角形更慢；若覆盖太小，不开发新几何路径。 |
+
+两项解决不同问题：前者作用于千人主面，后者只在特效覆盖屏幕时起效。优先为两者取覆盖数据，再选一项单独做 GPU 对照。Epic 的[移动延迟着色](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-the-mobile-deferred-shading-mode-in-unreal-engine?application_version=5.6)还利用特定原生后端的片上附件访问；浏览器项目可验证的是附录 C.1 的兼容 pass 合并，不能把原生后端的带宽收益计入本项目。
+
+### D.2 两个 WebGPU 引擎：何时值得减少 CPU 提交或上传
+
+| 引擎与源码 | 本项目判断 |
+|---|---|
+| **PlayCanvas**（`0d07e104`）：[WebGPU 绘制](https://github.com/playcanvas/engine/blob/0d07e104eef005a7d678c87a290206dcbcfecc84/src/platform/graphics/webgpu/webgpu-graphics-device.js)复用未改变的绑定状态；[动态缓冲](https://github.com/playcanvas/engine/blob/0d07e104eef005a7d678c87a290206dcbcfecc84/src/platform/graphics/webgpu/webgpu-dynamic-buffers.js)汇集暂存页，在绘制前复制有效区，提交后异步映射以供复用。 | [本项目角色批次](../../../packages/render/src/renderer-core.ts)已按版本跳过未变实例上传，仍会扫描实例来选择完整角色、单位缩放等管线。只有数据身份、版本、实例数和网格关节等依赖齐全才可复用选择结果，含延后更新的 `syncPartFlags` 等需回退。该扫描的 CPU 上界见下，不列首选。暂存页仍需复制；此前九块 uniform 跳写虽少传约 373–466 MB，却没带来稳定热态收益。两种机制不同，上传字节均不能直接换算为整帧收益。 |
+| **Babylon.js 8.0.0**：[薄实例局部更新](https://github.com/BabylonJS/Babylon.js/blob/8.0.0/packages/dev/core/src/Meshes/thinInstanceMesh.ts#L320-L336)只更新 GPU；该版传 Float32Array 时，[底层](https://github.com/BabylonJS/Babylon.js/blob/8.0.0/packages/dev/core/src/Buffers/buffer.ts#L224-L236)按 float 偏移转为字节。另有 [WebGPU Snapshot Rendering](https://github.com/BabylonJS/Babylon.js/blob/8.0.0/packages/dev/core/src/Engines/WebGPU/webgpuSnapshotRendering.ts#L64-L120)按 pass 顺序记录并重放 bundle 列表，可重置并重录。 | 局部上传有别于整批按版本跳写。先量慢窗内实际变动的实例槽数、连续区间数、可省字节和新增写入调用；现有收据没有这组数据。只有少数连续区间变动才试，CPU 数组仍是真源，出生、死亡换槽和断肢须含全部受影响行；缓冲重建、迟写无版本或变动密集时整批上传。不得为了方便合并而重排活体。Snapshot 减少录制开销但 GPU 仍须执行两遍角色绘制；动态特效改变 pass 或绑定时须重录或回退。附录 A 的角色 RenderBundle 对照最慢 5 秒 52.0→50.6 FPS，且降频时点不同，没有证据支持扩大到整场回放。 |
+
+**用原始收据给 CPU 候选定优先级。** 对照[收据哈希](../android-crowd90-independent-20261207/measurements.json)的 `runs.final-aligned-120.sha256`，复算附录 C.2 同一原始文件。`dynamicEncodeMs` 的[探针](../../../tools/verify/crowd-performance-page.mjs)包住整个 `drawDynamicBatches`。全程 6,042 条回调与系统最慢 5 秒对应的 318 条画布回调，角色批次 CPU 编码 P50/P95 都是 **0.10／0.40 ms**；该慢窗整帧编码 P95 **2.5 ms**，整回调 P95 **18.2 ms**。取帧方式：以首条 `canvasSubmittedAt` 加 `present.slowestWindowStartMs` 为起点，取半开 5 秒区间，百分位用升序第 `ceil(p × N)` 项。318 是画布样本数，不是系统呈现帧数；不同 P95 不能直接相减。管线选择只是这 0.40 ms 的一部分；该计时也不度量异步 GPU 复制或片元开销。
+
+**不以演示替代验收。** PlayCanvas 的[万人 VAT 示例](https://github.com/playcanvas/engine/blob/0d07e104eef005a7d678c87a290206dcbcfecc84/examples/src/examples/animation/vat-characters/example.mjs)把 10,000 设为容量上限；其[动画解码](https://github.com/playcanvas/engine/blob/0d07e104eef005a7d678c87a290206dcbcfecc84/scripts/esm/vat/vat-chunks.mjs)使用烘焙数据、量化和帧间插值，不能证明与本项目动态骨骼、受击及描边逐位相同，也不是 TB321FU 的 90 FPS 成绩。Godot 的 [MultiMesh](https://docs.godotengine.org/en/4.5/tutorials/performance/using_multimesh.html)按组判可见；本项目已有四个网格批次，整角色剔除的固定点证据见 C.3。除非出现新的成本证据，不重复开发基础实例化、指令重放或姿态缓存。
