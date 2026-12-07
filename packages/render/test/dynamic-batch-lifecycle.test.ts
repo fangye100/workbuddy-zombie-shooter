@@ -13,7 +13,7 @@ function host() {
   gpu.dynamicInstSlot=vi.fn(()=>slot);
   gpu.materialFor=vi.fn(()=>({}));
   gpu.dynamicMesh=vi.fn((b:CoreDynamicBatch)=>{
-    if(!resources.has(b.meshId))resources.set(b.meshId,{vbuf:{destroy:vi.fn()},ibuf:{destroy:vi.fn()},skinVb:{destroy:vi.fn()},indexCount:3});
+    if(!resources.has(b.meshId))resources.set(b.meshId,{vbuf:{destroy:vi.fn()},ibuf:{destroy:vi.fn()},indexFormat:'uint32',skinVb:{destroy:vi.fn()},indexCount:3});
     return resources.get(b.meshId);
   });
   const pass={setBindGroup:vi.fn(),setVertexBuffer:vi.fn(),setIndexBuffer:vi.fn(),setPipeline:vi.fn(),drawIndexed:vi.fn(),
@@ -23,6 +23,39 @@ function host() {
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
+  it('uploads aligned triangle-list indices losslessly and binds that width for main, ink and frozen draws',()=>{
+    const {gpu,pass,slot}=host();
+    delete gpu.dynamicMesh; // Exercise the production mesh cache and upload.
+    vi.stubGlobal('GPUBufferUsage',{VERTEX:1,INDEX:2,COPY_DST:4});
+    gpu.device.createBuffer=vi.fn((d:{size:number;label:string})=>({...d,destroy:vi.fn()}));
+    try {
+      for(const high of [65535,65536]) {
+        const key='actor:width'+high, b=batch(key);
+        b.vertices=new Float32Array((high+1)*15);b.indices=Uint32Array.of(0,high,2);
+        // Only vertices 1 and 2 share their ink inputs; every other vertex is distinct.
+        for(let i=0;i<=high;i++)b.vertices[15*i]=i===2?1:i;
+        b.skin={joints:new Uint16Array((high+1)*4),weights:new Float32Array((high+1)*4)};
+        b.opaqueSkin=true;
+        const mesh=gpu.dynamicMesh(b), format=high===65535?'uint16':'uint32';
+        expect(mesh.inkIbuf).toBeDefined();
+        const writes=gpu.device.queue.writeBuffer.mock.calls;
+        for (const [buf,last] of [[mesh.ibuf,2],[mesh.inkIbuf,1]] as const) {
+          const data=writes.find(([target]:[unknown])=>target===buf)?.[2];
+          expect(data).toBeInstanceOf(high===65535?Uint16Array:Uint32Array);
+          expect(Array.from(data)).toEqual(high===65535?[0,high,last,0]:[0,high,last]);
+          expect(data.byteLength).toBe(buf.size);expect(data.byteLength%4).toBe(0);
+        }
+        const indirect={label:'frozen indices'};
+        for(const args of [undefined,indirect]) {
+          pass.setIndexBuffer.mockClear();pass.drawIndexed.mockClear();pass.drawIndexedIndirect.mockClear();
+          expect(gpu.encodeDynamic(pass,b,mesh,slot,{},1,true,args)).toBe(2);
+          expect(pass.setIndexBuffer.mock.calls).toEqual([[mesh.ibuf,format],[mesh.inkIbuf,format]]);
+          if(args)expect(pass.drawIndexedIndirect.mock.calls).toEqual([[args,0],[args,0]]);
+          else expect(pass.drawIndexed.mock.calls).toEqual([[3,1,0],[3,1,0]]);
+        }
+      }
+    } finally {vi.unstubAllGlobals();}
+  });
   it('reuses only the exact uploaded instance rows in the current slot',()=>{
     const {gpu,draw}=host(), {writeBuffer}=gpu.device.queue;
     const {rigid: _rigid,...base}=batch('actor:a');

@@ -294,6 +294,7 @@ export interface PreparedSnapshotDraw {
 interface DynamicMeshBuffers {
   vbuf: GPUBuffer;
   ibuf: GPUBuffer;
+  indexFormat: GPUIndexFormat;
   skinVb: GPUBuffer;
   indexCount: number;
   inkIbuf?: GPUBuffer;
@@ -1150,14 +1151,22 @@ export class RendererCore {
     });
     // 立即登记：后续 ibuf/skinVb 创建失败时 catch 才能回收它。
     created.push(vbuf);
-    const ibuf = this.device.createBuffer({
-      label: `dyn-${b.meshId}-i`,
-      size: b.indices.byteLength,
-      usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
-    });
-    created.push(ibuf);
+    // triangle-list 允许 0xffff。描边去重只映射到同值顶点第一次出现的位置，索引不会增大。
+    const indexFormat: GPUIndexFormat = b.indices.some(i => i > 0xffff) ? 'uint32' : 'uint16';
+    const uploadIndex = (label: string, indices: Uint32Array<ArrayBuffer>): GPUBuffer => {
+      let data: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer> = indices;
+      if (indexFormat === 'uint16') {
+        // writeBuffer 的字节数须为 4 的倍数；补齐的末项不计入 drawIndexed。
+        data = new Uint16Array(indices.length + (indices.length & 1));
+        data.set(indices);
+      }
+      const buf = this.device.createBuffer({label, size: data.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST});
+      created.push(buf);
+      this.device.queue.writeBuffer(buf, 0, data);
+      return buf;
+    };
+    const ibuf = uploadIndex(`dyn-${b.meshId}-i`, b.indices);
     this.device.queue.writeBuffer(vbuf, 0, b.vertices);
-    this.device.queue.writeBuffer(ibuf, 0, b.indices);
     const vcount = b.vertices.length / 15;
     const skinVb = this.device.createBuffer({
       label: `dyn-${b.meshId}-skin`,
@@ -1171,7 +1180,7 @@ export class RendererCore {
       b.skin === null ? new Uint8Array(vcount * 24) : packSkin(b.skin.joints, b.skin.weights, vcount),
     );
     // 几何与材质分离：材质按 textureKey（或 meshId）共享，避免同图重复建 GPUTexture。
-    const mesh: DynamicMeshBuffers = { vbuf, ibuf, skinVb, indexCount: b.indices.length };
+    const mesh: DynamicMeshBuffers = { vbuf, ibuf, indexFormat, skinVb, indexCount: b.indices.length };
     if (this.actorAttributeBuffers && b.skin && b.opaqueSkin) {
       let upper = 0;
       for (const joint of b.skin.joints) upper = Math.max(upper, joint + 1);
@@ -1180,10 +1189,7 @@ export class RendererCore {
     if (b.skin && b.opaqueSkin && b.outline) {
       const indices = remapSkinnedOutline(b.vertices, b.indices, b.skin.joints, b.skin.weights);
       if (indices) {
-        mesh.inkIbuf = this.device.createBuffer({ label: `dyn-${b.meshId}-ink-i`,
-          size: indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-        created.push(mesh.inkIbuf);
-        this.device.queue.writeBuffer(mesh.inkIbuf, 0, indices);
+        mesh.inkIbuf = uploadIndex(`dyn-${b.meshId}-ink-i`, indices);
       }
     }
     this.dynamicMeshes.set(b.geometryKey ?? b.meshId, mesh);
@@ -1454,7 +1460,7 @@ export class RendererCore {
     pass.setBindGroup(1, material);
     pass.setVertexBuffer(0, mesh.vbuf);
     pass.setVertexBuffer(1, mesh.skinVb);
-    pass.setIndexBuffer(mesh.ibuf, 'uint32');
+    pass.setIndexBuffer(mesh.ibuf, mesh.indexFormat);
     const opaque = b.opaqueSkin === true && b.skin !== null && !b.rigid;
     const whole=opaque&&!indirect&&this.canDrawWholeActor(b.instances,n);
     const attributes = this.actorAttributePipelines && opaque && !indirect && (slot.buf.usage & GPUBufferUsage.VERTEX)
@@ -1466,7 +1472,7 @@ export class RendererCore {
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);
     if (!wantOutline || !b.outline) return 1;
-    if (mesh.inkIbuf) pass.setIndexBuffer(mesh.inkIbuf, 'uint32');
+    if (mesh.inkIbuf) pass.setIndexBuffer(mesh.inkIbuf, mesh.indexFormat);
     pass.setPipeline(opaque ? (whole ? unit?.wholeInk ?? attributes?.wholeInk ?? this.actorWholeOutlinePipeline : attributes?.ink ?? this.opaqueSkinOutlinePipeline) : this.dynamicOutlinePipeline);
     if (indirect) pass.drawIndexedIndirect(indirect, 0);
     else pass.drawIndexed(count, n, first);

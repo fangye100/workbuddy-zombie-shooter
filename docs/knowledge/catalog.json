@@ -4,6 +4,17 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "android-crowd90-independent-20261207",
+      "path": "docs/evidence/android-crowd90-independent-20261207/report.md",
+      "title": "TB321FU 千人移动战斗：90 FPS 独立开发与实测",
+      "role": "validation",
+      "authority": "evidence",
+      "status": "historical",
+      "topics": ["android", "crowd", "performance", "gpu", "visibility"],
+      "read": "动态网格索引减半、六点可见千人、同窗口实际呈现与完整画布；90 FPS 未达，附原始 trace 及复算入口",
+      "sourceRefs": ["project-rules", "architecture-policy", "scene-schema"]
+    },
+    {
       "id": "android-crowd-review-20261207",
       "path": "docs/evidence/android-crowd-20261207/technical-report.md",
       "title": "TB321FU 千人原画质压力测试：开发与 A/B 复审报告",

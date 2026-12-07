@@ -1,0 +1,1572 @@
+{
+  "baseCommit": "75a0e593184b8ce158833f956721d215dc094900",
+  "scene": "assets/scenes/sandbox/crowd-open-1000.scene.json",
+  "sceneSha256": "96ca79985815954e41cf34f20e0bb3fa25a3a1eed550b89208685016db49c195",
+  "runs": {
+    "baseline-120": {
+      "canvas": {
+        "callbacks": 6039,
+        "submissions": 6039,
+        "missing": 0,
+        "duplicate": 0,
+        "invalid": false,
+        "spanMs": 90704.30000001192,
+        "fps": 66.56795763816277,
+        "slowestWindowFps": 62.6
+      },
+      "present": {
+        "layer": "TX - com.android.chrome/ChromeChildSurface#6241",
+        "upid": 1,
+        "n": 5987,
+        "span": 89.94475324800001,
+        "fps": 66.55196422069348,
+        "p50": 8.333696999999999,
+        "p95": 33.334635,
+        "p99": 41.668229,
+        "minimumFPS": 62.6,
+        "minimumOffsetSec": 41.409754205000006,
+        "ge50": 1
+      },
+      "actualTickHz": 29.99475477470168,
+      "live": [
+        1000,
+        1023
+      ],
+      "liveTrianglesMin": 3675000,
+      "shots": 200,
+      "hits": 178,
+      "distanceM": 408.3000437992762,
+      "raster": [
+        1280,
+        800
+      ],
+      "threshold": 90,
+      "passed": false,
+      "thermalStatus": [
+        "Thermal Status: 0",
+        "Thermal Status: 3"
+      ],
+      "display": {
+        "start": {
+          "app": "mActiveModeId=1",
+          "surfaceFlinger": "mActiveSfDisplayMode=DisplayMode{id=0, width=1600, height=2560, xDpi=344.406, yDpi=342.231, peakRefreshRate=120.00001, vsyncRate=120.00001, appVsyncOffsetNanos=1000000, presentationDeadlineNanos=11333333, supportedHdrTypes=[1, 2, 3], group=0}"
+        },
+        "end": {
+          "app": "mActiveModeId=1",
+          "surfaceFlinger": "mActiveSfDisplayMode=DisplayMode{id=0, width=1600, height=2560, xDpi=344.406, yDpi=342.231, peakRefreshRate=120.00001, vsyncRate=120.00001, appVsyncOffsetNanos=1000000, presentationDeadlineNanos=11333333, supportedHdrTypes=[1, 2, 3], group=0}"
+        }
+      },
+      "cleanup": {
+        "registered": 23,
+        "disposed": 23,
+        "pending": 0
+      },
+      "sha256": {
+        "01-1000-android.pftrace": "2b0fb0816240560af86abb4233674f63555228ee3b8ecd44fafd7fe4a9b43b87",
+        "01-1000-raw.json": "eb3df18dea86add45e38694c98abd084e69fbf154adcd4dc89cde330f6f65d5d"
+      }
+    },
+    "index-width-120": {
+      "canvas": {
+        "callbacks": 6092,
+        "submissions": 6092,
+        "missing": 0,
+        "duplicate": 0,
+        "invalid": false,
+        "spanMs": 90744.90000003576,
+        "fps": 67.12222945859877,
+        "slowestWindowFps": 62.8
+      },
+      "present": {
+        "layer": "TX - com.android.chrome/ChromeChildSurface#6241",
+        "upid": 1,
+        "n": 6041,
+        "span": 89.96142048700001,
+        "fps": 67.13989138124845,
+        "p50": 8.333696999999999,
+        "p95": 33.334584,
+        "p99": 41.668228,
+        "minimumFPS": 62.8,
+        "minimumOffsetSec": 39.643027068,
+        "ge50": 2
+      },
+      "actualTickHz": 29.993974768939715,
+      "live": [
+        1000,
+        1023
+      ],
+      "liveTrianglesMin": 3675000,
+      "shots": 200,
+      "hits": 178,
+      "distanceM": 408.4500435464578,
+      "raster": [
+        1280,
+        800
+      ],
+      "threshold": 90,
+      "passed": false,
+      "thermalStatus": [
+        "Thermal Status: 0",
+        "Thermal Status: 3"
+      ],
+      "display": {
+        "start": {
+          "app": "mActiveModeId=1",
+          "surfaceFlinger": "mActiveSfDisplayMode=DisplayMode{id=0, width=1600, height=2560, xDpi=344.406, yDpi=342.231, peakRefreshRate=120.00001, vsyncRate=120.00001, appVsyncOffsetNanos=1000000, presentationDeadlineNanos=11333333, supportedHdrTypes=[1, 2, 3], group=0}"
+        },
+        "end": {
+          "app": "mActiveModeId=1",
+          "surfaceFlinger": "mActiveSfDisplayMode=DisplayMode{id=0, width=1600, height=2560, xDpi=344.406, yDpi=342.231, peakRefreshRate=120.00001, vsyncRate=120.00001, appVsyncOffsetNanos=1000000, presentationDeadlineNanos=11333333, supportedHdrTypes=[1, 2, 3], group=0}"
+        }
+      },
+      "cleanup": {
+        "registered": 23,
+        "disposed": 23,
+        "pending": 0
+      },
+      "sha256": {
+        "01-1000-android.pftrace": "08bafddea4aee8180a173cdafdafab56ad10d9ab1972d6b507e36cf7be234c1e",
+        "01-1000-raw.json": "0d1b00fbbf6e0de3cb9b2b484346fc8225ac9f59fb904ee55a7a6ea5cdf7fe64"
+      }
+    },
+    "aligned-gate-120": {
+      "canvas": {
+        "callbacks": 6033,
+        "submissions": 6033,
+        "missing": 0,
+        "duplicate": 0,
+        "invalid": false,
+        "spanMs": 90201.29999995232,
+        "fps": 66.87265039420927,
+        "slowestWindowFps": 62.6
+      },
+      "present": {
+        "layer": "TX - com.android.chrome/ChromeChildSurface#6241",
+        "upid": 2,
+        "startTraceNs": 1098193805792563,
+        "endTraceNs": 1098284007092563,
+        "clockSpreadNs": 53,
+        "frames": 6032,
+        "durationMs": 90201.3,
+        "fps": 66.87265039417392,
+        "slowestWindowFps": 62.6,
+        "slowestWindowStartMs": 40061.682516,
+        "p95IntervalMs": 33.334583,
+        "intervalsAtLeast50ms": 2
+      },
+      "actualTickHz": 29.99341607941306,
+      "live": [
+        1000,
+        1023
+      ],
+      "liveTrianglesMin": 3675000,
+      "shots": 198,
+      "hits": 176,
+      "distanceM": 405.9000478543387,
+      "raster": [
+        1280,
+        800
+      ],
+      "threshold": 90,
+      "passed": false,
+      "thermalStatus": [
+        "Thermal Status: 0",
+        "Thermal Status: 3"
+      ],
+      "display": {
+        "start": "mActiveModeId=1",
+        "end": "mActiveModeId=1"
+      },
+      "cleanup": {
+        "registered": 23,
+        "disposed": 23,
+        "pending": 0
+      },
+      "sha256": {
+        "01-1000-android.pftrace": "c362d288dc2184b15e8d4797500b2d0ff54e830723cc5eea0cb09e11e60b74c2",
+        "01-1000-raw.json": "874a94451b6bf22a5064b45d42f91f8fee5a60a2474b2f4f505027748ea66a28"
+      },
+      "windowUnixMs": [
+        1796634811607.5,
+        1796634901808.8
+      ],
+      "physicalHz": null
+    },
+    "final-aligned-120": {
+      "canvas": {
+        "callbacks": 6042,
+        "submissions": 6042,
+        "missing": 0,
+        "duplicate": 0,
+        "invalid": false,
+        "spanMs": 90203.80000001192,
+        "fps": 66.9705710845796,
+        "slowestWindowFps": 63
+      },
+      "present": {
+        "layer": "TX - com.android.chrome/ChromeChildSurface#6241",
+        "upid": 1,
+        "startTraceNs": 1098795190292615,
+        "endTraceNs": 1098885394092615,
+        "clockSpreadNs": 104,
+        "frames": 6041,
+        "durationMs": 90203.8,
+        "fps": 66.97057108458846,
+        "slowestWindowFps": 63.2,
+        "slowestWindowStartMs": 39947.815568,
+        "p95IntervalMs": 33.334583,
+        "intervalsAtLeast50ms": 1
+      },
+      "actualTickHz": 29.99454644608882,
+      "live": [
+        1000,
+        1023
+      ],
+      "liveTrianglesMin": 3675000,
+      "shots": 198,
+      "hits": 176,
+      "distanceM": 405.9000478543387,
+      "raster": [
+        1280,
+        800
+      ],
+      "threshold": 90,
+      "passed": false,
+      "thermalStatus": [
+        "Thermal Status: 0",
+        "Thermal Status: 3"
+      ],
+      "display": {
+        "start": "mActiveSfDisplayMode=DisplayMode{id=0, width=1600, height=2560, xDpi=344.406, yDpi=342.231, peakRefreshRate=120.00001, vsyncRate=120.00001, appVsyncOffsetNanos=1000000, presentationDeadlineNanos=11333333, supportedHdrTypes=[1, 2, 3], group=0}",
+        "end": "mActiveSfDisplayMode=DisplayMode{id=0, width=1600, height=2560, xDpi=344.406, yDpi=342.231, peakRefreshRate=120.00001, vsyncRate=120.00001, appVsyncOffsetNanos=1000000, presentationDeadlineNanos=11333333, supportedHdrTypes=[1, 2, 3], group=0}"
+      },
+      "cleanup": {
+        "registered": 23,
+        "disposed": 23,
+        "pending": 0
+      },
+      "sha256": {
+        "01-1000-android.pftrace": "be81f9f789c13d45298fa373e400847ce2399074404f6ebf75d10684e7e91a66",
+        "01-1000-raw.json": "e53f59aa1b1d39223f660152b65ec11b824886effda3010c242ae10a907319c8"
+      },
+      "windowUnixMs": [
+        1796635412992.0,
+        1796635503195.8
+      ],
+      "physicalHz": 120.00001
+    }
+  },
+  "visibility": [
+    {
+      "tick": 0,
+      "live": 1000,
+      "visible": 1000,
+      "pixels": 270744,
+      "cells": [
+        1742,
+        18333,
+        18210,
+        16329,
+        6380,
+        15829,
+        30678,
+        35922,
+        36664,
+        16220,
+        5799,
+        12532,
+        17502,
+        18269,
+        20335
+      ],
+      "digest": "01784673003d7d1ac5ee000b84ea56f07d2940d9284d9a4d74f1c65f52387930",
+      "repeatHash": "01784673003d7d1ac5ee000b84ea56f07d2940d9284d9a4d74f1c65f52387930",
+      "withoutFirstMesh": "4e64abfd9c72d74a5eeeb4ca88c91e3319efa6db75077160c17ac9ea6d30f9eb",
+      "singleId": {
+        "id": 1,
+        "pixels": 152,
+        "hash": "d953f17d81b511bc661d36d4d0e773420a1f79c803b462d7e857e6abfae2a983"
+      }
+    },
+    {
+      "tick": 303,
+      "live": 1023,
+      "visible": 1021,
+      "pixels": 184205,
+      "cells": [
+        1396,
+        10121,
+        29459,
+        30904,
+        11900,
+        0,
+        9868,
+        28758,
+        36752,
+        22666,
+        0,
+        0,
+        0,
+        1618,
+        763
+      ],
+      "digest": "1923a6c3d4e84e27eadf8fa0218f4602d6e2cab2f4734e056210562683108560",
+      "repeatHash": "1923a6c3d4e84e27eadf8fa0218f4602d6e2cab2f4734e056210562683108560",
+      "withoutFirstMesh": "9bf196a31b284ddb76618344b36d4a600018fe228891814d39a8e87929e4ed9c",
+      "singleId": {
+        "id": 1,
+        "pixels": 52,
+        "hash": "d85793b107ba235be4381b382619633f6baf32b9e3b909c25bcb84a5cce8920d"
+      }
+    },
+    {
+      "tick": 600,
+      "live": 1023,
+      "visible": 1020,
+      "pixels": 200006,
+      "cells": [
+        0,
+        11,
+        9738,
+        17282,
+        3825,
+        428,
+        6202,
+        34665,
+        34808,
+        32900,
+        0,
+        489,
+        11701,
+        23967,
+        23990
+      ],
+      "digest": "653ad9067e029c142f2fb290e3cc46c7fd2ab47b25c8c6235a97bfe84220bf85",
+      "repeatHash": "653ad9067e029c142f2fb290e3cc46c7fd2ab47b25c8c6235a97bfe84220bf85",
+      "withoutFirstMesh": "03fe8d3671682c13a3204a17f5ed30ca7af1e470a868d3a7f08b68dab37938d2",
+      "singleId": {
+        "id": 1,
+        "pixels": 102,
+        "hash": "f8d760b09a861668896e69ace3c86b2ef5b11f0a16c66289966a98329e33e9aa"
+      }
+    },
+    {
+      "tick": 1323,
+      "live": 1023,
+      "visible": 1023,
+      "pixels": 192717,
+      "cells": [
+        0,
+        17794,
+        30447,
+        28032,
+        4958,
+        0,
+        17015,
+        41106,
+        36812,
+        9344,
+        0,
+        101,
+        2681,
+        4427,
+        0
+      ],
+      "digest": "144e630908159e81be3135fb3f6255bbb8332cf350616fdbeb4c7b9a5d41eba2",
+      "repeatHash": "144e630908159e81be3135fb3f6255bbb8332cf350616fdbeb4c7b9a5d41eba2",
+      "withoutFirstMesh": "631692dd0901aaecb5d27997a336bfe09d3025e6cde6394615e6e44a20b82175",
+      "singleId": {
+        "id": 1,
+        "pixels": 90,
+        "hash": "e4b348770b3dd948c9e7c8e7be201523a292af603bb45ea80eb3d11ada412c66"
+      }
+    },
+    {
+      "tick": 2341,
+      "live": 1023,
+      "visible": 1023,
+      "pixels": 187368,
+      "cells": [
+        0,
+        21998,
+        31515,
+        27036,
+        2475,
+        0,
+        23857,
+        36930,
+        33933,
+        3982,
+        0,
+        0,
+        3687,
+        1955,
+        0
+      ],
+      "digest": "f7852cc1df8569779ed66fdfe33fbe8f0a1596dd809bcd08535d28300e1a3c7a",
+      "repeatHash": "f7852cc1df8569779ed66fdfe33fbe8f0a1596dd809bcd08535d28300e1a3c7a",
+      "withoutFirstMesh": "8c7dd0d2c5e85be382482ab71b1bea7e22d1e5f0de2a8edac0b5a5bac683e40b",
+      "singleId": {
+        "id": 1,
+        "pixels": 61,
+        "hash": "d0c3c7227505f19a7486f33f4f46e42980c4929fd5a2e622d9bf1195d69d9eb4"
+      }
+    },
+    {
+      "tick": 2700,
+      "live": 1023,
+      "visible": 1022,
+      "pixels": 214974,
+      "cells": [
+        0,
+        2554,
+        14458,
+        13934,
+        1253,
+        0,
+        21683,
+        37417,
+        37614,
+        16217,
+        0,
+        7200,
+        22020,
+        26000,
+        14624
+      ],
+      "digest": "c047b3d95bf2403285ab05350c5e5670ef38c2f96ab9545c7fb7ac72b68a1a52",
+      "repeatHash": "c047b3d95bf2403285ab05350c5e5670ef38c2f96ab9545c7fb7ac72b68a1a52",
+      "withoutFirstMesh": "7c5302e857756e47208564cad73eb9972babe61c307142bb6e8af06befe409bb",
+      "singleId": {
+        "id": 1,
+        "pixels": 126,
+        "hash": "5e254b0dfea69d2ab046fb0c92f3dc5f159f33da58ec29b92f80d22f1fbb043c"
+      }
+    }
+  ],
+  "backfaceOwners": [
+    {
+      "tick": 303,
+      "surfacePixels": 184205,
+      "winningBackPixels": 389,
+      "changed": 389,
+      "changedToZero": 5,
+      "changesFromFront": 0,
+      "byMesh": [
+        52,
+        149,
+        118,
+        70
+      ],
+      "distinctFaces": 274,
+      "distinctInstances": 314,
+      "distinctPoseIndices": 75
+    },
+    {
+      "tick": 600,
+      "surfacePixels": 200006,
+      "winningBackPixels": 468,
+      "changed": 468,
+      "changedToZero": 12,
+      "changesFromFront": 0,
+      "byMesh": [
+        73,
+        160,
+        153,
+        82
+      ],
+      "distinctFaces": 263,
+      "distinctInstances": 352,
+      "distinctPoseIndices": 71
+    }
+  ],
+  "frozen": {
+    "exact-inputs": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.43488,
+          13.238272,
+          13.238272,
+          13.43488
+        ],
+        "samples": [
+          189,
+          194,
+          194,
+          195
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.862016,
+          11.599872,
+          11.599872,
+          11.862016
+        ],
+        "samples": [
+          213,
+          222,
+          238,
+          233
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ],
+    "vertex-pose3": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.43488,
+          17.36704,
+          17.367040000000003,
+          13.43488
+        ],
+        "samples": [
+          192,
+          153,
+          153,
+          193
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.79648,
+          15.597568,
+          15.597567999999999,
+          11.79648
+        ],
+        "samples": [
+          218,
+          170,
+          172,
+          219
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ],
+    "tiled-attributes": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.43488,
+          13.631488,
+          13.631488,
+          13.43488
+        ],
+        "samples": [
+          193,
+          190,
+          189,
+          193
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.862016,
+          12.058624,
+          12.058624,
+          11.79648
+        ],
+        "samples": [
+          218,
+          213,
+          218,
+          218
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ],
+    "storage": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.43488,
+          14.024704,
+          14.024704,
+          13.43488
+        ],
+        "samples": [
+          191,
+          186,
+          187,
+          193
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.862016,
+          12.189696,
+          12.189696,
+          11.862016
+        ],
+        "samples": [
+          217,
+          213,
+          211,
+          218
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ],
+    "visibility": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.43488,
+          22.413312,
+          22.413312,
+          13.43488
+        ],
+        "samples": [
+          193,
+          123,
+          124,
+          192
+        ],
+        "baselineRepeat": true,
+        "equal": false,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "8a34086ffff7dc3b87dba31ce3ca4394eb4b74481740008c5dd26f6463ef0aaf",
+          "hdr": "cd6d886897e2aab6fb9c377a6746fb7a59f8241463f0e1059ab011a8d2887e9b",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.862016,
+          21.2992,
+          21.2992,
+          11.862016
+        ],
+        "samples": [
+          216,
+          127,
+          129,
+          221
+        ],
+        "baselineRepeat": true,
+        "equal": false,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "7aa6682cd7f7e6f4ee9c3fb97515efd24b64b32c0b239f8ddc83a457b4730c69",
+          "hdr": "4e45a8cadddc6633163c8080b91292a31e5283d2518f08b4c583e5bad9a1d38d",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": false
+      }
+    ],
+    "position-stream": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.303808,
+          13.238272,
+          13.238272,
+          13.303808
+        ],
+        "samples": [
+          192,
+          198,
+          197,
+          196
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.665408000000001,
+          11.665408,
+          11.599872000000001,
+          11.665408
+        ],
+        "samples": [
+          226,
+          217,
+          217,
+          222
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ],
+    "world2": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.43488,
+          20.250624000000002,
+          20.250624,
+          13.43488
+        ],
+        "samples": [
+          193,
+          140,
+          137,
+          194
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.79648,
+          18.284543999999997,
+          18.219008,
+          11.79648
+        ],
+        "samples": [
+          218,
+          154,
+          152,
+          216
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ],
+    "oriented-cull": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.303808,
+          10.289152,
+          10.289152,
+          13.303808
+        ],
+        "samples": [
+          193,
+          242,
+          240,
+          195
+        ],
+        "baselineRepeat": true,
+        "equal": false,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "9cc5c8b1350f6e786286a8cacf1bf02ad7eb4a0f0d1124ebebc9dbe7fae1ebca",
+          "hdr": "744e013e22c94a844352c0f67e8c8fe947e1499720eca0b5b4e13fbf94bcb263",
+          "aux": "9ae911b20a23797f0d2709d93d1082b2f77da903964d32ae22c060305c2b0060",
+          "depth": "59e49ae4d1dbb5c4dd97a370e139729624bb5bf6e1e74c02709bda932b41168f"
+        },
+        "changedPixels": {
+          "color": 372,
+          "hdr": 409,
+          "aux": 9,
+          "depth": 390,
+          "box": [
+            78,
+            9,
+            1214,
+            562
+          ]
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.730944,
+          9.895935999999999,
+          9.895935999999999,
+          11.730944
+        ],
+        "samples": [
+          219,
+          257,
+          256,
+          216
+        ],
+        "baselineRepeat": true,
+        "equal": false,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "e243c5f6fde4c048fea3bc31309a07c8913357b449a327be2c6edd178726f441",
+          "hdr": "8874312a63cafc2ce154becc88f1abadddc91ecab9d0f55a4c5a1b7ee4cdb10f",
+          "aux": "a68d662dcb1959ca4b94d1e7d541c6d4a2bf82e7225834bd20ccaf43b5e8a35a",
+          "depth": "0af5b4574bbf5deff13254eb2973b794c9519926e5c8cb8b7a70f8220cb90d41"
+        },
+        "activeEqual": false,
+        "changedPixels": {
+          "color": 447,
+          "hdr": 498,
+          "aux": 10,
+          "depth": 635,
+          "box": [
+            354,
+            118,
+            1275,
+            790
+          ]
+        }
+      }
+    ],
+    "two-sided-cover": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.303808,
+          15.859712,
+          15.859712,
+          13.303808
+        ],
+        "samples": [
+          193,
+          167,
+          166,
+          193
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "changedPixels": {
+          "color": 0,
+          "hdr": 0,
+          "aux": 0,
+          "depth": 0,
+          "box": [
+            1280,
+            800,
+            -1,
+            -1
+          ]
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.665408000000001,
+          15.204352,
+          15.204352,
+          11.665408000000001
+        ],
+        "samples": [
+          219,
+          169,
+          172,
+          220
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true,
+        "changedPixels": {
+          "color": 0,
+          "hdr": 0,
+          "aux": 0,
+          "depth": 0,
+          "box": [
+            1280,
+            800,
+            -1,
+            -1
+          ]
+        }
+      }
+    ],
+    "preserved-pass-groups-2": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.303808,
+          38.404096,
+          38.33856000000001,
+          13.303808
+        ],
+        "samples": [
+          195,
+          76,
+          77,
+          195
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.665408000000001,
+          38.207488000000005,
+          38.207488000000005,
+          11.665408
+        ],
+        "samples": [
+          217,
+          75,
+          77,
+          220
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ],
+    "orientation-without-cull": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.303808,
+          13.303808,
+          13.303808,
+          13.303808
+        ],
+        "samples": [
+          194,
+          193,
+          196,
+          194
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "changedPixels": {
+          "color": 0,
+          "hdr": 0,
+          "aux": 0,
+          "depth": 0,
+          "box": [
+            1280,
+            800,
+            -1,
+            -1
+          ]
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.665408000000001,
+          11.665408000000001,
+          11.665408,
+          11.665408000000001
+        ],
+        "samples": [
+          219,
+          218,
+          220,
+          222
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true,
+        "changedPixels": {
+          "color": 0,
+          "hdr": 0,
+          "aux": 0,
+          "depth": 0,
+          "box": [
+            1280,
+            800,
+            -1,
+            -1
+          ]
+        }
+      }
+    ],
+    "locality-spatial": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.303808,
+          13.369344,
+          13.369344,
+          13.303808
+        ],
+        "samples": [
+          191,
+          191,
+          193,
+          192
+        ],
+        "baselineRepeat": true,
+        "equal": false,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "3cac08520d60cef32396c92b4014b790dd2631dcad2749e643362ad485fcca46",
+          "hdr": "a6f555e1e9bd7ec908eb6aefde731b2c29f294386302cd7ad0929ccc89ab2e92",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "changedPixels": {
+          "color": 15,
+          "hdr": 5075,
+          "aux": 0,
+          "depth": 0,
+          "box": [
+            881,
+            75,
+            1127,
+            514
+          ]
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.730944,
+          11.862016,
+          11.862016,
+          11.665408000000001
+        ],
+        "samples": [
+          222,
+          216,
+          217,
+          216
+        ],
+        "baselineRepeat": true,
+        "equal": false,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "00d27a334eb5aa7f626b99e4ece6080cbdb7f2e0ede8945b89e81a43319f9d69",
+          "hdr": "e3a5e827143442a825fef91acc0de86ef8ebc264f8b0320f4c62118f3efbf9fb",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": false,
+        "changedPixels": {
+          "color": 4,
+          "hdr": 4403,
+          "aux": 0,
+          "depth": 0,
+          "box": [
+            918,
+            306,
+            1230,
+            488
+          ]
+        }
+      }
+    ],
+    "compact-stage-io": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.303808,
+          12.910592,
+          12.910592,
+          13.303808
+        ],
+        "samples": [
+          193,
+          199,
+          198,
+          191
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.665408,
+          11.665408,
+          11.665408,
+          11.665408000000001
+        ],
+        "samples": [
+          219,
+          222,
+          219,
+          219
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ],
+    "clip-cache-bound": [
+      {
+        "tick": 303,
+        "p95Ms": [
+          13.303808,
+          13.1072,
+          13.041664,
+          13.303808
+        ],
+        "samples": [
+          192,
+          196,
+          199,
+          191
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        },
+        "candidateHash": {
+          "final": "bcbedc6f9463fa6795fa3dc3748e85652a6e893e953df4113bf9528ed4a4a0da",
+          "hdr": "aecb4589107e7546ac36060479f9996a9d6ac0c8e0a8decee4a320928fe79a22",
+          "aux": "0a98a28ec412cf016406b1ec808ac075479770ebb51315abe0703a8d8bd34b90",
+          "depth": "df6cb186f3fdad6759635dfa4d080537bda5b2c1a5bbc346e35a8dd6d384f4f9"
+        }
+      },
+      {
+        "tick": 600,
+        "p95Ms": [
+          11.665408000000001,
+          11.534336,
+          11.534336,
+          11.665408000000001
+        ],
+        "samples": [
+          221,
+          222,
+          225,
+          224
+        ],
+        "baselineRepeat": true,
+        "equal": true,
+        "negativeDetected": true,
+        "referenceHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "candidateHash": {
+          "final": "588697f961fabd0e150c25b8ef2ae3f7992594e1f9cff8ac366ae2b06797f776",
+          "hdr": "1b6bbc642c16e867ae692150f7467eb5e9e6f784a86666644a03c3983a321af4",
+          "aux": "bae5cb4784df7cfecb935f1090258cce216169c7dff0a9e630186085e08d5e7a",
+          "depth": "ed436a616e3edbf0fcec61ff0593949b5ae2c2a76960eb79dbd8c7eade82f6c2"
+        },
+        "activeEqual": true
+      }
+    ]
+  },
+  "cpu": {
+    "plane-android-common-layer": {
+      "ticks": 663,
+      "negativeDetected": true,
+      "bundleSha256": {
+        "A": "2f359066709adde462026f9c205a24b7e5892d28e779166bf5c3b91ecbac4e1b",
+        "B": "a2420dfc9ce336dd981a100222c8073466a6431718088dfe9abf60c319936874"
+      },
+      "cleanup": {
+        "registered": 24,
+        "disposed": 24,
+        "pending": 0
+      },
+      "rounds": [
+        {
+          "mode": "A",
+          "n": 591,
+          "p50Ms": 4.600000023841858,
+          "p95Ms": 12.100000023841858
+        },
+        {
+          "mode": "B",
+          "n": 591,
+          "p50Ms": 5,
+          "p95Ms": 12
+        },
+        {
+          "mode": "B",
+          "n": 591,
+          "p50Ms": 4.900000035762787,
+          "p95Ms": 12.200000047683716
+        },
+        {
+          "mode": "A",
+          "n": 591,
+          "p50Ms": 5,
+          "p95Ms": 11.800000011920929
+        }
+      ]
+    },
+    "witness-android-feasible-slack": {
+      "ticks": 662,
+      "negativeDetected": true,
+      "bundleSha256": {
+        "A": "2f359066709adde462026f9c205a24b7e5892d28e779166bf5c3b91ecbac4e1b",
+        "B": "c38659a4bf9268b75de19f1606e39793ac948344a218a0dbfa07a4886ea695bf"
+      },
+      "cleanup": {
+        "registered": 24,
+        "disposed": 24,
+        "pending": 0
+      },
+      "rounds": [
+        {
+          "mode": "A",
+          "n": 590,
+          "p50Ms": 4.5,
+          "p95Ms": 10.800000011920929
+        },
+        {
+          "mode": "B",
+          "n": 590,
+          "p50Ms": 4.5,
+          "p95Ms": 11.199999988079071
+        },
+        {
+          "mode": "B",
+          "n": 590,
+          "p50Ms": 4.400000035762787,
+          "p95Ms": 11.199999988079071
+        },
+        {
+          "mode": "A",
+          "n": 590,
+          "p50Ms": 4.800000011920929,
+          "p95Ms": 11.5
+        }
+      ]
+    }
+  },
+  "archiveEntriesSha256": {
+    "aligned-gate-120/01-1000-cleanup.json": "5c1bb86c68c522753cccfda46b4640ca03b723c287ed4f8f8d439f4f3e8d6d6d",
+    "aligned-gate-120/01-1000-gate.json": "135b3899b2503df7677516a4a774952fd5175299545a614958882541a275108a",
+    "aligned-gate-120/canvas.json": "20273f9231f5bf3f8029142b1d9cfe728106f45555d4e3469c41c71bb4ec7ac1",
+    "backface-owners.json": "301991fed8af03a4b4d8e638efa959f1aef5c614a669774d323729b6d57e8a09",
+    "baseline-120/01-1000-cleanup.json": "5c1bb86c68c522753cccfda46b4640ca03b723c287ed4f8f8d439f4f3e8d6d6d",
+    "baseline-120/01-1000-gate.json": "670aad2f4f4538f1564df5748a9a41086e2c45cc6d8a5761682240c2382700fa",
+    "baseline-120/canvas.json": "78585703f13f39650871ee92fc30c26c1cf89643d0ae8471b0a7d5fefad9c991",
+    "baseline-120/display-ns.json": "03c3b301ea0993e97d1c9c1e111585f81c12e55b4a9f05f2c5302449b80defda",
+    "final-aligned-120/01-1000-cleanup.json": "5c1bb86c68c522753cccfda46b4640ca03b723c287ed4f8f8d439f4f3e8d6d6d",
+    "final-aligned-120/01-1000-gate.json": "68a39558b6da2b0e7b1b50d80f5a6cad2e30c8ed8bce9e615a23a886e6ab9986",
+    "final-aligned-120/canvas.json": "9910343fbf391a2c356db93fad4792b29c8d604c1e16fb54040a22e03b84e15f",
+    "final-aligned-120/frames.pftrace": "be81f9f789c13d45298fa373e400847ce2399074404f6ebf75d10684e7e91a66",
+    "index-width-120/01-1000-cleanup.json": "5c1bb86c68c522753cccfda46b4640ca03b723c287ed4f8f8d439f4f3e8d6d6d",
+    "index-width-120/01-1000-gate.json": "63547a7b9f4357846f962c650ca1a9098ba4240f60d3c210b60a66baa4e8f4b3",
+    "index-width-120/canvas.json": "662645d7ea1a292f14cad95f5a68eb8d4f7e6cae9838d2ff1b6bb4dbb7926d0a",
+    "index-width-120/display-ns.json": "3db49a75df19f14ae937714530a65878661d0838f434d942dddab59511a35c64",
+    "plane-android-common-layer/1A.json": "1e63dabf64c6dc1bdd0f813c3ae2f2bbc17e1c917d755e1c5aeb6fd64f7da458",
+    "plane-android-common-layer/2B.json": "63e6a0929e92ff1abce8de277d6acc0ceeb82af75ee2ad3d345648bd162beaa9",
+    "plane-android-common-layer/3B.json": "570ba66e793b9f82d33a89d9241b8df198393b156cd5de8bce6af533c6b39c49",
+    "plane-android-common-layer/4A.json": "a52aa95129c109695be06149a27f43fd23db2a0748ee960b800b1cd73cf78d5a",
+    "visibility-cleanup.json": "269b139d50d7350cb6af5b1e21cc3f77960d76701460b877fecc13770a20bf68",
+    "visibility.json": "2a15d1bd45c4d0555e542b076fb70ed007d56034469cd8f063afd7503aeb1d31",
+    "witness-android-feasible-slack/1A.json": "8e2603435a7e8bd298ae68ea6a3f48e8308c9c1d6a8d0f9e78c7ac49f44f0385",
+    "witness-android-feasible-slack/2B.json": "83138315f5249297c5927198fb6718fc5799ae0fe5a481faa1dc3d725a2ff3e3",
+    "witness-android-feasible-slack/3B.json": "36b2f486ea3e6972318a37102f44cfd2f0b78a75aafaed0a42beba6ace7c9121",
+    "witness-android-feasible-slack/4A.json": "8ba6649ec3699c1d99c1978cd48672e6bc77d750f3e893963737858adf3958ff"
+  },
+  "archiveSha256": "a1c4a817bffa4ee14f25546c6c680924abfbbf098638f122c8fc53854dc5a48b"
+}
