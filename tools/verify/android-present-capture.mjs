@@ -29,7 +29,8 @@ export function recordAndroidPresentation(adb, transport, directory, id, duratio
     try {
       const {code,error} = await done;
       if(error || code !== 0) throw Error('Android 帧时间线采集失败：' + (error?.message ?? stderr));
-      execFileSync(adb, ['-t',transport,'pull',remote,local], {timeout:20000,windowsHide:true,stdio:'pipe'});
+      // 帧时间线采样已结束；无线 ADB 回传大文件时不应沿用短控制命令的超时。
+      execFileSync(adb, ['-t',transport,'pull','-z','any',remote,local], {timeout:180000,windowsHide:true,stdio:'pipe'});
       if((await stat(local)).size < 1024) throw Error('Android 帧时间线为空');
       return local;
     } finally {

@@ -793,7 +793,7 @@ export class LabRenderer {
 
     // ★ 引擎帧绘制核心：拥有 sceneLayout / 4 条 pipeline / 全部 uniform buffer /
     // 采样器 / gizmo 资源，并执行 4-pass 编码（ADR-001：编辑器是消费者）。
-    this.core = new RendererCore(gpu, canvas);
+    this.core = new RendererCore(gpu, canvas, {splitActorStreams: new URLSearchParams(location.search).get('actorStreams') === 'split'});
     this.skyTextures = new SkyTextureLoader(bitmap => this.core.setSkyTexture(bitmap), undefined, () => this.onSkyTextureStatusChange?.());
 
     // 绑定组按「子网格」建（依赖 core 的 sceneLayout / frameBuf / sampler 等）

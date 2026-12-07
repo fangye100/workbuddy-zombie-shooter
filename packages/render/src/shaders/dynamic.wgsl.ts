@@ -1,3 +1,4 @@
+import { ACTOR_STREAM_INPUTS, ACTOR_STREAM_ROW } from '../actor-streams';
 import { COMMON_WGSL } from './common.wgsl';
 import {SURFACE_EFFECTS_WGSL} from './surface-effects.wgsl';
 
@@ -27,14 +28,14 @@ import {SURFACE_EFFECTS_WGSL} from './surface-effects.wgsl';
  *
  * 实例数组由 CPU 端按 `DYNAMIC_INSTANCE_FLOATS` 打包（见 renderer-core.ts）。
  */
-function dynamicShader(instanceAttributes: boolean, predicatedUnitSkin = false): string {
-const instanceInputs = instanceAttributes ? `  @location(8) rowPosYaw : vec4f,
+function dynamicShader(instanceAttributes: boolean, predicatedUnitSkin = false, streams = false): string {
+const instanceInputs = streams ? ACTOR_STREAM_INPUTS : instanceAttributes ? `  @location(8) rowPosYaw : vec4f,
   @location(9) rowScale : vec4f,
   @location(10) rowColor : vec4f,
   @location(11) rowAnim : vec4f,
   @location(12) rowBlend : vec4f,
 ` : '';
-const instanceRow = instanceAttributes ? 'DInst(rowPosYaw, rowScale, rowColor, rowAnim, rowBlend)' : 'inst[ii]';
+const instanceRow = streams ? ACTOR_STREAM_ROW : instanceAttributes ? 'DInst(rowPosYaw, rowScale, rowColor, rowAnim, rowBlend)' : 'inst[ii]';
 // Only the validated unit-scale path reads all four joints, including zero-weight lanes.
 const directWeights = [...'xyzw'].map(lane => predicatedUnitSkin
   ? '    { let m = palette[base+joints.'+lane+']; a.position += select(vec3f(0.0), w.'+lane+'*(m*point).xyz, w.'+lane+' > 0.0); a.direction += select(vec3f(0.0), w.'+lane+'*(m*vector).xyz, w.'+lane+' > 0.0); }'
@@ -154,9 +155,9 @@ fn partClip(i : DInst, part : f32, p : vec4f) -> vec4f {
 }
 
 /** 刚体模式：p 先过 3x3 基（含旋转与尺度），再加实例位置。 */
-fn rigidPos(ii : u32, p : vec3f) -> vec3f {
+fn rigidPos(ii : u32, p : vec3f, translation : vec3f) -> vec3f {
   let m = rigid[ii];
-  return m.m0.xyz * p.x + m.m1.xyz * p.y + m.m2.xyz * p.z + inst[ii].posYaw.xyz;
+  return m.m0.xyz * p.x + m.m1.xyz * p.y + m.m2.xyz * p.z + translation;
 }
 
 /** 刚体模式方向：同一 3x3 基变换后归一化（均匀尺度下等价逆转置）。 */
@@ -207,7 +208,7 @@ fn toWorld(ii : u32, i : DInst, skin : SkinFrame) -> DynamicWorldVertex {
   // select() evaluates both operands. A real branch keeps rigid fragments off
   // the actor transform and avoids loading the rigid buffer for every NPC vertex.
   if (isRigid(i)) {
-    return DynamicWorldVertex(rigidPos(ii, skin.position), rigidDir(ii, skin.direction), rigid[ii].m0.w);
+    return DynamicWorldVertex(rigidPos(ii, skin.position, i.posYaw.xyz), rigidDir(ii, skin.direction), rigid[ii].m0.w);
   }
   let c = cos(i.posYaw.w);
   let s = sin(i.posYaw.w);
@@ -360,6 +361,8 @@ fn fs_outline(in : VSOut) -> FragOut {
 }
 `;
 }
+
+export function actorStreamShader(unit: boolean): string { return dynamicShader(true, unit, true); }
 
 export const DYNAMIC_WGSL = dynamicShader(false);
 export const DYNAMIC_INSTANCE_ATTRIBUTES_WGSL = dynamicShader(true);

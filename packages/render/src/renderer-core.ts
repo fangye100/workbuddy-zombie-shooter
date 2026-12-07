@@ -1,3 +1,4 @@
+import {ActorStreams, ACTOR_STREAM_LAYOUTS} from './actor-streams';
 import {SceneDepth} from './scene-depth';
 /**
  * RendererCore —— Game Editor 的引擎帧绘制核心（packages/render）。
@@ -18,7 +19,7 @@ import type { GpuContext } from '@aether/gfx';
 import * as m4 from '@aether/core';
 import { VERTEX_LAYOUT, SKIN_LAYOUT, packSkin } from '@aether/scene';
 import { SCENE_WGSL } from './shaders/scene.wgsl';
-import { DYNAMIC_INSTANCE_ATTRIBUTES_WGSL, DYNAMIC_PREDICATED_UNIT_WGSL, DYNAMIC_WGSL } from './shaders/dynamic.wgsl';
+import { actorStreamShader, DYNAMIC_INSTANCE_ATTRIBUTES_WGSL, DYNAMIC_PREDICATED_UNIT_WGSL, DYNAMIC_WGSL } from './shaders/dynamic.wgsl';
 import { remapSkinnedOutline } from './outline-index';
 import { POST_WGSL } from './shaders/post.wgsl';
 import { GIZMO_WGSL } from './shaders/gizmo.wgsl';
@@ -459,6 +460,7 @@ export class RendererCore {
   private actorAttributePipelines?: ActorAttributePipelines;
   private unitActorPipelines?: UnitActorPipelines;
   private actorAttributeBuffers = false;
+  private readonly splitActorStreams: boolean;
   /** 实例数组 storage buffer，按需求惰性扩容（容量只增不减） */
   /**
    * 🔴 动态实例 buffer 必须**每批次一份**。
@@ -470,7 +472,7 @@ export class RendererCore {
    * 见 PR #3 review（codex P1 / copilot）。
    */
   private dynamicInstSlots: { buf: GPUBuffer; bg: GPUBindGroup; cap: number; poseBuf: GPUBuffer; rigidBuf: GPUBuffer; rigidCap: number;
-    paletteIndependent?: boolean; snapshotArgs?: GPUBuffer;
+    paletteIndependent?: boolean; snapshotArgs?: GPUBuffer; streams?: ActorStreams; lastSplit?: boolean;
     instanceData?: Float32Array<ArrayBuffer> | undefined; instanceRevision?: number; instanceCount?: number;
     poseData?: Float32Array<ArrayBuffer>; poseRevision?: number }[] = [];
   /**
@@ -518,9 +520,10 @@ export class RendererCore {
   ];
   private readonly gizmoColorScratch = new Float32Array([1, 1, 1, 1]);
 
-  constructor(gpu: GpuContext, canvas: HTMLCanvasElement) {
+  constructor(gpu: GpuContext, canvas: HTMLCanvasElement, options: {splitActorStreams?: boolean} = {}) {
     this.canvas = canvas;
     this.device = gpu.device;
+    this.splitActorStreams = !!options.splitActorStreams && gpu.device.limits.maxVertexBuffers >= 4;
     this.sceneDepth=new SceneDepth(this.device);
     this.skyPass = new ComicSkyPass(this.device, HDR_FORMAT, DEPTH_FORMAT);
     this.contactPass = new ContactShadowPass(this.device, HDR_FORMAT, DEPTH_FORMAT);
@@ -849,7 +852,7 @@ export class RendererCore {
       const p = outline ? dyOutline : dyMain;
       return { ...p,
         label: p.label + (whole ? '-opaque-whole' : '-opaque-skin') + (quiet ? '-quiet' : '') + (unit ? '-unit' : attributes ? '-attributes' : ''),
-        vertex: { ...p.vertex, ...(attributes && { module: unit ?? attributes, buffers: [...dyVertex.buffers, DYNAMIC_INSTANCE_ATTRIBUTES] }),
+        vertex: { ...p.vertex, ...(attributes && { module: unit ?? attributes, buffers: [...dyVertex.buffers, ...(this.splitActorStreams ? ACTOR_STREAM_LAYOUTS : [DYNAMIC_INSTANCE_ATTRIBUTES])] }),
           constants: { opaqueActor: 1, ...(whole && { noActorParts: 1 }) } },
         // Opaque main surfaces preserve AUX; outline keeps its existing writes.
         fragment: { ...p.fragment,
@@ -871,7 +874,7 @@ export class RendererCore {
       // Allocate ordinary slots with both usages from the start. Publishing
       // the optional pipelines never replaces a valid storage slot in flight.
       this.actorAttributeBuffers = true;
-      const attributes = this.device.createShaderModule({ label: 'dynamic-instance-attributes', code: DYNAMIC_INSTANCE_ATTRIBUTES_WGSL });
+      const attributes = this.device.createShaderModule({ label: 'dynamic-instance-attributes', code: this.splitActorStreams ? actorStreamShader(false) : DYNAMIC_INSTANCE_ATTRIBUTES_WGSL });
       void this.prepareActorAttributePipelines({
         full: actor(false, false, false, attributes), quiet: actor(false, false, true, attributes), ink: actor(true, false, false, attributes),
         whole: actor(false, true, false, attributes), wholeQuiet: actor(false, true, true, attributes), wholeInk: actor(true, true, false, attributes),
@@ -914,7 +917,7 @@ export class RendererCore {
       device.pushErrorScope('validation');
       let unit: GPUShaderModule;
       let validation: Promise<GPUError | null>;
-      try { unit = device.createShaderModule({label: 'dynamic-predicated-unit', code: DYNAMIC_PREDICATED_UNIT_WGSL}); }
+      try { unit = device.createShaderModule({label: 'dynamic-predicated-unit', code: this.splitActorStreams ? actorStreamShader(true) : DYNAMIC_PREDICATED_UNIT_WGSL}); }
       finally { validation = device.popErrorScope(); }
       const error = await validation;
       if (error) throw error;
@@ -1288,6 +1291,7 @@ export class RendererCore {
   }
 
   private destroyDynamicSlot(slot: RendererCore['dynamicInstSlots'][number]): void {
+    slot.streams?.destroy();
     slot.buf.destroy();
     slot.poseBuf.destroy();
     slot.rigidBuf.destroy();
@@ -1410,7 +1414,8 @@ export class RendererCore {
         if (slot === null || (staticKey && (slot.cap < n * DYNAMIC_INSTANCE_FLOATS * 4 || slot.rigidCap < n * RIGID_INSTANCE_FLOATS * 4))) {
           this.dynamicBatchResults.set(b.meshId,'failed'); continue;
         }
-        this.uploadDynamicInstances(b, slot, n);
+        const split = this.splitActorStreams && !!this.actorAttributePipelines && b.opaqueSkin === true && b.skin !== null && !b.rigid && !!(slot.buf.usage & GPUBufferUsage.VERTEX);
+        this.uploadDynamicInstances(b, slot, n, split);
         const material = staticKey ? this.dynamicMaterials.get(staticKey + ':solid')?.material ?? null : this.materialFor(b);
         if (material === null) { this.dynamicBatchResults.set(b.meshId,'failed'); continue; }
         const encoded = this.encodeDynamic(pass, b, mesh, slot, material, n, wantOutline);
@@ -1426,13 +1431,17 @@ export class RendererCore {
     return draws;
   }
 
-  private uploadDynamicInstances(b: CoreDynamicBatch, slot: RendererCore['dynamicInstSlots'][number], n: number): void {
+  private uploadDynamicInstances(b: CoreDynamicBatch, slot: RendererCore['dynamicInstSlots'][number], n: number, split = false): void {
     b.syncPartFlags?.();
     const revision = b.syncPartFlags ? undefined : b.instanceRevision;
-    if (revision === undefined || slot.instanceData !== b.instances || slot.instanceRevision !== revision || slot.instanceCount !== n) {
+    if (slot.lastSplit !== split || revision === undefined || slot.instanceData !== b.instances || slot.instanceRevision !== revision || slot.instanceCount !== n) {
       // An unversioned upload invalidates any prior receipt in this slot.
       slot.instanceData = undefined;
-      this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
+      if (split) {
+        slot.streams ??= new ActorStreams(this.device, Math.floor(slot.cap / (DYNAMIC_INSTANCE_FLOATS * 4)));
+        slot.streams.upload(this.device.queue, b.instances, n);
+      } else this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
+      slot.lastSplit = split;
       if (revision !== undefined) {
         slot.instanceData = b.instances;
         slot.instanceRevision = revision;
@@ -1465,7 +1474,10 @@ export class RendererCore {
     const whole=opaque&&!indirect&&this.canDrawWholeActor(b.instances,n);
     const attributes = this.actorAttributePipelines && opaque && !indirect && (slot.buf.usage & GPUBufferUsage.VERTEX)
       ? this.actorAttributePipelines : undefined;
-    if (attributes) pass.setVertexBuffer(2, slot.buf);
+    if (attributes) {
+      if (this.splitActorStreams) slot.streams!.bind(pass);
+      else pass.setVertexBuffer(2, slot.buf);
+    }
     const unit = attributes && whole && this.unitActorPipelines && mesh.jointReadLimit
       && this.hasUnitActorRows(b.instances, n, mesh.jointReadLimit) ? this.unitActorPipelines : undefined;
     pass.setPipeline(opaque ? (indirect?this.opaqueSkinPipeline:this.actorSurfacePipeline(b.instances,n,whole,attributes,unit)) : this.dynamicPipeline);

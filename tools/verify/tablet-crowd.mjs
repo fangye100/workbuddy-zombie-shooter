@@ -45,6 +45,7 @@ if(fpsGate && (detailed || duration<30000 || !Number.isFinite(Number(fpsGate)) |
 const base=new URL(origin), scene=openArena?'assets/scenes/sandbox/crowd-open-1000.scene.json':'assets/scenes/act1/floor-2.scene.json', route=new URL(base);
 if(base.protocol!=='https:'||base.pathname!=='/'||base.search||base.hash||base.username||base.password)throw Error('HTTPS origin required');
 route.searchParams.set('scene',scene);
+if(process.env.AETHER_CROWD_ACTOR_STREAMS==='split')route.searchParams.set('actorStreams','split');
 const android=(...args)=>execFileSync(adb,['-t',transport,'shell',...args],{encoding:'utf8',timeout:5000});
 if (android('getprop','ro.product.model').trim()!=='TB321FU') throw Error('unexpected Android device');
 const display=()=>android('dumpsys','display').split(String.fromCharCode(10)).map(s=>s.trim()).find(s=>s.startsWith(measurePresent?'mActiveSfDisplayMode=':'mActiveModeId='));
