@@ -8,6 +8,8 @@
 
 2026-12-08 的后续开发见[附录 G：借鉴 DOTS 的角色实例冷热分流](#crowd-dots-streams)。
 
+开源候选复核及同一设备的后续实测见[附录 H：Bevy 式骨骼矩阵起始索引](#crowd-bevy-skin-index)。
+
 ## 1. 供审阅者先读的结论
 
 1. **真机热态没有守住 60 FPS。** 开阔场 V4 两轮 90 秒：903 MHz 轮系统呈现 67.24／62.6 FPS；复跑降到 720 MHz 后，全程平均仍有 64.97 FPS，但最慢 5 秒为 51.8 FPS，完整画布和系统呈现均未过门槛。较热的另一轮在 720 MHz 约 89.6 秒：完整画布 55.51／52.0，系统呈现 55.56／52.2 FPS；呈现间隔 P95 33.33 ms，82 次约 50 ms 以上。60、90 FPS 的单帧预算分别约为 16.67、11.11 ms。
@@ -962,3 +964,41 @@ CPU 打包、顶点布局和 WGSL 字段重建共用映射；仍使用原骨骼�
 **裁决。** 原画质下，拆流稳定地减半了实例上传；固定点 GPU 耗时没有可重复的下降。光是已计 GPU pass 的 P95，在这两处就超过了 90 FPS 的 11.11 ms 帧预算。移动实战也没有证明稳定提帧，故仅保留显式实验开关，不设为默认。后续若继续攻 90，应优先验证能减少原主面与描边重复顶点工作的机制；已试且退化的计算蒙皮缓存不列作新成果。
 
 **复现与证据。** 在普通编辑器游戏页增加查询参数 `actorStreams=split`，或运行正式平板探针时设置 `AETHER_CROWD_ACTOR_STREAMS=split`，即选择候选；缺省为原版。[本轮实测证据包](g-dots-streams.zip)包含字段回放输入、固定点四附件散列、逐帧画布数据、选中游戏图层的系统呈现时刻、实际上传计数、GPU 时间戳、退出收据和复现脚本。探针还原到本分支的 `.workbuddy/tmp/dots-crowd/`，固定 GPU 诊断与实战分开运行。
+
+<a id="crowd-bevy-skin-index"></a>
+
+## 附录 H：Bevy 式骨骼矩阵起始索引（2026-12-08）
+
+**裁决：固定帧 GPU 有小幅收益，千人实战未证明稳定提帧，不进入默认路径。** 基线为本分支 1dffbee 的默认 80 B 实例路径，附录 G 拆流关闭。候选只注入专用项目标签，不改依赖、场景或正式运行时代码。[本轮原型、逐帧数据与复算脚本](h-bevy-skin-index.zip)。
+
+| 官方源码快照／许可证 | 核对到的机制及本项目取舍 |
+|---|---|
+| Sundown · [变换组件](https://github.com/Sunset-Studios/Sundown/blob/137a3514199688776001b7228294e7b428edb8a9/engine/src/core/ecs/fragments/transform_fragment.js)、[网格提交](https://github.com/Sunset-Studios/Sundown/blob/137a3514199688776001b7228294e7b428edb8a9/engine/src/renderer/mesh_task_queue.js) · MIT | 按字段声明 TypedArray/GPU 缓冲，以网格和材质标识合批。项目已有四个角色批次；在该快照所查路径中未找到可核实的骨骼蒙皮实现，不能推断能保留断肢和描边。 |
+| NullGraph · [骨骼烘焙](https://github.com/flarelink-in/NullGraph/blob/8df9ba71d09b1d77bb68fa0e7051005554f2e1ec/src/extras/loaders/bakeSkinnedAnimation.ts)、[批次管理](https://github.com/flarelink-in/NullGraph/blob/8df9ba71d09b1d77bb68fa0e7051005554f2e1ec/src/core/BatchManager.ts) · MIT | 四权重网格与可共享的逐帧骨骼矩阵；批次支持 compute 和间接参数，但 CPU 实例写入仍调用 queue.writeBuffer。本项目已有 GPU 常驻骨骼表，不能把已有能力重新计为节省。 |
+| Bevy · [实例预处理](https://github.com/bevyengine/bevy/blob/3bd7fa05029ce127e5e8438d04aa704a30d2a114/crates/bevy_pbr/src/render/mesh_preprocess.wesl)、[蒙皮着色器](https://github.com/bevyengine/bevy/blob/3bd7fa05029ce127e5e8438d04aa704a30d2a114/crates/bevy_pbr/src/render/skinning.wesl)、[矩阵存储](https://github.com/bevyengine/bevy/blob/3bd7fa05029ce127e5e8438d04aa704a30d2a114/crates/bevy_pbr/src/render/skin.rs) · MIT 或 Apache-2.0 | 预处理传递 current_skin_index；storage 着色器直接使用实例起点加关节号。**选择这个机制**。本项目只借索引寻址，不照搬先加权矩阵的运算顺序。无 Rust/Wasm 构建、运行时或跨语言数据复制。 |
+| bitECS · [实体查询](https://github.com/NateTheGreatt/bitECS/blob/1585cdb4ae9a6586aef5e4d9d30d7039e22cd543/src/core/Query.ts) · MPL-2.0 | 稀疏集合查询可返回 Uint32Array 实体编号，GPU 批次、蒙皮与描边需另行实现。没有证据表明更换实体查询能减少当前每帧八次角色绘制的 GPU 成本。 |
+| Flecs · [表存储](https://github.com/SanderMertens/flecs/blob/413542933eff2f1febcfd9f05b4f051186d355c0/src/storage/table.c)、[查询变化检测](https://github.com/SanderMertens/flecs/blob/413542933eff2f1febcfd9f05b4f051186d355c0/src/query/cache/change_detection.c) · MIT | 表存储和查询缓存可减少 CPU 遍历；整体移植还需确定 TS/Wasm 内存所有权、视图失效和调用成本，不会自然减少顶点工作。许可证以仓库 LICENSE 文本核对。 |
+
+**单一变量。** A 在每次顶点调用用角色调色板位置、姿态编号和关节跨度求起点。B 在已有实例写入时将此值计算一次，放在 GPU 副本原着色器未读取的 anim.y 字段；不覆盖 CPU 游戏数据。两臂保持 80 B/行、原骨骼矩阵和权重累加顺序，原快照插值仍用原表；主面和外扩描边读同一索引。B 的 CPU 暂存复制、算址和范围检查计入实战，未新增 GPU 缓冲或 dispatch。这里没有缓存蒙皮后的顶点，也没有减少绘制次数；超出 FP32 可精确表示范围会中止试验，不能把原型直接当通用数据契约。
+
+**固定画面和 GPU。** TB321FU 硬件 WebGPU，在 tick 303、600 的四批角色输入、模拟状态、最终颜色、HDR、AUX、深度与原版及附录 G 原版相同。每点均核对重复、破坏和恢复读回；每帧实测八次角色索引绘制。以下是 scene/VFX/post 合计 P95（ms）：
+
+| 战斗步 | A1 | B1 | B2 | A2 |
+|---|---:|---:|---:|---:|
+| 303 | 13.304 | 13.107 | 13.107 | 13.304 |
+| 600 | 11.665 | 11.534 | 11.469 | 11.665 |
+
+四臂固定帧诊断热等级依次为 0→0、0→3、3→3、3→3；没有锁频。反向一对均为 3→3，同样测到局部收益。两点仍超过 90 FPS 的 11.11 ms 预算。
+
+**持续移动开火。** TB321FU，120 Hz，1280×800，V4 原网格、零代理，1,000–1,023 活体，主面与描边均保留，每帧核对实际绘制管线与命令。四轮均约 90 秒、199 枪、177 命中、热等级 3→3。CPU 列为完整浏览器回调 P95，不等于算址本身；上传为角色实例 API 写入字节，不含其他资源。
+
+| 臂 | 实例上传 MB／次数 | CPU 回调／动态编码 P95 ms | 完整画布平均／最慢 5 秒 FPS | Android 实际平均／最慢 5 秒 FPS |
+|---|---:|---:|---:|---:|
+| A1 | 218.10／10,664 | 17.5／0.5 | 67.00／62.8 | 67.00／63.0 |
+| B1 | 218.01／10,660 | 18.5／0.5 | 66.00／55.0 | 65.99／55.2 |
+| B2 | 219.82／10,748 | 21.9／0.7 | 55.80／52.6 | 55.80／52.6 |
+| A2 | 218.59／10,688 | 22.2／0.7 | 54.63／51.0 | 54.63／51.2 |
+
+四轮 21,997 次完整画布提交，每次八个角色 draw；1A/2B/3B/4A 分别推进 2,708/2,710/2,717/2,709 步，不能声称逐帧工作量完全相等。候选相对原版实际平均差 −1.01／+1.17 FPS，最慢窗口差 −7.8／+1.4 FPS；原版两次均值相差 12.37 FPS。均未过 90。此处的热等级不足以证明同频，不能外推到其他设备。画布和 Android 游戏 Surface 的帧序列、trace 摘要、Stop 和刷新率恢复收据均已归档。
+
+**受击与断肢另验。** V4 长测不含配置断肢的角色。另用 WU-07 正式手枪命中：原版完成 19 项检查，保存混合受击姿态、前臂脱离首帧、飞行和落地四个时点的四附件及重复读回，Stop 9/9。候选在项目标签重新导航时超时，未取得对应读回；不能认定断肢跨臂画质通过。因此不将这一原型发布为游戏默认能力。
