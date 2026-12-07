@@ -4,6 +4,8 @@
 
 **后续记录（2026-12-07）：** [附录 B：千人 90 FPS 独立优化记录](#crowd90-record)逐项列出后续一轮实际试过的渲染与避让方案、画质差异和去留。最终 Android 实际呈现为 **66.97 FPS 平均／63.2 FPS 最慢 5 秒**，未达 90；正文及附录 A 保留原轮次和原门槛。
 
+另见[附录 C：Unity 公开实现对照与待验证方向](#unity-crowd-research)。其中的候选没有计入实测成绩。
+
 ## 1. 供审阅者先读的结论
 
 1. **真机热态没有守住 60 FPS。** 开阔场 V4 两轮 90 秒：903 MHz 轮系统呈现 67.24／62.6 FPS；复跑降到 720 MHz 后，全程平均仍有 64.97 FPS，但最慢 5 秒为 51.8 FPS，完整画布和系统呈现均未过门槛。较热的另一轮在 720 MHz 约 89.6 秒：完整画布 55.51／52.0，系统呈现 55.56／52.2 FPS；呈现间隔 P95 33.33 ms，82 次约 50 ms 以上。60、90 FPS 的单帧预算分别约为 16.67、11.11 ms。
@@ -749,3 +751,37 @@ TB321FU 同一冻结页内按原列表／三角带／三角带／原列表测得
 - **查证据：** [独立报告与复跑命令](../android-crowd90-independent-20261207/report.md) · [机器测量：四轮长测、14 组冻结对照、避让与像素核对](../android-crowd90-independent-20261207/measurements.json) · [可复算收据包：最终系统 trace、画布序列及回放收据](../android-crowd90-independent-20261207/receipts.zip)。本机分项记录在 `.workbuddy/tmp/independent-crowd90/`；没有完整对照的调试轮不计成绩。
 
 仍未解决的是持续渲染完整画面的 GPU 成本和执行模拟步时的慢帧。本轮没有能区分几何分箱、光栅与内存带宽的硬件计数，因此不能据此认定某一阶段是唯一瓶颈，也不能认定 90 FPS 是设备上限。
+
+<a id="unity-crowd-research"></a>
+
+## 附录 C：Unity 如何处理同类负载，哪些机制值得在本项目复验（2026-12-07）
+
+**这是机制研究，不是新一轮跑分。** 三个独立研究方向分别查了渲染提交与剔除、蒙皮与描边、群体模拟与作业依赖；再对照本项目代码（`a63f15a0`）、附录 A/B 和同一轮平板收据。Unity 的 SRP 包源码、官方实验样例、仅有 API 文档的原生功能分开引用。沿用原网格、原面数、按顺序画主面与描边、30 Hz 模拟、90 秒完整画布与系统实际呈现双门槛。没有改运行时代码或设备设置。
+
+### C.1 优先查相邻场景与特效 pass 能否少做一次附件保存和重载
+
+Unity SRP Core 的 [`NativePassCompiler.TryMergeNativePasses`](https://github.com/Unity-Technologies/Graphics/blob/52dcb5726277b769559de8bf0155f7b021bea913/Packages/com.unity.render-pipelines.core/Runtime/RenderGraph/Compiler/NativePassCompiler.cs#L349-L363) 保留原顺序，尝试把下一个兼容光栅 pass 合入当前 pass；同文件的 `DetermineLoadStoreActions` 根据资源读写决定怎样装入和保存附件。[Unity 6.0 URP 指南](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/render-graph-optimize.html)说明了这在移动 GPU 上避免附件往返显存的机会。**借鉴的是资源依赖判断，不需要移植整套 Render Graph，也不能假定 Chrome 驱动会省同样的时间。**
+
+项目的[场景渲染](../../../packages/render/src/renderer-core.ts)已将静态场景、角色两遍、接触阴影与部分贴花画入同一组 HDR/AUX/深度附件；随后[特效绘制](../../../packages/render/src/vfx-pass.ts)在有可绘 CPU 精灵、拖尾或投影贴花时另开 pass，重新加载并保存 HDR/AUX。附录 A 的分开提交命令缓冲、附录 B 的按网格拆 pass 均没有试过消掉这个边界。后处理的 bloom 会读取邻近 HDR 像素，不能当作只读当前像素的子过程；也不能丢弃随后仍要读取的 HDR、AUX 或深度。
+
+**最小实验：** 先按帧记录“无此 pass／有且可合并／依赖冲突”，与最慢 5 秒对齐。现有最终 light 轮有 6,042 帧，但没逐帧记录这些类别；另一历史诊断的 VFX pass P95 只有 0.13 ms，不能凭此量出边界的数据传输成本。只有在慢窗中经常出现可合并帧才做 A/B：原排序、混合、深度测试与全部绘制不变，只在末尾续画不采样场景深度的普通特效。软粒子采样深度、跨越 GPU 发射器计算/资源依赖或管线不兼容时，整组走原路径；无特效已经会跳过，不计为收益。固定点比较最终色、HDR、AUX、深度，另测受击、燃烧、软粒子回退及资源释放；覆盖太少或总 GPU 时间没有可重复改善就停止。
+
+### C.2 CPU 辅助路线：并行算同一步的速度提议，首次真正用结果时再汇合
+
+Unity 6.0 [Jobs 手册](https://docs.unity3d.com/6000.0/Documentation/Manual/job-system-creating-jobs.html)把输入就绪、调度和消费结果区分开；在官方 [Boids 样例 `BoidSystem.cs`](https://github.com/Unity-Technologies/EntityComponentSystemSamples/blob/5f77d4d2ac20d9367506e2ec49bd5618cd21756c/EntitiesSamples/Assets/Boids/Scripts/BoidSystem.cs#L67-L123) 中，目标、障碍及个体准备作业先独立执行，经 `JobHandle.CombineDependencies` 汇合，再做按格归并与转向。该样例实现 flocking，并非 Unity 原生导航避让的源码；照搬其按格平均会改变本游戏的行为。
+
+**为什么值得量，为什么不是 90 FPS 的主解：** 重算附录 B 最终实战的原始回调，剔除没有前帧的首样本，以当前记录的 tick 是否较前一条变化分组。2,658 条变化记录的整回调 CPU P95 **19.9 ms**，3,383 条不变记录为 **6.4 ms**；其中“模拟与表现更新”P95 分别为 **10.6／0.5 ms**。这是关联而非避让独占耗时。复算使用本机 `.workbuddy/tmp/independent-crowd90/final-aligned-120/01-1000-raw.json` 的 `sample.frames`，每组升序取第 `ceil(0.95 × N)` 项；原文件 SHA-256 可对照[机器收据](../android-crowd90-independent-20261207/measurements.json)的 `runs.final-aligned-120.sha256`。附录 A 的旁路 Worker 往返 P95 约 13.5 ms；另一轮在 720 MHz 用预录结果替代整个实时求解，最慢 5 秒仍只有约 51–52 FPS。
+
+**最小实验：** 在[现有求解器](../../../packages/ai/src/crowd-avoidance.ts)标出空间哈希就绪、派发、收齐与首次消费的时刻。若关键路径有空间，只分片同一步里读取同一快照的邻居/约束/速度投影，每个分片用独立临时数组，写各自原槽位。地形约束 `world.move`、接触累加、历史与统计按原顺序执行，保持浮点运算及写回精度；不借上一步结果。将调度、同步与合并计入整步；若等待吃掉收益即止。开阔场和仓储均须逐步核对位置、速度、卡住标记与求解统计，再做真机同轮完整帧验证。
+
+### C.3 对另外三类 Unity 技术的裁决
+
+| Unity 公开机制 | 本项目证据与处置 |
+|---|---|
+| [BatchRendererGroup](https://docs.unity3d.com/6000.0/Documentation/Manual/batch-renderer-group-how.html) 将实例数据与绘制指令分离；[GPU 遮挡剔除](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/gpu-culling.html)适合有足够遮挡的场景，测试本身也有开销。 | 本项目已按四款网格实例化。六个固定点中，每点只有 0–3 个活体没留下主面像素；这只限制这些点的整角色剔除机会，不证明没有局部遮挡。再做一层整角色剔除或只减少 draw 数，均不列首选。 |
+| [Unity 6.0 `MeshDeformation.GPUBatched`](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/MeshDeformation.GPUBatched.html) 把多个网格/混合形变合成更少的 compute dispatch；文档也提示动态分支代价和不兼容布局的回退。[官方 Toon Shader](https://github.com/Unity-Technologies/com.unity.toonshader/blob/a04621d8ea682de3a0ae760c12e150d76430992d/com.unity.toonshader/Runtime/Shaders/URP/UniversalToonOutline.hlsl#L54-L65)提供顶点外扩描边。 | 本项目已有 GPU 蒙皮和外扩描边。附录 A 的逐实例计算缓存、附录 B 的姿态流与投影缓存已实测；在冻结姿态已备好的有利条件下仍慢或只省零点几毫秒。没有新证据指向 dispatch 瓶颈，不再把“改用 GPU 蒙皮”列为新方案。屏幕空间描边也未证明能保留原像素。 |
+| [Unity Virtual Mesh 实验样例](https://github.com/Unity-Technologies/com.unity.virtualmesh/blob/8de2900c0681c27138d021643aa3748538996c40/README.md)按页、簇、三角形判可见；[`TriangleOcclusionPass`](https://github.com/Unity-Technologies/com.unity.virtualmesh/blob/8de2900c0681c27138d021643aa3748538996c40/Runtime/Shaders/DXCVisibilityPasses.compute)和[小三角形测试](https://github.com/Unity-Technologies/com.unity.virtualmesh/blob/8de2900c0681c27138d021643aa3748538996c40/Runtime/ShaderLibrary/ComputeCommon.hlsl#L219-L231)提供了比整角色更细的诊断思路。它面向静态不透明网格，样例使用的子像素精度不能直接套用到本机。 | **仅做成本上界诊断：** 在正式路径外分别统计原主面及外扩描边中可证明没有样本覆盖的三角形；跨近裁面、误差边界及未知采样条件全部保留。面积小于一个像素也可能击中采样点。零覆盖比例不是 GPU 节省比例，筛选、压紧和间接绘制均有成本。[正式门禁](../../../tools/verify/tablet-crowd.mjs)要求无缺面、原面数、主面/描边数相同；少提交三角形的结果不能用于验收。 |
+
+蒙皮另有两个容易混淆的来源：[官方 Animation-Instancing 示例](https://github.com/Unity-Technologies/Animation-Instancing/blob/13a820d2b4b7f160c417a9ad99c5264d0817d77f/Assets/AniInstancing/Shader/AnimationInstancingBase.cginc#L21-L81)从纹理读取骨骼矩阵，使用 `half` 并先合并权重矩阵；项目曾实测改为先合矩阵会改变像素。[Entities Graphics 1.4.21](https://docs.unity3d.com/Packages/com.unity.entities.graphics@1.4/manual/mesh_deformations.html)则明确其试验性变形不做视锥或遮挡剔除。两者都不能作为本项目“免费省掉不可见蒙皮”的依据。
+
+**下一轮顺序：** 先在同一条战斗路线低开销统计可合并特效帧占比和速度求解的真实等待，再只实现有预算空间的一项。两项若都没有空间，就保留否定结果。只有逐位画面对照及 90 秒完整画布、Android 实际呈现同时达标，才能改写附录 B 的未达标结论。
