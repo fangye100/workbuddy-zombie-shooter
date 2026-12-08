@@ -154,7 +154,7 @@ describe('Destructible 场景组件与 v24 迁移', () => {
     const current = createEmptySceneDocument('migrate');
     const input = { ...structuredClone(current), schemaVersion: 23 };
     const result = migrateToLatest(input);
-    expect(result.applied).toEqual(['destructible-fracture-components','npc-death-fracture-reference','optional-world-map']);
+    expect(result.applied).toEqual(['destructible-fracture-components','npc-death-fracture-reference','optional-world-map','district-constraints']);
     expect(result.doc).toEqual(current);
     expect(migrateToLatest(result.doc).applied).toEqual([]);
   });
@@ -163,7 +163,7 @@ describe('Destructible 场景组件与 v24 迁移', () => {
     const current = createEmptySceneDocument('migrate');
     const input = { ...structuredClone(current), schemaVersion: 24 };
     const result = migrateToLatest(input);
-    expect(result.applied).toEqual(['npc-death-fracture-reference','optional-world-map']);
+    expect(result.applied).toEqual(['npc-death-fracture-reference','optional-world-map','district-constraints']);
     expect(result.doc).toEqual(current);
   });
 });

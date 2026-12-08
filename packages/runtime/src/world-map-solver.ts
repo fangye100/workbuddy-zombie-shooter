@@ -1,6 +1,6 @@
 import {
   rotateWorldMapUnit, validateWorldMapGrid, validateWorldMapLayout,
-  worldMapBoundary, worldMapFootprint, worldMapNeighbor, WORLD_MAP_SIDES,
+  worldMapBoundary, worldMapFootprint, worldMapHasAlternateRoutes, worldMapNeighbor, WORLD_MAP_SIDES,
   type WorldMapGrid, type WorldMapPlacement, type WorldMapRegion,
 } from '@aether/scene';
 
@@ -42,7 +42,7 @@ function contains(region: WorldMapRegion, x: number, z: number, width = 1, heigh
     && x + width <= region.x + region.width && z + height <= region.z + region.height;
 }
 
-function prepare(map: WorldMapGrid, region?: WorldMapRegion): Domains | Failure {
+function prepare(map: WorldMapGrid, region?: WorldMapRegion, manualAnchor?: number): Domains | Failure {
   const errors = validateWorldMapGrid(map);
   if (errors.length) return { ok: false, code: 'invalid-input', message: errors.join('；') };
   const { width, height } = map;
@@ -74,6 +74,15 @@ function prepare(map: WorldMapGrid, region?: WorldMapRegion): Domains | Failure 
   }
 
   const boundary = worldMapBoundary(width, map.ports);
+  const manual = new Set(map.constraints?.manualOnly);
+  const targets = new Set(map.constraints?.targets?.map(p => p.z * width + p.x));
+  for (const road of map.constraints?.roads ?? []) {
+    const from = road.z * width + road.x;
+    const side = WORLD_MAP_SIDES.indexOf(road.side);
+    const to = worldMapNeighbor(from, side, width, height);
+    boundary.set(from * 4 + side, road.socket);
+    boundary.set(to * 4 + (side + 2) % 4, road.socket);
+  }
   const domains: Domains = Array.from({ length: width * height }, () => []);
   const variants = map.units.flatMap(unit => unit.rotations.map(rotation => {
     const shape = worldMapFootprint(unit, rotation);
@@ -96,14 +105,19 @@ function prepare(map: WorldMapGrid, region?: WorldMapRegion): Domains | Failure 
     }
     for (const { unit, rotation, shape, logWeight } of variants) {
       if (pin && (pin.unitId !== unit.id || pin.rotation !== rotation)) continue;
+      if (!pin && manual.has(unit.id) && index !== manualAnchor) continue;
       if (!contains(pin ? entire : area, x, z, shape.width, shape.height)) continue;
       const indices: number[] = [];
       const allowed = shape.cells.every((edges, offset) => {
         const cell = index + Math.floor(offset / shape.width) * width + offset % shape.width;
         if (fixed.get(cell) !== pin) return false;
+        if (targets.has(cell) && unit.ports.length < Math.min(2, targets.size)) return false;
         indices.push(cell);
-        return edges.every((edge, side) => worldMapNeighbor(cell, side, width, height) >= 0
-          || edge === (boundary.get(cell * 4 + side) ?? ''));
+        return edges.every((edge, side) => {
+          const required = boundary.get(cell * 4 + side);
+          return required !== undefined ? edge === required
+            : worldMapNeighbor(cell, side, width, height) >= 0 || edge === '';
+        });
       });
       if (!allowed) continue;
       entries += indices.length;
@@ -116,6 +130,58 @@ function prepare(map: WorldMapGrid, region?: WorldMapRegion): Domains | Failure 
     }
   }
   return domains;
+}
+
+function constrainDensity(map: WorldMapGrid, domains: Domains, queue: number[]): Failure | undefined {
+  const { minRoadRatio = 0, maxRoadRatio = 1 } = map.constraints!;
+  if (minRoadRatio === 0 && maxRoadRatio === 1) return;
+  let guaranteed = 0;
+  const optional: number[] = [];
+  domains.forEach((choices, index) => {
+    if (choices.every(c => c.road)) guaranteed++;
+    else if (choices.some(c => c.road)) optional.push(index);
+  });
+  const possible = guaranteed + optional.length;
+  const total = domains.length;
+  if (possible / total < minRoadRatio || guaranteed / total > maxRoadRatio) {
+    return { ok: false, code: 'contradiction', message: `道路占地只能在 ${guaranteed}–${possible} 格之间，总计 ${total} 格，无法满足占比` };
+  }
+  const mustOpen = (possible - 1) / total < minRoadRatio;
+  const mustClose = (guaranteed + 1) / total > maxRoadRatio;
+  if (!mustOpen && !mustClose) return;
+  for (const index of optional) {
+    domains[index] = domains[index]!.filter(c => c.road === mustOpen);
+    queue.push(index);
+  }
+}
+
+/** 收缩已确定的多格单元。多格仍在竞争时，按格推断割点可能误删可行解，延后判断。 */
+function constrainRoutes(map: WorldMapGrid, domains: Domains): Failure | undefined {
+  const targets = map.constraints?.targets;
+  if (!targets || targets.length < 2) return;
+  const owners: number[] = [];
+  const links = new Map<number, Set<number>>();
+  for (const [index, choices] of domains.entries()) {
+    if (choices.length > 1 && choices.some(c => c.edges.some(edge => typeof edge !== 'string'))) return;
+    const p = choices[0]!.placement;
+    const owner = p.z * map.width + p.x;
+    owners.push(owner);
+    if (owner === index) links.set(owner, new Set());
+  }
+  for (const [index, choices] of domains.entries()) {
+    for (const side of [1, 2]) {
+      const next = worldMapNeighbor(index, side, map.width, map.height);
+      if (next < 0 || !choices.some(c => c.edges[side])) continue;
+      const a = owners[index]!, b = owners[next]!;
+      if (a === b) continue;
+      links.get(a)!.add(b);
+      links.get(b)!.add(a);
+    }
+  }
+  const cells = targets.map(p => p.z * map.width + p.x);
+  if (!worldMapHasAlternateRoutes(links, cells.map(i => owners[i]!))) {
+    return problem(map, cells[0]!, 'disconnected', '多路目标须位于不同通行单元，且有两条内部单元不重合的路线');
+  }
 }
 
 // 只替换发生变化的候选数组，让回溯帧共享未变的格子。
@@ -144,6 +210,13 @@ function constrain(map: WorldMapGrid, domains: Domains, queue: number[]): Failur
   while (queue.length) {
     const error = propagate(map, domains, queue);
     if (error) return error;
+    if (map.constraints) {
+      const densityError = constrainDensity(map, domains, queue);
+      if (densityError) return densityError;
+      if (queue.length) continue;
+      const routeError = constrainRoutes(map, domains);
+      if (routeError) return routeError;
+    }
     const start = domains.findIndex(options => options.every(choice => choice.road));
     if (start < 0) {
       if (!domains.some(options => options.some(choice => choice.road))) {
@@ -176,7 +249,7 @@ function constrain(map: WorldMapGrid, domains: Domains, queue: number[]): Failur
 /** 返回传播后仍可放在指定锚点的候选。完整解是否存在由 solveWorldMap 判定。 */
 export function worldMapCandidates(map: WorldMapGrid, x: number, z: number, region?: WorldMapRegion): WorldMapPlacement[] {
   if (!Number.isInteger(x) || !Number.isInteger(z)) return [];
-  const domains = prepare(map, region);
+  const domains = prepare(map, region, z * map.width + x);
   if (!Array.isArray(domains) || x < 0 || z < 0 || x >= map.width || z >= map.height) return [];
   if (constrain(map, domains, [...domains.keys()])) return [];
   return domains[z * map.width + x]!.map(choice => choice.placement).filter(p => p.x === x && p.z === z);

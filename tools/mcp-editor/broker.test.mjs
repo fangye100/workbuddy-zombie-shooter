@@ -63,6 +63,24 @@ test('timeout warns that a write may have executed rather than authorizing a bli
   assert.match(result.message,/may have run/);
 });
 
+test('地图生成要求版本和目标，等待 Worker 与投影完成后原样返回', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f = fixture(t);
+  let notify;
+  const dispatched = new Promise(resolve => { notify = resolve; });
+  const selected = f.client('chosen', (_name, request) => notify(request));
+  const args = {instanceId:'chosen', nodeId:'nd_district', region:{x:1,z:1,width:2,height:3}, apply:true};
+  assert.equal((await f.request('world_map_generate', args)).body.code, 'INVALID_ARGUMENTS');
+  const input = {...args, expectedRevision:'current'};
+  const response = f.request('world_map_generate', input);
+  const sent = await dispatched;
+  assert.deepEqual(sent.args, input);
+  t.mock.timers.tick(60000);
+  const result = {ok:true, applied:true, nodeId:args.nodeId};
+  f.ws.emit('aether:reply', {requestId:sent.requestId,result}, selected);
+  assert.deepEqual((await response).body, result);
+});
+
 test('server shutdown resolves pending requests and clears the timeout', async t => {
   const f=fixture(t); let notify; const dispatched=new Promise(resolve=>{notify=resolve;});
   f.client('chosen',(_name,request)=>notify(request));

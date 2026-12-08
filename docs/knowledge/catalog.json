@@ -10,8 +10,8 @@
       "role": "editor",
       "authority": "guide",
       "status": "current",
-      "topics": ["world", "map", "wfc", "editor", "blender", "navigation"],
-      "read": "W0–W8 交付条件、三层边界、通用可选地图制作与港区样例。实际支持范围见验收记录。",
+      "topics": ["world", "map", "wfc", "editor", "blender", "navigation", "expedition", "mcp"],
+      "read": "可选城区制作、跨区接口、WFC 约束、实例预算、Blender 单元与港湾行动。含 v27 兼容边界、MCP 操作和分阶段桌面验收。",
       "sourceRefs": ["project-rules", "architecture-policy", "scene-schema", "asset-metadata"]
     },
     {

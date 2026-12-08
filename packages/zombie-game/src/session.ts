@@ -30,7 +30,8 @@ import { ZombieCrowdNavigation, type ZombieNavigationPolicy } from './crowd-navi
 import { ZombieSurfaceCrowdNavigation } from './surface-crowd-navigation';
 import { NPC_STATS, PLAYER_STATS, PLAYER_WEAPON, lookupCharacterStats } from '@aether/content';
 import type { CharacterStatsEntry } from '@aether/content';
-import type { NodeId } from '@aether/scene';
+import type { NodeId, Vec3 } from '@aether/scene';
+import { Expedition, type ExpeditionMode, type ExpeditionSave } from './expedition';
 import type { LevelRuntimeDesc, LoadDiagnostic, DestructibleDesc } from './loader';
 import type { BehaviorContext, BehaviorExecutor, BehaviorLogEntry } from "@aether/runtime";
 import { NULL_BEHAVIOR_EXECUTOR } from "@aether/runtime";
@@ -363,6 +364,7 @@ export class RuntimeSession {
     }
   }
   progress: RunProgress | null = null;
+  expedition: Expedition | null = null;
   aimAssist = false;
   /** Carries only run state; never writes the author scene. Invalid carry is rejected atomically. */
   restoreRun(value: unknown): boolean {
@@ -561,12 +563,90 @@ export class RuntimeSession {
 
   /** Explicit player action, accepted only when the read-only query permits it. */
   interact(): boolean {
+    if (this.expedition && (!this.expedition.mode || this.progress?.choosing || this.outcome !== 'running')) return false;
     const target = this.interactionTarget();
-    if (target === null) return false;
+    if (target === null) return this.useExpeditionExit();
     this.interactedRooms.add(target);
     this.progress?.rewardEvent();
     this.updateWaves();
     return true;
+  }
+
+  get expeditionPosition(): Vec3 {
+    const i = this.playerId;
+    return [this.table.posX[i]!, this.table.posY[i]!, this.table.posZ[i]!];
+  }
+
+  startExpedition(mode: ExpeditionMode, runId: string): void {
+    if (!this.expedition) throw new Error('当前场景没有城区行动');
+    this.expedition.begin(mode, runId);
+    this.expedition.visit(this.expeditionPosition);
+    this.triggerRooms();
+  }
+
+  private checkArrival([x, y, z]: Vec3): void {
+    const t = this.table, radius = t.radius[this.playerId]!;
+    if (this.navigation instanceof ZombieSurfaceCrowdNavigation) {
+      this.navigation.spawnPosition(x, y, z, radius);
+    } else if (!this.navigation.world.canOccupy(x, z, radius)) throw new Error('目标落脚点不可通行');
+    for (let i = 0; i < t.capacity; i++) {
+      if (i !== this.playerId && t.isAlive(i) && Math.hypot(t.posX[i]! - x, t.posY[i]! - y, t.posZ[i]! - z) < radius + t.radius[i]!) {
+        throw new Error('目标落脚点被占用，请稍后重试');
+      }
+    }
+  }
+
+  private arrive([x, y, z]: Vec3): void {
+    this.navigation.reset(x, z, y);
+    const t = this.table, i = this.playerId;
+    t.posX[i] = this.goalX = x;
+    t.posY[i] = y;
+    t.posZ[i] = this.goalZ = z;
+    t.velX[i] = t.velZ[i] = 0;
+    this.expedition!.visit(this.expeditionPosition);
+  }
+
+  private useExpeditionExit(): boolean {
+    const run = this.expedition;
+    const action = run?.action(this.expeditionPosition, this.clearedRooms());
+    if (!run || !action) return false;
+    if (action.blocked) return false;
+    if (action.destination) {
+      try { this.checkArrival(action.destination); this.arrive(action.destination); }
+      catch (error) { run.notice = String(error); return false; }
+      run.notice = '';
+    } else this.finishFloor();
+    return true;
+  }
+
+  /** 仅在没有待结算遭遇时记录检查点，避免读档后重复投放或重复计奖。 */
+  expeditionCheckpoint(): ExpeditionSave | null {
+    const run = this.expedition, player = this.player();
+    if (!run?.mode || !player || !this.progress || this.progress.choosing || this.outcome !== 'running'
+        || this.countNpc() || [...this.waveRooms.values()].some(room => !room.cleared)
+        || !run.district(this.expeditionPosition)) return null;
+    return {
+      version: 1, scene: run.plan.scene, revision: run.plan.revision, layout: run.plan.layout,
+      mode: run.mode, runId: run.runId, seed: this.seed, visited: [...run.visited],
+      cleared: this.clearedRooms(), position: this.expeditionPosition, carry: this.progress.snapshot(player.hp),
+    };
+  }
+
+  resumeExpedition(value: unknown): void {
+    const run = this.expedition;
+    if (!run || run.mode || this.tick !== 0) throw new Error('只能在选择行动时读取检查点');
+    const save = run.validateSave(value, this.seed, this.desc.rooms);
+    this.checkArrival(save.position);
+    if (!this.restoreRun(save.carry)) throw new Error('行动成长或生命值存档无效');
+    run.begin(save.mode, save.runId);
+    for (const cell of save.visited) run.visited.add(cell);
+    for (const id of save.cleared) {
+      this.triggered.add(id);
+      this.interactedRooms.add(id);
+      this.waveRooms.set(id, { nextWave: Infinity, lastWave: 0, nextWaveAtTick: -1, cleared: true });
+    }
+    this.arrive(save.position);
+    this.triggerRooms();
   }
   /** 波次推进状态（P5 C4）：triggered 房间的 wave 调度器 */
   private readonly waveRooms = new Map<NodeId, RoomWaveState>();
@@ -636,6 +716,7 @@ export class RuntimeSession {
 
   constructor(opts: SessionOptions) {
     this.desc = opts.desc;
+    this.expedition = opts.desc.expedition ? new Expedition(opts.desc.expedition) : null;
     this.globalNpcAggro = opts.desc.runRules?.npcAggro === 'global';
     this.npcParts = new NpcPartCombat(this.desc.spawns);
     this.seed = opts.seed ?? 1;
@@ -939,7 +1020,7 @@ export class RuntimeSession {
   step(): StepReport {
     // 终态冻结（P5 C5）：世界定格，tick 不再走。返回空报告 —— 宿主的累加器
     // 可以继续调度（不需要各自判终态），但世界零变化。
-    if (this.outcomeState !== 'running' || this.progress?.choosing) {
+    if (this.outcomeState !== 'running' || this.progress?.choosing || (this.expedition && !this.expedition.mode)) {
       return { tick: this.tickCount, spawned: 0, rejectedRooms: 0, rejections: [] };
     }
     const r = this.triggerRooms();
@@ -953,6 +1034,7 @@ export class RuntimeSession {
     this.decayHitFlash();
     this.advanceGates();
     this.movePlayer();
+    this.expedition?.visit(this.expeditionPosition);
     this.moveNpcs();
     // 战斗判定在移动之后：进入 windup / 前摇倒计时 / 打击 / 玩家射击
     // 都用**本步最终位置**（与脚本的「看到最终位置」同一纪律）
@@ -1092,6 +1174,7 @@ export class RuntimeSession {
     this.npcParts.reset();
     this.triggered.clear();
     this.interactedRooms.clear();
+    this.expedition = this.desc.expedition ? new Expedition(this.desc.expedition) : null;
     this.tickCount = 0;
     this.enemyAttacks.clear(); this.aimPoint = null;
     this.attackHolders.clear();this.attackTokens=this.desc.runRules?new AttackTokenPool(this.desc.runRules.attackTokenCount,0):null;
@@ -1172,6 +1255,7 @@ export class RuntimeSession {
     for (const room of this.desc.rooms) {
       if (!room.enabled) continue;
       if (this.triggered.has(room.nodeId)) continue;
+      if (this.expedition && !this.expedition.canEnter(room.nodeId, this.clearedRooms())) continue;
       if (px < room.minX || px > room.maxX || pz < room.minZ || pz > room.maxZ) continue;
       if(this.desc.nav?.surface&&(this.table.posY[this.playerId]!<(room.minY??-Infinity)||this.table.posY[this.playerId]!>(room.maxY??Infinity)))continue;
 
@@ -1436,12 +1520,16 @@ export class RuntimeSession {
    * 只在 room-cleared 之后检查（清房是唯一让「全清」从假变真的转移点）。
    */
   private checkFloorClear(): void {
-    if (this.outcomeState !== 'running') return;
+    if (this.outcomeState !== 'running' || this.expedition) return;
     for (const room of this.desc.rooms) {
       if (!room.enabled) continue;
       const st = this.waveRooms.get(room.nodeId);
       if (st === undefined || !st.cleared) return; // 有房间没触发或没清完
     }
+    this.finishFloor();
+  }
+
+  private finishFloor(): void {
     this.outcomeState = 'floor-clear';
     this.progress?.finishFloor();
     this.sessionEventBuf.push({ type: 'floor-clear', tick: this.tickCount, roomNodeId: null });

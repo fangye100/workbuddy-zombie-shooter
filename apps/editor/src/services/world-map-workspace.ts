@@ -1,5 +1,7 @@
-import { type NodeId, type SceneNode, type WorldMapComponent, type WorldMapGrid, type WorldMapPort, type WorldMapRegion } from '@aether/scene';
-import { sceneFingerprint, solveWorldMap, suggestDistrictOrigin, worldMapCandidates, type SpawnEditStore } from '@aether/runtime';
+import { WORLD_MAP_SIDES, worldMapNeighbor, type NodeId, type SceneNode, type WorldMapComponent, type WorldMapGrid, type WorldMapPort, type WorldMapRegion } from '@aether/scene';
+import { sceneFingerprint, suggestDistrictOrigin, worldMapCandidates, type SpawnEditStore } from '@aether/runtime';
+import { solveInWorker } from './world-map-worker-client';
+import { openWorldMapOverview } from './world-map-overview';
 import { t } from '../i18n';
 import { loadWorldMapUnits } from './world-map-library';
 import { districtPortLinks, type District } from './world-map-authoring';
@@ -83,6 +85,9 @@ export class WorldMapWorkspace {
   private readonly closeButton: HTMLButtonElement;
   private readonly generateButton: HTMLButtonElement;
   private readonly regionButton: HTMLButtonElement;
+  private readonly overviewButton: HTMLButtonElement;
+  private readonly cancelButton: HTMLButtonElement;
+  private solving: AbortController | undefined;
   private readonly empty = element('div', 'wm-empty', '此场景还没有城区。新建城区并选择生成参数。');
   private current: District | null = null;
   private baseline = '';
@@ -107,6 +112,10 @@ export class WorldMapWorkspace {
     this.district.setAttribute('aria-label', t('当前城区'));
     this.district.onchange = () => this.load(this.district.value);
     header.append(this.district);
+    this.overviewButton = button(header, '世界总览', () => {
+      const store = this.port.store();
+      if (store && this.current?.nodeId) openWorldMapOverview(store.document, this.current.nodeId, id => this.load(id));
+    });
     this.newButton = button(header, '新建城区', () => void this.create());
     this.undoButton = button(header, '撤销', () => this.history(false), 'wm-push');
     this.redoButton = button(header, '重做', () => this.history(true));
@@ -115,18 +124,21 @@ export class WorldMapWorkspace {
     this.closeButton = button(header, '关闭', () => this.close());
     const toolbar = element('div', 'wm-toolbar');
     toolbar.append(this.dimensions);
-    this.generateButton = button(toolbar, '生成全区', () => this.generate(false), 'wm-push wm-primary');
-    this.regionButton = button(toolbar, '重排选区', () => this.generate(true));
+    this.generateButton = button(toolbar, '生成全区', () => void this.run(() => this.generate(false)), 'wm-push wm-primary');
+    this.regionButton = button(toolbar, '重排选区', () => void this.run(() => this.generate(true)));
     const surface = element('div', 'wm-surface');
     surface.append(this.gridView.canvas);
     const legend = element('div', 'wm-legend');
     legend.append(element('span', '', '北 ↑  ·  东 →'), element('span', 'wm-locked', '■ 已锁定'),
-      element('span', 'wm-port', '● 外部接口'), element('span', '', '拖动框选，或用 Shift + 方向键'));
+      element('span', 'wm-port', '● 外部接口'), element('span', 'wm-route', '━ 必经接口  ◆ 多路目标'),
+      element('span', '', '拖动框选，或用 Shift + 方向键'));
     this.stage.append(toolbar, surface, legend);
     this.controls.append(this.settings, this.stage, this.inspector);
     const footer = element('footer');
     this.status.setAttribute('role', 'status');
     footer.append(this.status);
+    this.cancelButton = button(footer, '取消生成', () => this.solving?.abort());
+    this.cancelButton.hidden = true;
     this.discardButton = button(footer, '放弃草稿', () => this.load(this.current?.nodeId ?? null));
     this.applyButton = button(footer, '应用到场景', () => void this.apply(), 'wm-primary');
     this.dialog.append(header, this.controls, this.empty, footer);
@@ -156,12 +168,14 @@ export class WorldMapWorkspace {
   }
 
   destroy(): void {
+    this.solving?.abort();
     this.gridView.destroy();
     this.dialog.remove();
     this.resume.remove();
   }
 
   reset(): void {
+    this.solving?.abort();
     this.current = null;
     this.dirty = false;
     this.resume.hidden = true;
@@ -208,7 +222,8 @@ export class WorldMapWorkspace {
       if (this.port.store() !== store || sceneFingerprint(store.document) !== baseline) throw new Error('场景已改变，请重试');
       const map: WorldMapComponent = {
         kind: 'WorldMap', enabled: true, worldId: this.current?.map.worldId ?? 'world', cellSize: units[0]?.cellSize ?? 20,
-        grid: { width: 5, height: 5, seed: 1, units, placements: [], ports: [] }, links: [], generated: [],
+        grid: { width: 5, height: 5, seed: 1, units, placements: [], ports: [],
+          constraints: { manualOnly: units.filter(u => u.manualByDefault).map(u => u.id) } }, links: [], generated: [],
       };
       this.current = {
         nodeId: null, name: `城区 ${districts(store.document.nodes).length + 1}`, map,
@@ -220,7 +235,7 @@ export class WorldMapWorkspace {
       this.invalidSize = false;
       this.change(true);
       this.render();
-      this.generate(false);
+      await this.generate(false);
     });
   }
 
@@ -248,6 +263,7 @@ export class WorldMapWorkspace {
     this.undoButton.disabled = locked || this.dirty || !store?.undoDepth;
     this.redoButton.disabled = locked || this.dirty || !store?.redoDepth;
     this.viewButton.disabled = locked || this.dirty || !this.current?.nodeId;
+    this.overviewButton.disabled = this.viewButton.disabled;
     this.saveButton.disabled = locked || this.dirty || !store?.dirty;
     this.discardButton.disabled = this.pending || !this.dirty;
     this.applyButton.disabled = locked || !this.dirty || this.needsSolve || this.invalidSize;
@@ -321,22 +337,46 @@ export class WorldMapWorkspace {
       seed.value = String(grid.seed);
       this.change(true);
     }, 'wm-wide');
-    panel.append(element('h3', '', '单元权重'));
+    panel.append(element('h3', '', '通行单元占地比例'));
+    for (const key of ['minRoadRatio', 'maxRoadRatio'] as const) {
+      const lower = key === 'minRoadRatio';
+      const ratio = grid.constraints?.[key] ?? (lower ? 0 : 1);
+      label(panel, lower ? '最低（%）' : '最高（%）', numberField(Number((ratio * 100).toPrecision(12)), 0, 'any', value => {
+        (grid.constraints ??= {})[key] = value / 100;
+        this.change(true);
+      }, 100));
+    }
+    panel.append(element('h3', '', '单元权重'), element('p', '', '勾选“手放”的单元只通过手工放置或锁定保留。'));
     const library = element('div', 'wm-library');
     button(panel, '选择项目单元…', () => void this.chooseUnits(grid, library), 'wm-wide');
     panel.append(library);
     for (const unit of grid.units) {
       const input = numberField(unit.weight, 0, 'any', value => { unit.weight = value; this.change(true); });
       input.title = unit.id;
-      label(panel, unit.name, input);
+      input.setAttribute('aria-label', unit.name + ' 权重');
+      const row = element('div', 'wm-unit');
+      const manual = element('input');
+      manual.type = 'checkbox';
+      manual.checked = !!grid.constraints?.manualOnly?.includes(unit.id);
+      manual.setAttribute('aria-label', unit.name + ' 仅手放');
+      manual.onchange = () => {
+        const ids = new Set(grid.constraints?.manualOnly);
+        if (manual.checked) ids.add(unit.id);
+        else ids.delete(unit.id);
+        (grid.constraints ??= {}).manualOnly = [...ids];
+        this.change(true);
+        this.renderSelection();
+      };
+      row.append(element('span', '', unit.name), input);
+      label(row, '手放', manual);
+      panel.append(row);
     }
   }
 
   private async chooseUnits(grid: WorldMapGrid, panel: HTMLElement): Promise<void> {
     await this.run(async () => {
       const library = await loadWorldMapUnits();
-      const weights = new Map(grid.units.map(unit => [unit.id, unit.weight]));
-      const checked = new Set(weights.keys());
+      const checked = new Set(grid.units.map(unit => unit.id));
       panel.replaceChildren(element('p', '', '采用最新规格，按单元 ID 保留权重。取消勾选会移除对应的自由落位。'));
       const search = element('input');
       search.type = 'search';
@@ -366,6 +406,8 @@ export class WorldMapWorkspace {
         label(panel, unit.name, box);
       }
       button(panel, '采用所选单元', () => {
+        // 选库期间仍可编辑权重，采用时读取最新值。
+        const weights = new Map(grid.units.map(unit => [unit.id, unit.weight]));
         const units = library.filter(unit => checked.has(unit.id))
           .map(unit => ({ ...unit, weight: weights.get(unit.id) ?? unit.weight }));
         if (!units.length) { this.message('请至少选取一个单元', true); return; }
@@ -375,6 +417,9 @@ export class WorldMapWorkspace {
           return;
         }
         if (this.invalidSize) { this.message('请先修正网格尺寸', true); return; }
+        const manual = new Set(grid.constraints?.manualOnly);
+        (grid.constraints ??= {}).manualOnly = units.filter(u =>
+          weights.has(u.id) ? manual.has(u.id) : u.manualByDefault).map(u => u.id);
         grid.units = units;
         grid.placements = retained;
         this.change(true);
@@ -415,6 +460,7 @@ export class WorldMapWorkspace {
       panel.append(element('p', '', `${unit.name} · ${placed.rotation * 90}° · ${unit.width} × ${unit.height} 格`));
     }
     this.renderBoundary(grid);
+    this.renderRoutes(grid);
     panel.append(element('h3', '', '可放置单元'));
     if (placed?.locked) { panel.append(element('p', '', '先解锁此单元即可更换或旋转。')); return; }
     try {
@@ -441,7 +487,11 @@ export class WorldMapWorkspace {
   private renderResizeIssues(grid: WorldMapGrid): void {
     const ports = displacedPorts(grid);
     const locks = grid.placements.filter(p => p.locked && !fitsGrid(grid, p));
-    if (!ports.length && !locks.length) return;
+    const outside = (p: Cell) => p.x >= grid.width || p.z >= grid.height;
+    const targets = grid.constraints?.targets?.filter(outside) ?? [];
+    const roads = grid.constraints?.roads?.filter(p => outside(p) ||
+      worldMapNeighbor(p.z * grid.width + p.x, WORLD_MAP_SIDES.indexOf(p.side), grid.width, grid.height) < 0) ?? [];
+    if (!ports.length && !locks.length && !targets.length && !roads.length) return;
     const panel = element('section', 'wm-issues');
     this.inspector.append(panel);
     panel.append(element('h3', 'wm-error', '尺寸冲突'),
@@ -450,6 +500,18 @@ export class WorldMapWorkspace {
       this.change(true);
       this.renderSelection();
     };
+    for (const target of targets) {
+      button(panel, `移除越界目标 (${target.x}, ${target.z})`, () => {
+        grid.constraints!.targets = grid.constraints!.targets!.filter(p => p !== target);
+        change();
+      });
+    }
+    for (const road of roads) {
+      button(panel, `移除越界骨架 (${road.x}, ${road.z}) ${road.side}`, () => {
+        grid.constraints!.roads = grid.constraints!.roads!.filter(p => p !== road);
+        change();
+      });
+    }
     for (const { port, target } of ports) {
       panel.append(element('p', '', `出口 (${port.x}, ${port.z}) ${port.side} · ${port.socket} 已离开外缘`));
       if (this.renderConnection(panel, port, false)) continue;
@@ -472,6 +534,45 @@ export class WorldMapWorkspace {
       button(panel, '解锁此单元', () => { placement.locked = false; change(); });
     }
     this.message('请先处理右侧的尺寸冲突', true);
+  }
+
+  private renderRoutes(grid: WorldMapGrid): void {
+    const { x, z } = this.selection;
+    const panel = this.inspector;
+    panel.append(element('h3', '', '道路骨架'));
+    const target = element('input');
+    target.type = 'checkbox';
+    const otherTargets = (grid.constraints?.targets ?? []).filter(p => p.x !== x || p.z !== z);
+    target.checked = otherTargets.length < (grid.constraints?.targets?.length ?? 0);
+    target.onchange = () => {
+      (grid.constraints ??= {}).targets = target.checked ? [...otherTargets, { x, z }] : otherTargets;
+      this.change(true);
+      this.renderSelection();
+    };
+    label(panel, '多路目标', target);
+    panel.append(element('p', '', '标记两处以上目标，要求目标间有两条可绕行路线。指定边上的接口可固定道路走向。'));
+    const roads = grid.constraints?.roads ?? [];
+    for (const [index, side] of WORLD_MAP_SIDES.entries()) {
+      const next = worldMapNeighbor(z * grid.width + x, index, grid.width, grid.height);
+      if (next < 0) continue;
+      const opposite = WORLD_MAP_SIDES[(index + 2) % 4];
+      const road = roads.find(p => (p.x === x && p.z === z && p.side === side)
+        || (p.x === next % grid.width && p.z === Math.floor(next / grid.width) && p.side === opposite));
+      const select = element('select');
+      select.add(new Option(t('自由匹配'), ''));
+      const sockets = new Set(grid.units.flatMap(u => u.ports.map(p => p.socket)));
+      if (road) sockets.add(road.socket);
+      for (const socket of sockets) select.add(new Option(socket, socket));
+      select.value = road?.socket ?? '';
+      select.onchange = () => {
+        const updated = roads.filter(p => p !== road);
+        if (select.value) updated.push({ x, z, side, socket: select.value });
+        (grid.constraints ??= {}).roads = updated;
+        this.change(true);
+        this.renderSelection();
+      };
+      label(panel, ['向北', '向东', '向南', '向西'][index]!, select);
+    }
   }
 
   private renderBoundary(grid: WorldMapGrid): void {
@@ -551,12 +652,16 @@ export class WorldMapWorkspace {
     return { ...grid, placements: grid.placements.filter(p => p.locked || fitsGrid(grid, p)) };
   }
 
-  private generate(local: boolean): void {
+  private async generate(local: boolean): Promise<void> {
     const district = this.current;
     if (!district || this.invalidSize) return;
+    this.solving = new AbortController();
+    this.cancelButton.hidden = false;
+    this.message('正在生成布局…');
     try {
       const grid = district.map.grid;
-      const result = solveWorldMap(this.resizedGrid(grid), local ? { region: this.selection } : {});
+      const result = await solveInWorker(this.resizedGrid(grid), local ? { region: this.selection } : {}, this.solving.signal);
+      if (this.current !== district || this.solving.signal.aborted) return;
       if (!result.ok) {
         this.conflict = result.x !== undefined && result.z !== undefined ? { x: result.x, z: result.z } : null;
         this.renderSelection();
@@ -572,7 +677,10 @@ export class WorldMapWorkspace {
       this.change(false);
       this.renderSelection();
       this.message(`已生成 ${grid.placements.length} 个单元，回溯 ${result.backtracks} 次。应用后可在三维场景中查看。`);
-    } catch (error) { this.message(String(error), true); }
+    } finally {
+      this.solving = undefined;
+      this.cancelButton.hidden = true;
+    }
   }
 
   private async apply(): Promise<void> {

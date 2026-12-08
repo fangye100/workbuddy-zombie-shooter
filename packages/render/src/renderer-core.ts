@@ -1,5 +1,6 @@
 import {ActorStreams, ACTOR_STREAM_LAYOUTS} from './actor-streams';
 import {SceneDepth} from './scene-depth';
+import { INSTANCE_MATRIX_LAYOUT, StaticInstanceStream, type StaticInstance } from './static-instances';
 /**
  * RendererCore —— Game Editor 的引擎帧绘制核心（packages/render）。
  *
@@ -129,6 +130,8 @@ export interface CoreSubMeshDraw {
 
 /** 单个物体的绘制描述 */
 export interface CoreObjectDraw {
+  /** 共享同一只读子网格绑定组的物件可按矩阵实例化。 */
+  instance?: StaticInstance;
   vertexBuffer: GPUBuffer;
   /** 蒙皮顶点缓冲；非蒙皮物体为 null（调用方已与原始语义一致传 !） */
   skinVb: GPUBuffer | null;
@@ -412,6 +415,11 @@ export class RendererCore {
   readonly gizmoLayout: GPUBindGroupLayout;
   readonly mainPipeline: GPURenderPipeline;
   readonly outlinePipeline: GPURenderPipeline;
+  private readonly instanceMain: GPURenderPipeline;
+  private readonly instanceOutline: GPURenderPipeline;
+  private readonly staticStream = new StaticInstanceStream();
+  get staticInstanceStats() { return this.staticStream.stats; }
+  releaseStaticInstances(): void { this.staticStream.destroy(); }
   readonly postPipeline: GPURenderPipeline;
   readonly gizmoPipeline: GPURenderPipeline | null = null;
 
@@ -580,24 +588,23 @@ export class RendererCore {
     });
     const targets: GPUColorTargetState[] = [{ format: HDR_FORMAT }, { format: HDR_FORMAT }];
 
-    this.mainPipeline = this.device.createRenderPipeline({
-      label: 'scene-main',
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.sceneLayout] }),
-      vertex: { module: sceneModule, entryPoint: 'vs_main', buffers: [VERTEX_LAYOUT, SKIN_LAYOUT] },
-      fragment: { module: sceneModule, entryPoint: 'fs_main', targets },
-      primitive: { topology: 'triangle-list', cullMode: 'none', frontFace: 'ccw' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
-    });
-
-    this.outlinePipeline = this.device.createRenderPipeline({
-      label: 'scene-outline',
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.sceneLayout] }),
-      vertex: { module: sceneModule, entryPoint: 'vs_outline', buffers: [VERTEX_LAYOUT, SKIN_LAYOUT] },
-      fragment: { module: sceneModule, entryPoint: 'fs_outline', targets },
-      // inverted hull：只画背面，让外扩的壳只在轮廓外圈露出一条边
-      primitive: { topology: 'triangle-list', cullMode: 'front', frontFace: 'ccw' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less' },
-    });
+    const sceneLayout = this.device.createPipelineLayout({ bindGroupLayouts: [this.sceneLayout] });
+    const scenePipeline = (pass: 'main' | 'outline', instanced: boolean) => {
+      const suffix = instanced ? '_instances' : '';
+      const buffers = [VERTEX_LAYOUT, SKIN_LAYOUT];
+      if (instanced) buffers.push(INSTANCE_MATRIX_LAYOUT);
+      return this.device.createRenderPipeline({
+        label: 'scene-' + pass + suffix, layout: sceneLayout,
+        vertex: { module: sceneModule, entryPoint: 'vs_' + pass + suffix, buffers },
+        fragment: { module: sceneModule, entryPoint: 'fs_' + pass, targets },
+        primitive: { topology: 'triangle-list', cullMode: pass === 'outline' ? 'front' : 'none', frontFace: 'ccw' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: pass === 'main', depthCompare: 'less' },
+      });
+    };
+    this.mainPipeline = scenePipeline('main', false);
+    this.outlinePipeline = scenePipeline('outline', false);
+    this.instanceMain = scenePipeline('main', true);
+    this.instanceOutline = scenePipeline('outline', true);
 
     // 后处理与 albedo 贴图共用一个线性采样器。必须在 bind group 创建之前就位
     this.sampler = this.device.createSampler({
@@ -1750,9 +1757,11 @@ export class RendererCore {
     const wantOutline = p.outlineEnabled && (p.debugMode === 0 || p.debugMode === 6);
     let draws = 0;
 
+    let hasInstances = false;
     for (let i = 0; i < input.objects.length; i++) {
       const o = input.objects[i]!;
-      if (!o.visible) continue; // 隐藏 / 已删除：整条跳过
+      if (o.instance) { hasInstances = true; continue; }
+      if (!o.visible) continue;
       pass.setVertexBuffer(0, o.vertexBuffer);
       pass.setVertexBuffer(1, o.skinVb!);
       pass.setIndexBuffer(o.indexBuffer, 'uint32');
@@ -1794,6 +1803,11 @@ export class RendererCore {
           draws++;
         }
       }
+    }
+
+    if (hasInstances) {
+      draws += this.staticStream.draw(device, pass, this.instanceMain, this.instanceOutline,
+        input.objects, this.viewProj, input.highlight, wantOutline);
     }
 
     // ---- Pass 1b：动态实例（运行时热实体，instancing，不占 transformBuf 静态槽位）----
@@ -1960,6 +1974,7 @@ export class RendererCore {
     this.hdrTex?.destroy();
     this.auxTex?.destroy();
     this.sceneDepth.destroy();
+    this.staticStream.destroy();
     this.frameBuf.destroy();
     this.lightsBuf.destroy();
     this.toonBuf.destroy();

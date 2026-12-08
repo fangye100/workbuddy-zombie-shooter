@@ -26,6 +26,7 @@
 
 import { SceneGraph, decomposeMatrixToTrs, validateSceneDocument, validRunRules, validPlayCapacity, validNavigationSettings, validSurfaceNavigationSettings, type SurfaceNavigationSettings, type NavigationSettings, type RunRulesComponent } from '@aether/scene';
 import type { NavigationSurface } from '@aether/ai';
+import { compileExpedition, DISTRICT_MISSION, type ExpeditionPlan } from './expedition';
 import { lookupCharacterStats } from '@aether/content';
 import { solidCollider, type SolidColliderDesc, type NavigationGateDesc } from "@aether/runtime";
 import type {
@@ -153,6 +154,7 @@ export interface DestructibleDesc {
 
 /** 运行描述：装载产物，RuntimeSession 的唯一输入（除种子与固定步长外） */
 export interface LevelRuntimeDesc {
+  expedition?: ExpeditionPlan;
   runRules?: RunRulesComponent | null;
   decalEmitter?: import("@aether/scene").DecalEmitterComponent | null;
   sceneId: string;
@@ -687,6 +689,11 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
     }
   }
   if (runRules?.bossAttack && !spawns.some(s => s.nodeId === runRules.bossAttack!.source && s.enabled)) err('E_BOSS_SOURCE', 'Boss 攻击必须引用可用的刷怪点');
+  let expedition: ExpeditionPlan | null = null;
+  try {
+    expedition = compileExpedition(doc, graph, scripts, rooms);
+    if (expedition && !runRules) err('E_EXPEDITION', '城区行动需要启用 RunRules');
+  } catch (error) { err('E_EXPEDITION', String(error)); }
   const hasError = diags.some((d) => d.severity === 'error');
   if (hasError || playerStart === null) {
     return { desc: null, diagnostics: diags };
@@ -708,7 +715,8 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
       navigationGates,
       nav,
       loseCondition,
-      scripts,
+      scripts: scripts.filter(script => script.behavior !== DISTRICT_MISSION),
+      ...(expedition ? { expedition } : {}),
     },
     diagnostics: diags,
   };

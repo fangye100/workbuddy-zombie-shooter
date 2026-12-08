@@ -53,6 +53,47 @@ export function worldMapBoundary(width: number, ports: readonly WorldMapPort[]) 
   return boundary;
 }
 
+/** Tarjan 点双连通分量。单独一条桥也是一个分量，但不能提供两条路。 */
+export function worldMapHasAlternateRoutes<T>(links: ReadonlyMap<T, ReadonlySet<T>>, targets: readonly T[]): boolean {
+  if (targets.some(id => !links.has(id))) return false;
+  if (targets.length < 2) return true;
+  const required = new Set(targets);
+  if (required.size !== targets.length) return false;
+  const entered = new Map<T, number>();
+  const stack: T[] = [];
+  let found = false;
+  function visit(id: T, parent: T): number {
+    const order = entered.size;
+    entered.set(id, order);
+    stack.push(id);
+    let low = order;
+    for (const next of links.get(id)!) {
+      if (next === parent) continue;
+      const seen = entered.get(next);
+      if (seen !== undefined) {
+        low = Math.min(low, seen);
+        continue;
+      }
+      const childLow = visit(next, id);
+      low = Math.min(low, childLow);
+      if (childLow < order) continue;
+      // 此子树不能绕过 id 返回祖先，弹出一个完整分量，保留公共割点 id。
+      let size = 1;
+      let count = Number(required.has(id));
+      let member: T;
+      do {
+        member = stack.pop()!;
+        size++;
+        if (required.has(member)) count++;
+      } while (member !== next);
+      if (size >= 3 && count === required.size) found = true;
+    }
+    return low;
+  }
+  visit(targets[0]!, targets[0]!);
+  return found;
+}
+
 /**
  * 调用方先校验字段、引用和接口定义。草稿可有空格，已落位的相邻边与外界仍须吻合。
  * 一个单元的全部接口视为内部互通，实际几何通行性由投影后的导航校验负责。
@@ -106,8 +147,26 @@ export function validateWorldMapLayout(map: WorldMapGrid, complete: boolean): st
       }
     }
   }
+  const rules = map.constraints;
+  for (const road of rules?.roads ?? []) {
+    const cell = occupied.get(road.z * width + road.x);
+    if (cell && cell.edges[WORLD_MAP_SIDES.indexOf(road.side)] !== road.socket) {
+      errors.push(`道路骨架 (${road.x}, ${road.z})${road.side} 缺少 ${road.socket} 接口`);
+    }
+  }
   if (!complete || errors.length) return errors;
   if (!links.size) return ['地图缺少可通行接口'];
+  if (rules) {
+    let roads = 0;
+    for (const cell of occupied.values()) if (links.has(cell.id)) roads++;
+    const ratio = roads / (width * height);
+    if (ratio < (rules.minRoadRatio ?? 0) || ratio > (rules.maxRoadRatio ?? 1)) {
+      return [`道路占地 ${roads}/${width * height} 不符合占比范围`];
+    }
+    const targets = rules.targets ?? [];
+    const ids = targets.map(p => occupied.get(p.z * width + p.x)!.id);
+    if (!worldMapHasAlternateRoutes(links, ids)) return ['目标必须属于不同的通行单元，且任意两处之间有两条内部单元不重合的路线'];
+  }
   const visited = new Set<string>([links.keys().next().value!]);
   for (const id of visited) {
     for (const next of links.get(id)!) visited.add(next);

@@ -349,6 +349,10 @@ export const migrateV7ToV8: MigrationStep = {
 };
 
 export function registerSceneMigrations(): void {
+  // v27 的区域约束可选。旧布局直接重放，保持原有求解输入。
+  if (!listMigrations().some(m => m.from === 26 && m.to === 27)) {
+    registerMigration({ from: 26, to: 27, name: 'district-constraints', run: doc => structuredClone(doc) });
+  }
   // v26 新增可选的地图作者组件。普通场景仅推进格式版本。
   if (!listMigrations().some(m => m.from === 25 && m.to === 26)) {
     registerMigration({ from: 25, to: 26, name: 'optional-world-map', run: doc => structuredClone(doc) });

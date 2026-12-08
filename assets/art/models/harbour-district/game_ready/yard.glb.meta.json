@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_districtyard",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "yard.glb",
+    "provenance": "assets/art/models/harbour-district/harbour-district.blend"
+  },
+  "sourceHash": "sha256:79eae9b48ac5ba428675228168ac3af53ba16739768c42f03babe5a26e66c31c",
+  "updatedAt": "2026-12-08T04:51:41.891Z",
+  "mapUnit": {
+    "id": "yard",
+    "name": "集装箱堆场",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "N",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "E",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "S",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          -6.5,
+          5,
+          0
+        ],
+        "halfExtents": [
+          3.5,
+          5,
+          10
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          3,
+          -6.5
+        ],
+        "halfExtents": [
+          3.5,
+          3,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          3,
+          6.5
+        ],
+        "halfExtents": [
+          3.5,
+          3,
+          3.5
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

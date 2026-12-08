@@ -1,6 +1,7 @@
 import { gameText as g, gameLanguage, setGameLanguage } from './game-language';
 import type { RuntimeSession } from '@aether/zombie-game';
 import { RunHud } from './run-hud';
+import { ExpeditionHud, expeditionHint } from './expedition-hud';
 import { CombatOverlay, type WorldProjection } from './combat-overlay';
 import type { WeaponModelView } from './weapon-model';
 import './game-hud.css';
@@ -11,15 +12,17 @@ export function gameHudModel(runtime: RuntimeSession) {
   const rooms = runtime.desc.rooms.filter(r => r.enabled);
   const current = player ? rooms.find(r => runtime.insideRoom(r,player)) : undefined;
   const cleared = runtime.clearedRooms();
-  const canInteract = !!current && runtime.interactionTarget() === current.nodeId;
+  const run = runtime.expedition;
+  const action = run?.action(runtime.expeditionPosition, cleared);
+  const canInteract = (!!current && runtime.interactionTarget() === current.nodeId) || !!action;
   const wave = [...runtime.sessionEvents].reverse().find(e => e.type === 'wave-start' && e.roomNodeId === current?.nodeId)?.wave;
   return {
     title: g(runtime.desc.sceneName),
     hp: player?.hp ?? 0, maxHp: player?.maxHp ?? 1, hit: (player?.hitFlash ?? 0) > 0,
     time: Math.floor(runtime.tick * runtime.fixedStep), enemies: runtime.countNpc(),
-    progress: `${cleared.length} / ${rooms.length}`,
-    room: g(current?.name ?? '前往下一个房间'),
-    objective: g(canInteract ? '按 E 交互，完成事件房'
+    progress: run ? `${run.completed(cleared)} / ${run.plan.objectives.length}` : `${cleared.length} / ${rooms.length}`,
+    room: run ? run.district(runtime.expeditionPosition)?.name ?? '城区边界' : g(current?.name ?? '前往下一个房间'),
+    objective: run ? expeditionHint(runtime) : g(canInteract ? '按 E 交互，完成事件房'
       : current && cleared.includes(current.nodeId) ? '房间已完成 · 沿道路继续前进'
       : current?.clearRule === 'elite-dead' ? '击败精英目标' : wave ? `第 ${wave} 波 · 消灭敌人` : '探索并清理房间'),
     canInteract,
@@ -29,6 +32,7 @@ export function gameHudModel(runtime: RuntimeSession) {
 
 export class GameHud {
   private readonly runHud = new RunHud();
+  private readonly expedition = new ExpeditionHud();
   private readonly feedback: CombatOverlay | null;
   private readonly root = document.createElement('section');
   private readonly title = document.createElement('strong');
@@ -86,11 +90,12 @@ export class GameHud {
     const prompt = document.createElement('div'); prompt.className = 'hud-objective'; prompt.append(this.objective, this.interact, this.resume, this.result);
     help.className = 'hud-help';
     this.radar.className = 'hud-radar'; this.radar.width = 180; this.radar.height = 180; this.radar.setAttribute('aria-label','附近敌人雷达 · 范围 20 米');
-    this.root.append(life, this.stats, prompt, help, this.radar,this.toolbar);
+    this.root.append(life, this.stats, prompt, help, this.radar, this.toolbar, this.expedition.root);
     document.getElementById('center')!.append(this.root);
   }
-  update(runtime: RuntimeSession | null, paused: boolean): void {
-    this.runHud.update(runtime, paused);
+  update(runtime: RuntimeSession | null, paused: boolean, credited = false): void {
+    this.expedition.update(runtime, credited);
+    this.runHud.update(runtime?.expedition && !runtime.expedition.mode ? null : runtime, paused);
     document.body.classList.toggle('game-view',!!runtime && this.gameView);
     this.language.textContent=gameLanguage()==='zh'?'EN':'中文';this.language.setAttribute('aria-label',gameLanguage()==='zh'?'Switch game to English':'切换游戏为中文');
     this.pause.disabled=!!runtime && runtime.outcome!=='running';
@@ -113,15 +118,17 @@ export class GameHud {
     this.health.max = m.maxHp; this.health.value = Math.max(0, m.hp);
     this.health.setAttribute('aria-valuetext', `${Math.ceil(m.hp)} / ${m.maxHp}`);
     this.healthText.textContent = `${Math.ceil(m.hp)} / ${m.maxHp}`;
-    this.stats.textContent = g(`敌人 ${m.enemies}　·　房间 ${m.progress}\n${Math.floor(m.time / 60)}:${String(m.time % 60).padStart(2, '0')}`);
+    const progressLabel = runtime.expedition ? '目标' : '房间';
+    this.stats.textContent = g(`敌人 ${m.enemies}　·　${progressLabel} ${m.progress}\n${Math.floor(m.time / 60)}:${String(m.time % 60).padStart(2, '0')}`);
     this.objective.textContent = g(m.outcome === 'game-over' ? '本局结束 · 再试一次'
-      : m.outcome === 'floor-clear' ? '本层通关！' : paused ? '已暂停' : `${m.room} · ${m.objective}`);
+      : m.outcome === 'floor-clear' ? runtime.expedition ? '撤离成功' : '本层通关！' : paused ? '已暂停' : `${m.room} · ${m.objective}`);
     this.result.hidden = m.outcome === 'running';
     this.resume.hidden = !paused || m.outcome !== 'running';
     this.interact.hidden = !m.canInteract || m.outcome !== 'running'; this.interact.disabled = paused;
-    this.next.hidden = m.outcome !== 'floor-clear';
+    this.next.hidden = !!runtime.expedition || m.outcome !== 'floor-clear';
     this.next.disabled = this.nextBusy || this.campaignComplete || !!runtime.progress?.choosing;
   }
+  flushExpedition(runtime: RuntimeSession | null, credited: boolean): void { this.expedition.flush(runtime, credited); }
   updateFeedback(runtime: RuntimeSession | null): void { this.feedback?.update(runtime); }
   private drawRadar(runtime: RuntimeSession): void {
     const c=this.radar.getContext('2d'); if(!c)return;

@@ -1,6 +1,16 @@
 const instance = { type: 'string', description: 'Exact instanceId from editor_instances. Never select an arbitrary tab.' };
 const revision = { type: 'string', description: 'Current scene revision from scene_get; stale writes are rejected.' };
 const object = { type: 'object' };
+const coordinate = { type:'integer', minimum:0, maximum:63 };
+const dimension = { type:'integer', minimum:1, maximum:64 };
+const seed = { type:'integer', minimum:0, maximum:4294967295 };
+const region = { type:'object', properties:{x:coordinate,z:coordinate,width:dimension,height:dimension},
+  required:['x','z','width','height'], additionalProperties:false };
+const grid = { type:'object', description:'完整 WorldMapGrid，最多 1024 格。units 可从 world_map_units 选取。锁定落位、边界出口和生成约束参与求解。',
+  properties:{width:dimension,height:dimension,seed,units:{type:'array',minItems:1,items:object},
+    placements:{type:'array',items:object},ports:{type:'array',items:object},constraints:object},
+  required:['width','height','seed','units','placements','ports'] };
+const district = { nodeId:{type:['string','null'],description:'城区节点 ID。新建传 null 并提供 grid。'}, grid, region };
 const tool = (name, description, properties = {}, required = []) => ({ name, description,
   inputSchema: { type: 'object', properties, required, additionalProperties: false } });
 const scoped = (name, description, properties = {}, required = []) => tool(name, description,
@@ -13,6 +23,13 @@ export const EDITOR_TOOLS = [
   tool('editor_instances', 'List connected Game Editor instances and their scene/ready/dirty/play state. Explicitly target one instance in subsequent calls.'),
   scoped('scene_list', 'List registered project scenes. Uses the project scenes manifest.'),
   scoped('scene_get', 'Read the current author scene, stable NodeIds, environment and revision. Runtime state never overwrites this document.'),
+  scoped('world_map_units', '读取项目模型 sidecar 中的地图单元、接口、碰撞及默认手工放置建议。'),
+  edit('world_map_candidates', '查看约束传播后可放在 (x,z) 锚点的单元与旋转。候选仍需全局求解验证。',
+    {...district,x:coordinate,z:coordinate}, ['nodeId','x','z']),
+  edit('world_map_generate', 'WFC 生成城区，默认仅返回布局预览。apply=true 写入共享可撤销历史，保存另调 scene_save。现有城区默认沿用原配方，传 grid 可整区替换。region 仅重排框内未锁单元。新建需 name 和 grid，worldId 和 cellSize 仅供新建。',
+    {...district,seed,apply:{type:'boolean',default:false},maxBacktracks:{type:'integer',minimum:0},
+      name:{type:'string',minLength:1},worldId:{type:'string',minLength:1},cellSize:{type:'number',exclusiveMinimum:0},
+      position:{type:'array',items:{type:'number'},minItems:3,maxItems:3,description:'首格中心相对父节点的 [x,y,z] 坐标'}}, ['nodeId']),
   edit('scene_open', 'Open a registered scene in this editor instance without page navigation. Reject unsaved changes unless discardUnsaved=true.',
     { path: {type:'string'}, discardUnsaved:{type:'boolean'} }, ['path']),
   edit('scene_create', 'Create and register a new scene through the existing transactional project service. Does not switch the current scene.',

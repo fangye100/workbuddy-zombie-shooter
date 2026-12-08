@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 26,
+  "schemaVersion": 27,
   "id": "sc_navigation_3d_whitebox",
   "name": "三维导航白盒 · 斜坡 / 楼梯 / 叠层",
   "act": null,

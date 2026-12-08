@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_districttransition",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "transition.glb",
+    "provenance": "assets/art/models/harbour-district/harbour-district.blend"
+  },
+  "sourceHash": "sha256:65bd31e4bde9fe3453c2065c8981757b91ee44a5c7ad41b5ec2a1c58a6e7307b",
+  "updatedAt": "2026-12-08T04:51:41.903Z",
+  "mapUnit": {
+    "id": "transition",
+    "name": "林荫换乘广场",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "N",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "E",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "S",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "W",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          -6.5,
+          3,
+          -6.5
+        ],
+        "halfExtents": [
+          3.5,
+          3,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          -6.5,
+          3,
+          6.5
+        ],
+        "halfExtents": [
+          3.5,
+          3,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          3,
+          -6.5
+        ],
+        "halfExtents": [
+          3.5,
+          3,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          3,
+          6.5
+        ],
+        "halfExtents": [
+          3.5,
+          3,
+          3.5
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

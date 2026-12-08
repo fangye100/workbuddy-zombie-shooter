@@ -2,7 +2,7 @@
 
 适配器 v0.2 提供结构化流程发现及武器/音频运行检查。[开发指南](../../docs/43-GameplayDevelopmentWorkflow.md)
 说明契约、职责及验收。适配器需要显式启用，尚未登记到用户 MCP 配置中；本次更新不代表已实现完整 Agent 覆盖或
-达到生产就绪。`editor_workflow` 契约 v2 返回知识目录、分层和 CodeGraph 指南路径；
+达到生产就绪。`editor_workflow` 契约 v4 返回知识目录、分层和 CodeGraph 指南路径；
 [共享入口](../../docs/README.md)不依赖 WorkBuddy 记忆服务。游戏模拟及表现位于 `packages/zombie-game`，
 通用编辑、武器和碰撞 API 保留在 Framework。
 
@@ -34,6 +34,9 @@ node tools/mcp-editor/server.mjs --url https://fangye-win11-office.tail6b29a2.ts
 | editor_workflow | 阶段、真源、指南、检查、恢复和覆盖限制；无需浏览器实例，需 broker |
 | editor_instances | 连接 UUID 与编辑/ready/dirty/Play，明确选目标 |
 | scene_list、scene_get | 登记路径、完整文档、稳定 NodeId/revision |
+| world_map_units | 读取项目 sidecar 的地图单元规格、模型引用与默认权重 |
+| world_map_candidates | 查询给定锚点经约束传播后可选的单元及旋转 |
+| world_map_generate | Worker 求解整区或局部布局，默认预览，显式应用后进入共享历史 |
 | scene_create、scene_open | 事务创建/登记和显式打开；创建不切场景，未保存编辑阻打开，除非明确放弃 |
 | scene_edit_nodes | 按 NodeId 原子批 1–128 操作，add/replace 完整 SceneNode，remove 可级联，共 UI 验证/历史 |
 | scene_set_environment | 完整验证、可撤销 environment 替换，保其他字段 |
@@ -49,6 +52,21 @@ node tools/mcp-editor/server.mjs --url https://fangye-win11-office.tail6b29a2.ts
 先依次调用 `editor_workflow` → `editor_instances` → `scene_list` → `scene_get`。
 修改材质、武器库或音频时，复制选定节点，只改相关组件，然后替换完整节点。
 目前没有专用武器/音频 setter 或资产搜索。后续写调用使用返回的新 revision；其他参与者修改场景后须重读。
+
+### WFC 城区编辑
+
+在 `scene_get.document.nodes` 找到含 `WorldMap` 的城区。候选和生成都需要当前 revision、明确的城区 ID，并受 Play、投影和人工草稿锁保护。以下示例预览港湾城区的局部重排，调用时替换实例和版本。
+
+```json
+{"name":"world_map_generate","arguments":{"instanceId":"<实例>","expectedRevision":"<版本>","nodeId":"nd_harbour_district","seed":787,"region":{"x":1,"z":1,"width":7,"height":6}}}
+```
+
+- 省略 `region` 可重排全区。局部重排沿用场景配方，锁定、框外及跨框单元整块保留。查询手工候选时用 `world_map_candidates`，保留实例、版本、节点和可选选区，传入整数 `x,z`。全局连通性仍需生成验证。
+- 预览返回 `placements`、种子、首格位置与回溯次数。核对后用相同参数加 `apply:true`，写入一次可撤销编辑。相同布局返回 `changed:false`。求解期间场景变化会拒绝应用。用 `scene_validate` 检查后再 `scene_save`，也可用 `scene_history` 撤销。
+- 新建时传 `nodeId:null`、`name` 和完整 `grid`。从 `world_map_units` 选取 `units`，给出宽高、种子、`ports`、`placements` 和可选 `constraints`。新建默认按 `manualByDefault` 排除特殊单元的随机投放，显式 `constraints.manualOnly` 优先。可指定 `worldId`、米制 `cellSize` 与首格中心 `position:[x,y,z]`。已有城区整区传入 `grid` 会替换完整配方，包括锁定声明，须保留需要的原有字段。
+- 求解失败返回 `invalid-input`、`contradiction`、`disconnected` 或 `budget`，附原因、回溯次数及可定位时的格坐标。先检查出口、锁定和约束，再按需调整 `maxBacktracks`。Worker 限时 60 秒，应用还需加载投影。客户端超时后先重读版本和场景。
+
+规则与分层见[地图编辑器指南](../../docs/architecture/world-map-editor.md)。场景校验通过后，仍需在 Play 中确认实际碰撞、跨区与目标可达。
 
 程序贴花 schema v20、九种图案、`DecalMark.style` 四项形态参数及生命周期见[贴花指南](../../docs/render/procedural-decals.md)。
 可视化入口：渲染 → 程序贴花工作区；未应用的参数草稿阻止 MCP 作者写入/保存/Play，

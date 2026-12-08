@@ -291,6 +291,12 @@
       "id": "sc_world_map_harbour",
       "name": "地图编辑 · 港城街区",
       "enabled": true
+    },
+    {
+      "path": "assets/scenes/act1/harbour-district.scene.json",
+      "id": "sc_harbour_district",
+      "name": "港湾城区 · 跨区探索",
+      "enabled": true
     }
   ],
   "startIndex": 1,

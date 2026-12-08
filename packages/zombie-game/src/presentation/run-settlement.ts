@@ -5,21 +5,26 @@ import { RunProfile } from './run-profile';
 export class RunSettlement {
   private readonly root = document.createElement('div');
   private stamp = '';
+  private credited = false;
   constructor(private readonly profile: RunProfile, private readonly runId: () => string) {
     this.root.className = 'run-settlement'; this.root.hidden = true;
     document.getElementById('center')!.append(this.root);
   }
-  update(runtime: RuntimeSession | null): void {
+  /** 仅在本次行动的永久奖励已入账后，允许清理撤离检查点。 */
+  update(runtime: RuntimeSession | null): boolean {
     const p = runtime?.progress;
     this.root.hidden = !p || runtime?.outcome === 'running' || (p.choosing && runtime?.outcome !== 'game-over');
-    if (this.root.hidden || !runtime || !p) { this.stamp = ''; return; }
-    const stamp = `${gameLanguage()}:${runtime.runId}:${runtime.outcome}:${p.essence}`;
-    if (stamp === this.stamp) return;
+    if (this.root.hidden || !runtime || !p) { this.stamp = ''; return false; }
+    const stamp = `${gameLanguage()}:${runtime.runId}:${runtime.expedition?.runId ?? ''}:${runtime.outcome}:${p.essence}`;
+    if (stamp === this.stamp) return this.credited;
+    this.credited = false;
     this.stamp = stamp; this.root.replaceChildren();
     try {
-      const save = this.profile.credit(p.rules.campaign, this.runId(), p.essence);
+      const save = this.profile.credit(p.rules.campaign, runtime.expedition?.runId || this.runId(), p.essence);
+      this.credited = true;
       const heading = document.createElement('strong');
-      heading.textContent = g(runtime.outcome === 'game-over' ? '本局结算 · 流派归零，尸髓保留' : '楼层结算 · 成长带入下一层');
+      heading.textContent = g(runtime.outcome === 'game-over' ? '本局结算 · 流派归零，尸髓保留'
+        : runtime.expedition ? '撤离成功 · 城区行动结算' : '楼层结算 · 成长带入下一层');
       const summary = document.createElement('p');
       summary.textContent = g(`击杀 ${p.kills} · 本局累计尸髓 ${p.essence} · 永久尸髓余额 ${save.essence}`);
       this.root.append(heading, summary);
@@ -39,5 +44,6 @@ export class RunSettlement {
       const retry = document.createElement('button'); retry.textContent = g('重试结算'); retry.onclick = () => { this.stamp = ''; };
       this.root.append(retry);
     }
+    return this.credited;
   }
 }

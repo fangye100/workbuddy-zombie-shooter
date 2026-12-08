@@ -94,15 +94,15 @@ describe('地图作者命令', () => {
     expect(store.document).toEqual(saved);
   });
 
-  it('第 64 个模型可以应用，超容量拒绝且保留上次布局和重做分支', () => {
+  it('地图实例独立于 64 个普通槽，普通物件超容量仍拒绝且保留重做分支', () => {
     const doc = createEmptySceneDocument('容量');
-    for (let i = 0; i < 63; i++) doc.nodes.push(newAuthorNode('box_' + i, '盒', true));
+    for (let i = 0; i < 64; i++) doc.nodes.push(newAuthorNode('box_' + i, '盒', true));
     const store = new SpawnEditStore(doc);
     expect(applyWorldMap(store, null, '城区一', district()).ok).toBe(true);
     expect(store.editNodes('临时标记', nodes => { nodes.push(newAuthorNode('marker', '标记')); }).ok).toBe(true);
     store.undo();
     const before = structuredClone(store.document);
-    expect(applyWorldMap(store, null, '城区二', district()).error).toContain('64');
+    expect(store.insertAsset(newAuthorNode('extra', '超额', true)).error).toContain('64');
     expect(store.document).toEqual(before);
     expect(store.authorizedNodes).toEqual(before.nodes);
     expect(store.undoDepth).toBe(1);

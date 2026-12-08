@@ -27,6 +27,7 @@
 .wm-workspace p { color: #adbbb4; overflow-wrap: anywhere; }
 .wm-workspace :is(input, select, button), .wm-resume {
   box-sizing: border-box;
+  flex: 0 1 auto;
   height: 32px;
   min-width: 0;
   border: 1px solid #485751;
@@ -42,11 +43,15 @@
 .wm-workspace :focus-visible { outline: 2px solid #bce37c; outline-offset: 2px; }
 .wm-workspace .wm-primary, .wm-resume { background: #bce37c; color: #18211e; font-weight: 600; }
 .wm-workspace header select { max-width: 220px; }
+.wm-workspace :is(header, footer, .wm-toolbar, .wm-actions) > button { width: auto; flex: 0 0 auto; }
 .wm-workspace label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(76px, 46%); align-items: center; gap: 7px; margin: 7px 0; }
 .wm-workspace label span { overflow-wrap: anywhere; }
 .wm-library:not(:empty) { margin: 12px 0; padding: 8px 10px; border: 1px solid #485751; border-radius: 4px; }
 .wm-library label { grid-template-columns: 1fr auto; }
-.wm-library input[type=checkbox] { width: 16px; height: 16px; accent-color: #bce37c; }
+.wm-workspace input[type=checkbox] { width: 16px; height: 16px; accent-color: #bce37c; justify-self: end; }
+.wm-unit { display: grid; grid-template-columns: minmax(0, 1fr) 62px auto; gap: 8px; align-items: center; margin: 7px 0; overflow-wrap: anywhere; }
+.wm-unit label { grid-template-columns: auto auto; gap: 2px; margin: 0; }
+.wm-route { color: #eb92cc; }
 .wm-controls {
   display: grid;
   grid-template-columns: clamp(205px, 18vw, 275px) minmax(0, 1fr) clamp(218px, 19vw, 300px);

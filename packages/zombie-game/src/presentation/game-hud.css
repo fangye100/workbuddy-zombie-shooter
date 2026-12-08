@@ -1,4 +1,26 @@
 /* Shared combat UI language: ink borders, night panels, warm danger and cyan utility. */
+#center .expedition-hud {
+  position: absolute; left: 24px; top: 285px; z-index: 26; pointer-events: auto;
+  max-width: min(300px, 90%); padding: 10px; color: #fff6e2; background: #221e33f5;
+  border: 2px solid #14110f; border-radius: 12px; font: 13px/1.5 system-ui;
+}
+#center .expedition-hud[hidden], #center .expedition-hud [hidden] { display: none; }
+#center .expedition-hud:is(.selecting, .expanded) {
+  top: 50%; left: 50%; transform: translate(-50%, -50%); width: 540px; max-width: 85%;
+  max-height: 80%; overflow: auto; padding: 20px; box-shadow: 0 8px 32px #0009;
+}
+#center .expedition-hud strong { font-size: 19px; color: #ffda87; }
+#center .expedition-hud p { margin: 10px 0; }
+#center .expedition-hud button {
+  padding: 7px 10px; margin: 3px; border: 1px solid #635878; border-radius: 7px;
+  background: #383248; color: #fff6e2; cursor: pointer; font-weight: 650;
+}
+#center .expedition-hud button:hover { border-color: #ffc531; }
+#center .expedition-hud small { display: block; margin-top: 5px; color: #b6dedc; }
+#center .expedition-hud canvas { display: block; width: 100%; height: auto; margin-top: 10px; }
+@media (max-height: 680px), (max-width: 900px) {
+  #center .expedition-hud:not(.selecting, .expanded) { left: 10px; top: 207px; max-width: 195px; padding: 5px; }
+}
 #center .game-hud { inset:0; width:auto; padding:0; display:block; background:none; border:0; box-shadow:none; color:#fff6e2; font-family:system-ui,sans-serif; }
 #center .game-hud[hidden] { display:none; }
 .hud-life,.hud-wave,.hud-objective { position:absolute; background:#221e33f5; border:3px solid #14110f; box-shadow:3px 4px 0 #14110fb3; border-radius:18px; padding:14px 18px; }

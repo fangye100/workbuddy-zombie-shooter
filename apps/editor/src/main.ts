@@ -71,7 +71,10 @@ import { AnimationDebugPanel } from './services/animation-debug/panel';
 import { BindingPanel } from './services/binding/binding-panel';
 import { DecalWorkbench } from './services/decal-workbench';
 import { WorldMapWorkspace } from './services/world-map-workspace';
-import { applyDistrict, changedDistricts, districtCamera, projectWithRecovery } from './services/world-map-authoring';
+import {
+  applyDistrict, assetDropPosition, changedDistricts, districtCamera, districtReach,
+  districtSurfaces, districtZoomLimit, projectWithRecovery,
+} from './services/world-map-authoring';
 import { verifyWorldMapUnits } from './services/world-map-library';
 import { ParticleWorkspace } from './services/particle-workspace';
 import { BindingPersistence } from './services/binding/binding-persistence';
@@ -418,6 +421,7 @@ async function boot(): Promise<void> {
 
   /** 同种子重跑（**所有入口共用**）：runId 换代，去重集合同样要清空 */
   function resetPlay(): void {
+    flushExpedition();
     runTransfer.restart();
     playCtl.reset();
     const progress = playCtl.session.runtime?.progress;
@@ -748,7 +752,9 @@ async function boot(): Promise<void> {
   // 局部特写，会误以为"关卡没加载出来"。
   /** 飞行中到达的场景机位先暂存，退出自由相机时补应用（不丢） */
   let pendingSceneCamera: EditorCameraData | null = null;
-  let editorOrbitLimit = 120;
+  let surfaces: ReturnType<typeof districtSurfaces> = [];
+  const viewportAspect = () => Math.max(1, canvas!.clientWidth) / Math.max(1, canvas!.clientHeight);
+  const zoomLimit = () => districtZoomLimit(surfaces, camera.target, camera.distance, viewportAspect());
   const applySceneCamera = (ec: EditorCameraData): void => {
     // 自由相机是当前机位的**归属者**（编辑态内部也有两套写者）：飞行途中异步
     // 落地的场景机位如果照写，用户刚飞到的地方会被整机瞬移走（独立审核 P1-2
@@ -883,9 +889,7 @@ async function boot(): Promise<void> {
   // 鼠标与触屏统一走 Pointer Events：单指=环绕，双指=捏合缩放+质心平移，
   // 右键/中键/Shift+左键=平移，滚轮=缩放，轻点（位移<阈值）=拾取。
   const CLICK_THRESHOLD = 6; // 像素：低于此位移视为「点击」而非「拖拽」
-  const PAN_LIMIT_XZ = 120; // 平移边界：target 的 X/Z 活动范围（米）。关卡跨度 ~76m（一层一关），20 会把用户困在第一个房间
   const ZOOM_MIN = 1.2;
-  const ZOOM_MAX = 120; // 全览一层的距离（关卡 editorCamera.distance=62，40 会一滚轮就被拽回来）
   const FOVY = (45 * Math.PI) / 180; // 与 renderer.render 的 perspective 保持一致
 
   // =====================================================================
@@ -956,12 +960,12 @@ async function boot(): Promise<void> {
   // 平移手感是「内容跟着手指走」。相机基与 orbitEye/lookAt 同约定：
   // right = (cos yaw, 0, -sin yaw)，up = (-sin yaw·sin el, cos el, -cos yaw·sin el)
   function panBy(dx: number, dy: number): void {
-    camera.target=panViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},dx,dy,canvas!.clientHeight).target;
+    camera.target=panViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},dx,dy,canvas!.clientHeight,surfaces.length > 0).target;
     hudDirty = true;
   }
 
   function zoomBy(factor: number): void {
-    camera.distance = zoomViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},factor,playCtl.isPlaying ? 120 : editorOrbitLimit).distance;
+    camera.distance = zoomViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},factor,zoomLimit()).distance;
   }
 
   // 把屏幕坐标转 NDC 并交给渲染器做射线拾取
@@ -975,8 +979,7 @@ async function boot(): Promise<void> {
     // 运行时实体优先：它们不在静态场景的拾取表里，GPU 拾取根本拿不到。
     // 命中则选中实体（并清掉静态选中），未命中才走原来的静态物体拾取。
     //
-    // 🔴 射线只有一条来源：`renderer.pointerRay()`（对 core.invViewProj 做反投影，
-    // 与画出这一帧的 viewProj 严格互逆，和静态拾取同一条）。
+    // 🔴 射线只有一条来源：`renderer.pointerRay()`，与静态拾取共用本帧 viewProj 求方向。
     // 这里曾经另有一份手算 lookAt 基向量的 screenRay()，与画面矩阵"看起来一样"，
     // 结果运行时实体的命中点整体偏开 —— 点在僵尸身上却选不中，且俯视角下才明显。
     // 两条射线实现 = 两份相机约定 = 迟早漂移，宁可删掉也不要"两份都对"。
@@ -1325,7 +1328,7 @@ async function boot(): Promise<void> {
       const b = overrideBounds ?? renderer.getObjectBounds(index!);
       if (b === null) return;
       toT = b.center;
-      toD = clamp((b.radius / Math.tan(FOVY / 2)) * 1.5, ZOOM_MIN, ZOOM_MAX);
+      toD = clamp((b.radius / Math.tan(FOVY / 2)) * 1.5, ZOOM_MIN, zoomLimit());
     }
     focusAnim = {
       t: 0,
@@ -1547,9 +1550,7 @@ async function boot(): Promise<void> {
       if (!world) return;
       if (freeCamOn) setFreeCam(false);
       focusAnim = null;
-      const view = districtCamera(world, map, Math.max(1, canvas!.clientWidth) / Math.max(1, canvas!.clientHeight));
-      editorOrbitLimit = Math.max(120, view.distance * 4);
-      applySceneCamera(view);
+      applySceneCamera(districtCamera(world, map, viewportAspect()));
     },
     changed: () => editorMenu.refresh(),
   });
@@ -1694,8 +1695,6 @@ async function boot(): Promise<void> {
     atmospherePanel.resetDraft();
     decalWorkbench.resetDraft();
     worldMapWorkspace.reset();
-    editorOrbitLimit = doc?.nodes.some(n => n.components.some(c => c.kind === 'WorldMap'))
-      ? Math.max(120, doc.editorCamera.distance * 4) : 120;
     authorAssets.clear();
     if (doc === null) {
       spawnStore = null;
@@ -1817,6 +1816,7 @@ async function boot(): Promise<void> {
    * 顺序：先取出来源 id（stop 会摘掉会话、清空实体选中），再 stop，最后定位。
    */
   function stopPlay(clearRun = true): void {
+    flushExpedition();
     clearPlayKeys();
     const src = bridge.selectedEntity?.sourceNodeId ?? null;
     playCtl.stop();
@@ -1833,6 +1833,8 @@ async function boot(): Promise<void> {
   }
 
   function refreshSpawnPanel(): void {
+    // 装载、应用、变换及撤销后重算。每帧只遍历城区，避免在渲染循环里重建场景图。
+    surfaces = districtSurfaces(spawnStore?.document ?? null);
     authorAssets.prune();
     sceneAuthorPanel.render(renderer.getSelected() === null ? null : renderer.getObjectNodeId(renderer.getSelected()!));
     atmospherePanel.render();
@@ -3961,7 +3963,7 @@ async function boot(): Promise<void> {
     // --dock-h（可能是上一轮窗口更大时的残留超大值），先钳后恢复等于没钳
     clampDockHeight();
 
-    // 画布接收资产拖放：落点 = 视线与地面 y=0 的交点（落不出地面就退回原点）
+    // 地图区优先落在实际城区底面。普通场景沿用 y=0 的落点与边界。
     canvas.addEventListener('dragover', (e) => {
       if (e.dataTransfer !== null && e.dataTransfer.types.includes(ASSET_MIME)) {
         e.preventDefault();
@@ -3977,15 +3979,11 @@ async function boot(): Promise<void> {
         hudDirty = true;
         return;
       }
-      let pos: [number, number, number] = [0, 0, 0];
-      const ray = renderer.pointerRay(e.clientX, e.clientY);
-      if (ray !== null && ray.d[1] < -1e-4) {
-        const t = -ray.o[1] / ray.d[1];
-        pos = [
-          clamp(ray.o[0] + ray.d[0] * t, -PAN_LIMIT_XZ, PAN_LIMIT_XZ),
-          0,
-          clamp(ray.o[2] + ray.d[2] * t, -PAN_LIMIT_XZ, PAN_LIMIT_XZ),
-        ];
+      const pos = assetDropPosition(surfaces, renderer.pointerRay(e.clientX, e.clientY));
+      if (!pos) {
+        panel.setModelInfo(t('请将模型拖到可见的城区或地面上'));
+        hudDirty = true;
+        return;
       }
       void spawnAssetAt(rel, pos);
     });
@@ -4038,11 +4036,16 @@ async function boot(): Promise<void> {
   // ---- HUD ----
   let lastWorkspaceUiTime = -1;
   const runSettlement = new RunSettlement(runProfile, () => runTransfer.runId);
+  function flushExpedition(): void {
+    const runtime = playCtl.session.runtime;
+    if (!runtime?.expedition?.mode) return;
+    gameHud.flushExpedition(runtime, runSettlement.update(runtime));
+  }
   gameControls = new GameControls(canvas,(x,y)=>renderer.pointerRay(x,y),()=>camera.yaw);
   observationNavigation=new PlayObservationNavigation(canvas,document.querySelector<HTMLButtonElement>('#btn-observation-camera')!,document.querySelector<HTMLElement>('#observation-camera-hint')!,{
     get:()=>({target:[...camera.target] as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation}),
     set:(s:ViewCameraState)=>{camera.target=[...s.target];camera.distance=s.distance;camera.yaw=s.yaw;panel.params.cameraElevation=s.elevationDeg;},
-  },{playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,setObservation:on=>playCtl.setObservation(on),releaseGameInput:()=>clearPlayKeys(),equip:index=>{const r=playCtl.session.runtime,w=r?.weapons.definitions[index];if(w)r!.equipWeapon(w.id);},claimPointer:event=>holdSlotViewport.claim(event),changed:()=>{hudDirty=true;viewNavigationControl?.sync();}});
+  },{mapView:()=>surfaces.length > 0,zoomLimit,playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,setObservation:on=>playCtl.setObservation(on),releaseGameInput:()=>clearPlayKeys(),equip:index=>{const r=playCtl.session.runtime,w=r?.weapons.definitions[index];if(w)r!.equipWeapon(w.id);},claimPointer:event=>holdSlotViewport.claim(event),changed:()=>{hudDirty=true;viewNavigationControl?.sync();}});
   viewNavigationControl=new ViewNavigationControl(document.querySelector<HTMLButtonElement>('#btn-freecam')!,{
     playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,freeCam:()=>freeCamOn,setFreeCam,
     setObservation:on=>observationNavigation!.toggle(on),
@@ -4114,10 +4117,14 @@ async function boot(): Promise<void> {
     const selName = renderer.selectedName();
     const subName = renderer.selectedSubName();
     if (selName !== null) {
+      const selected = renderer.getSelected();
+      const hint = selected !== null && renderer.state.objects[selected]?.prototypeIndex !== undefined
+        ? '双击/F 聚焦 · 在场景 → 地图编辑器中修改单元'
+        : '拖 gizmo 手柄变换 · 双击/F 聚焦 · Delete 删除 · 顶部工具栏或 W/E/R 切换';
       rows.push(
         `<b>选中</b> <span style="color:#FFC531;font-weight:700">${selName}` +
           `${subName !== null ? ` › ${subName}` : ''}</span>` +
-          `　<span class="hint">拖 gizmo 手柄变换 · 双击/F 聚焦 · Delete 删除 · 顶部工具栏或 W/E/R 切换</span>`,
+          `　<span class="hint">${hint}</span>`,
       );
     } else {
       rows.push('<b>选中</b> 无（轻点选中 · Alt+点击穿透嵌套 · 双击/F 聚焦 · 拖拽/单指环绕 · 右键/双指平移 · 滚轮/捏合缩放）');
@@ -4388,9 +4395,10 @@ async function boot(): Promise<void> {
     if (!stepAfterDraw) gameAudio.update(playCtl.session,camera.yaw);
     if (elapsed - lastWorkspaceUiTime >= 0.1) {
       lastWorkspaceUiTime = elapsed;
-      gameHud.update(playCtl.session.runtime, playCtl.isPaused);
-      runSettlement.update(playCtl.session.runtime);
-      editorMenu.refresh();
+      const credited = runSettlement.update(playCtl.session.runtime);
+      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited);
+      // Play 使用快照且锁定作者编辑。保留显式刷新，避免每 100 ms 比对整张城区文档。
+      if (!playCtl.isPlaying) editorMenu.refresh();
     }
     // 角色批次（原动态路径）+ 碎片批次（WU-05 刚体模式）；两边各自打包，这里只合并。
     renderer.setDynamicBatches([...playCtl.npcPartBatches, ...(bridge.batches() ?? []), ...playCtl.fractureBatches, ...fracturePreview.batches]);
@@ -4405,7 +4413,10 @@ async function boot(): Promise<void> {
           refreshSpawnPanel();
           hudDirty = true;
         } else if (oc === 'floor-clear') {
-          spawnMsg = { text: '🏆 本层通关！全部房间已清空 —— 点 ⏹ Stop 退出', kind: 'ok' };
+          const message = playCtl.session.runtime?.expedition
+            ? '撤离成功，点 ⏹ Stop 返回编辑'
+            : '🏆 本层通关！全部房间已清空 —— 点 ⏹ Stop 退出';
+          spawnMsg = { text: message, kind: 'ok' };
           refreshSpawnPanel();
           hudDirty = true;
         }
@@ -4417,7 +4428,8 @@ async function boot(): Promise<void> {
     // 跟没产出这个信号没有区别（AGENTS.md §2.2：不静默）。
     drainRuntimeDiagnostics();
 
-    const far = !playCtl.isPlaying && editorOrbitLimit > 120 ? Math.max(200, camera.distance * 2) : 200;
+    const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
+      ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
     renderer.render(panel.params, camera, elapsed, dpr(), far);
     gameHud.updateFeedback(playCtl.session.runtime);
     if (stepAfterDraw) {

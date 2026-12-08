@@ -4,7 +4,7 @@ import {
   type WorldMapGrid, type WorldMapPlacement, type WorldMapPort,
   type WorldMapRegion, type WorldMapRotation, type WorldMapUnit,
 } from '@aether/scene';
-import { solveWorldMap, worldMapCandidates } from '@aether/runtime';
+import { sceneFingerprint, solveWorldMap, worldMapCandidates } from '@aether/runtime';
 
 function port(side: WorldMapPort['side'], x = 0, z = 0, socket = 'path'): WorldMapPort {
   return { x, z, side, socket };
@@ -69,6 +69,65 @@ function checkStreetNetwork(map: WorldMapGrid, placements: WorldMapPlacement[]) 
 }
 
 describe('世界地图 WFC', () => {
+  it('未设置约束的旧种子保留原落位、顺序和回溯结果', () => {
+    const map = district();
+    map.placements = [pin('landmark', 'cross', 2, 2)];
+    expect(sceneFingerprint(solveWorldMap(map))).toBe('97f76112');
+    expect(solveWorldMap({ ...map, constraints: {} })).toEqual(solveWorldMap(map));
+  });
+
+  it('骨架可从任一端指定，强制实际接缝，手工单元可选可锁且不会自动抽取', () => {
+    const map = district(2, 1);
+    map.units.push({ ...unit('landmark', ['W', 'E']), weight: 1e9 });
+    map.constraints = { roads: [port('W', 1)], manualOnly: ['landmark'] };
+    expect(solved(map).map(p => p.unitId)).toEqual(['straight', 'straight']);
+    const manual = worldMapCandidates(map, 0, 0).find(p => p.unitId === 'landmark')!;
+    map.placements = [{ ...manual, locked: true }];
+    expect(solved(map)[0]).toEqual(map.placements[0]);
+    map.constraints.roads!.push(port('E'));
+    expect(solveWorldMap(map)).toMatchObject({ ok: false, code: 'invalid-input' });
+    map.constraints.roads = [port('E', 0, 0, 'canal')];
+    expect(solveWorldMap(map)).toMatchObject({ ok: false, code: 'contradiction' });
+    map.placements = [{ ...manual, locked: false }, pin('east', 'straight', 1, 0, 1)];
+    expect(validateWorldMapLayout(map, true).join()).toContain('骨架');
+  });
+
+  it('道路占比按格计，精确界限与多格占地一致，过低、过高及不可满足的区间均拒绝', () => {
+    const map = district(3, 1);
+    map.ports = [port('W')];
+    map.units = [unit('empty', []), { ...unit('span', ['W']), width: 2 }];
+    map.constraints = { minRoadRatio: 2 / 3, maxRoadRatio: 2 / 3 };
+    map.placements = solved(map);
+    expect(map.placements.map(p => p.unitId)).toEqual(['span', 'empty']);
+    for (const constraints of [{ minRoadRatio: .7 }, { maxRoadRatio: .6 }]) {
+      const bad = { ...map, constraints };
+      expect(solveWorldMap(bad)).toMatchObject({ ok: false, code: 'contradiction' });
+      expect(validateWorldMapLayout(bad, true).join()).toContain('占地');
+    }
+    for (const constraints of [{ minRoadRatio: .8, maxRoadRatio: .1 }, { maxRoadRatio: NaN },
+      { roads: [port('W')] }, { targets: [{ x: 3, z: 0 }] }, { manualOnly: ['missing'] }]) {
+      expect(solveWorldMap({ ...map, constraints })).toMatchObject({ ok: false, code: 'invalid-input' });
+    }
+  });
+
+  it('多路目标必须同处可绕行的环，单桥和只共享一个路口的双环均拒绝', () => {
+    const map = district(3, 3);
+    map.ports = [];
+    map.constraints = { targets: [{ x: 0, z: 0 }, { x: 2, z: 2 }] };
+    expect(validateWorldMapLayout({ ...map, placements: solved(map) }, true)).toEqual([]);
+    map.placements = [
+      pin('a', 'bend', 0, 0, 1), pin('b', 'bend', 1, 0, 2), pin('c', 'empty', 2, 0),
+      pin('d', 'bend', 0, 1, 0), pin('e', 'cross', 1, 1), pin('f', 'bend', 2, 1, 2),
+      pin('g', 'empty', 0, 2), pin('h', 'bend', 1, 2, 0), pin('i', 'bend', 2, 2, 3),
+    ];
+    expect(validateWorldMapLayout({ ...map, constraints: {} }, true)).toEqual([]);
+    expect(validateWorldMapLayout(map, true).join()).toContain('两条');
+    expect(solveWorldMap(map)).toMatchObject({ ok: false, code: 'disconnected', backtracks: 0 });
+    const bridge = district(2, 1);
+    bridge.constraints = { targets: [{ x: 0, z: 0 }, { x: 1, z: 0 }] };
+    expect(solveWorldMap(bridge)).toMatchObject({ ok: false, code: 'disconnected' });
+  });
+
   it('100 个种子均铺满，跨区口连通，布局有差异，同一输入逐项可重现', () => {
     const map = district();
     const landmark = pin('landmark', 'cross', 2, 2);

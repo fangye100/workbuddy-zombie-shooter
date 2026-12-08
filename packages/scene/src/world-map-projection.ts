@@ -1,7 +1,26 @@
+import { staticBudgetError } from './static-budget';
 import type { NodeId, SceneNode, TransformData } from './document';
 import type { WorldMapComponent } from './world-map';
 import { rotateWorldMapUnit } from './world-map-geometry';
 import { canonicalJson } from './retarget-meta';
+
+/** 同一外观的派生网格共享只读几何和材质。稳定节点仍各自参与拾取、变换和碰撞。 */
+export function worldMapInstanceKeys(nodes: readonly SceneNode[]): Map<NodeId, string> {
+  const generated = new Set(nodes.flatMap(n => n.components.flatMap(c => c.kind === 'WorldMap' ? c.generated : [])));
+  const keys = new Map<NodeId, string>();
+  for (const node of nodes) {
+    if (!generated.has(node.id)) continue;
+    const mesh = node.components.find(c => c.kind === 'MeshRenderer');
+    if (mesh) keys.set(node.id, canonicalJson(mesh));
+  }
+  return keys;
+}
+
+/** 与现有独立变换槽和材质槽分别核算。实际子网格数在模型解码后复核。 */
+export function sceneMeshBudgetError(nodes: readonly SceneNode[]): string | null {
+  const instances = worldMapInstanceKeys(nodes);
+  return staticBudgetError(nodes.filter(n => n.components.some(c => c.kind === 'MeshRenderer')).map(n => instances.get(n.id)));
+}
 
 /** 单元几何以占地底面中心为原点，城区原点为西北首格中心。 */
 export function projectWorldMap(owner: NodeId, map: WorldMapComponent): SceneNode[] {

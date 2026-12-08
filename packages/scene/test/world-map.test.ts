@@ -32,6 +32,18 @@ function appendDistrict(doc: SceneDocument, id: string) {
 }
 
 describe('地图场景契约', () => {
+  it('v26 旧城区原样保留配方、锁和已接受落位，读取时无需新增约束或重新求解', () => {
+    const source = createEmptySceneDocument('旧地图');
+    appendDistrict(source, 'north');
+    source.schemaVersion = 26;
+    const before = structuredClone(source);
+    const result = migrateToLatest(source);
+    expect(result.applied).toEqual(['district-constraints']);
+    expect(result.doc).toEqual({ ...before, schemaVersion: 27 });
+    expect(source).toEqual(before);
+    expect(migrateToLatest(JSON.parse(JSON.stringify(result.doc))).doc).toEqual(result.doc);
+  });
+
   it('旋转多格单元按底面中心定位，模型与碰撞保持父子空间，JSON 往返保留身份', () => {
     const doc = createEmptySceneDocument('双城区');
     const north = appendDistrict(doc, 'north');

@@ -46,6 +46,8 @@ import {
   migrateToLatest,
   SceneGraph,
   instantiateScene,
+  worldMapInstanceKeys,
+  staticBudgetError,
   buildBuiltinMesh,
   parseGlb,
   type MeshData,
@@ -109,6 +111,9 @@ const HOVER_COLOR = '#8FD14F';
 
 
 export interface SceneObject {
+  /** 实例指向本场景中唯一持有几何、材质槽和贴图的原型物件（含原型自身）。 */
+  prototypeIndex?: number;
+  transformSlot?: number;
   /** Successfully decoded scene asset; absent on unresolved placeholder geometry. */
   loadedAssetPath?: string;
   vertexBuffer: GPUBuffer;
@@ -394,6 +399,7 @@ export interface AuthorSnapshot {
 }
 
 interface ObjectSpec {
+  instanceKey?: string;
   mesh: MeshData;
   material: number;
   pos: [number, number, number];
@@ -816,19 +822,21 @@ export class LabRenderer {
    * 只销毁**物体独占**的东西。共享资源不能碰：
    *   - `whiteTex`（全局 1×1 白图，所有无贴图物体共用）
    *   - `gridTex` / `gridSampler`（地面网格，本渲染器持有、跨场景复用）
-   * 判断依据是 `ownsTexture` + 排除 gridTex —— 地面物体被标了 ownsTexture，
-   * 但它"拥有"的其实是渲染器复用的 gridTex，销毁后第二次加载就没地面贴图了。
+   * 原型负责释放实例共享资源，地面借用渲染器的 gridTex。
    *
    * bind group **没有 destroy()**（WebGPU 规范里 GPUBindGroup 不持有可回收资源），
    * 置空即可；真正的显存都在 buffer / texture 上。
    */
   private destroySceneGpuResources(): void {
-    for (const o of this.state.objects) {
+    // 首次构造时占位场景先于 RendererCore 建立。
+    this.core?.releaseStaticInstances();
+    for (const [index, o] of this.state.objects.entries()) {
+      if (o.removed || (o.prototypeIndex !== undefined && o.prototypeIndex !== index)) continue;
       o.vertexBuffer.destroy();
       o.indexBuffer.destroy();
       o.skinBuffer?.destroy();
       o.skinVb?.destroy();
-      if (o.ownsTexture && o.texture !== this.gridTex) o.texture.destroy();
+      if (o.ownsTexture) o.texture.destroy();
     }
     this.state.objects.length = 0;
     this.state.bindGroups = [];
@@ -843,16 +851,26 @@ export class LabRenderer {
    * 由调用方在 core 就绪后调 `rebuildAllBindGroups()`。
    */
   private applySpecs(specs: readonly ObjectSpec[]): void {
-    if (specs.length > MAX_OBJECTS) {
-      throw new Error(
-        `场景有 ${specs.length} 个物体，超过渲染器上限 ${MAX_OBJECTS}；大量同类实体请走 instancing`,
-      );
-    }
-
     this.destroySceneGpuResources();
 
     let triangles = 0;
+    const prototypes = new Map<string, number>();
     for (const s of specs) {
+      const q: m4.Quat = s.quat ? [...s.quat] : [0, 0, 0, 1];
+      const pose = {
+        nodeId: s.nodeId ?? null, name: s.name, pos: [...s.pos] as [number, number, number],
+        rot: m4.quatToEuler(q), quat: q, scale: s.scale ?? 1, modelMatrix: m4.mat4(),
+      };
+      const source = s.instanceKey && prototypes.get(s.instanceKey);
+      if (typeof source === 'number') {
+        const prototype = this.state.objects[source]!;
+        this.state.objects.push({ ...prototype, ...pose, ownsTexture: false,
+          subMeshes: prototype.subMeshes.map(sm => ({ ...sm })) });
+        triangles += prototype.indexCount / 3;
+        continue;
+      }
+      const index = this.state.objects.length;
+      if (s.instanceKey) prototypes.set(s.instanceKey, index);
       const mesh = cloneMesh(s.mesh);
       if (s.ao !== null && s.ao !== undefined) applyAo(mesh, s.ao.min, s.ao.max);
       const vb = this.device.createBuffer({
@@ -868,30 +886,19 @@ export class LabRenderer {
       this.device.queue.writeBuffer(vb, 0, mesh.vertices);
       this.device.queue.writeBuffer(ib, 0, mesh.indices);
 
-      const q: m4.Quat = s.quat !== undefined
-        ? ([s.quat[0], s.quat[1], s.quat[2], s.quat[3]] as m4.Quat)
-        : [0, 0, 0, 1];
       this.state.objects.push({
+        ...pose,
+        ...(s.instanceKey ? { prototypeIndex: index } : {}),
         vertexBuffer: vb,
         indexBuffer: ib,
         indexCount: mesh.indices.length,
         materialIndex: s.material,
-        nodeId: s.nodeId ?? null,
-        pos: [s.pos[0], s.pos[1], s.pos[2]],
-        // 欧拉角只是**面板显示**用的派生量，旋转真源是 quat：场景带了非恒等旋转时
-        // 必须从 quat 反算，否则面板显示 0 而画面是转过的（复审 codex P2）；且
-        // setObjectRotDeg 会用 rot 重建 quat，初值不对会让"改一个轴"丢掉其它分量
-        rot: s.quat !== undefined ? m4.quatToEuler(q) : [0, 0, 0],
-        quat: q,
-        scale: s.scale ?? 1,
         bob: s.bob,
         mesh,
-        modelMatrix: m4.mat4(),
         ...localBounds(mesh),
         texture: this.whiteTex,
         ownsTexture: false,
         useTex: false,
-        name: s.name,
         category: s.category,
         subMeshes: [
           {
@@ -928,7 +935,7 @@ export class LabRenderer {
     if (groundObj !== undefined) {
       groundObj.texture = this.gridTex;
       groundObj.useTex = true;
-      groundObj.ownsTexture = true;
+      groundObj.ownsTexture = false;
     }
   }
 
@@ -962,6 +969,7 @@ export class LabRenderer {
     const graph = SceneGraph.fromDocument(migrated.doc);
     graph.updateWorldTransforms();
     const inst = instantiateScene(graph);
+    const instances = worldMapInstanceKeys(migrated.doc.nodes);
 
     const specs: ObjectSpec[] = [];
     const warnings: string[] = [];
@@ -997,6 +1005,7 @@ export class LabRenderer {
         warnings.push(`${o.name}：材质 id 「${o.materialId}」不是共享材质，已回落 mat0`);
       }
       specs.push({
+        ...(instances.has(o.nodeId) ? { instanceKey: instances.get(o.nodeId)! } : {}),
         mesh,
         material: idx ?? 0,
         pos: [o.position[0], o.position[1], o.position[2]],
@@ -1020,6 +1029,9 @@ export class LabRenderer {
       }
     }
 
+    // 加载只计算实际投影，旧场景中隐藏或禁用的网格不占槽。先检查再释放原场景。
+    const capacity = staticBudgetError(specs.map(s => s.instanceKey));
+    if (capacity) return { ok: false, reason: capacity, url, warnings };
     try {
       this.applySpecs(specs);
     } catch (e) {
@@ -1119,10 +1131,19 @@ export class LabRenderer {
     let swapped = 0;
     for (const p of this.pendingSceneAssets) {
       try {
+        const prototype = this.state.objects[p.index]?.prototypeIndex;
+        if (prototype !== undefined && prototype !== p.index) {
+          const source = this.state.objects[prototype]!;
+          if (source.loadedAssetPath !== p.path) throw new Error('实例原型加载失败 · ' + p.path);
+          this.state.objects[p.index]!.loadedAssetPath = p.path;
+          swapped++;
+          continue;
+        }
         const buffer = await fetchAsset(p.path);
         const ruler = await resolveRuler(p.path);
         const model = parseGlb(buffer, ruler, await resolveUpAxis(p.path));
-        if (requireComplete && model.subMeshes.length > 1 &&
+        if (prototype !== undefined && model.skeleton) throw new Error('静态单元不能使用骨骼动画模型');
+        if ((requireComplete || prototype !== undefined) && model.subMeshes.length > 1 &&
             planSubMeshCount(model.subMeshes.length, this.slotsUsedExcluding(p.index), MAX_MATERIAL_SLOTS) < model.subMeshes.length) {
           throw new Error(`材质槽不足，完整显示该模型会超过 ${MAX_MATERIAL_SLOTS} 个槽位`);
         }
@@ -1131,6 +1152,7 @@ export class LabRenderer {
         // 🔴 与 spawnAssetAt 同一防御：补载中途用户可能已按 Play，
         // 此时继续换网格会让"Play 前快照"与磁盘上的节点定义漂移。
         if (this.onPlayStateCheck?.() === true) {
+          bmp?.close();
           failed.push({ name: p.name, reason: '补载期间进入 Play，本轮中止（Stop 后重载场景恢复）' });
           continue;
         }
@@ -1246,7 +1268,7 @@ export class LabRenderer {
     if (o === undefined) throw new Error(`makeSubBindGroup: 物体越界 ${objIndex}`);
     if (subIndex >= o.subMeshes.length) throw new Error(`makeSubBindGroup: 子网格越界 ${subIndex}`);
     const matBase = (o.slotBase + subIndex) * SLOT_BYTES;
-    const xformBase = objIndex * SLOT_BYTES;
+    const xformBase = (o.transformSlot ?? 0) * SLOT_BYTES;
     const tex = o.texture ?? this.whiteTex;
     // 白图（1×1）用引擎 clamp sampler；带 albedo 贴图的物体（地面网格 / 角色）走 REPEAT 平铺
     const sampler = tex === this.whiteTex ? this.core.sampler : this.gridSampler;
@@ -1336,48 +1358,64 @@ export class LabRenderer {
     return tex;
   }
 
-  /** 场景当前占用的材质槽位总数 */
-  private totalSlots(): number {
-    let n = 0;
-    for (const o of this.state.objects) n += o.subMeshes.length;
-    return n;
+  private slotsUsedExcluding(excluded: number): number {
+    let count = 0;
+    for (const [index, object] of this.state.objects.entries()) {
+      if (object.removed || index === excluded) continue;
+      if (object.prototypeIndex === undefined || object.prototypeIndex === index) count += object.subMeshes.length;
+    }
+    return count;
   }
 
-  /** 除 index 这个物体外，其余物体已占用的槽位数 —— 给 index 算剩余预算 */
-  private slotsUsedExcluding(index: number): number {
-    let n = 0;
-    for (let i = 0; i < this.state.objects.length; i++) {
-      if (i !== index) n += this.state.objects[i]!.subMeshes.length;
-    }
-    return n;
+  private totalSlots(): number { return this.slotsUsedExcluding(-1); }
+
+  /** 原型补载后同步只读资源。独立的显隐、拾取身份和世界矩阵留在每个物件上。 */
+  private bindInstance(object: SceneObject, source: SceneObject): void {
+    object.slotBase = source.slotBase;
+    if (object.vertexBuffer === source.vertexBuffer) return;
+    object.vertexBuffer = source.vertexBuffer;
+    object.indexBuffer = source.indexBuffer;
+    object.indexCount = source.indexCount;
+    object.mesh = source.mesh;
+    object.localMin = source.localMin;
+    object.localMax = source.localMax;
+    object.texture = source.texture;
+    object.useTex = source.useTex;
+    object.skinBuffer = source.skinBuffer;
+    object.skinVb = source.skinVb;
+    object.skinCount = source.skinCount;
+    object.nodeTree = source.nodeTree;
+    object.subMeshes = source.subMeshes.map(mesh => ({ ...mesh }));
   }
 
-  /**
-   * 重新分配每个物体的材质槽位起始下标（子网格数量变化后必须调用，随后要重建全部 bind group）。
-   *
-   * 容量是固定上限，超出就会写出 uniform buffer 边界（WebGPU 校验错误 → 整页黑屏），
-   * 所以这里做最后一道夹取：越界的子网格由装箱/绘制阶段跳过（宁可少画，不能崩）。
-   * 真正该拦住越界的是 applySubMeshes 的预算裁剪，这道只是防御。
-   */
-  private assignSlotBases(): void {
-    let slot = 0;
-    for (const o of this.state.objects) {
-      o.slotBase = slot;
-      slot += Math.min(o.subMeshes.length, MAX_MATERIAL_SLOTS - slot);
-    }
-    if (this.totalSlots() > MAX_MATERIAL_SLOTS) {
-      console.warn(
-        `[renderer] 子网格总数 ${this.totalSlots()} 超过材质槽位上限 ${MAX_MATERIAL_SLOTS}，多余部分不会被绘制`,
-      );
-    }
-  }
-
-  /** 重建全部 bind group。换模型导致子网格数变化、slotBase 重排后必须调一次 */
+  /** 普通物件分配独立变换槽。实例变换由顶点流提供，只为原型分配材质槽。 */
   private rebuildAllBindGroups(): void {
-    this.assignSlotBases();
-    this.state.bindGroups = this.state.objects.map((o, i) =>
-      o.removed ? [] : o.subMeshes.map((_, s) => this.makeSubBindGroup(i, s)),
-    );
+    let material = 0, transform = 0;
+    this.state.bindGroups = [];
+    for (const [index, object] of this.state.objects.entries()) {
+      if (object.removed) {
+        this.state.bindGroups.push([]);
+        continue;
+      }
+      const source = object.prototypeIndex;
+      if (source !== undefined && source !== index) {
+        this.bindInstance(object, this.state.objects[source]!);
+        this.state.bindGroups.push(this.state.bindGroups[source]!);
+        continue;
+      }
+      if (source === undefined) object.transformSlot = transform++;
+      object.slotBase = material;
+      material += object.subMeshes.length;
+      if (material > MAX_MATERIAL_SLOTS || transform > MAX_OBJECTS) throw new Error('场景超出变换或材质槽预算');
+      this.state.bindGroups.push(object.subMeshes.map((_, sub) => this.makeSubBindGroup(index, sub)));
+    }
+    // 模型补载和墓碑回收都可能改变资源或槽位。高亮绑定同样引用这些缓冲。
+    const { selectedIndex, hoveredIndex, hoveredSub } = this.state;
+    if (selectedIndex !== null && this.state.selBindGroup) this.buildSelectionBindGroup(selectedIndex);
+    if (hoveredIndex !== null && this.state.hoverBindGroup) {
+      this.setHovered(null);
+      this.setHovered(hoveredIndex, hoveredSub);
+    }
   }
 
   /**
@@ -1406,7 +1444,7 @@ export class LabRenderer {
   ): GPUBindGroup | null {
     const o = index === null ? undefined : this.state.objects[index];
     if (index === null || o === undefined) return null;
-    const base = index * SLOT_BYTES;
+    const base = (o.transformSlot ?? 0) * SLOT_BYTES;
     return this.device.createBindGroup({
       label,
       layout: this.core.sceneLayout,
@@ -1649,7 +1687,7 @@ export class LabRenderer {
    * @returns false = 索引无效或物体已被删（墓碑）。不抛异常：单个资产补载失败
    *          不该让整场景装载失败，调用方决定降级（保留占位几何 + 提示）。
    */
-  public swapObjectAsset(
+  private swapObjectAsset(
     index: number,
     mesh: MeshData,
     ranges: SubMeshRange[] | null,
@@ -1660,6 +1698,7 @@ export class LabRenderer {
   ): boolean {
     const o = this.state.objects[index];
     if (o === undefined || o.removed) return false;
+    if (o.prototypeIndex !== undefined && o.prototypeIndex !== index) return false;
     // A replacement must be associated with its new source by the scene loader.
     delete o.loadedAssetPath;
 
@@ -1779,7 +1818,8 @@ export class LabRenderer {
     retainBitmap = false,
   ): number | null {
     const reused = this.state.objects.findIndex((o) => o.removed);
-    if (reused < 0 && this.state.objects.length >= MAX_OBJECTS) {
+    if (this.state.objects.filter(o => !o.removed && o.prototypeIndex === undefined).length >= MAX_OBJECTS
+        || this.totalSlots() >= MAX_MATERIAL_SLOTS) {
       console.warn(`[renderer] 场景物体已达上限 ${MAX_OBJECTS}，无法再添加`);
       return null;
     }
@@ -2248,7 +2288,7 @@ export class LabRenderer {
   /** 焊点（Merge Points）：按位置量化合并重合顶点，重映射索引 */
   weldObject(index: number): void {
     const o = this.state.objects[index];
-    if (o !== undefined) this.setMesh(index, weldMesh(o.mesh));
+    if (o !== undefined && o.prototypeIndex === undefined) this.setMesh(index, weldMesh(o.mesh));
   }
 
   getMeshStats(index: number): { vertices: number; triangles: number; boundaryEdges: number; components: number } | null {
@@ -2368,7 +2408,8 @@ export class LabRenderer {
       if (o.removed) continue; // 墓碑：不画不拾取，不占槽位
       // 材质按「子网格」装箱：每条子网格一个槽，各自解析 override > instance > shared。
       // 解析结果存进 resolvedBySlot，绘制阶段直接读 —— 同一子网格每帧只解析一次。
-      for (let s = 0; s < o.subMeshes.length; s++) {
+      const materialCount = o.prototypeIndex === undefined || o.prototypeIndex === i ? o.subMeshes.length : 0;
+      for (let s = 0; s < materialCount; s++) {
         const slot = o.slotBase + s;
         if (slot >= MAX_MATERIAL_SLOTS) break; // 槽位预算见 applySubMeshes，这里是最后防线
         const m = this.resolveMaterial(o.subMeshes[s]!);
@@ -2382,8 +2423,7 @@ export class LabRenderer {
       const bobY = o.bob !== 0 ? Math.sin(time * 1.6 + o.bob) * 0.05 : 0;
       m4.composeQuat(this.model, o.pos[0], o.pos[1] + bobY, o.pos[2], o.quat, o.scale);
       // 变换按「物体」装箱：同一物体的所有子网格共享同一个 model 矩阵
-      const xBase = i * SLOT_FLOATS;
-      this.transformData.set(this.model, xBase);
+      if (o.transformSlot !== undefined) this.transformData.set(this.model, o.transformSlot * SLOT_FLOATS);
       o.modelMatrix.set(this.model);
 
       // 蒙皮：推进动画 → 求关节矩阵 → 写进 storage buffer（binding 7）。
@@ -2440,6 +2480,7 @@ export class LabRenderer {
 
     // ---- 构造 RenderFrameInput：一份已完全解析的帧 ----
     const objects: CoreObjectDraw[] = this.state.objects.map((o, i) => ({
+      ...(o.prototypeIndex !== undefined ? { instance: { model: o.modelMatrix, bounds: this.worldAabb(o) } } : {}),
       vertexBuffer: o.vertexBuffer,
       skinVb: o.skinVb,
       indexBuffer: o.indexBuffer,
@@ -2544,16 +2585,7 @@ export class LabRenderer {
     // 编辑器侧独占资源：白图、角色贴图、物体网格与独占贴图
     // （GPUSampler 在 @webgpu/types 0.1.49 无 destroy 方法，跟随 device 释放即可，不显式销毁）
     this.whiteTex.destroy();
-    for (const o of this.state.objects) {
-      if (o.removed) continue; // 墓碑在 removeObject 时已释放，跳过避免二次 destroy
-      o.vertexBuffer.destroy();
-      o.indexBuffer.destroy();
-      if (o.ownsTexture) o.texture.destroy();
-    }
-    this.state.objects.length = 0;
-    this.state.bindGroups = [];
-
-    this.state.selBindGroup = null;
-    this.state.hoverBindGroup = null;
+    this.destroySceneGpuResources();
+    this.gridTex.destroy();
   }
 }

@@ -11,9 +11,8 @@
  *    所以「新增一种语义节点（刷怪点 / 房间体 / 掉落点）却忘了挂 MeshRenderer」的表现
  *    是**静默隐形**——文件合法、校验全绿、编辑器里啥也没有。这条断言把它变成红灯。
  *
- * 2. **64 物件上限**：`MAX_OBJECTS` 超了 `applySpecs` 会 throw，catch 后整体回退
- *    `buildDefaultSpecs()`。表现是「我生成的关卡消失了，变回默认场景」，**不报错**。
- *    GDD 改一版房间数就可能撑爆，这里提前拦住。
+ * 2. **投影预算**。独立物件使用 64 个变换槽，地图实例使用矩阵流。
+ *    两者共享材质预算，解码后的实际子网格数量由加载器复核。
  *
  * act1 目录同时收录独立地图与主线楼层。只有 floor-N 文件由 gen-level.mjs 生成，
  * 楼层编号、语义标记和掩体布置约定仅适用于这些生成结果。
@@ -26,7 +25,8 @@ import {
   validateSceneDocument,
   type SceneDocument,
 } from '../src/document';
-import { SceneGraph, MAX_NODES } from '../src/graph';
+import { SceneGraph } from '../src/graph';
+import { sceneMeshBudgetError } from '../src/world-map-projection';
 import { instantiateScene } from '../src/instantiate';
 
 const levelModules = import.meta.glob('/assets/scenes/act1/*.scene.json', {
@@ -66,14 +66,10 @@ describe('act1 目录中的主线与独立场景', () => {
     expect(objects.length).toBeGreaterThan(0);
   });
 
-  it.each(allFiles)('%s 可渲染物件数不超过 MAX_OBJECTS', (file) => {
+  it.each(allFiles)('%s 独立物件与实例原型满足场景预算', (file) => {
     const doc = levelModules[file];
     if (doc === undefined) return;
-    const graph = SceneGraph.fromDocument(doc);
-    graph.updateWorldTransforms();
-    const { objects } = instantiateScene(graph);
-    // 超了不是截断，是整场景被丢弃 + 回退默认场景，所以这里必须是硬失败
-    expect(objects.length).toBeLessThanOrEqual(MAX_NODES);
+    expect(sceneMeshBudgetError(doc.nodes)).toBeNull();
   });
 
   it('七号码头引用的港口模型可解析，且 GUID 与场景依赖一致', () => {

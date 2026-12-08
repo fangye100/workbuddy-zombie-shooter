@@ -121,6 +121,8 @@ export class WorldMapGridView {
   }
 
   private move(cell: Cell): void {
+    if (cell.x === this.cursor.x && cell.z === this.cursor.z
+      && this.selection.width === 1 && this.selection.height === 1) return;
     this.cursor = cell;
     const region = selectionRegion(this.anchor, cell);
     this.select(region);
@@ -177,6 +179,25 @@ export class WorldMapGridView {
         ctx.fillStyle = '#ffbe55';
         ctx.fillRect(x + 3, y + 3, Math.min(10, size / 4), Math.min(10, size / 4));
       }
+    }
+    ctx.strokeStyle = ctx.fillStyle = '#eb92cc';
+    ctx.lineWidth = Math.max(2, size * .06);
+    for (const road of grid.constraints?.roads ?? []) {
+      const [dx, dz] = offsets[road.side];
+      ctx.beginPath();
+      ctx.moveTo((road.x + .5) * w, (road.z + .5) * h);
+      ctx.lineTo((road.x + .5 + 2 * dx) * w, (road.z + .5 + 2 * dz) * h);
+      ctx.stroke();
+    }
+    for (const target of grid.constraints?.targets ?? []) {
+      const x = (target.x + .5) * w, y = (target.z + .5) * h, r = Math.max(4, size * .17);
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.fill();
     }
     for (const port of grid.ports) {
       const [dx, dz] = offsets[port.side];

@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_districtpark",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "park.glb",
+    "provenance": "assets/art/models/harbour-district/harbour-district.blend"
+  },
+  "sourceHash": "sha256:4cbb2232b62bc8d9b294c8ab9f1798ed9726c25b85aa2e50728230bba13555e3",
+  "updatedAt": "2026-12-08T04:51:41.907Z",
+  "mapUnit": {
+    "id": "park",
+    "name": "街心花园",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [],
+    "colliders": [
+      {
+        "center": [
+          0,
+          2.5,
+          0
+        ],
+        "halfExtents": [
+          10,
+          2.5,
+          10
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

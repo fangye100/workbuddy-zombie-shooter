@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_districtclinic",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "clinic.glb",
+    "provenance": "assets/art/models/harbour-district/harbour-district.blend"
+  },
+  "sourceHash": "sha256:34f148b0bee68db7c27c20f732dcfa86dc21a977bc3e16241d43d174ea8d0495",
+  "updatedAt": "2026-12-08T04:51:41.910Z",
+  "mapUnit": {
+    "id": "clinic",
+    "name": "海湾急救中心",
+    "width": 2,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "W",
+        "socket": "road"
+      },
+      {
+        "x": 1,
+        "z": 0,
+        "side": "E",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "S",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          0,
+          3.5,
+          -6.5
+        ],
+        "halfExtents": [
+          20,
+          3.5,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          -16.5,
+          2,
+          6.5
+        ],
+        "halfExtents": [
+          3.5,
+          2,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          2.5,
+          6.5
+        ],
+        "halfExtents": [
+          13.5,
+          2.5,
+          3.5
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ],
+    "manualByDefault": true
+  }
+}

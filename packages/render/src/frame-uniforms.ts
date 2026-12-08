@@ -12,6 +12,7 @@
  */
 
 import { hexToLinear, hexToRgb, sphericalToDir } from '@aether/core';
+import { STATIC_MATERIAL_SLOTS, STATIC_TRANSFORM_SLOTS } from '@aether/scene';
 import type { MaterialState } from './materials';
 
 // ===================== uniform 布局（原在 renderer-core.ts） =====================
@@ -19,8 +20,8 @@ import type { MaterialState } from './materials';
 export const SLOT_BYTES = 256; // minUniformBufferOffsetAlignment
 export const SLOT_FLOATS = SLOT_BYTES / 4;
 
-export const MAX_MATERIAL_SLOTS = 256;
-export const MAX_OBJECTS = 64;
+export const MAX_MATERIAL_SLOTS = STATIC_MATERIAL_SLOTS;
+export const MAX_OBJECTS = STATIC_TRANSFORM_SLOTS;
 
 export const FRAME_FLOATS = 24; // 96 B
 export const LIGHTS_FLOATS = 40; // 160 B

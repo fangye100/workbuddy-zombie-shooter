@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
+import {loadSceneContract} from '../scene/load-contract.mjs';
+const {sceneMeshBudgetError}=await loadSceneContract();
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
 const hash=p=>createHash('sha256').update(fs.readFileSync(path.join(root,p))).digest('hex');
@@ -47,7 +49,8 @@ for(const s of project.scenes){
   check(read(ref.path+'.meta.json').guid===ref.guid,`${s.path}: stale GUID ${ref.path}`);
   check(scene.dependencies.includes(ref.path),`${s.path}: dependency missing ${ref.path}`);
  }
- check(scene.nodes.filter(n=>n.components.some(c=>c.kind==='MeshRenderer')).length<=64,`${s.path}: object overflow`);
+ const budget=sceneMeshBudgetError(scene.nodes);
+ check(!budget,`${s.path}: ${budget}`);
 }
 if(failures.length){console.error(failures.join('\n'));process.exitCode=1;}
 else console.log(`P0: ${read('assets/art/p0-intake.json').models.length*3} model LODs, 2 textures, 23 effects / 64 frames and scene references verified. Visual approval is separate.`);

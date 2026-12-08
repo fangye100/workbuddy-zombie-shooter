@@ -3,9 +3,15 @@ import {
   createEmptySceneDocument, identityTransform,
   type WorldMapComponent, type WorldMapGrid, type WorldMapPlacement,
 } from '@aether/scene';
-import { SpawnEditStore, suggestDistrictOrigin } from '@aether/runtime';
-import { applyDistrict, districtCamera, districtPortLinks, type District } from '../src/services/world-map-authoring';
-import { zoomViewCamera } from '../src/services/play-observation-navigation';
+import * as m4 from '@aether/core';
+import { SpawnEditStore, suggestDistrictOrigin, newAuthorNode } from '@aether/runtime';
+import {
+  applyDistrict, assetDropPosition, districtCamera, districtPortLinks, districtReach,
+  districtSurfaces, districtZoomLimit, type District,
+} from '../src/services/world-map-authoring';
+import { panViewCamera, zoomViewCamera } from '../src/services/play-observation-navigation';
+import { PickingService } from '../src/services/picking';
+import { LabRenderer } from '../src/renderer';
 import { displacedPorts, fitsGrid, pinPlacement, selectedPlacements, selectionRegion } from '../src/services/world-map-grid';
 
 function placement(id: string, x: number, z: number): WorldMapPlacement {
@@ -126,6 +132,51 @@ describe('地图工作区', () => {
     const view = { target, distance: 240, yaw: 0, elevationDeg: 65 };
     expect(zoomViewCamera(view, .9, 800).distance).toBe(216);
     expect(zoomViewCamera(view, .9).distance).toBe(120);
+  });
+
+  it('远离原点的城区可平移、缩放，拖入点经屏幕往返仍落在旋转抬高的底面', () => {
+    const doc = createEmptySceneDocument('远郊');
+    const parent = newAuthorNode('parent', '父级'), owner = newAuthorNode('map', '城区');
+    parent.transform.position = [5200, 37, -8400];
+    parent.transform.rotation = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+    parent.transform.scale = [2, 2, 2];
+    owner.parent = parent.id;
+    owner.components.push(district());
+    doc.nodes = [owner, parent];
+    const surfaces = districtSurfaces(doc);
+    const target = surfaces[0]!.target;
+    expect(target).toEqual([5200, 37, -8420]);
+    const view = { target, distance: 700, yaw: .4, elevationDeg: 60 };
+    const panned = panViewCamera(view, 10, 20, 800, true);
+    expect(panned.target[0]).toBeGreaterThan(5100);
+    expect(panned.target[1]).toBe(37);
+    expect(panned.target[2]).toBeLessThan(-8400);
+    expect(districtZoomLimit(surfaces, [0, 0, 0], 10, 1)).toBeGreaterThan(10000);
+    expect(districtZoomLimit(surfaces, target, 700, 1)).toBeGreaterThanOrEqual(700);
+    expect(districtReach(surfaces, target)).toBeCloseTo(Math.hypot(40, 20));
+
+    const proj = m4.mat4(), camera = m4.mat4(), viewProj = m4.mat4(), invViewProj = m4.mat4();
+    m4.perspective(proj, Math.PI / 4, 1.5, .1, 12000);
+    m4.lookAt(camera, m4.orbitEye(target, view.distance, view.yaw, view.elevationDeg), target, [0, 1, 0]);
+    m4.multiply(viewProj, proj, camera);
+    m4.invert(invViewProj, viewProj);
+    const picking = new PickingService({
+      core: { viewProj, invViewProj }, unproject: LabRenderer.prototype.unproject,
+      canvasRect: () => ({ left: 35, top: 72, width: 1200, height: 800 }),
+    } as unknown as LabRenderer);
+    const point: [number, number, number] = [5208, 37, -8445];
+    const screen = picking.worldToScreen(point);
+    const drop = assetDropPosition(surfaces, picking.pointerRay(screen.x, screen.y))!;
+    point.forEach((v, i) => expect(drop[i]).toBeCloseTo(v, 2));
+    expect(assetDropPosition(surfaces, null)).toBeNull();
+  });
+
+  it('普通场景保留原平移、缩放和地面落点边界', () => {
+    const view = { target: [230, 30, -420] as [number, number, number], distance: 240, yaw: 0, elevationDeg: 60 };
+    expect(panViewCamera(view, 1, 1, 800).target).toEqual([120, 8, -120]);
+    expect(districtZoomLimit([], view.target, view.distance, 1)).toBe(120);
+    expect(assetDropPosition([], { o: view.target, d: [0, -1, 0] })).toEqual([120, 0, -120]);
+    expect(assetDropPosition([], null)).toEqual([0, 0, 0]);
   });
 
   it('首区居中，后续城区在东侧留一格，手工平移与布局同一次撤销', async () => {

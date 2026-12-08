@@ -74,9 +74,8 @@ export interface SceneGraphSnapshot {
 }
 
 /**
- * 引擎侧静态物件上限（`packages/render/src/frame-uniforms.ts` 的 `MAX_OBJECTS`）。
- * **超了必须报错，不能静默丢弃** —— 静默丢弃的表现是"第 65 个物件神秘消失"，
- * 排查成本极高。大量同类实体走 instancing，不走这里。
+ * 旧版逐节点构造 API 的容量。fromDocument 可装入更大的层级，
+ * 投影时按独立网格和实例原型另行核算渲染预算。
  */
 export const MAX_NODES = 64;
 
@@ -88,22 +87,19 @@ export class SceneGraph {
 
   // ------------------------------------------------------------ 结构
 
-  /** 节点数。容量是 `MAX_NODES`，超了 `addNode` 会抛 */
+  /** 当前层级的全部节点数。 */
   get size(): number {
     return this.nodes.size;
   }
 
   /** 还能加几个 */
   get capacity(): number {
-    return MAX_NODES - this.nodes.size;
+    return Math.max(0, MAX_NODES - this.nodes.size);
   }
 
   addNode(init: AddNodeInit = {}): NodeId {
     if (this.nodes.size >= MAX_NODES) {
-      throw new Error(
-        `场景节点已达引擎上限 ${MAX_NODES}（MAX_OBJECTS）。` +
-          `静态物件就这么多；大量同类实体（僵尸群）请走 instancing，不要建节点。`,
-      );
+      throw new Error(`逐节点构造已达上限 ${MAX_NODES}，大型层级请使用 SceneGraph.fromDocument。`);
     }
 
     const id = init.id ?? this.nextId(init.name ?? 'node');

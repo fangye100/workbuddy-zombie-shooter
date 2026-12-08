@@ -30,6 +30,7 @@ export * from './document';
 export * from './world-map';
 export * from './world-map-geometry';
 export * from './world-map-projection';
+export * from './static-budget';
 export * from './asset-server';
 export * from './behavior';
 export * from './graph';

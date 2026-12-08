@@ -1,13 +1,12 @@
 /** 可选的地图作者数据。世界按 worldId 分组，城区身份为所属场景节点的稳定 ID。 */
 import type { AssetRef, MaterialBinding, NodeId, Vec3 } from './document';
 import { validateMaterialBindings } from './material-bindings';
-import { WORLD_MAP_SIDES, validateWorldMapLayout } from './world-map-geometry';
+import { WORLD_MAP_SIDES, validateWorldMapLayout, worldMapNeighbor } from './world-map-geometry';
 
 export type WorldMapRotation = 0 | 1 | 2 | 3;
 export interface WorldMapRegion { x: number; z: number; width: number; height: number }
-export interface WorldMapPort {
-  x: number;
-  z: number;
+export interface WorldMapCell { x: number; z: number }
+export interface WorldMapPort extends WorldMapCell {
   side: typeof WORLD_MAP_SIDES[number];
   socket: string;
 }
@@ -19,6 +18,8 @@ export interface WorldMapUnitSpec {
   /** 模型原生格宽，米。模型原点按导入器的包围盒底面中心解释。 */
   cellSize: number;
   rotations: WorldMapRotation[];
+  /** 新建地图的初始建议。已保存城区以 constraints.manualOnly 为准。 */
+  manualByDefault?: boolean;
   /** 单元投影的场景材质绑定。缺省时沿用普通网格的默认材质。 */
   materials?: MaterialBinding[];
   ports: WorldMapPort[];
@@ -36,6 +37,17 @@ export interface WorldMapPlacement {
   rotation: WorldMapRotation;
   locked: boolean;
 }
+export interface WorldMapConstraints {
+  /** 内部必须贯通的格边，任意一端声明一次。 */
+  roads?: WorldMapPort[];
+  /** 以格子定位不同目标单元，任意两者之间应有两条内部单元互不重合的路线。 */
+  targets?: WorldMapCell[];
+  /** 带接口单元的占地格数比例，包含多格地标的完整占地。 */
+  minRoadRatio?: number;
+  maxRoadRatio?: number;
+  /** 仅供手工选择的单元 ID。自动重排仍保留锁定或框外的此类单元。 */
+  manualOnly?: string[];
+}
 export interface WorldMapGrid {
   width: number;
   height: number;
@@ -43,6 +55,7 @@ export interface WorldMapGrid {
   units: WorldMapUnit[];
   placements: WorldMapPlacement[];
   ports: WorldMapPort[];
+  constraints?: WorldMapConstraints;
 }
 /** 一条双向连接仅声明一次，游戏可在其上附加通行条件。 */
 export interface WorldMapLink {
@@ -83,10 +96,43 @@ function validPorts(ports: unknown, width: number, height: number): boolean {
     && new Set(ports.map(portKey)).size === ports.length;
 }
 
+function constraintErrors(grid: WorldMapGrid, units: ReadonlyMap<string, WorldMapUnit>): string[] {
+  const rules = grid.constraints;
+  if (rules === undefined) return [];
+  if (!record(rules)) return ['地图约束必须是对象'];
+  const errors: string[] = [];
+  const inside = (cell: WorldMapCell) => cell && integer(cell.x, grid.width - 1) && integer(cell.z, grid.height - 1);
+  const { roads = [], targets = [], minRoadRatio = 0, maxRoadRatio = 1, manualOnly = [] } = rules;
+  if (typeof minRoadRatio !== 'number' || typeof maxRoadRatio !== 'number'
+    || !Number.isFinite(minRoadRatio) || !Number.isFinite(maxRoadRatio)
+    || minRoadRatio < 0 || maxRoadRatio > 1 || minRoadRatio > maxRoadRatio) errors.push('道路占比应为 0–1，且下限不得超过上限');
+  if (!Array.isArray(manualOnly) || manualOnly.some(id => !units.has(id)) || new Set(manualOnly).size !== manualOnly.length) {
+    errors.push('手工单元 ID 必须存在且不重复');
+  }
+  if (!Array.isArray(targets) || !targets.every(inside)
+    || new Set(targets.map(p => p.z * grid.width + p.x)).size !== targets.length) errors.push('多路目标须在图内且不重复');
+  if (!Array.isArray(roads)) return [...errors, '道路骨架必须是数组'];
+  const seen = new Set<number>();
+  for (const [i, road] of roads.entries()) {
+    const side = WORLD_MAP_SIDES.indexOf(road?.side);
+    if (!inside(road) || side < 0 || !text(road.socket)) {
+      errors.push(`道路骨架[${i}] 坐标、方向或接口无效`);
+      continue;
+    }
+    const from = road.z * grid.width + road.x;
+    const to = worldMapNeighbor(from, side, grid.width, grid.height);
+    const edge = Math.min(from, to) * 2 + side % 2;
+    if (to < 0 || seen.has(edge)) errors.push(`道路骨架 (${road.x}, ${road.z})${road.side} 须在图内且每段仅声明一次`);
+    seen.add(edge);
+  }
+  return errors;
+}
+
 export function validateWorldMapUnitSpec(value: unknown): string[] {
   if (!record(value)) return ['单元必须是对象'];
   const u = value as unknown as WorldMapUnitSpec;
   const errors: string[] = [];
+  if (u.manualByDefault !== undefined && typeof u.manualByDefault !== 'boolean') errors.push('默认手工放置必须是布尔值');
   if (u.materials !== undefined) {
     validateMaterialBindings(u.materials, '', (path, _code, message) => errors.push(path + ' ' + message));
   }
@@ -122,6 +168,7 @@ export function validateWorldMapGrid(value: unknown): string[] {
     }
     units.set(unit.id, unit);
   }
+  errors.push(...constraintErrors(g, units));
   const ids = new Set<string>();
   for (const p of g.placements) {
     if (!p || !text(p.id) || ids.has(p.id)) { errors.push('落位 ID 为空或重复'); continue; }
