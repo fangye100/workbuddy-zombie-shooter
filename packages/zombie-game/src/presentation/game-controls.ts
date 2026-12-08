@@ -1,5 +1,5 @@
 import type { RuntimeSession } from '@aether/zombie-game';
-import { gameText as g } from './game-language';
+import { gameLanguage, gameText as g, type GameLanguage } from './game-language';
 
 export function screenMovement(x: number, z: number, yaw: number): [number, number] {
   return [x*Math.cos(yaw)+z*Math.sin(yaw),-x*Math.sin(yaw)+z*Math.cos(yaw)];
@@ -26,6 +26,7 @@ export class GameControls {
   private keyboardFire=false;
   private runtime: RuntimeSession | null = null;
   private enabled=false;
+  private labelLanguage?: GameLanguage;
   private readonly pointers = new Map<HTMLElement,number>();
   touch = matchMedia('(pointer: coarse)').matches;
   constructor(private canvas: HTMLCanvasElement, private ray: (x:number,y:number) => {o:readonly number[];d:readonly number[]} | null, private yaw: () => number) {
@@ -80,10 +81,18 @@ export class GameControls {
     if(runtime!==this.runtime){this.clear();this.desktopFacing=null;}
     else if(!enabled && this.enabled)this.clear();
     this.runtime=runtime;this.enabled=enabled;
-    this.root.hidden=!runtime || !this.touch;
-    this.moveStick.textContent=g('移动');this.aimStick.textContent=g('射击');this.reload.textContent=g('换弹');this.interact.textContent=g('交互');
-    for(const b of [this.moveStick,this.aimStick,this.reload,this.interact])b.disabled=!enabled;
-    this.interact.hidden=!runtime?.interactionTarget();
+    const hidden = !runtime || !this.touch;
+    if (this.root.hidden !== hidden) this.root.hidden = hidden;
+    const lang = gameLanguage();
+    if (this.labelLanguage !== lang) {
+      this.labelLanguage = lang;
+      this.moveStick.textContent=g('移动');this.aimStick.textContent=g('射击');this.reload.textContent=g('换弹');this.interact.textContent=g('交互');
+    }
+    for (const button of [this.moveStick,this.aimStick,this.reload,this.interact]) {
+      if (button.disabled !== !enabled) button.disabled = !enabled;
+    }
+    const hideInteraction = hidden || !runtime?.interactionTarget();
+    if (this.interact.hidden !== hideInteraction) this.interact.hidden = hideInteraction;
     this.canvas.classList.toggle('game-aim-cursor',enabled && !this.touch);
     if(!enabled || !runtime)return;
     const input=screenMovement(keyboardX+this.move[0],keyboardZ+this.move[1],this.yaw());runtime.setInput(...input);

@@ -496,7 +496,7 @@ export class SpatialHash {
     }
   }
 
-  /** 从近桶向外扩展；已找到 k 个后按桶的距离下界剪枝，仍返回真正最近邻。 */
+  /** 逐环扩展，按下一环的距离下界停止。include 只对可能入选的候选做资格判断。 */
   queryNearest(x:number,z:number,range:number,max:number,out:Int32Array,distances:Float64Array,
     posX:Float32Array,posZ:Float32Array,ids:Int32Array,include:(index:number)=>boolean): number {
     if(max<1 || max>out.length || max>distances.length)throw new RangeError('Invalid nearest capacity');
@@ -508,30 +508,35 @@ export class SpatialHash {
       const leftCol=cx-ring,rightCol=cx+ring;
       const col0=Math.max(0,leftCol),col1=Math.min(this.cols-1,rightCol);
       for(let row=Math.max(0,cz-ring);row<=Math.min(this.rows-1,cz+ring);row++) {
-        const top=this.minZ+row*cs;
-        const dz=Math.max(row===0?0:top-z,0,row===this.rows-1?0:z-top-cs);
-        // 中间行只访问仍在网格内的两个环端点，保留原有的行列遍历顺序。
+        // 计数排序使同一行的相邻桶连续。上下边各扫一段，中间行仅扫仍在网格内的两端。
         const interior=row!==cz-ring && row!==cz+ring;
         const first=interior && leftCol<0 ? rightCol : col0;
         const last=interior && rightCol>=this.cols ? leftCol : col1;
-        const step=interior ? 2*ring : 1;
+        const step=interior ? 2*ring : col1-col0+1;
         for(let col=first;col<=last;col+=step) {
-          const left=this.minX+col*cs;
-          // Edge buckets also contain all positions clipped into them by cellOf.
-          const dx=Math.max(col===0?0:left-x,0,col===this.cols-1?0:x-left-cs);
-          const threshold=n===max?Math.min(rangeSq,distances[n-1]!):rangeSq;
-          if(dx*dx+dz*dz>threshold)continue;
-          const cell=row*this.cols+col;
-          for(let k=this.start[cell]!;k<this.start[cell+1]!;k++) {
-            const j=this.items[k]!;this.nearestCandidateChecks++;
-            if(!include(j))continue;
-            const d=(posX[j]!-x)**2+(posZ[j]!-z)**2;
-            if(d>rangeSq || n===max && d>distances[n-1]!)continue;
-            let at=n;
-            while(at>0 && (d<distances[at-1]! || d===distances[at-1] && ids[j]!<ids[out[at-1]!]!))at--;
-            if(at>=max)continue;
-            for(let q=Math.min(n,max-1);q>at;q--){out[q]=out[q-1]!;distances[q]=distances[q-1]!;}
-            out[at]=j;distances[at]=d;n=Math.min(max,n+1);
+          const start = this.start[row * this.cols + col]!;
+          const end = this.start[row * this.cols + (interior ? col : last) + 1]!;
+          this.nearestCandidateChecks += end - start;
+          for (let k = start; k < end; k++) {
+            const j = this.items[k]!;
+            const d = (posX[j]! - x) ** 2 + (posZ[j]! - z) ** 2;
+            if (d > rangeSq || n === max && d > distances[n - 1]! || !include(j)) continue;
+            // 满额时覆盖最末项。等距按稳定 ID 排，查找插入位置时同步后移。
+            let at = n;
+            if (n === max) {
+              at--;
+              if (d === distances[at] && ids[j]! >= ids[out[at]!]!) continue;
+            } else n++;
+            while (at > 0) {
+              const previous = at - 1;
+              const distance = distances[previous]!;
+              if (d > distance || d === distance && ids[j]! >= ids[out[previous]!]!) break;
+              out[at] = out[previous]!;
+              distances[at] = distance;
+              at--;
+            }
+            out[at] = j;
+            distances[at] = d;
           }
         }
       }

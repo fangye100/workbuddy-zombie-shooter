@@ -124,13 +124,18 @@ export class VfxPanel {
   }
   stop(){this.previewReady=false;this.generation++;this.pass?.destroy();if(this.core.vfx===this.pass)this.core.vfx=null;this.pass=null;this.pool.clear();this.emitters.clear();this.ribbonHistory.clear();this.ribbonCycles.clear();this.ribbonFinished.clear();this.decals.clear();this.decalStarted.clear();}
   frame(dt:number){
-    const doc=this.port.document(),locked=this.port.locked();this.form.disabled=locked;
+    const doc=this.port.document(),locked=this.port.locked();
+    if(this.form.disabled!==locked)this.form.disabled=locked;
     if(locked && this.pass)this.stop();
     const weapons=doc?.nodes.flatMap(n=>n.components).find(c=>c.kind==='RunRules');
     const key=JSON.stringify([doc?.id,weapons?.kind==='RunRules'?weapons.arsenal.definitions.map(w=>[w.id,w.presentation.vfx]):[],doc?.nodes.map(n=>[n.id,n.components.filter(c=>c.kind==='VfxEmitter' || c.kind==='VfxDecal')])]);
     if(key!==this.sceneKey){this.sceneKey=key;this.refreshRibbonNodes();this.weapon.replaceChildren();if(weapons?.kind==='RunRules')for(const w of weapons.arsenal.definitions)this.weapon.add(new Option(w.name,w.id));}
     if(this.pass && this.document && this.previewReady && !this.previewPaused){this.previewAccumulator+=dt;while(this.previewAccumulator>=1/30){this.previewAccumulator-=1/30;this.advancePreview();}}
-    this.tick+=dt;if(this.tick>.2){this.tick=0;this.stats.textContent=JSON.stringify({assetDirty:this.document?.dirty??false,preview:this.pass?.stats??null,compute:this.pass?.gpu?.snapshot()??null,play:this.port.playStats()},null,1);}
+    this.tick+=dt;if(this.tick>.2){
+      this.tick=0;
+      const text=JSON.stringify({assetDirty:this.document?.dirty??false,preview:this.pass?.stats??null,compute:this.pass?.gpu?.snapshot()??null,play:this.port.playStats()},null,1);
+      if(this.stats.textContent!==text)this.stats.textContent=text;
+    }
   }
   private advancePreview(){
     const doc=this.port.document();if(!doc || !this.document || !this.pass)return;this.pool.advance(1/30);const tick=this.previewTick++;this.decals.advance(tick,1/30);this.ribbonHistory.advance(tick,1/30);const graph=SceneGraph.fromDocument(doc),node=doc.playerStart??doc.nodes[0]?.id;if(!node)return;const base=graph.getNode(node)?.world.position??[0,0,0],from:[number,number,number]=[base[0]+.5,base[1]+1,base[2]],end:[number,number,number]=[from[0]+3,from[1],from[2]];

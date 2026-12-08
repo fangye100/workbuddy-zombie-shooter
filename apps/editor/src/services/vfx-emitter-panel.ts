@@ -36,5 +36,9 @@ export class VfxEmitterPanel {
   }
   const result=this.port.edit(remove?'移除VFX发射器':'应用VFX发射器',nodes=>{const node=nodes.find(n=>n.id===this.node.value);if(!node)throw new Error('发射节点不存在');node.components=node.components.filter(c=>c.kind!=='VfxEmitter');if(!remove)node.components.push(component);},false);if(!result.ok)throw new Error(result.error??'发射器编辑被拒绝');this.status.textContent='发射器已应用到场景，请保存';
  }
- frame(){this.form.disabled=this.port.locked();const doc=this.port.document();if(doc && doc.id!==this.scene){this.scene=doc.id;this.node.replaceChildren();for(const n of doc.nodes)this.node.add(new Option(`${n.name} · ${n.id}`,n.id));this.node.value=doc.nodes.find(n=>n.components.some(c=>c.kind==='VfxEmitter'))?.id??doc.playerStart??doc.nodes[0]!.id;this.read();}}
+ frame(){
+  const locked=this.port.locked();
+  if(this.form.disabled!==locked)this.form.disabled=locked;
+  const doc=this.port.document();if(doc && doc.id!==this.scene){this.scene=doc.id;this.node.replaceChildren();for(const n of doc.nodes)this.node.add(new Option(`${n.name} · ${n.id}`,n.id));this.node.value=doc.nodes.find(n=>n.components.some(c=>c.kind==='VfxEmitter'))?.id??doc.playerStart??doc.nodes[0]!.id;this.read();}
+ }
 }

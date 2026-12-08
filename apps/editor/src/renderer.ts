@@ -57,7 +57,7 @@ import { EditorState } from './services/editor-state';
 import { SelectionService } from './services/selection';
 import { HierarchyService } from './services/hierarchy';
 import { MaterialPanelService } from './services/material-panel';
-import { PickingService } from './services/picking';
+import { PickingService, type ProjectionRect } from './services/picking';
 import { frameClearance } from './services/view-clearance';
 import { AnimationService } from './services/animation';
 import { snapshotObjects, restoreObjects } from './services/author-snapshot';
@@ -2209,8 +2209,8 @@ export class LabRenderer {
   }
 
   /** 世界坐标 → 屏幕像素（clientX/clientY 同一坐标系）。behind=true 表示在相机背后（投影翻转，不可用于命中） */
-  worldToScreen(p: readonly [number, number, number]): { x: number; y: number; behind: boolean } {
-    return this.picking.worldToScreen(p);
+  worldToScreen(p: readonly [number, number, number], rect?: ProjectionRect): { x: number; y: number; behind: boolean } {
+    return this.picking.worldToScreen(p, rect);
   }
 
   /**

@@ -2,7 +2,7 @@ import { gameText as g, gameLanguage, setGameLanguage } from './game-language';
 import type { RuntimeSession } from '@aether/zombie-game';
 import { RunHud } from './run-hud';
 import { ExpeditionHud, expeditionHint } from './expedition-hud';
-import { CombatOverlay, type WorldProjection } from './combat-overlay';
+import { CombatOverlay, type CombatViewport, type WorldProjection } from './combat-overlay';
 import type { WeaponModelView } from './weapon-model';
 import './game-hud.css';
 
@@ -219,7 +219,7 @@ export class GameHud {
 
   update(runtime: RuntimeSession | null, paused: boolean, credited = false, observing = false): void {
     document.body.classList.toggle('game-view', !!runtime && this.gameView);
-    this.root.hidden = !runtime;
+    if (this.root.hidden !== !runtime) this.root.hidden = !runtime;
     const choosing = !!runtime?.progress?.choosing && runtime.outcome !== 'game-over';
     const terminal = !!runtime && runtime.outcome !== 'running';
     if (!paused) this.expedition.dismissMap(); // 从编辑器恢复播放也会结束读图。
@@ -246,7 +246,9 @@ export class GameHud {
     this.drawRadar(runtime);
     const m = gameHudModel(runtime);
     const touch = this.actions.usingTouch();
-    const stamp = JSON.stringify([m, paused, overlay, gameLanguage(), touch, this.gameView, this.feedback?.debugRanges, this.campaignComplete]);
+    // 满员期间下一波计时仍会推进，界面只需跟随实际显示的目标、人数和整秒时钟。
+    const { survival, ...display } = m;
+    const stamp = JSON.stringify([display, !!survival, paused, overlay, gameLanguage(), touch, this.gameView, this.feedback?.debugRanges, this.campaignComplete]);
     if (this.stamp === stamp) return;
     this.stamp = stamp;
     this.root.setAttribute('aria-label', g('游戏状态'));
@@ -286,7 +288,7 @@ export class GameHud {
     this.next.disabled = this.nextBusy || this.campaignComplete || choosing;
   }
   flushExpedition(runtime: RuntimeSession | null, credited: boolean): void { this.expedition.flush(runtime, credited); }
-  updateFeedback(runtime: RuntimeSession | null): void { this.feedback?.update(runtime); }
+  updateFeedback(runtime: RuntimeSession | null, viewport?: CombatViewport): void { this.feedback?.update(runtime, viewport); }
   private drawRadar(runtime: RuntimeSession): void {
     const c=this.radar.getContext('2d'); if(!c)return;
     c.clearRect(0,0,180,180);c.fillStyle='#171327';c.beginPath();c.arc(90,90,85,0,Math.PI*2);c.fill();

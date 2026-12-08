@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultAssetMeta, type SharedMotionBinding, type SharedMotionLibrary } from '@aether/scene';
 import { SharedMotionRuntime } from '../src/services/shared-motion-runtime';
+import type { MotionSolveReply, MotionSolveRequest } from '../src/services/shared-motion-solve';
 import { skeletonFromFitPositions } from '../src/services/binding/retarget-session';
 import { tposeWorldPositions } from '../src/services/binding/humanik-template';
 import { buildBvhText } from './motion-retarget/fixture';
@@ -79,5 +80,104 @@ describe('shared motions at runtime', () => {
     await expect(runtime.resolve(sk, binding)).rejects.toThrow('MOTION_IDENTITY');
     files.set(binding.library.path, JSON.stringify({ ...library, schemaVersion: 999 })); runtime.beginLoad();
     await expect(runtime.resolve(sk, binding)).rejects.toThrow('MOTION_LIBRARY');
+  });
+});
+
+describe('共享动作线程的会话边界', () => {
+  const workers: DeferredWorker[] = [];
+  class DeferredWorker {
+    requests: MotionSolveRequest[] = [];
+    onmessage!: (event: { data: MotionSolveReply }) => void;
+    onmessageerror!: () => void;
+    terminate = vi.fn();
+    constructor() { workers.push(this); }
+    postMessage(request: MotionSolveRequest) { this.requests.push(request); }
+  }
+  afterEach(() => {
+    workers.length = 0;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('实际线程入口返回与本地相同的轨道，共享时间轴可转移且宿主骨架可复用', async () => {
+    const sk = skeletonFromFitPositions(tposeWorldPositions());
+    const local = await fixture().runtime.resolve(sk, binding);
+    const { runtime } = fixture();
+    vi.stubGlobal('Worker', DeferredWorker);
+    const pending = runtime.resolve(sk, binding);
+    await vi.waitFor(() => expect(workers[0]?.requests).toHaveLength(1));
+    const worker = workers[0]!;
+    const port = {
+      onmessage: async (_event: { data: MotionSolveRequest }) => {},
+      postMessage(reply: MotionSolveReply, options: StructuredSerializeOptions) {
+        worker.onmessage({ data: structuredClone(reply, options) });
+      },
+    };
+    vi.stubGlobal('self', port);
+    await import('../src/services/shared-motion-worker');
+    await port.onmessage({ data: structuredClone(worker.requests[0]!) });
+    const result = await pending;
+    expect(result.clips).toEqual(local.clips);
+    expect(result.states).toEqual(local.states);
+    expect(sk.inverseBind.byteLength).toBeGreaterThan(0);
+    expect(runtime.stats.workerResults).toBe(1);
+    runtime.clear();
+  });
+
+  it('Stop 拒绝在途请求，忽略迟到回包，新会话复用已完成的内容缓存', async () => {
+    const sk = skeletonFromFitPositions(tposeWorldPositions());
+    const result = await fixture().runtime.resolve(sk, binding);
+    vi.stubGlobal('Worker', DeferredWorker);
+    const { runtime } = fixture();
+    const old = runtime.resolve(sk, binding);
+    await vi.waitFor(() => expect(workers[0]?.requests).toHaveLength(1));
+    const rejected = expect(old).rejects.toMatchObject({ name: 'AbortError' });
+    runtime.cancelPending();
+    await rejected;
+    expect(workers[0]!.terminate).toHaveBeenCalledOnce();
+    const fresh = Promise.all([runtime.resolve(sk, binding), runtime.resolve(sk, binding)]);
+    await vi.waitFor(() => expect(workers[1]?.requests).toHaveLength(1));
+    for (const worker of workers) {
+      worker.onmessage({ data: { id: worker.requests[0]!.id, solves: 1, result } });
+    }
+    const [a, b] = await fresh;
+    expect(a).toBe(b);
+    runtime.cancelPending();
+    expect(await runtime.resolve(sk, binding)).toBe(a);
+    expect(runtime.stats).toMatchObject({ solves: 1, workerResults: 1, failures: 0, cacheHits: 2 });
+  });
+
+  it('线程业务错误保留错误码，回包损坏时释放线程，两者均可重试且不在主线程重复求解', async () => {
+    vi.stubGlobal('Worker', DeferredWorker);
+    const { runtime } = fixture(), sk = skeletonFromFitPositions(tposeWorldPositions());
+    const first = runtime.resolve(sk, binding);
+    await vi.waitFor(() => expect(workers[0]?.requests).toHaveLength(1));
+    const worker = workers[0]!;
+    worker.onmessage({ data: { id: worker.requests[0]!.id, solves: 1, error: { code: 'MOTION_SOLVE', message: '失败' } } });
+    await expect(first).rejects.toMatchObject({ code: 'MOTION_SOLVE', message: 'MOTION_SOLVE: 失败' });
+    const retry = runtime.resolve(sk, binding);
+    await vi.waitFor(() => expect(worker.requests).toHaveLength(2));
+    worker.onmessageerror();
+    await expect(retry).rejects.toThrow('无法读取共享动作求解结果');
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(runtime.stats).toMatchObject({ failures: 2, solves: 1, workerResults: 0 });
+  });
+
+  it('无回包时解除等待并释放线程', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('Worker', DeferredWorker);
+    const { runtime } = fixture();
+    const result = expect(runtime.resolve(skeletonFromFitPositions(tposeWorldPositions()), binding)).rejects.toThrow('未返回结果');
+    await vi.advanceTimersByTimeAsync(60_001);
+    await result;
+    expect(workers[0]!.terminate).toHaveBeenCalledOnce();
+  });
+
+  it('宿主拒绝创建 Worker 时沿用原分片求解', async () => {
+    vi.stubGlobal('Worker', class { constructor() { throw new DOMException('blocked', 'SecurityError'); } });
+    const { runtime } = fixture();
+    const result = await runtime.resolve(skeletonFromFitPositions(tposeWorldPositions()), binding);
+    expect(result.clips[0]?.name).toBe('walk');
+    expect(runtime.stats).toMatchObject({ solves: 1, workerResults: 0, failures: 0 });
   });
 });

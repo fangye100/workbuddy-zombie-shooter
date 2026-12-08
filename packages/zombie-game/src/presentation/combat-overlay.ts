@@ -6,7 +6,8 @@ import { drawEnemyAttack, drawAttackCue,drawEnemyDanger } from './enemy-attack-i
 import { drawHeldWeapon, drawWeaponEffect } from './weapon-ink';
 import type { WeaponModelView } from './weapon-model';
 import type {WeaponEffect} from '@aether/runtime';
-export type WorldProjection = (p: readonly [number, number, number]) => { x: number; y: number; behind: boolean };
+export type CombatViewport = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>;
+export type WorldProjection = (p: readonly [number, number, number], viewport?: CombatViewport) => { x: number; y: number; behind: boolean };
 
 /** Screen-space feedback projected from simulation facts; never creates gameplay objects. */
 export class CombatOverlay {
@@ -24,17 +25,18 @@ export class CombatOverlay {
     this.ctx = this.canvas.getContext('2d')!;
     document.getElementById('center')!.append(this.canvas);
   }
-  update(runtime: RuntimeSession | null): void {
-    this.canvas.hidden = !runtime;
+  update(runtime: RuntimeSession | null, viewport?: CombatViewport): void {
+    if (this.canvas.hidden !== !runtime) this.canvas.hidden = !runtime;
     if (!runtime) {this.effectOrigins.clear();this.runId=-1;return;}
     if(this.runId!==runtime.runId){this.effectOrigins.clear();this.runId=runtime.runId;}
-    const rect = this.canvas.getBoundingClientRect();
+    // 叠层和主画布共用视口，宿主可提供已测尺寸，避免在战斗帧强制同步整个页面布局。
+    const rect = viewport ?? this.canvas.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const width = Math.round(rect.width * dpr), height = Math.round(rect.height * dpr);
     if (this.canvas.width !== width || this.canvas.height !== height) { this.canvas.width = width; this.canvas.height = height; }
     const c = this.ctx; c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0, 0, rect.width, rect.height);
     if (runtime.outcome !== 'running') return;
-    const point = (p: readonly [number, number, number]) => { const q = this.project(p); return { x: q.x - rect.left, y: q.y - rect.top, behind: q.behind }; };
+    const point = (p: readonly [number, number, number]) => { const q = this.project(p, rect); return { x: q.x - rect.left, y: q.y - rect.top, behind: q.behind }; };
     const model=this.model?.();
     if(!model?.visible)drawHeldWeapon(c,point,runtime,this.debugRanges);
     const effects=runtime.weaponCombat.effects,live=new Set(effects.map(e=>e.id));

@@ -35,3 +35,17 @@ it('reports failures instead of creating an unhandled preload rejection', async 
   const queue = new ActorPreloader(library, Promise.resolve(), vi.fn(), failed);
   queue.start(doc('E-01')); await settle(); expect(failed).toHaveBeenCalledOnce();
 });
+it('旧代返回时保留新一轮同角色的装配失败', async () => {
+  let finish!: (changed: boolean) => void;
+  const library = {
+    preload: vi.fn(async (_id: string) => false).mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve; })),
+    resetFailure: vi.fn(),
+  };
+  const changed = vi.fn();
+  const queue = new ActorPreloader(library, Promise.resolve(), changed, vi.fn());
+  queue.start(doc('E-01')); await settle();
+  queue.stop(); queue.start(doc('E-01')); await settle();
+  finish(false); await settle();
+  expect(library.resetFailure).not.toHaveBeenCalled();
+  expect(changed).not.toHaveBeenCalled();
+});
