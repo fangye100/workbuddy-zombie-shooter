@@ -32,6 +32,9 @@ Tailscale。默认 Chrome profile/CDP 被他人占用时，不 kill 或删 profi
 
 使用可见实际场景，区分代码 input hook 与真实 UI 路径。Edit→Apply→Save→Reload 和
 Play→Stop/资源清理分别检查；截图及状态记录版本/范围，构建或仅出现 canvas 不够。
+所有有画面的测试从正式采样开始到结束都须显示可读的实时 FPS，截图保留读数。编辑器主画布的
+`#play-fps` 与 `window.__editor.fps()` 共用实际提交计数，首个数值出现后开始采样。独立渲染测试页
+使用其被测画布的实际帧数。纯逻辑回放记录实际模拟步数，测吞吐时使用 steps/s。
 画面匹配/证据纪律见[品质指南](art/visual-quality-playbook.md)，历史硬件范围见
 [P0 接入](32-P0-asset-intake-2026-10-05.md)。
 

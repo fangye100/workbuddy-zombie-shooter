@@ -921,6 +921,12 @@
    * uBlock Origin / AdGuard 注入 display:none !important，表现为「面板整片消失」。
    * ============================================================================ */
   #center { position: relative; } /* 绑定面板是它的绝对定位子层 */
+  #play-fps {
+    position: absolute; z-index: 27; left: 50%; bottom: max(4px, env(safe-area-inset-bottom));
+    transform: translateX(-50%); pointer-events: none; user-select: none; white-space: nowrap;
+    padding: 2px 6px; border-radius: 4px; background: #131927e8; color: #f3f6fb;
+    font: 600 12px/16px ui-monospace, monospace; font-variant-numeric: tabular-nums;
+  }
   #binding-dock {
     position: absolute;
     left: 0; right: 0; bottom: 0;
@@ -1350,6 +1356,7 @@
 <div class="split-handle" id="split-left" title="拖拽调整左侧面板宽度" data-page-node-id="BwyYiG8ZrAcq7N1LF0XRms"></div>
 <div id="center" data-page-node-id="tnfONArFpWjeHhBxYM6zyz">
   <canvas id="gpu" data-page-node-id="ivFEi1oS94rS9xuDyqOhkd"></canvas>
+  <span id="play-fps" aria-live="off">— FPS</span>
   <!-- 绑定面板（进绑定后盖住 3D 视图，内部 DOM 由 BindingPanel 全量构建） -->
   <div id="binding-dock" data-page-node-id="pDTPu4XOCe9JtvhJd81DtY"></div>
   <!-- 重定向工作台（MR-06：两入口汇入的统一会话 UI，内部 DOM 由 RetargetWorkbench 全量构建） -->
