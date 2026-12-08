@@ -20,6 +20,7 @@ ID 不依赖文档编号：项目有两份 `39-*` 和两份 `40-*` 文档。引�
 
 | 任务 | 优先读取 | 当前真源与职责 |
 |---|---|---|
+| 世界、城区与 WFC 地图制作 | [开发计划与验收](architecture/world-map-editor.md) | 可选地图工作区、通用单元接口、Blender 交接、W0–W8 与实际验证范围 |
 | 职责、依赖分析与重构 | [分层契约](architecture/layers.md)、[CodeGraph MCP](knowledge/codegraph.md) | `tools/architecture/layers.json` 与当前检出源码 |
 | 当前实现与原架构设计的区别 | [当前结构图谱](44-CodeGraph代码结构图谱.md#current-source-review-2026-10-09) | 已核实的源码职责、直接 GPU 路径及未启用/规划功能；旧测量保留历史属性 |
 | 主线整合与 schema v22 | [整合记录](architecture/main-integration-20261018.md) | 动画/导航历史版本号冲突桥接、数据保留、回归与历史夹具限制 |

@@ -4,6 +4,17 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "world-map-editor",
+      "path": "docs/architecture/world-map-editor.md",
+      "title": "城市探索与 WFC 地图编辑器开发及验收计划",
+      "role": "editor",
+      "authority": "guide",
+      "status": "current",
+      "topics": ["world", "map", "wfc", "editor", "blender", "navigation"],
+      "read": "W0–W8 交付条件、三层边界、通用可选地图制作与港区样例。实际支持范围见验收记录。",
+      "sourceRefs": ["project-rules", "architecture-policy", "scene-schema", "asset-metadata"]
+    },
+    {
       "id": "android-crowd90-independent-20261207",
       "path": "docs/evidence/android-crowd90-independent-20261207/report.md",
       "title": "TB321FU 千人移动战斗：90 FPS 独立开发与实测",
