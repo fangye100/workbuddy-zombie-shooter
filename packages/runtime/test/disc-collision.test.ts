@@ -29,6 +29,25 @@ describe('连续圆盘静态碰撞',()=>{
     expect(()=>w.move(0,0,NaN,0,.3,out)).toThrow();
     expect(()=>new DiscCollisionWorld({...bounds,maxX:-10},[])).toThrow();
   });
+  it('空地索引与逐个障碍检测一致，含边界、长距离扫掠和途中启用的障碍', () => {
+    const solids: DiscSolid[] = Array.from({ length: 36 }, (_, i) => ({
+      ...box, x: i % 6 * 3 - 8, z: Math.floor(i / 6) * 3 - 8, halfZ: 1,
+      shape: i % 2 ? 'box' : 'sphere', radius: .6, enabled: i % 4 !== 0,
+    }));
+    const indexed = new DiscCollisionWorld(bounds, solids, 1.5);
+    const linear = new DiscCollisionWorld(bounds, solids);
+    const actual = { x: 0, z: 0 }, expected = { ...actual };
+    for (const enabled of [false, true]) {
+      solids[0]!.enabled = enabled;
+      for (let x = -10; x <= 10; x += .5) for (let z = -10; z <= 10; z += .5) {
+        expect(indexed.canOccupy(x, z, .4)).toBe(linear.canOccupy(x, z, .4));
+        for (const [dx, dz] of [[.16, .32], [6, -4], [0, 0]] as const) {
+          expect(indexed.move(x, z, x+dx, z+dz, .4, actual)).toBe(linear.move(x, z, x+dx, z+dz, .4, expected));
+          expect(actual).toEqual(expected);
+        }
+      }
+    }
+  });
   it('沿远坐标墙面滑动并存回 Float32 时不会积累微穿透',()=>{
     const w=new DiscCollisionWorld({minX:0,minZ:-20,maxX:80,maxZ:20},[{...box,x:40,z:11,halfX:.25,halfZ:9}]),out={x:0,z:0};
     let x=Math.fround(40.59),z=12;

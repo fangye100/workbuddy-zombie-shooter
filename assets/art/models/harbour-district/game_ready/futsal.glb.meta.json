@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_districtfutsal",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "futsal.glb",
+    "provenance": "assets/art/models/harbour-district/harbour-landmarks.blend"
+  },
+  "sourceHash": "sha256:d2850772bceae3c47d397f23e366f44f26c15d63e99243ed555dd16b747b8b7c",
+  "updatedAt": "2026-12-08T07:17:50.787Z",
+  "mapUnit": {
+    "id": "futsal",
+    "name": "海风五人制球场",
+    "width": 3,
+    "height": 2,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "W",
+        "socket": "road"
+      },
+      {
+        "x": 2,
+        "z": 1,
+        "side": "E",
+        "socket": "road"
+      },
+      {
+        "x": 1,
+        "z": 0,
+        "side": "N",
+        "socket": "road"
+      },
+      {
+        "x": 1,
+        "z": 1,
+        "side": "S",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          -16.5,
+          2,
+          -18.5
+        ],
+        "halfExtents": [
+          13.5,
+          2,
+          1.5
+        ]
+      },
+      {
+        "center": [
+          16.5,
+          2,
+          -18.5
+        ],
+        "halfExtents": [
+          13.5,
+          2,
+          1.5
+        ]
+      },
+      {
+        "center": [
+          -16.5,
+          2,
+          18.5
+        ],
+        "halfExtents": [
+          13.5,
+          2,
+          1.5
+        ]
+      },
+      {
+        "center": [
+          16.5,
+          2,
+          18.5
+        ],
+        "halfExtents": [
+          13.5,
+          2,
+          1.5
+        ]
+      },
+      {
+        "center": [
+          -28.5,
+          2,
+          -15
+        ],
+        "halfExtents": [
+          1.5,
+          2,
+          2
+        ]
+      },
+      {
+        "center": [
+          -28.5,
+          2,
+          5
+        ],
+        "halfExtents": [
+          1.5,
+          2,
+          12
+        ]
+      },
+      {
+        "center": [
+          28.5,
+          2,
+          -5
+        ],
+        "halfExtents": [
+          1.5,
+          2,
+          12
+        ]
+      },
+      {
+        "center": [
+          28.5,
+          2,
+          15
+        ],
+        "halfExtents": [
+          1.5,
+          2,
+          2
+        ]
+      },
+      {
+        "center": [
+          -23,
+          1.25,
+          0
+        ],
+        "halfExtents": [
+          1,
+          1.25,
+          2
+        ]
+      },
+      {
+        "center": [
+          23,
+          1.25,
+          0
+        ],
+        "halfExtents": [
+          1,
+          1.25,
+          2
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ],
+    "manualByDefault": true
+  }
+}

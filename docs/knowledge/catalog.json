@@ -4,6 +4,17 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "harbour-desktop-20261208",
+      "path": "docs/evidence/harbour-desktop-20261208/README.md",
+      "title": "港湾开阔场地、桌面千人同屏与帧率验收",
+      "role": "validation",
+      "authority": "evidence",
+      "status": "historical",
+      "topics": ["world", "map", "wfc", "crowd", "performance", "visibility"],
+      "read": "广场、桥巷和球场的实际步行及遭遇，桌面两种镜头的逐角色可见像素与画布帧率。",
+      "sourceRefs": ["project-rules", "scene-schema"]
+    },
+    {
       "id": "world-map-editor",
       "path": "docs/architecture/world-map-editor.md",
       "title": "城市探索与 WFC 地图编辑器开发及验收计划",

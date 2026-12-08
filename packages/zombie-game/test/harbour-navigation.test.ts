@@ -6,7 +6,7 @@ import {
   type SceneDocument, type WorldMapCell, type WorldMapComponent,
 } from '@aether/scene';
 import { ZombieCrowdNavigation } from '../src/crowd-navigation';
-import { loadLevelRuntime } from '../src/loader';
+import { loadLevelRuntime, type ObstacleDesc } from '../src/loader';
 
 const scenes = import.meta.glob('../../../assets/scenes/act1/harbour-district.scene.json', { eager: true, import: 'default' });
 const source = Object.values(scenes)[0] as SceneDocument;
@@ -41,9 +41,22 @@ function checkDistrict(map: WorldMapComponent, originX: number, originZ: number,
       trace(center, point(x + dx, z + dz));
       edges.push([cell, index(x + dx, z + dz)]);
     }
-    // 诊所和码头均有两个相邻入口格。码头下半是水面。
-    const first = centers.values().next().value;
-    if (first) for (const other of centers.values()) if (first !== other) trace(first, other);
+    // 高楼巷可以绕中心建筑走，码头南半是水面。按实际可站立格心逐段扫掠。
+    const first = centers.keys().next().value;
+    if (first === undefined || centers.size === 1) continue;
+    const reached = new Set([first]);
+    for (const cell of reached) {
+      const x = cell % grid.width, z = Math.floor(cell / grid.width);
+      for (const [dx, dz] of Object.values(delta)) {
+        const nx = x + dx, nz = z + dz, next = index(nx, nz);
+        if (nx < p.x || nx >= p.x + shape.width || nz < p.z || nz >= p.z + shape.height || reached.has(next)) continue;
+        const to = point(nx, nz);
+        if (!nav.world.canOccupy(to.x, to.z, .45)) continue;
+        trace(point(x, z), to);
+        reached.add(next);
+      }
+    }
+    for (const cell of centers.keys()) if (!reached.has(cell)) fail(`单元内部入口不连通 ${p.id}`);
   }
   const links = new Map<string, Set<string>>();
   for (const id of owners.values()) links.set(id, new Set());
@@ -66,6 +79,59 @@ function checkDistrict(map: WorldMapComponent, originX: number, originZ: number,
     if (cell < 0 || nav.field.integration[cell] === UNREACHABLE) fail(`导航流场无法从入口抵达 (${x},${z})`);
   }
 }
+
+// 在实际装载的世界碰撞中检查整个矩形，包含半径 0.45 米的角色净空。
+// 场地边缘各预留 0.5 米，三个矩形允许角色中心自由横穿。
+function checkOpenGround(nav: ZombieCrowdNavigation, obstacles: ObstacleDesc[]) {
+  const spaces = [
+    { name: '广场', x: -60, z: 0, width: 33, depth: 33 },
+    { name: '篮球场', x: 60, z: -40, width: 26, depth: 33 },
+    { name: '五人制球场', x: 50, z: 40, width: 43, depth: 33 },
+  ];
+  for (const area of spaces) {
+    const blocked = obstacles.filter(o => o.enabled && (o.maxY === undefined || o.maxY > 0)
+      && Math.abs(o.x - area.x) < o.halfX + area.width / 2 + .45
+      && Math.abs(o.z - area.z) < o.halfZ + area.depth / 2 + .45);
+    expect(blocked.map(o => o.nodeId), area.name).toEqual([]);
+    // 0.8 米导航格覆盖到障碍边缘时整格封闭。再向内半米检查一米采样网格的流场。
+    for (let x = area.x - area.width / 2 + .5; x <= area.x + area.width / 2 - .5; x += 1) {
+      for (let z = area.z - area.depth / 2 + .5; z <= area.z + area.depth / 2 - .5; z += 1) {
+        const cell = nav.field.cellIndexAtWorld(x, z);
+        if (cell < 0 || nav.field.integration[cell] === UNREACHABLE) throw new Error(`${area.name} 无法抵达 (${x},${z})`);
+      }
+    }
+  }
+}
+
+// 与指南中的面积统计同口径。只计本区内可达的格心，排除隔海的工业区及区间空地。
+function reachableArea(field: ZombieCrowdNavigation['field'], map: WorldMapComponent, originX: number, originZ: number) {
+  const west = originX - map.cellSize / 2, north = originZ - map.cellSize / 2;
+  const east = west + map.grid.width * map.cellSize, south = north + map.grid.height * map.cellSize;
+  const point = { x: 0, z: 0 };
+  let cells = 0;
+  for (let i = 0; i < field.cellCount; i++) {
+    if (field.integration[i] === UNREACHABLE) continue;
+    field.cellCenter(i, point);
+    if (point.x >= west && point.x < east && point.z >= north && point.z < south) cells++;
+  }
+  return cells * field.cellSize ** 2;
+}
+
+it('首载布局可用原种子再生，广场、球场、桥和高楼巷都在保留的绕行路网上', () => {
+  const map = source.nodes.find(n => n.id === 'nd_harbour_district')!.components.find(c => c.kind === 'WorldMap')!;
+  const { grid } = map;
+  expect(solveWorldMap(grid)).toMatchObject({ ok: true, placements: grid.placements });
+  for (const id of ['plaza', 'basketball', 'futsal', 'bridge', 'towers']) {
+    const matches = grid.placements.filter(p => p.unitId === id);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]!.locked).toBe(true);
+    const unit = grid.units.find(u => u.id === id)!;
+    const shape = rotateWorldMapUnit(unit, matches[0]!.rotation);
+    expect(shape.ports.length).toBe(id === 'bridge' ? 2 : 4);
+    expect(shape.ports.some(port => grid.constraints!.targets!.some(t =>
+      t.x === matches[0]!.x + port.x && t.z === matches[0]!.z + port.z))).toBe(true);
+  }
+});
 
 it('港湾两区 100 个种子经实际关卡加载、碰撞扫掠和导航烘焙，出生净空且关键点有绕路', () => {
   const layouts = new Map<string, Set<string>>();
@@ -94,8 +160,23 @@ it('港湾两区 100 个种子经实际关卡加载、碰撞扫掠和导航烘�
     if (!loaded.desc) throw new Error(JSON.stringify(loaded.diagnostics));
     const { nav, obstacles, playerStart, spawns } = loaded.desc;
     const game = new ZombieCrowdNavigation(nav!, obstacles, 8, playerStart.x, playerStart.z);
+    const harbour = districts.find(d => d.node.id === 'nd_harbour_district')!;
+    const [x, , z] = harbour.node.transform.position;
+    expect(reachableArea(game.field, harbour.map, x, z), `种子 ${seed} 的港湾可达面积`).toBeGreaterThan(14_000);
     for (const p of [playerStart, ...spawns]) expect(game.world.canOccupy(p.x, p.z, .45), p.nodeId).toBe(true);
-    for (const { node, map } of districts) checkDistrict(map, node.transform.position[0], node.transform.position[2], game);
+    for (const { node, map } of districts) {
+      checkDistrict(map, node.transform.position[0], node.transform.position[2], game);
+      if (node.id === 'nd_harbour_district') checkOpenGround(game, obstacles);
+      const plan = loaded.desc.expedition!;
+      for (const site of [...plan.objectives, ...plan.exits, ...plan.crossings]) {
+        if (site.district !== node.id) continue;
+        const [x, , z] = site.position;
+        const cell = game.field.cellIndexAtWorld(x, z);
+        expect(game.world.canOccupy(x, z, .45), site.name).toBe(true);
+        expect(cell, site.name).toBeGreaterThanOrEqual(0);
+        expect(game.field.integration[cell], site.name).not.toBe(UNREACHABLE);
+      }
+    }
   }
   for (const hashes of layouts.values()) expect(hashes.size).toBe(100);
 }, 120_000);

@@ -43,7 +43,7 @@ export class ZombieCrowdNavigation {
     if (![nav.minX,nav.minZ,nav.maxX,nav.maxZ,nav.cellSize].every(Number.isFinite) || nav.cellSize <= 0
       || width < 1 || height < 1 || width * height > 262144) throw new RangeError('导航范围或网格容量非法');
     this.field = new FlowField({ width, height, cellSize: nav.cellSize, originX: nav.minX, originZ: nav.minZ });
-    this.world = new DiscCollisionWorld(nav, obstacles);
+    this.world = new DiscCollisionWorld(nav, obstacles, nav.cellSize * 2);
     const f = this.field, cs = f.cellSize;
     for (const o of obstacles) {
       if (!o.enabled) continue;

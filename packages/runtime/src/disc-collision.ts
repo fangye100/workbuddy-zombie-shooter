@@ -27,18 +27,52 @@ export class DiscCollisionWorld {
   private normalX = 0;
   private normalZ = 0;
   private hitGap = EPS * .1;
+  private readonly occupancy?: { cells: Uint8Array; width: number; height: number; size: number };
 
-  constructor(readonly bounds: Readonly<DiscBounds>, private readonly solids: readonly DiscSolid[]) {
+  /** staticCellSize 仅适用于位置和外形固定的障碍。enabled 可随时切换。 */
+  constructor(readonly bounds: Readonly<DiscBounds>, private readonly solids: readonly DiscSolid[], staticCellSize?: number) {
     if (![bounds.minX,bounds.minZ,bounds.maxX,bounds.maxZ].every(Number.isFinite)
       || bounds.maxX<=bounds.minX || bounds.maxZ<=bounds.minZ) throw new RangeError('Invalid collision bounds');
     for (const s of solids) if (![s.x,s.z,s.halfX,s.halfZ,s.radius].every(Number.isFinite)
       || s.halfX<0 || s.halfZ<0 || s.radius<0) throw new RangeError('Invalid collision solid');
+    if (staticCellSize !== undefined && solids.length >= 32 && Number.isFinite(staticCellSize) && staticCellSize > 0) {
+      const spanX = bounds.maxX - bounds.minX, spanZ = bounds.maxZ - bounds.minZ;
+      const size = Math.max(staticCellSize, spanX / 256, spanZ / 256);
+      const width = Math.ceil(spanX / size), height = Math.ceil(spanZ / size);
+      const cells = new Uint8Array(width * height);
+      for (const solid of solids) {
+        const rx = solid.shape === 'box' ? solid.halfX : solid.radius;
+        const rz = solid.shape === 'box' ? solid.halfZ : solid.radius;
+        const x0 = Math.max(0, Math.floor((solid.x - rx - bounds.minX) / size));
+        const x1 = Math.min(width - 1, Math.floor((solid.x + rx - bounds.minX) / size));
+        const z0 = Math.max(0, Math.floor((solid.z - rz - bounds.minZ) / size));
+        const z1 = Math.min(height - 1, Math.floor((solid.z + rz - bounds.minZ) / size));
+        if (x0 > x1) continue;
+        for (let z = z0; z <= z1; z++) cells.fill(1, z * width + x0, z * width + x1 + 1);
+      }
+      this.occupancy = { cells, width, height, size };
+    }
+  }
+
+  /** 只有整个扫掠包围盒落在已知空格时才能跳过精确检测。 */
+  private knownEmpty(left: number, right: number, front: number, back: number): boolean {
+    const grid = this.occupancy;
+    if (!grid) return false;
+    const x0 = Math.floor((left - this.bounds.minX) / grid.size), x1 = Math.floor((right - this.bounds.minX) / grid.size);
+    const z0 = Math.floor((front - this.bounds.minZ) / grid.size), z1 = Math.floor((back - this.bounds.minZ) / grid.size);
+    if (x0 < 0 || z0 < 0 || x1 >= grid.width || z1 >= grid.height || (x1-x0+1)*(z1-z0+1) > 16) return false;
+    for (let z = z0; z <= z1; z++) {
+      const row = z * grid.width;
+      for (let x = x0; x <= x1; x++) if (grid.cells[row + x]) return false;
+    }
+    return true;
   }
 
   canOccupy(x: number, z: number, radius: number): boolean {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius<0) return false;
     const b=this.bounds;
     if (x<b.minX+radius-EPS || x>b.maxX-radius+EPS || z<b.minZ+radius-EPS || z>b.maxZ-radius+EPS) return false;
+    if (this.knownEmpty(x-radius-EPS, x+radius+EPS, z-radius-EPS, z+radius+EPS)) return true;
     for (const s of this.solids) {
       if (!s.enabled) continue;
       if (s.shape==='box') {
@@ -61,7 +95,7 @@ export class DiscCollisionWorld {
     const dx0=toX-x,dz0=toZ-z;
     if (left>b.minX && right<b.maxX && front>b.minZ && back<b.maxZ) {
       let clear=true;
-      for(const s of this.solids){
+      if (!this.knownEmpty(left, right, front, back)) for(const s of this.solids){
         if(!s.enabled)continue;
         const hx=s.shape==='box'?s.halfX:s.radius,hz=s.shape==='box'?s.halfZ:s.radius;
         if(left<=s.x+hx && right>=s.x-hx && front<=s.z+hz && back>=s.z-hz){clear=false;break;}

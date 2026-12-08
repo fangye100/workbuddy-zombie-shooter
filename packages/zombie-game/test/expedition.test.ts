@@ -53,6 +53,63 @@ function readyToLeave(): RuntimeSession {
 }
 
 describe('港湾城区行动', () => {
+  it('广场起步安全，巷口补给可领取，两座球场分波投放并在清理后计入自由撤离', () => {
+    const rt = session();
+    rt.startExpedition('free', 'open-spaces');
+    rt.step();
+    expect(rt.countNpc()).toBe(0);
+    const objective = (name: string) => rt.expedition!.plan.objectives.find(o => o.id === 'nd_harbour_mission_' + name)!;
+    const scrap = rt.progress!.scrap;
+    at(rt, objective('alley').position);
+    expect(rt.interact()).toBe(true);
+    expect(rt.progress!.scrap).toBe(scrap + rt.progress!.rules.eventScrap);
+    for (const [id, first, second] of [['basketball', 12, 16], ['futsal', 24, 32]] as const) {
+      const room = objective(id);
+      at(rt, room.position);
+      expect(rt.countNpc()).toBe(first);
+      clearEncounter(rt);
+      expect(rt.clearedRooms()).not.toContain(room.id);
+      for (let step = 0; step < 180 && !rt.countNpc(); step++) rt.step();
+      expect(rt.countNpc()).toBe(second);
+      clearEncounter(rt);
+      expect(rt.clearedRooms()).toContain(room.id);
+    }
+    expect(rt.diagnostics().filter(d => d.code === 'W_SPAWN_CAPACITY' || d.code === 'W_SPAWN_NAVIGATION')).toEqual([]);
+    at(rt, rt.expedition!.plan.exits[0]!.position);
+    expect(rt.interact()).toBe(true);
+    expect(rt.outcome).toBe('floor-clear');
+  });
+
+  it('球场四向入场均能触发，两场并行不超容量，后续出生点被占用时腾空后整波重试', () => {
+    const entries: [Vec3, Vec3][] = [
+      [[45, 0, -50], [25, 0, 30]], [[75, 0, -30], [75, 0, 50]],
+      [[70, 0, -57], [50, 0, 23]], [[50, 0, -23], [50, 0, 57]],
+    ];
+    for (const [basketball, futsal] of entries) {
+      const rt = session();
+      rt.startExpedition('free', 'entries');
+      at(rt, basketball);
+      expect(rt.countNpc()).toBe(12);
+      at(rt, futsal);
+      expect(rt.countNpc()).toBe(36);
+      clearEncounter(rt);
+      // 篮球场第二波北侧编队首个位置。
+      at(rt, [50.25, 0, -53.25]);
+      for (let step = 0; step < 130; step++) rt.step();
+      expect(rt.countNpc()).toBe(32);
+      expect(rt.diagnostics().some(d => d.code === 'W_SPAWN_NAVIGATION')).toBe(true);
+      at(rt, [-60, 0, 0]);
+      for (let step = 0; step < 130 && rt.countNpc() < 48; step++) rt.step();
+      expect(rt.countNpc()).toBe(48);
+      for (const id of ['warehouse', 'relay']) {
+        const room = rt.expedition!.plan.objectives.find(o => o.id === 'nd_harbour_mission_' + id)!;
+        at(rt, room.position);
+      }
+      expect(rt.countNpc()).toBe(52);
+      expect(rt.diagnostics().some(d => d.code === 'W_SPAWN_CAPACITY')).toBe(false);
+    }
+  }, 30_000);
+
   it('普通关卡沿用原流程，城区行动断链时在装载阶段拒绝', () => {
     const floors = import.meta.glob('/assets/scenes/act1/floor-1.scene.json', { eager: true, import: 'default' });
     const original = session(Object.values(floors)[0] as SceneDocument);
