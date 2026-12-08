@@ -73,6 +73,26 @@ describe('预测避让与群体接触',()=>{
       expect(Array.from(out.slice(0,count))).toEqual(expected);
     }
   });
+  it('最近邻跨整行和两端取点，过滤后满额等距按 ID 替换，边缘桶不重复', () => {
+    const hash = new SpatialHash(0, 0, 5, 5, 1, 7);
+    const x = Float32Array.of(1, 0, 2, 1, 1, -1, 4);
+    const z = Float32Array.of(2, 2, 2, 1, 3, 2, 4);
+    const ids = Int32Array.of(0, 5, 4, 3, 2, 1, 6);
+    const out = new Int32Array(3), distances = new Float64Array(3);
+    hash.build(x, z, x.length);
+    const visited = new Set<number>();
+    const count = hash.queryNearest(1, 2, 2, 3, out, distances, x, z, ids, j => {
+      expect(visited.has(j)).toBe(false);
+      visited.add(j);
+      return j !== 0;
+    });
+    expect(count).toBe(3);
+    expect([...out]).toEqual([4, 3, 2]);
+    expect([...distances]).toEqual([1, 1, 1]);
+    expect(hash.queryNearest(-1, 2, 1, 1, out, distances, x, z, ids, j => j !== 5)).toBe(1);
+    expect(out[0]).toBe(1);
+    expect(distances[0]).toBe(1);
+  });
   it('接触候选按桶序返回，包含混合桶中严格大于阈值的下标',()=>{
     const hash=new SpatialHash(0,0,4,1,1,6),out=new Int32Array(6);
     hash.build(Float32Array.of(.25,1.25,.25,3.25,.25,3.25),new Float32Array(6),6);

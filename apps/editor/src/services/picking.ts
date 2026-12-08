@@ -9,6 +9,8 @@ import * as m4 from '@aether/core';
 import type { LabRenderer } from '../renderer';
 import { pointInAabb } from '../renderer';
 
+export type ProjectionRect = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>;
+
 export class PickingService {
   constructor(private readonly host: LabRenderer) {}
 
@@ -37,12 +39,11 @@ export class PickingService {
   }
 
   /** 世界坐标 → 屏幕像素（clientX/clientY 同一坐标系）。behind=true 表示在相机背后（投影翻转，不可用于命中） */
-  worldToScreen(p: readonly [number, number, number]): { x: number; y: number; behind: boolean } {
+  worldToScreen(p: readonly [number, number, number], rect: ProjectionRect = this.host.canvasRect()): { x: number; y: number; behind: boolean } {
     const m = this.host.core.viewProj;
     const cx = m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!;
     const cy = m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!;
     const cw = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
-    const rect = this.host.canvasRect();
     if (Math.abs(cw) < 1e-9) return { x: rect.left, y: rect.top, behind: true };
     const ndcX = cx / cw;
     const ndcY = cy / cw;

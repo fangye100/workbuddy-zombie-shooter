@@ -121,6 +121,7 @@ import {
 } from './services/binding/retarget-workbench';
 import { FREE_CAM_SPEED_MPS, stepFreeCamera } from './services/free-camera';
 import { PlayObservationNavigation,orbitViewCamera,panViewCamera,zoomViewCamera } from './services/play-observation-navigation';
+import { PlaySidebarLayout } from './services/play-sidebar-layout';
 import { ViewNavigationControl } from './services/view-navigation-control';
 import type { ViewCameraState } from './services/play-camera';
 
@@ -183,9 +184,6 @@ async function boot(): Promise<void> {
     return;
   }
 
-  const renderCanvas = canvas;
-  const dpr = (): number => renderPixelRatio(renderCanvas.clientWidth, renderCanvas.clientHeight, window.devicePixelRatio, nativeResolution);
-
   // 多语言：index.html 里写死的静态文案（顶栏按钮 / dock 标题 / 占位符）在面板
   // 构建前先翻一遍；面板与菜单文案在各自代码里走 t()。
   applyStaticI18n(document.body);
@@ -219,10 +217,12 @@ async function boot(): Promise<void> {
     return;
   }
 
+  const inspectorRoot = document.getElementById('inspector')!;
+  const sidebars = new PlaySidebarLayout(document.getElementById('panel')!, inspectorRoot);
   const inspPanes = {
-    inspector: document.querySelector<HTMLElement>('#inspector .insp-pane[data-pane="inspector"]')!,
-    scene: document.querySelector<HTMLElement>('#inspector .insp-pane[data-pane="scene"]')!,
-    render: document.querySelector<HTMLElement>('#inspector .insp-pane[data-pane="render"]')!,
+    inspector: inspectorRoot.querySelector<HTMLElement>('.insp-pane[data-pane="inspector"]')!,
+    scene: inspectorRoot.querySelector<HTMLElement>('.insp-pane[data-pane="scene"]')!,
+    render: inspectorRoot.querySelector<HTMLElement>('.insp-pane[data-pane="render"]')!,
   };
   const panel = new Panel(groups, inspPanes, renderer);
   // 材质 API 要按 id 回查共享材质（params.materials），先把引用挂上
@@ -290,6 +290,7 @@ async function boot(): Promise<void> {
   /** 上次已提示过的会话终态（'running' 之外只提示一次；Stop 复位） */
   let lastOutcomeShown: string = 'running';
   const gameAudio = new GameAudio();
+  let gameHud: GameHud;
   let observationNavigation:PlayObservationNavigation|null=null;
   let viewNavigationControl:ViewNavigationControl|null=null;
   const runtimeDecals=new RuntimeDecals(renderer);
@@ -337,6 +338,8 @@ async function boot(): Promise<void> {
       return [n.world.position[0], n.world.position[1], n.world.position[2]] as [number, number, number];
     },
     onStateChange: () => {
+      if (!playCtl.isPlaying) gameHud?.update(null, false);
+      syncPlaySidebars();
       gameAudio.update(playCtl.session,camera.yaw);
       syncPlayButtons();
       refreshSpawnPanel(); // 面板里的实体区与「重跑」可用性都随播放状态变
@@ -345,6 +348,11 @@ async function boot(): Promise<void> {
       viewNavigationControl?.sync();
     },
   });
+
+  function syncPlaySidebars(): void {
+    const pureGameView = document.body.classList.contains('game-view');
+    sidebars.sync(playCtl.isPlaying, pureGameView || (!playCtl.isPaused && !playCtl.observing));
+  }
 
   const gatePanel = new GatePanel(playCtl,id=>renderer.getDocument()?.nodes.find(n=>n.id===id)?.name??id);
 
@@ -510,15 +518,15 @@ async function boot(): Promise<void> {
 
   /** 右侧 Inspector Tab 切换：选中场景物体→检视，选中资产→资产 */
   const switchInspectorTab = (tab: 'inspector' | 'scene' | 'render' | 'asset'): void => {
-    for (const t of document.querySelectorAll<HTMLElement>('#inspector .insp-tab')) {
+    for (const t of inspectorRoot.querySelectorAll<HTMLElement>('.insp-tab')) {
       t.classList.toggle('active', t.dataset.tab === tab);
     }
-    for (const p of document.querySelectorAll<HTMLElement>('#inspector .insp-pane')) {
+    for (const p of inspectorRoot.querySelectorAll<HTMLElement>('.insp-pane')) {
       p.classList.toggle('active', p.dataset.pane === tab);
     }
   };
   // 标签页本身可点击切换：让「场景/光照」「渲染」页可达（默认只随选中物体/资产自动切）。
-  for (const t of document.querySelectorAll<HTMLButtonElement>('#inspector .insp-tab')) {
+  for (const t of inspectorRoot.querySelectorAll<HTMLButtonElement>('.insp-tab')) {
     t.addEventListener('click', () => {
       const tab = t.dataset.tab;
       if (tab === 'inspector' || tab === 'scene' || tab === 'render' || tab === 'asset') {
@@ -1351,12 +1359,13 @@ async function boot(): Promise<void> {
   // 「面板显示 8、场景里其实还是 3」这种只有刷新才复现的错位。
   // =====================================================================
   const spawnHost = document.getElementById('spawn-host');
+  const spawnGroup = document.getElementById('spawn-group');
   let spawnStore: SpawnEditStore | null = null;
   let authorProjectionBusy = false;
   let authorMaterialBaseline = materialSnapshot(renderer);
   let authorLightBaseline = lightSnapshot(panel.params);
   const authorHost = document.createElement('div');
-  document.querySelector('.insp-pane[data-pane="scene"]')!.prepend(authorHost);
+  inspPanes.scene.prepend(authorHost);
   const editorTools = document.getElementById('editor-tools')!;
   const motionHost = document.createElement('div'); motionHost.id = 'runtime-motion-panel'; editorTools.append(motionHost);
   const runtimeMotionPanel = new RuntimeMotionPanel(motionHost, sceneMotions, () => actorLib.diagnostics);
@@ -1646,6 +1655,7 @@ async function boot(): Promise<void> {
   // 待 spawn-edit 支持通用组件编辑后放开。
   // =====================================================================
   const scriptHost = document.getElementById('script-host');
+  const scriptGroup = document.getElementById('script-group');
   const scriptPanel =
     scriptHost === null
       ? null
@@ -1674,9 +1684,8 @@ async function boot(): Promise<void> {
   function refreshScriptPanel(): void {
     if (scriptPanel === null) return;
     const scripts = selectedScripts();
-    const group = document.getElementById('script-group');
     // 没挂脚本就整组隐藏：检视页不该出现一个永远空白的「脚本」分组
-    if (group !== null) group.hidden = scripts.length === 0;
+    if (scriptGroup !== null) scriptGroup.hidden = scripts.length === 0;
     scriptPanel.render(scripts);
   }
 
@@ -1825,11 +1834,8 @@ async function boot(): Promise<void> {
     if (playAuthorParams) { Object.assign(panel.params, playAuthorParams); playAuthorParams = null; }
     if (clearRun) runTransfer.restart();
     if (spawnStore) { applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); }
-    // Invalidate pending actor requests before releasing the Play GPU resources.
     actorPreloader.stop();
-    // 瞬时装配失败（网络抖动等）在会话边界解禁：下一轮 Play 允许重试
-    //（成功装配的缓存不动，见 ActorLibrary.resetFailures）
-    actorLib.resetFailures();
+    actorLib.endPlay();
     if (src !== null) focusNode(src);
     hudDirty = true;
   }
@@ -1854,7 +1860,6 @@ async function boot(): Promise<void> {
     // 分组显隐（2026-09-23 布局改造）：刷怪点不再是顶级 tab，而是检视页条件分组。
     // 编辑态 = 用户显式选中了刷怪点功能体（层级 ✦ 行 / 分组内列表）；运行态 = Play 中
     // 选中了僵尸实体。场景里有没有刷怪点只决定层级面板显不显 ✦ 行，不决定本分组。
-    const spawnGroup = document.getElementById('spawn-group');
     if (spawnGroup !== null) spawnGroup.hidden = !(spawnSelActive || ent !== null);
     // 功能体喂层级面板（通用模式：场景装载/编辑后同步 ✦ 行）
     panel.setFunctionalNodes(
@@ -1980,7 +1985,7 @@ async function boot(): Promise<void> {
         return { id: e.id, generation: e.generation, sourceNodeId: e.sourceNodeId, characterId: e.characterId };
       },
       /** 面板可见文本（验证 DOM 真的渲染出来了，而不只是内存状态对） */
-      panelText: () => document.getElementById('spawn-host')?.innerText ?? '',
+      panelText: () => spawnHost?.innerText ?? '',
     };
 
     // §8-5「在画面中对应到它」要用到的**原语**（不是验证逻辑本身）：
@@ -4033,14 +4038,21 @@ async function boot(): Promise<void> {
   }
 
   // ---- 尺寸 ----
-  const resize = (): void => {
+  let canvasPixelRatio = 1;
+  const combatViewport = { left: 0, top: 0, width: 0, height: 0 };
+  const resize = (bounds?: DOMRectReadOnly): void => {
+    combatViewport.width = bounds?.width ?? canvas.clientWidth;
+    combatViewport.height = bounds?.height ?? canvas.clientHeight;
+    const width = Math.round(combatViewport.width), height = Math.round(combatViewport.height);
+    canvasPixelRatio = renderPixelRatio(width, height, window.devicePixelRatio, nativeResolution);
     renderer.resize(
-      Math.max(1, Math.round(canvas.clientWidth * dpr())),
-      Math.max(1, Math.round(canvas.clientHeight * dpr())),
+      Math.max(1, Math.round(width * canvasPixelRatio)),
+      Math.max(1, Math.round(height * canvasPixelRatio)),
     );
     hudDirty = true;
   };
-  new ResizeObserver(resize).observe(canvas);
+  const canvasSizeObserver = new ResizeObserver(([entry]) => resize(entry!.contentRect));
+  canvasSizeObserver.observe(canvas, { box: 'device-pixel-content-box' });
   resize();
 
   // ---- HUD ----
@@ -4060,7 +4072,7 @@ async function boot(): Promise<void> {
     playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,freeCam:()=>freeCamOn,setFreeCam,
     setObservation:on=>observationNavigation!.toggle(on),
   });
-  const gameHud = new GameHud({
+  gameHud = new GameHud({
     weaponModels:()=>weaponModels.view(),
     audioControl: gameAudio.control,
     settlement: runSettlement.root,
@@ -4096,7 +4108,7 @@ async function boot(): Promise<void> {
         return 'navigating';
       } catch (e) { editorMenu.message(`下一层读取失败：${String(e)}`); return 'blocked'; }
     },
-  }, p => renderer.worldToScreen(p));
+  }, (p, viewport) => renderer.worldToScreen(p, viewport));
   const updateHud = (fps: number): void => {
     const p = panel.params;
     const s = renderer.stats;
@@ -4201,9 +4213,6 @@ async function boot(): Promise<void> {
     }
 
     hud.innerHTML = rows.join('<br>');
-    runtimeMotionPanel.render(playCtl.isPlaying);
-    bodyIkPanel.render(playCtl.isPlaying);
-    void holdSlotSession.hydrate();holdSlotPanel.render();
   };
 
   // ---- 主循环 ----
@@ -4213,10 +4222,16 @@ async function boot(): Promise<void> {
   if (import.meta.hot !== undefined) {
     import.meta.hot.dispose(() => {
       disposed = true;
+      gameHud.update(null, false);
+      sidebars.sync(false, false);
+      canvasSizeObserver.disconnect();
       decalWorkbench.destroy();
       worldMapWorkspace.destroy();
       particleWorkspace.destroy();
       actorPreloader.stop();
+      actorLib.clear();
+      sceneMotions.stop();
+      sharedMotionLibrary.clear();
       animationDebugPanel.dispose();
       vfxPanel.stop();vfxGraphPanel.stop();fracturePanel.stop();
       gatePanel.dispose();
@@ -4292,7 +4307,13 @@ async function boot(): Promise<void> {
       frames = 0;
       hudTimer = 0;
       hudDirty = false;
-      updateHud(fps);
+      void holdSlotSession.hydrate();
+      if (!document.body.classList.contains('game-view')) {
+        if (!hud.hidden) updateHud(fps);
+        runtimeMotionPanel.render(playCtl.isPlaying);
+        bodyIkPanel.render(playCtl.isPlaying);
+        holdSlotPanel.render();
+      }
     }
 
     if (panel.params.autoOrbit && !playCtl.isPlaying) {
@@ -4409,6 +4430,7 @@ async function boot(): Promise<void> {
       lastWorkspaceUiTime = elapsed;
       const credited = runSettlement.update(playCtl.session.runtime);
       gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing);
+      syncPlaySidebars();
       // Play 使用快照且锁定作者编辑。保留显式刷新，避免每 100 ms 比对整张城区文档。
       if (!playCtl.isPlaying) editorMenu.refresh();
     }
@@ -4442,8 +4464,8 @@ async function boot(): Promise<void> {
 
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
-    renderer.render(panel.params, camera, elapsed, dpr(), far, surfaces.length > 0);
-    gameHud.updateFeedback(playCtl.session.runtime);
+    renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0);
+    gameHud.updateFeedback(playCtl.session.runtime, combatViewport);
     if (stepAfterDraw) {
       // 叠层使用刚提交的相机、武器可见性与 VFX 状态。声音仍在开火所在回调消费。
       playCtl.update(dt);
@@ -4451,7 +4473,7 @@ async function boot(): Promise<void> {
     }
     animationDebugPanel.update(now);
     editorAgentConnection?.afterFrame(canvas!);
-    panel.tickAnimation();
+    if (!sidebars.suspended) panel.tickAnimation();
     assetPreview?.tick(dt, elapsed, panel.params);
     decalWorkbench.tick();
     particleWorkspace.frame(dt);

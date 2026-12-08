@@ -125,7 +125,7 @@ export class GameAudio {
   }
   update(session:PlaySession,yaw:number):void {
     const r=session.runtime,config=r?.desc.runRules?.audio;
-    this.control.hidden=!config;
+    if (this.control.hidden !== !config) this.control.hidden = !config;
     if(!r || !config){if(this.context)this.release();this.ui();return;}
     if(this.run!==r.runId)this.attach(session,config);
     this.yaw=yaw;const p=r.player();if(p)this.listener=[p.x,0,p.z];
@@ -152,7 +152,8 @@ export class GameAudio {
     const title=g(label),mute=g(this.muted?'开启声音':'关闭声音'),message=this.failures.join('\n');
     if(this.title.textContent!==title)this.title.textContent=title;
     if(this.muteButton.textContent!==mute)this.muteButton.textContent=mute;
-    this.volume.setAttribute('aria-label',g('音量'));
+    const volumeLabel = g('音量');
+    if (this.volume.ariaLabel !== volumeLabel) this.volume.ariaLabel = volumeLabel;
     if(this.message.textContent!==message)this.message.textContent=message;
   }
   snapshot(){return {state:this.context?.state??'closed',runId:this.run,pending:this.pending,buffers:this.buffers.size,decodedBytes:this.bytes,voices:this.voices.size,loops:this.loops.size,peakVoices:this.peakVoices,played:{...this.played},skipped:this.skipped,muted:this.muted,gain:this.userGain,errors:[...this.failures]};}

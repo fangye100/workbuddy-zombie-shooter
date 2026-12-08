@@ -87,7 +87,17 @@ export class VfxGraphPanel {
  private async save(){if(!this.model)throw new Error('先打开图');if(this.parameterDraft)throw new Error('请先应用节点参数');this.status.textContent=await this.model.save();}
  private authors(){const previous=this.author.value;this.author.replaceChildren();if(this.model)for(const n of this.port.document()?.nodes??[])if(n.components.some(c=>c.kind==='VfxEmitter' && c.resource.guid===this.model!.value.id && c.effectKey===this.output.value))this.author.add(new Option(n.name+' · '+n.id,n.id));if([...this.author.options].some(o=>o.value===previous))this.author.value=previous;}
  private async startPreview(){if(this.parameterDraft)throw new Error('请先应用节点参数');if(!this.model)throw new Error('先打开图');this.preview.stop();const result=this.model.compilation;if(!result.asset)throw new Error('图不可播放，保留草稿：'+result.diagnostics.join('；'));const doc=this.port.document();if(!doc)throw new Error('场景未加载');await this.preview.start(result.asset,{path:this.model.path,guid:this.model.value.id},doc,this.author.value,this.output.value,this.paused.checked);}
- frame(dt:number){this.form.disabled=this.port.locked();this.preview.update(dt,this.port.locked());const doc=this.port.document();if(doc?.id!==this.scene){this.scene=doc?.id??'';this.preview.stop();this.authors();}this.clock+=dt;if(this.clock>.2){this.clock=0;const p=this.preview.snapshot();this.stats.textContent=JSON.stringify({dirty:this.model?.dirty??false,preview:p.gpu,pool:p.pool,emitters:p.emitters,tick:p.tick,ready:p.ready,diagnostic:p.diagnostic},null,1);}}
+ frame(dt:number){
+  const locked=this.port.locked();
+  if(this.form.disabled!==locked)this.form.disabled=locked;
+  this.preview.update(dt,locked);
+  const scene=this.port.document()?.id??'';
+  if(scene!==this.scene){this.scene=scene;this.preview.stop();this.authors();}
+  this.clock+=dt;if(this.clock>.2){this.clock=0;const p=this.preview.snapshot();
+   const text=JSON.stringify({dirty:this.model?.dirty??false,preview:p.gpu,pool:p.pool,emitters:p.emitters,tick:p.tick,ready:p.ready,diagnostic:p.diagnostic},null,1);
+   if(this.stats.textContent!==text)this.stats.textContent=text;
+  }
+ }
  get hasDraft(){return this.parameterDraft || (this.model?.dirty??false);}
  stop(){this.generation++;this.preview.stop();}
  snapshot(){return {path:this.model?.path??null,sourceVersion:this.model?.sourceVersion??null,source:this.model?structuredClone(this.model.value):null,dirty:this.hasDraft,compilation:this.model?.compilation??null,preview:this.preview.snapshot()};}

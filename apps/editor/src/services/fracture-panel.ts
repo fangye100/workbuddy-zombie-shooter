@@ -180,9 +180,13 @@ export class FracturePanel {
   frame(dt:number){const doc=this.port.document(),key=this.port.scenePath();if(key!==this.sceneKey){this.stop();this.sceneKey=key;this.selected='';this.nodesKey='';}
     const nodesKey=JSON.stringify(doc?.nodes.map(n=>[n.id,n.name]));if(nodesKey!==this.nodesKey){this.nodesKey=nodesKey;this.node.replaceChildren(...(doc?.nodes??[]).map(n=>new Option(n.name+' · '+n.id,n.id)));if(!doc?.nodes.some(n=>n.id===this.selected)){this.selected=doc?.nodes[0]?.id??'';this.fields();}}
     const selected=this.port.selected();if(selected && selected!==this.lastExternal && selected!==this.selected)this.select(selected);this.lastExternal=selected;
-    const locked=this.port.locked();if(locked&&!this.lastLocked)this.stop();this.lastLocked=locked;this.form.disabled=locked;this.preview.update(dt);
-    this.bakeButton.disabled=locked||this.bakingMobile||!this.preview.canBakeMobile;
-    const p=this.preview.snapshot();this.stats.textContent=`${p.ready?'预览已就绪':'预览已停止'} · ${p.paused?'暂停':'播放'} · tick ${p.tick}\n活动碎块 ${p.active}${p.diagnostic?'\n'+p.diagnostic:''}`;
+    const locked=this.port.locked();if(locked&&!this.lastLocked)this.stop();this.lastLocked=locked;
+    if(this.form.disabled!==locked)this.form.disabled=locked;
+    this.preview.update(dt);
+    const bakeDisabled=locked||this.bakingMobile||!this.preview.canBakeMobile;
+    if(this.bakeButton.disabled!==bakeDisabled)this.bakeButton.disabled=bakeDisabled;
+    const p=this.preview.snapshot();const text=`${p.ready?'预览已就绪':'预览已停止'} · ${p.paused?'暂停':'播放'} · tick ${p.tick}\n活动碎块 ${p.active}${p.diagnostic?'\n'+p.diagnostic:''}`;
+    if(this.stats.textContent!==text)this.stats.textContent=text;
   }
   stop(){this.openId++;this.resourceLoading=false;this.applyingNode=0;this.applyingAsset=0;this.contextRevision++;this.preview.stop();}
   openAsset(path:string){this.root.open=true;void this.run(()=>this.open(path));this.root.scrollIntoView({block:'nearest'});}

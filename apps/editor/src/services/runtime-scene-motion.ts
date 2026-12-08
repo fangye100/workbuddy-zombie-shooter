@@ -115,6 +115,7 @@ export class RuntimeSceneMotion {
       void (async () => {
         try {
           const meta = await this.library.assetMeta(path);
+          if (generation !== this.generation) return;
           const binding = mesh.sharedMotion ?? meta?.sharedMotion;
           if (!binding) { if (generation === this.generation) this.nodeStatus.set(node.id, 'unconfigured'); return; }
           const result = await this.library.resolve(skeleton, binding, meta);
@@ -137,6 +138,7 @@ export class RuntimeSceneMotion {
     this.changed();
   }
   stop(): void {
+    this.library.cancelPending();
     this.generation++; for (const restore of this.restore) restore();
     this.restore = []; this.entries.clear(); this.pending = 0; this.runId = null; this.lastPlayer = null; this.playerSpeed = 0;
     this.playerDirection = null;
