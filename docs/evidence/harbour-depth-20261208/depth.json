@@ -1055,6 +1055,79 @@
       "pending": 0,
       "focused": true,
       "error": null
+    },
+    "survival-skyline": {
+      "name": "survival-skyline",
+      "date": "2026-12-08T09:31:41.252Z",
+      "state": "paused",
+      "tick": 170,
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "npc": 800,
+      "events": [
+        {
+          "type": "wave-start",
+          "tick": 108,
+          "roomNodeId": "nd_harbour_survival",
+          "wave": 3
+        },
+        {
+          "type": "wave-start",
+          "tick": 144,
+          "roomNodeId": "nd_harbour_survival",
+          "wave": 4
+        }
+      ],
+      "camera": {
+        "yaw": -0.29,
+        "distance": 16,
+        "target": [
+          -57.77530650428733,
+          5.51576840787436,
+          1.987048999643505
+        ]
+      },
+      "elevation": -10.5,
+      "raster": [
+        2383,
+        1283
+      ],
+      "pending": 0,
+      "focused": true,
+      "error": null
+    },
+    "survival-spawn": {
+      "name": "survival-spawn",
+      "date": "2026-12-08T09:30:43.142Z",
+      "state": "playing",
+      "tick": 33,
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "npc": 0,
+      "events": [],
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -60,
+          0,
+          0
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "pending": 0,
+      "focused": true,
+      "error": null
     }
   }
 }
