@@ -9,6 +9,12 @@ export interface DiscBounds { minX: number; minZ: number; maxX: number; maxZ: nu
 
 const EPS = 1e-5;
 const EMPTY: readonly DiscSolid[] = [];
+interface DiscGrid {
+  cells: (DiscSolid[] | undefined)[];
+  width: number;
+  height: number;
+  size: number;
+}
 
 /** 连续移动圆盘对站定圆盘的首次接触比例；初始重叠只允许向外脱离。 */
 export function discContactFraction(x:number,z:number,toX:number,toZ:number,radius:number,otherX:number,otherZ:number,otherRadius:number): number {
@@ -28,7 +34,7 @@ export class DiscCollisionWorld {
   private normalX = 0;
   private normalZ = 0;
   private hitGap = EPS * .1;
-  private readonly grid?: { cells: (DiscSolid[] | undefined)[]; width: number; height: number; size: number };
+  private readonly grids: DiscGrid[] = [];
 
   /** staticCellSize 仅适用于位置和外形固定的障碍。enabled 可随时切换。 */
   constructor(readonly bounds: Readonly<DiscBounds>, private readonly solids: readonly DiscSolid[], staticCellSize?: number) {
@@ -36,14 +42,14 @@ export class DiscCollisionWorld {
       || bounds.maxX<=bounds.minX || bounds.maxZ<=bounds.minZ) throw new RangeError('Invalid collision bounds');
     for (const s of solids) if (![s.x,s.z,s.halfX,s.halfZ,s.radius].every(Number.isFinite)
       || s.halfX<0 || s.halfZ<0 || s.radius<0) throw new RangeError('Invalid collision solid');
-    if (staticCellSize !== undefined && solids.length >= 32 && Number.isFinite(staticCellSize) && staticCellSize > 0) {
-      const spanX = bounds.maxX - bounds.minX, spanZ = bounds.maxZ - bounds.minZ;
-      const size = Math.max(staticCellSize, spanX / 256, spanZ / 256);
+    if (staticCellSize === undefined || solids.length < 32 || !Number.isFinite(staticCellSize) || staticCellSize <= 0) return;
+    const spanX = bounds.maxX - bounds.minX, spanZ = bounds.maxZ - bounds.minZ;
+    let entries = 0;
+    for (let size = Math.max(staticCellSize, spanX / 256, spanZ / 256); ; size *= 2) {
       const width = Math.ceil(spanX / size), height = Math.ceil(spanZ / size);
-      // 每个桶覆盖以该格为左上角的 2×2 窗口。常见跨缝移动一次取桶，
-      // 按原始顺序精测，查询时无需合并、排序或分配。超大覆盖退回全表。
+      // 各层按场景顺序预存 2×2 格的障碍。长扫掠与短移都能复用单个桶，
+      // 所有层共用一个容量预算，已完整建好的细层仍可使用。
       const cells = new Array<DiscSolid[] | undefined>(width * height);
-      let entries = 0;
       for (const solid of solids) {
         const rx = solid.shape === 'box' ? solid.halfX : solid.radius;
         const rz = solid.shape === 'box' ? solid.halfZ : solid.radius;
@@ -58,19 +64,24 @@ export class DiscCollisionWorld {
           for (let x = x0; x <= x1; x++) (cells[z * width + x] ??= []).push(solid);
         }
       }
-      this.grid = { cells, width, height, size };
+      this.grids.push({ cells, width, height, size });
+      if (width <= 2 && height <= 2) return;
     }
   }
 
   private candidates(left: number, right: number, front: number, back: number): readonly DiscSolid[] {
-    const grid = this.grid;
+    let grid = this.grids[0];
     if (!grid) return this.solids;
-    const x0 = Math.floor((left - this.bounds.minX) / grid.size);
-    const z0 = Math.floor((front - this.bounds.minZ) / grid.size);
-    const x1 = Math.floor((right - this.bounds.minX) / grid.size);
-    const z1 = Math.floor((back - this.bounds.minZ) / grid.size);
-    if (x0 < 0 || z0 < 0 || x1 >= grid.width || z1 >= grid.height || x1 > x0 + 1 || z1 > z0 + 1) {
-      return this.solids;
+    let x0 = Math.floor((left - this.bounds.minX) / grid.size);
+    let z0 = Math.floor((front - this.bounds.minZ) / grid.size);
+    let x1 = Math.floor((right - this.bounds.minX) / grid.size);
+    let z1 = Math.floor((back - this.bounds.minZ) / grid.size);
+    if (x0 < 0 || z0 < 0 || x1 >= grid.width || z1 >= grid.height) return this.solids;
+    for (let level = 1; x1 > x0 + 1 || z1 > z0 + 1; level++) {
+      grid = this.grids[level];
+      if (!grid) return this.solids;
+      // 已检过边界，细格坐标在 0..255，父格是其下标的整数一半。
+      x0 >>= 1; z0 >>= 1; x1 >>= 1; z1 >>= 1;
     }
     return grid.cells[z0 * grid.width + x0] ?? EMPTY;
   }
@@ -119,7 +130,7 @@ export class DiscCollisionWorld {
     let px=Math.min(b.maxX-radius,Math.max(b.minX+radius,x)),pz=Math.min(b.maxZ-radius,Math.max(b.minZ+radius,z));
     for (let pass=0;pass<4;pass++) {
       // 初始穿透可能把圆盘推出当前桶，修正时仍按完整原顺序逐个处理。
-      if (this.grid && !this.overlaps(px, pz, radius, 0)) break;
+      if (this.grids.length && !this.overlaps(px, pz, radius, 0)) break;
       const startX=px,startZ=pz;
       for (const s of this.solids) {
       if (!s.enabled) continue;

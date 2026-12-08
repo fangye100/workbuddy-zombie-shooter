@@ -76,6 +76,31 @@ describe('连续圆盘静态碰撞',()=>{
     expect(out.x).toBeGreaterThan(3.7);
     expect(out).toEqual(expected);
   });
+  it('跨多格扫掠只访问附近障碍，门启闭、沿墙滑动和厘米级终点与完整扫描一致', () => {
+    const area = { minX: -120, minZ: -120, maxX: 120, maxZ: 120 };
+    const gate = { ...box, enabled: false };
+    let distantReads = 0;
+    const distant = Array.from({ length: 32 }, () => ({
+      ...box, x: 90, z: 90,
+      get enabled() { distantReads++; return true; },
+    }));
+    const indexed = new DiscCollisionWorld(area, [...distant, gate], 1.6);
+    const linear = new DiscCollisionWorld(area, [...distant.map(s => ({ ...s })), gate]);
+    distantReads = 0;
+    for (const enabled of [false, true, false]) {
+      gate.enabled = enabled;
+      for (const radius of [.34, .55]) {
+        const contact = gate.x - gate.halfX - radius;
+        for (const targetX of [contact + .0099, contact + .0101, 9]) {
+          const actual = { x: 0, z: 0 }, expected = { ...actual };
+          expect(indexed.move(-12, -2, targetX, 2, radius, actual)).toBe(linear.move(-12, -2, targetX, 2, radius, expected));
+          expect(actual).toEqual(expected);
+          expect(Math.hypot(actual.x - targetX, actual.z - 2) < .01).toBe(!enabled || targetX < contact + .01);
+        }
+      }
+    }
+    expect(distantReads).toBe(0);
+  });
   it('沿远坐标墙面滑动并存回 Float32 时不会积累微穿透',()=>{
     const w=new DiscCollisionWorld({minX:0,minZ:-20,maxX:80,maxZ:20},[{...box,x:40,z:11,halfX:.25,halfZ:9}]),out={x:0,z:0};
     let x=Math.fround(40.59),z=12;

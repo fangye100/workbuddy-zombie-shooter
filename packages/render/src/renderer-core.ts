@@ -377,6 +377,10 @@ interface CoreGizmoHandle {
 }
 
 export class RendererCore {
+  private submissions = 0;
+  /** 此画布成功提交到 GPU 队列的帧数。 */
+  get submittedFrames(): number { return this.submissions; }
+
   vfx: VfxPass | null = null;
   private readonly skyPass: ComicSkyPass;
   private readonly contactPass: ContactShadowPass;
@@ -1800,6 +1804,7 @@ export class RendererCore {
       input.stats.drawCalls = 0;
       return;
     }
+    this.submissions++;
     input.stats.drawCalls = draws;
   }
 

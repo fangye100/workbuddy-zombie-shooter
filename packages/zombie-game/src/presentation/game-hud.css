@@ -262,7 +262,7 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 
 .weapon-notice {
   position: absolute;
-  bottom: var(--bottom-space);
+  bottom: max(24px, var(--bottom-space));
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -445,7 +445,7 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 
 @container game-pane (max-height: 480px) and (min-width: 521px) {
   .hud-tools { flex-direction: row-reverse; align-items: start; }
-  .weapon-notice { bottom: 0; max-width: min(26cqw, 260px); }
+  .weapon-notice { bottom: 24px; max-width: min(26cqw, 260px); }
 }
 
 @container game-pane (max-height: 420px) {

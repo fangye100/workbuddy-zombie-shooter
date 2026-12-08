@@ -1,0 +1,410 @@
+{
+  "scenePath": "assets/scenes/act1/harbour-district.scene.json",
+  "sceneSha256": "bec3a503686a43a1da48b160a37339a1c2d1f3a3b1a8bd3ba4a6815499f59a70",
+  "seed": 1,
+  "first": 390,
+  "end": 2250,
+  "hz": 30,
+  "reproduce": [
+    "node tools/verify/harbour-wall-counts.mjs --ref 945c5c4b --out .workbuddy/tmp/walls/baseline.json",
+    "node tools/verify/harbour-wall-counts.mjs --out .workbuddy/tmp/walls/candidate.json",
+    "stepsSha256 是输出中单条路线 steps 经 JSON.stringify 后的 UTF-8 SHA-256。sourceSha256 取参与打包的 packages、assets TypeScript 相对路径及换行归一化源码摘要，按路径排序后对二元数组 JSON 计算。"
+  ],
+  "method": [
+    "离线无渲染。instrumentedStepsPerSecond 含插桩、快照和校验，只描述计数吞吐。可重复传 --browser 桌面报告路径，核验同路线采样后附画布提交 FPS。",
+    "正式 RuntimeSession，玩家生命与上限改为十万，无主动攻击。广场静止，墙角在步前 tick 0..169 输入 (1,-1)，随后静止。waves 首列为步前编号，samples 与 steps 用步后 tick。",
+    "四类分别为近距直达、求解移动、接触修正、NPC 三维遮挡。前三类 reached 表示 move 成功且距目标小于 0.01 米，blocked 含失败和滑移未到达。遮挡以真实空返回为可达。",
+    "visits 计循环实际读到的障碍含停用项，短路后的未访问项不计。按同一步、同类和障碍对象身份，重复依次分为同次查询再访、同 NPC 后续查询首访、其他 NPC 首访。sameEndpoints 为起终点及半径精确相同的后续查询。",
+    "fallback 为候选退回整表，显式去穿透整表另记。ray 为三维遮挡中的实际遍历。计数仅覆盖四类调用。crowd 字段累加正式导航快照。",
+    "stateSha256 覆盖统计窗逐步全槽位位置、速度、生命、行为和代数。directSha256 覆盖自出生起所有直达查询的角色、参数与到达判定。",
+    "统计区间为步后 tick 390 至 2250，含首尾共 1861 步。每个阶段的 queries 为实际查询数，failedMove 属 blocked。fallbackQueries 按查询去重，fallbackLists 按候选调用计，slideLists 含空桶。",
+    "两版逐步核对，变化列仅限各路线 changedColumns。共用的 samples、crowd、otherQueries 和两个轨迹摘要均已核对相同。samples.hash 是全槽 posX 后接 posZ 原始字节的 FNV-1a 32 位值。每版 direct 单列。",
+    "sameQuery 是同一查询对同一障碍的第二次及其后访问。每次查询首访再按本步本类拆分，已访问过该障碍的同一 NPC 记 sameNpcAgain，新增且非首个 NPC 记 otherNpc。多名 NPC 访问同一障碍时仍各自执行几何判定。",
+    "两版均以同一提交为起点。candidate 对应当时工作树，多尺度候选源码以 collisionSha256 标识。sourceSha256 为离线打包输入摘要，collisionSha256 为桌面采样时 packages/runtime/src/disc-collision.ts 文件摘要。",
+    "桌面 FPS 取独立有界面 harbour-wall-route 主成绩，包含截图，从首次达到 390 的画布提交计至满 62.1 秒后的结束轮询。逐次列出实际 tick 区间。两条路线均核对桌面与离线 12 个步后坐标哈希、玩家位置和生命、NPC 数。"
+  ],
+  "sources": {
+    "baseline": {
+      "revisionAtRun": "945c5c4b6da9bbd44f6743a136939e9f03824ae7",
+      "source": "git",
+      "sourceSha256": "bb30ac96c4856209eec9c90925ec40a309f17bbdab73ac6aa16eae909de9776b",
+      "collisionSha256": "d70980c1382b72bde3bddda28e0f2b3a110012b4f7039e9d9268fbb4059ff83d"
+    },
+    "candidate": {
+      "revisionAtRun": "945c5c4b6da9bbd44f6743a136939e9f03824ae7",
+      "source": "worktree",
+      "sourceSha256": "d1c0f6af6eb6a9fe09692cfd559b5bf7e09a96574d824f7ce16a880f3da29dbd",
+      "collisionSha256": "6969eaf342fa2a21eba24e7eeb4c25201f617f9090c78d0706ffeb0fb3c9f3ed"
+    }
+  },
+  "sampleColumns": [
+    "tick",
+    "x",
+    "z",
+    "hp",
+    "npc",
+    "hash"
+  ],
+  "routes": {
+    "plaza": {
+      "samples": [
+        [1,-60,0,100000,0,3801721519],
+        [37,-60,0,100000,200,1886165022],
+        [73,-60,0,100000,400,3390303242],
+        [109,-60,0,100000,600,4241537422],
+        [145,-60,0,100000,800,1617796490],
+        [181,-60,0,100000,1000,591140696],
+        [390,-60,0,99928,1000,1336181578],
+        [600,-60,0,99880,1000,3921957273],
+        [1200,-60,0,99663.125,1000,3090522997],
+        [1800,-60,0,99439.75,1000,158068605],
+        [2191,-60,0,99300.421875,1000,1500223294],
+        [2250,-60,0,99250.4375,1000,959273686]
+      ],
+      "crowd": {
+        "agents": 1862861,
+        "moving": 1835479,
+        "candidateChecks": 72785679,
+        "velocityConstraints": 22016530,
+        "contactPairs": 7564798,
+        "blockedMoves": 0,
+        "residualOverlapPairs": 1940701,
+        "stuckAgents": 56873
+      },
+      "otherQueries": {
+        "solver": {
+          "queries": 1835479,
+          "reached": 1833677,
+          "blocked": 1802,
+          "failedMove": 0,
+          "visits": 628153,
+          "sameQuery": 224743,
+          "otherNpc": 206056,
+          "sameNpcAgain": 0,
+          "sameEndpoints": 0,
+          "fallbackQueries": 0,
+          "fallbackLists": 0,
+          "fallbackVisits": 0,
+          "depenetrateLists": 534,
+          "slideLists": 75092,
+          "depenetrate": 223212,
+          "broad": 176139,
+          "overlap": 138998,
+          "slide": 89804,
+          "ray": 0
+        },
+        "contacts": {
+          "queries": 5395480,
+          "reached": 5395457,
+          "blocked": 23,
+          "failedMove": 0,
+          "visits": 3992662,
+          "sameQuery": 789539,
+          "otherNpc": 2289038,
+          "sameNpcAgain": 320680,
+          "sameEndpoints": 58646,
+          "fallbackQueries": 0,
+          "fallbackLists": 0,
+          "fallbackVisits": 0,
+          "depenetrateLists": 6705,
+          "slideLists": 242537,
+          "depenetrate": 2802690,
+          "broad": 390663,
+          "overlap": 506291,
+          "slide": 293018,
+          "ray": 0
+        },
+        "obstruction": {
+          "queries": 12218,
+          "reached": 12218,
+          "blocked": 0,
+          "failedMove": 0,
+          "visits": 4936162,
+          "sameQuery": 0,
+          "otherNpc": 4159936,
+          "sameNpcAgain": 0,
+          "sameEndpoints": 0,
+          "fallbackQueries": 0,
+          "fallbackLists": 0,
+          "fallbackVisits": 0,
+          "depenetrateLists": 0,
+          "slideLists": 0,
+          "depenetrate": 0,
+          "broad": 0,
+          "overlap": 0,
+          "slide": 0,
+          "ray": 4936162
+        }
+      },
+      "stateSha256": "2026026ed2069f83ae8f4e24b2f460e7c6bf7bddfa0aa8f033128ff9969ab6ca",
+      "directSha256": "212ec8e0e1d09783be7e9bdb7be82a838c8a26a5db7188b1c6bfb0c28cf2f75b",
+      "changedColumns": [
+        "direct.visits",
+        "direct.otherNpc",
+        "direct.fallbackQueries",
+        "direct.fallbackLists",
+        "direct.fallbackVisits",
+        "direct.broad"
+      ],
+      "baseline": {
+        "browser": [
+          {
+            "date": "2026-12-08T16:01:58.148Z",
+            "ticks": [390,2270],
+            "fps": 59.716494228575534,
+            "slowestWindowFps": 57.4
+          },
+          {
+            "date": "2026-12-08T16:04:49.162Z",
+            "ticks": [390,2259],
+            "fps": 55.049546193714804,
+            "slowestWindowFps": 32.6
+          }
+        ],
+        "instrumentedStepsPerSecond": 26.31255083988489,
+        "stepsSha256": "c99fd2655def49b853a11fb0030e176d81855977f7fd2d9756c855ed942b4d0c",
+        "direct": {
+          "queries": 809211,
+          "reached": 809211,
+          "blocked": 0,
+          "failedMove": 0,
+          "visits": 338241838,
+          "sameQuery": 0,
+          "otherNpc": 337463940,
+          "sameNpcAgain": 0,
+          "sameEndpoints": 0,
+          "fallbackQueries": 809191,
+          "fallbackLists": 809191,
+          "fallbackVisits": 338241838,
+          "depenetrateLists": 0,
+          "slideLists": 0,
+          "depenetrate": 0,
+          "broad": 338241838,
+          "overlap": 0,
+          "slide": 0,
+          "ray": 0
+        }
+      },
+      "candidate": {
+        "browser": [
+          {
+            "date": "2026-12-08T16:11:08.419Z",
+            "ticks": [390,2260],
+            "fps": 59.948441452838196,
+            "slowestWindowFps": 59
+          },
+          {
+            "date": "2026-12-08T16:13:56.041Z",
+            "ticks": [390,2269],
+            "fps": 58.561507144567734,
+            "slowestWindowFps": 47.8
+          }
+        ],
+        "instrumentedStepsPerSecond": 30.796694297065834,
+        "stepsSha256": "dd79cec2efcf2bbbcbdcc5596e23c99ac23fbcc611a7f7c2f7499f38d6c61ae3",
+        "direct": {
+          "queries": 809211,
+          "reached": 809211,
+          "blocked": 0,
+          "failedMove": 0,
+          "visits": 1746306,
+          "sameQuery": 0,
+          "otherNpc": 1722404,
+          "sameNpcAgain": 0,
+          "sameEndpoints": 0,
+          "fallbackQueries": 0,
+          "fallbackLists": 0,
+          "fallbackVisits": 0,
+          "depenetrateLists": 0,
+          "slideLists": 0,
+          "depenetrate": 0,
+          "broad": 1746306,
+          "overlap": 0,
+          "slide": 0,
+          "ray": 0
+        }
+      }
+    },
+    "corner": {
+      "samples": [
+        [1,-59.8939323425293,-0.1060660183429718,100000,0,2935961423],
+        [37,-56.075496673583984,-3.9244418144226074,100000,200,1774261468],
+        [73,-52.25706100463867,-7.742825984954834,100000,400,3061845305],
+        [109,-48.43862533569336,-11.56119441986084,100000,600,3305168266],
+        [145,-44.62018966674805,-15.379561424255371,100000,800,509897181],
+        [181,-43.350013732910156,-16.649980545043945,100000,1000,391795148],
+        [390,-43.350013732910156,-16.649980545043945,99952,1000,573607726],
+        [600,-43.350013732910156,-16.649980545043945,99904,1000,1752423780],
+        [1200,-43.350013732910156,-16.649980545043945,99808,1000,1974970329],
+        [1800,-43.350013732910156,-16.649980545043945,99700,1000,888954492],
+        [2191,-43.350013732910156,-16.649980545043945,99586,1000,4282422908],
+        [2250,-43.350013732910156,-16.649980545043945,99574,1000,1107065586]
+      ],
+      "crowd": {
+        "agents": 1862861,
+        "moving": 1844146,
+        "candidateChecks": 73843893,
+        "velocityConstraints": 22065033,
+        "contactPairs": 8799936,
+        "blockedMoves": 0,
+        "residualOverlapPairs": 2252201,
+        "stuckAgents": 89601
+      },
+      "otherQueries": {
+        "solver": {
+          "queries": 1844146,
+          "reached": 1824412,
+          "blocked": 19734,
+          "failedMove": 0,
+          "visits": 2010498,
+          "sameQuery": 1000854,
+          "otherNpc": 666619,
+          "sameNpcAgain": 0,
+          "sameEndpoints": 0,
+          "fallbackQueries": 0,
+          "fallbackLists": 0,
+          "fallbackVisits": 0,
+          "depenetrateLists": 1099,
+          "slideLists": 332519,
+          "depenetrate": 459382,
+          "broad": 529650,
+          "overlap": 627055,
+          "slide": 394411,
+          "ray": 0
+        },
+        "contacts": {
+          "queries": 5815609,
+          "reached": 5815382,
+          "blocked": 227,
+          "failedMove": 0,
+          "visits": 8310518,
+          "sameQuery": 3613563,
+          "otherNpc": 2475383,
+          "sameNpcAgain": 1513737,
+          "sameEndpoints": 40686,
+          "fallbackQueries": 0,
+          "fallbackLists": 0,
+          "fallbackVisits": 0,
+          "depenetrateLists": 6927,
+          "slideLists": 1181606,
+          "depenetrate": 2895486,
+          "broad": 1730631,
+          "overlap": 2287591,
+          "slide": 1396810,
+          "ray": 0
+        },
+        "obstruction": {
+          "queries": 5118,
+          "reached": 4943,
+          "blocked": 175,
+          "failedMove": 0,
+          "visits": 2002220,
+          "sameQuery": 0,
+          "otherNpc": 1269466,
+          "sameNpcAgain": 0,
+          "sameEndpoints": 0,
+          "fallbackQueries": 0,
+          "fallbackLists": 0,
+          "fallbackVisits": 0,
+          "depenetrateLists": 0,
+          "slideLists": 0,
+          "depenetrate": 0,
+          "broad": 0,
+          "overlap": 0,
+          "slide": 0,
+          "ray": 2002220
+        }
+      },
+      "stateSha256": "42920f718d62194e2588c2df2756de3e0e01e6af0de90e281c3ea3ddce55406d",
+      "directSha256": "30aaad7087e89024e2936c2206d440e8c9be88ed88a9234131de0f1eece8d91c",
+      "changedColumns": [
+        "direct.visits",
+        "direct.sameQuery",
+        "direct.otherNpc",
+        "direct.fallbackQueries",
+        "direct.fallbackLists",
+        "direct.fallbackVisits",
+        "direct.broad",
+        "direct.slide"
+      ],
+      "baseline": {
+        "browser": [
+          {
+            "date": "2026-12-08T16:03:20.857Z",
+            "ticks": [390,2257],
+            "fps": 58.80453276915699,
+            "slowestWindowFps": 52.8
+          },
+          {
+            "date": "2026-12-08T16:06:13.479Z",
+            "ticks": [390,2267],
+            "fps": 56.50593016712632,
+            "slowestWindowFps": 47
+          }
+        ],
+        "instrumentedStepsPerSecond": 19.62672599521849,
+        "stepsSha256": "569a875b0ebb99e343e5f8bd28fc69569cdcd6dcb397ea34a7d3fa83554121c3",
+        "direct": {
+          "queries": 338698,
+          "reached": 0,
+          "blocked": 338698,
+          "failedMove": 0,
+          "visits": 240822764,
+          "sameQuery": 99247000,
+          "otherNpc": 140797866,
+          "sameNpcAgain": 0,
+          "sameEndpoints": 0,
+          "fallbackQueries": 338698,
+          "fallbackLists": 791327,
+          "fallbackVisits": 239589849,
+          "depenetrateLists": 123,
+          "slideLists": 677396,
+          "depenetrate": 51414,
+          "broad": 50390927,
+          "overlap": 755048,
+          "slide": 189625375,
+          "ray": 0
+        }
+      },
+      "candidate": {
+        "browser": [
+          {
+            "date": "2026-12-08T16:12:31.500Z",
+            "ticks": [390,2261],
+            "fps": 58.8368264025273,
+            "slowestWindowFps": 52.6
+          },
+          {
+            "date": "2026-12-08T16:15:20.541Z",
+            "ticks": [390,2268],
+            "fps": 58.39574618288639,
+            "slowestWindowFps": 49
+          }
+        ],
+        "instrumentedStepsPerSecond": 34.267506689142515,
+        "stepsSha256": "69248d7303c546163afae97405e9b36eb2c7bd9a429395c0a391e7c3f9650a93",
+        "direct": {
+          "queries": 338698,
+          "reached": 0,
+          "blocked": 338698,
+          "failedMove": 0,
+          "visits": 4498367,
+          "sameQuery": 2191081,
+          "otherNpc": 2204956,
+          "sameNpcAgain": 0,
+          "sameEndpoints": 0,
+          "fallbackQueries": 0,
+          "fallbackLists": 0,
+          "fallbackVisits": 0,
+          "depenetrateLists": 123,
+          "slideLists": 677396,
+          "depenetrate": 51414,
+          "broad": 480255,
+          "overlap": 755048,
+          "slide": 3211650,
+          "ray": 0
+        }
+      }
+    }
+  }
+}

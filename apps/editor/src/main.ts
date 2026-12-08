@@ -4112,7 +4112,7 @@ async function boot(): Promise<void> {
     const name = DEBUG_OPTIONS.find((o) => o.value === p.debugMode)?.label ?? '';
 
     const rows: string[] = [
-      `<b>FPS</b> ${fps.toFixed(0)}`,
+      `<b>FPS</b> ${Number.isFinite(fps) ? fps.toFixed(1) : '—'}`,
       `<b>画布</b> ${s.width}×${s.height}`,
       `<b>Draw</b> ${s.drawCalls}　<b>Tri</b> ${(s.triangles / 1000).toFixed(1)}k`,
       `<b>顶面 NdotL</b> ${Math.sin((p.keyElevation * Math.PI) / 180).toFixed(2)}　` +
@@ -4235,11 +4235,13 @@ async function boot(): Promise<void> {
     });
   }
 
-  let fps = 60;
-  let frames = 0;
+  const fpsDisplay = document.getElementById('play-fps')!;
+  let fps = Number.NaN;
   let hudTimer = 0;
   let elapsed = 0;
   let last = performance.now();
+  let fpsSampleStart = last;
+  let sampledSubmissions = renderer.core.submittedFrames;
 
   (window as unknown as { __editor: Record<string, unknown> }).__editor.decalWorkbench = { snapshot: () => decalWorkbench.snapshot() };
   (window as unknown as { __editor: Record<string, unknown> }).__editor.particleWorkspace = { snapshot: () => particleWorkspace.snapshot() };
@@ -4295,12 +4297,9 @@ async function boot(): Promise<void> {
     vfxPanel.frame(dt);vfxGraphPanel.frame(dt);fracturePanel.frame(dt);
     vfxBindingPanel.frame();
     vfxEmitterPanel.frame();vfxDecalPanel.frame();
-    frames++;
     hudTimer += wallDt;
 
     if (hudTimer > 0.4 || hudDirty) {
-      if (hudTimer > 0.001) fps = frames / hudTimer;
-      frames = 0;
       hudTimer = 0;
       hudDirty = false;
       void holdSlotSession.hydrate();
@@ -4456,6 +4455,14 @@ async function boot(): Promise<void> {
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
     renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0);
+    if (now - fpsSampleStart >= 500) {
+      const submitted = renderer.core.submittedFrames;
+      fps = (submitted - sampledSubmissions) * 1000 / (now - fpsSampleStart);
+      sampledSubmissions = submitted;
+      fpsSampleStart = now;
+      const reading = `${fps.toFixed(1)} FPS`;
+      if (fpsDisplay.textContent !== reading) fpsDisplay.textContent = reading;
+    }
     gameHud.updateFeedback(playCtl.session.runtime, combatViewport);
     animationDebugPanel.update(now);
     editorAgentConnection?.afterFrame(canvas!);

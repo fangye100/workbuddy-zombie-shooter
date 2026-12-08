@@ -21,8 +21,8 @@
       "role": "validation",
       "authority": "evidence",
       "status": "historical",
-      "topics": ["world", "map", "wfc", "crowd", "performance", "visibility"],
-      "read": "广场、桥巷和球场的实际步行及遭遇，桌面两种镜头的逐角色可见像素与画布帧率。",
+      "topics": ["world", "map", "wfc", "crowd", "performance", "visibility", "collision", "navigation"],
+      "read": "广场、桥巷和球场的实际步行及遭遇，桌面逐角色可见像素、广场与墙角千人长局的重复查墙、FPS、长帧和近战回归。",
       "sourceRefs": ["project-rules", "scene-schema"]
     },
     {
