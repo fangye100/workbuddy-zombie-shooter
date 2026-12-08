@@ -15,6 +15,25 @@ import http from 'node:http';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** 在被测页内执行，返回实际绘制的面板边界；透明的 HUD 布局容器不占画面。 */
+export function visibleGameHudRects() {
+  const center = document.querySelector('#center');
+  if (!center) return [];
+  const hud = center.querySelector('.game-hud');
+  const selectors = [
+    hud?.querySelector('.hud-status') ? '.hud-status' : '.hud-life,.hud-wave,.hud-objective,.hud-help',
+    '.hud-radar,.game-toolbar > button,.game-toolbar > details,.run-hud,.weapon-notice,.hud-dialog',
+    '.expedition-hud,.run-settlement,.game-touch-controls button',
+    '#hud,#runtime-body-ik-panel,#runtime-motion-panel,#actor-hold-slot-panel,.animation-debug,#observation-camera-hint',
+  ];
+  const elements = [...document.querySelectorAll(selectors.join(','))];
+  if (hud && getComputedStyle(hud, '::before').content === '""' && getComputedStyle(hud, '::before').display !== 'none') elements.push(center);
+  return elements.filter(el => el.checkVisibility({ visibilityProperty: true })).map(el => {
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    return { className: el.className, id: el.id, left, top, right, bottom };
+  }).filter(rect => rect.right > rect.left && rect.bottom > rect.top);
+}
+
 /**
  * 条件轮询（docs/21 §2.4）：条件成立立即返回，超时返回最后一次取值。
  * 取代按最慢机器取值的固定 sleep——快机器省 30~60% 等待，慢机器不会因

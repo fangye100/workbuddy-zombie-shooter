@@ -87,7 +87,7 @@
 .wm-workspace .wm-error { color: #ff978d; }
 .wm-issues { margin-bottom: 16px; border-left: 2px solid #ff978d; padding-left: 10px; }
 .wm-empty { place-self: center; padding: 24px; }
-.wm-resume { position: fixed; z-index: 900; top: 105px; left: 50%; transform: translateX(-50%); box-shadow: 0 3px 14px #0007; }
+body:has(.game-hud:not([hidden])) .wm-resume { display: none; }
 @media (max-width: 940px) {
   .wm-controls { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(380px, 55dvh) auto; overflow: auto; }
   .wm-stage { grid-column: 1 / -1; grid-row: 1; }

@@ -109,8 +109,7 @@ protruding through a wall cannot shoot through it.
 
 ## Acceptance
 
-Controls: mouse aim / left-click fire, R reload, 1–7 select weapon; the same
-selection/reload/upgrade controls are reachable on touch. The HUD is bilingual.
+鼠标瞄准、左键开火、R 换弹、1–7 切换武器。也可以打开「装备」选择武器、查看弹药、换弹或升级。选中另一件可用武器后，装备面板收起。实际换装完成时显示名称和弹药，近战武器显示「近战」，约 1.8 秒后消失。开局、重复按当前武器和重新装弹均不会触发切枪提示。键鼠与触控共用这一套中英文界面。
 Upgrades use run scrap and reset between runs; this is not permanent numerical
 meta progression.
 

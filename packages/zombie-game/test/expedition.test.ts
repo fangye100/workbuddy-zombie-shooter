@@ -253,11 +253,24 @@ describe('港湾城区行动', () => {
       const hud = new ExpeditionHud(), profile = new RunProfile(disk);
       const settlement = new RunSettlement(profile, () => 'ordinary');
       hud.update(rt, settlement.update(rt));
+      const map = elements.find(el => el.textContent === '城区地图')!;
+      expect(hud.dismissMap()).toBe(false);
+      map.onclick!();
+      expect(hud.dismissMap()).toBe(true);
+      map.onclick!();
+      hud.update(rt, false, true);
+      expect(hud.root.hidden).toBe(true);
+      expect(hud.dismissMap()).toBe(false);
+      hud.update(rt, false);
+      expect(hud.root.hidden).toBe(false);
+      expect(map.textContent).toBe('城区地图');
       const saved = new ExpeditionSlot(disk, scene).read();
       expect(saved).toEqual(rt.expeditionCheckpoint());
       const fault = vi.spyOn(disk, 'setItem').mockImplementation(() => { throw new Error('quota'); });
       expect(rt.interact()).toBe(true);
-      hud.update(rt, settlement.update(rt));
+      hud.update(rt, settlement.update(rt), true);
+      expect(settlement.root.hidden).toBe(false);
+      expect(hud.root.hidden).toBe(false);
       hud.flush(rt, settlement.update(rt));
       const resumed = session();
       resumed.resumeExpedition(new ExpeditionSlot(disk, scene).read());
@@ -265,6 +278,7 @@ describe('港湾城区行动', () => {
       fault.mockRestore();
       elements.find(el => el.textContent === '重试结算')!.onclick!();
       hud.update(rt, settlement.update(rt));
+      expect(hud.root.hidden).toBe(true);
       expect(profile.read(rt.progress!.rules.campaign).essence).toBe(rt.progress!.rules.floorEssence);
       expect(new ExpeditionSlot(disk, scene).exists).toBe(false);
 

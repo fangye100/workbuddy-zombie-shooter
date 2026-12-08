@@ -151,7 +151,8 @@ export class WorldMapWorkspace {
       if (e.target instanceof HTMLInputElement) return;
       if (key === 'z' || key === 'y') { e.preventDefault(); this.history(key === 'y' || e.shiftKey); }
     };
-    document.body.append(this.dialog, this.resume);
+    document.body.append(this.dialog);
+    document.getElementById('editor-tools')!.prepend(this.resume);
   }
 
   open(): void {

@@ -3,12 +3,11 @@ import type { RuntimeSession } from '@aether/zombie-game';
 import { RunProfile } from './run-profile';
 
 export class RunSettlement {
-  private readonly root = document.createElement('div');
+  readonly root = document.createElement('div');
   private stamp = '';
   private credited = false;
   constructor(private readonly profile: RunProfile, private readonly runId: () => string) {
     this.root.className = 'run-settlement'; this.root.hidden = true;
-    document.getElementById('center')!.append(this.root);
   }
   /** 仅在本次行动的永久奖励已入账后，允许清理撤离检查点。 */
   update(runtime: RuntimeSession | null): boolean {

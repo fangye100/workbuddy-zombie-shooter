@@ -1357,7 +1357,8 @@ async function boot(): Promise<void> {
   let authorLightBaseline = lightSnapshot(panel.params);
   const authorHost = document.createElement('div');
   document.querySelector('.insp-pane[data-pane="scene"]')!.prepend(authorHost);
-  const motionHost = document.createElement('div'); motionHost.id = 'runtime-motion-panel'; document.body.append(motionHost);
+  const editorTools = document.getElementById('editor-tools')!;
+  const motionHost = document.createElement('div'); motionHost.id = 'runtime-motion-panel'; editorTools.append(motionHost);
   const runtimeMotionPanel = new RuntimeMotionPanel(motionHost, sceneMotions, () => actorLib.diagnostics);
   const ikHost = document.createElement('div'); ikHost.id = 'runtime-body-ik-panel'; motionHost.after(ikHost);
   const bodyIkPanel = new BodyIkPanel(ikHost, bodyIk);
@@ -1366,13 +1367,13 @@ async function boot(): Promise<void> {
     preview:(guid,profiles)=>weaponModels.setHoldProfiles(guid,profiles),invalidate:path=>sharedMotionLibrary.invalidateMeta(path)});
   const holdSlotViewport=new ActorHoldSlotViewport(canvas,renderer,holdSlotSession,hitTestGizmo);
   renderer.helperGizmoSource=()=>{holdSlotViewport.sync();return renderer.helperGizmo;};
-  const holdSlotHost=document.createElement('div');document.getElementById('center')!.append(holdSlotHost);
+  const holdSlotHost = document.createElement('div'); editorTools.append(holdSlotHost);
   const holdSlotPanel=new ActorHoldSlotPanel(holdSlotHost,holdSlotSession,{
     calibrate:()=>{if(!playCtl.isPlaying&&!startPlay())return;if(!playCtl.isPaused)playCtl.pause();observationNavigation?.toggle(true);setGizmoModeUI('translate');},
     mode:setGizmoModeUI,equip:id=>{if(playCtl.session.runtime?.weapons.equippedId===id)return;holdSlotViewport.release(true);playCtl.resume();playCtl.session.runtime?.equipWeapon(id);}});
   (window as unknown as {__editor:Record<string,unknown>}).__editor.holdSlot={summary:()=>({...holdSlotSession.summary(),gizmo:renderer.getGizmoInfo()})};
   window.addEventListener('blur',()=>holdSlotViewport.release(true));
-  const animationDebugHost = document.createElement('div'); document.getElementById('center')!.append(animationDebugHost);
+  const animationDebugHost = document.createElement('div'); editorTools.append(animationDebugHost);
   const animationDebugPanel = new AnimationDebugPanel(animationDebugHost, new AnimationDebugCollector(new RuntimeAnimationDebugSource({
     runtime: () => playCtl.session.runtime,
     document: () => renderer.getDocument(),
@@ -2118,6 +2119,9 @@ async function boot(): Promise<void> {
     const t = e.target;
     if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return;
     const k = e.key.toLowerCase();
+    if (e.code === 'Space' && t instanceof HTMLElement && t.closest('.game-hud button, .game-hud summary')) return;
+    if (playCtl.isPlaying && gameHud.blocksCombatInput && !e.ctrlKey && !e.metaKey && !e.altKey
+        && (PLAY_WASD[k] || PLAY_KEYS.has(k) || ['j', 'e', 'r'].includes(k))) return;
     if (playCtl.isPlaying && !e.ctrlKey && !e.metaKey && PLAY_WASD[k]) {
       e.preventDefault(); playKeys.add(PLAY_WASD[k]!); return;
     }
@@ -3509,9 +3513,14 @@ async function boot(): Promise<void> {
    * 拖拽时的 max 只在拖动瞬间求值，救不了「先拖大再缩窗」——启动与每次窗口
    * resize 都重新钳制并回写持久化值。
    */
+  const mainRow = document.getElementById('mainrow')!;
+  // 展开调试工具也会缩短主行。临时上限随主行恢复，保留用户拖拽设置的 --dock-h。
+  new ResizeObserver(([entry]) => {
+    mainRow.style.setProperty('--dock-limit', `${maxAssetDockHeight(entry!.contentRect.height)}px`);
+  }).observe(mainRow);
   function clampDockHeight(): void {
     const cur = readCssVarPx('--dock-h', 260);
-    const max = maxAssetDockHeight(document.getElementById('mainrow')!.clientHeight);
+    const max = maxAssetDockHeight(mainRow.clientHeight);
     if (cur <= max) return;
     document.documentElement.style.setProperty('--dock-h', `${max}px`);
     try {
@@ -4054,7 +4063,9 @@ async function boot(): Promise<void> {
   const gameHud = new GameHud({
     weaponModels:()=>weaponModels.view(),
     audioControl: gameAudio.control,
-    pause: () => playCtl.togglePause(),
+    settlement: runSettlement.root,
+    usingTouch: () => gameControls!.touch,
+    pause: () => playCtl.pause(),
     toggleTouch: () => { gameControls!.clear();gameControls!.touch=!gameControls!.touch;return gameControls!.touch; },
     interact: () => { playCtl.session.interact(); },
     resume: () => playCtl.resume(),
@@ -4375,7 +4386,7 @@ async function boot(): Promise<void> {
     if (playCtl.isPlaying) {
       const ix = (playKeys.has('arrowright') ? 1 : 0) - (playKeys.has('arrowleft') ? 1 : 0);
       const iz = (playKeys.has('arrowdown') ? 1 : 0) - (playKeys.has('arrowup') ? 1 : 0);
-      gameControls?.update(playCtl.session.runtime,playCtl.isPaused||playCtl.observing,ix,iz);
+      gameControls?.update(playCtl.session.runtime,playCtl.isPaused || playCtl.observing || gameHud.blocksCombatInput,ix,iz);
     }
     if (!playCtl.isPlaying) gameControls?.update(null,false,0,0);
     // P4 M4 降级：LOD 按**编辑器相机**眼位刷新（runtime 不持有相机）。
@@ -4397,7 +4408,7 @@ async function boot(): Promise<void> {
     if (elapsed - lastWorkspaceUiTime >= 0.1) {
       lastWorkspaceUiTime = elapsed;
       const credited = runSettlement.update(playCtl.session.runtime);
-      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited);
+      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing);
       // Play 使用快照且锁定作者编辑。保留显式刷新，避免每 100 ms 比对整张城区文档。
       if (!playCtl.isPlaying) editorMenu.refresh();
     }

@@ -75,16 +75,23 @@ export class ExpeditionHud {
   private readonly status = document.createElement('small');
   private readonly map = document.createElement('canvas');
   private readonly legend = document.createElement('p');
+  private readonly toggle = button('城区地图', () => {
+    this.setExpanded(!this.expanded);
+    this.onReadMap?.(this.expanded);
+  });
   private runtime: RuntimeSession | null = null;
   private generation = -1;
   private slot: ExpeditionSlot | null = null;
   private checkpointTick = -1;
+  private drawnTick = -1;
   private completed = false;
   private expanded = false;
   private roads: [Vec3, Vec3][] = [];
   private error = '';
 
-  constructor() {
+  get mapOpen(): boolean { return this.expanded; }
+
+  constructor(private readonly onReadMap?: (open: boolean) => void) {
     this.root.className = 'expedition-hud';
     this.root.hidden = true;
     this.map.width = 720;
@@ -92,6 +99,7 @@ export class ExpeditionHud {
     this.map.setAttribute('aria-label', '城区地图，北向上');
     this.status.setAttribute('role', 'status');
     this.root.append(this.controls, this.map, this.legend, this.status);
+    this.setExpanded(false);
   }
 
   private setup(runtime: RuntimeSession): void {
@@ -99,7 +107,8 @@ export class ExpeditionHud {
     this.roads = streets(runtime);
     this.generation = runtime.runId;
     this.checkpointTick = -1;
-    this.completed = this.expanded = false;
+    this.completed = false;
+    this.dismissMap();
     this.error = '';
     this.slot = null;
     try { this.slot = new ExpeditionSlot(localStorage, runtime.desc.sceneId); }
@@ -129,11 +138,22 @@ export class ExpeditionHud {
   }
 
   private activeControls(): void {
-    const toggle = button('城区地图', () => {
-      this.expanded = !this.expanded;
-      toggle.textContent = this.expanded ? '收起地图' : '城区地图';
-    });
-    this.controls.replaceChildren(toggle, button('保存检查点', () => this.save()));
+    this.controls.replaceChildren(this.toggle, button('保存检查点', () => this.save()));
+  }
+
+  private setExpanded(expanded: boolean): void {
+    this.expanded = expanded;
+    this.drawnTick = -1;
+    this.root.classList.toggle('expanded', expanded);
+    this.map.hidden = this.legend.hidden = !expanded;
+    this.toggle.textContent = expanded ? '收起地图' : '城区地图';
+    this.toggle.setAttribute('aria-expanded', String(expanded));
+  }
+
+  dismissMap(): boolean {
+    if (!this.expanded) return false;
+    this.setExpanded(false);
+    return true;
   }
 
   private save(): void {
@@ -154,16 +174,21 @@ export class ExpeditionHud {
     if (runtime.outcome === 'running') this.save();
   }
 
-  update(runtime: RuntimeSession | null, credited: boolean): void {
+  update(runtime: RuntimeSession | null, credited: boolean, blocked = false): void {
     const run = runtime?.expedition;
-    this.root.hidden = !run;
-    if (!runtime || !run) { this.runtime = null; return; }
+    if (!runtime || !run) {
+      this.dismissMap();
+      this.root.hidden = true;
+      this.runtime = null;
+      return;
+    }
     if (this.runtime !== runtime || this.generation !== runtime.runId) this.setup(runtime);
     const terminal = runtime.outcome !== 'running';
+    // 弹层让位只影响展示。暂停期间仍维护检查点，终局入账或清理失败时保留提示。
+    if (blocked || terminal) this.dismissMap();
+    this.root.hidden = blocked && !terminal;
     this.root.classList.toggle('selecting', !run.mode);
-    this.root.classList.toggle('expanded', this.expanded && !terminal);
     this.controls.hidden = terminal;
-    this.map.hidden = this.legend.hidden = !this.expanded || terminal;
     if (runtime.outcome === 'floor-clear' && !credited) {
       this.status.textContent = this.slot?.exists
         ? '撤离结算待入账，已保留上次检查点。请重试结算。'
@@ -175,7 +200,10 @@ export class ExpeditionHud {
       catch (error) { this.error = `清理检查点失败 · ${String(error)}`; }
     }
     if (run.mode && !terminal && (this.checkpointTick < 0 || runtime.tick - this.checkpointTick >= 30)) this.save();
-    if (!this.map.hidden) this.draw(runtime);
+    if (!this.map.hidden && this.drawnTick !== runtime.tick) {
+      this.draw(runtime);
+      this.drawnTick = runtime.tick;
+    }
     this.status.textContent = this.error || (terminal ? '' : !run.mode ? '安全时自动记录位置、探索、清理和成长'
       : `已探索 ${run.visited.size} 格 · ${this.slot?.exists ? '已保存检查点' : '暂无检查点'}`);
     if (terminal && !this.error) this.root.hidden = true;
@@ -219,19 +247,74 @@ export class ExpeditionHud {
     for (const c of run.plan.crossings) {
       ctx.beginPath(); ctx.moveTo(x(c.position), y(c.position)); ctx.lineTo(x(c.target.position), y(c.target.position)); ctx.stroke();
     }
+    const pins: { x: number; y: number; text: string; color: string }[] = [];
     const mark = (p: Vec3, text: string, color: string): void => {
-      ctx.fillStyle = color;
-      ctx.beginPath(); ctx.arc(x(p), y(p), 7, 0, 2 * Math.PI); ctx.fill();
-      ctx.font = 'bold 17px system-ui';
-      ctx.textAlign = x(p) > 520 ? 'right' : 'left';
-      const tx = x(p) + (x(p) > 520 ? -11 : 11);
-      ctx.strokeStyle = '#121623'; ctx.lineWidth = 4;
-      ctx.strokeText(text, tx, y(p) + 5); ctx.fillText(text, tx, y(p) + 5);
+      pins.push({ x: Math.max(10, Math.min(710, x(p))), y: Math.max(10, Math.min(430, y(p))), text, color });
     };
     for (const o of run.plan.objectives) mark(o.position, (cleared.includes(o.id) ? '✓ ' : '') + o.name, cleared.includes(o.id) ? '#91c7b5' : '#ffd567');
     for (const e of run.plan.exits) mark(e.position, e.name, '#ff93bb');
     for (const c of run.plan.crossings) mark(c.position, '', '#60d5f5');
     mark(runtime.expeditionPosition, '你', '#ffffff');
-    this.legend.textContent = '北 ↑  ·  青色格已探索  ·  灰线为街道连接  ·  蓝线为跨区通道  ·  粉色为撤离点';
+    // 先保留所有点和通道，再依次放置名称。靠边或相邻时优先换侧，再上下错行。
+    ctx.font = 'bold 17px system-ui';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const occupied = pins.map(p => ({ left: p.x - 10, right: p.x + 10, top: p.y - 10, bottom: p.y + 10 }));
+    for (const c of run.plan.crossings) {
+      const a = c.position, b = c.target.position;
+      const steps = Math.ceil(Math.hypot(x(b) - x(a), y(b) - y(a)) / 12);
+      for (let i = 1; i < steps; i++) {
+        const px = x(a) + (x(b) - x(a)) * i / steps, py = y(a) + (y(b) - y(a)) * i / steps;
+        occupied.push({ left: px - 5, right: px + 5, top: py - 5, bottom: py + 5 });
+      }
+    }
+    const labels: { left: number; y: number; text: string; color: string }[] = [];
+    const legend = ['北 ↑  ·  青色格已探索  ·  灰线为街道连接  ·  蓝线为跨区通道  ·  粉色为撤离点'];
+    const place = (pin: typeof pins[number], text: string, rows: number): boolean => {
+      const w = Math.ceil(ctx.measureText(text).width) + 10;
+      if (w > 712) return false;
+      for (let row = 0; row <= rows; row++) {
+        for (const dy of row ? [-28 * row, 28 * row] : [0]) {
+          const cy = pin.y + dy;
+          if (cy < 17 || cy > 423) continue;
+          for (const start of [pin.x + 11, pin.x - 11 - w, pin.x - w / 2]) {
+            const left = Math.max(4, Math.min(716 - w, start)), right = left + w;
+            const top = cy - 13, bottom = cy + 13;
+            if (occupied.some(r => left < r.right && right > r.left && top < r.bottom && bottom > r.top)) continue;
+            occupied.push({ left, right, top, bottom });
+            labels.push({ left: left + 5, y: cy, color: pin.color, text });
+            if (dy) {
+              ctx.beginPath();
+              ctx.moveTo(pin.x, pin.y);
+              ctx.lineTo(Math.max(left + 5, Math.min(right - 5, pin.x)), cy);
+              ctx.strokeStyle = pin.color;
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+    for (const pin of pins) {
+      if (!pin.text || place(pin, pin.text, 3)) continue;
+      const number = String(legend.length);
+      const key = place(pin, number, 16) ? number : `距左 ${Math.round(pin.x / 7.2)}% 距顶 ${Math.round(pin.y / 4.4)}%`;
+      legend.push(`${key} ${pin.text}`);
+    }
+    for (const pin of pins) {
+      const shared = pin === pins[pins.length - 1] && pins.some(p => p !== pin && Math.hypot(p.x - pin.x, p.y - pin.y) < 10);
+      ctx.fillStyle = pin.color;
+      ctx.beginPath(); ctx.arc(pin.x, pin.y, shared ? 4 : 7, 0, 2 * Math.PI); ctx.fill();
+    }
+    ctx.strokeStyle = '#121623';
+    ctx.lineWidth = 4;
+    for (const label of labels) {
+      ctx.fillStyle = label.color;
+      ctx.strokeText(label.text, label.left, label.y);
+      ctx.fillText(label.text, label.left, label.y);
+    }
+    this.legend.textContent = legend.join('  ·  ');
   }
 }

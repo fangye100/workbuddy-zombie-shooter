@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Cdp, cdpTargets, waitFor, waitForEditorReady, isHardwareGpu, sleep } from './editor-smoke-lib.mjs';
+import { Cdp, cdpTargets, waitFor, waitForEditorReady, isHardwareGpu, sleep, visibleGameHudRects } from './editor-smoke-lib.mjs';
 import { crowdPerformanceBootstrap, installCrowdPerformance, summarizeCrowdCapture } from './crowd-performance-page.mjs';
 import { crowdCanvasCadence } from './crowd-canvas-cadence.mjs';
 import { recordCrowdIdInputs, measureCrowdSceneVisibility } from './crowd-scene-visibility.mjs';
@@ -159,11 +159,10 @@ try {
   const measure = async name => {
     const hudRects = await c.eval(`(() => {
       const {width, height} = __editor.renderer.core, canvas = document.querySelector('#gpu').getBoundingClientRect();
-      const elements = document.querySelectorAll('.game-hud > *, .run-hud, #center details');
+      const panels = (${visibleGameHudRects.toString()})();
       const x = value => Math.max(0, Math.min(width, (value - canvas.left) * width / canvas.width));
       const y = value => Math.max(0, Math.min(height, (value - canvas.top) * height / canvas.height));
-      return __crowdPerf.hudRects = [...elements].filter(el => el.getClientRects().length).map(el => {
-        const b = el.getBoundingClientRect();
+      return __crowdPerf.hudRects = panels.filter(b => b.right > canvas.left && b.left < canvas.right && b.bottom > canvas.top && b.top < canvas.bottom).map(b => {
         return [Math.floor(x(b.left-6)), Math.floor(y(b.top-6)), Math.ceil(x(b.right+6)), Math.ceil(y(b.bottom+6))];
       });
     })()`);

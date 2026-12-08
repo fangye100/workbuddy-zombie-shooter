@@ -7,9 +7,10 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
   if (!k.isPlaying) throw Error(k.error || 'Play failed');
   const clearView = document.createElement('style');
   clearView.id = 'tablet-crowd-clear-view';
-  // The choosing panel owns the dim backdrop through box-shadow, so hiding
-  // just its buttons would still cover the frame. Keep the ordinary ammo HUD.
+  // 压测固定开局画面，略过暂停条与强化遮罩；仅本次 Play 探针生效。
   clearView.textContent = `
+    #center .game-hud[data-overlay="pause"] .hud-dialog,
+    #center .game-hud[data-overlay="choice"]::before,
     #center .run-hud.choosing,
     #center .run-hud .weapon-select,
     #center .run-hud .weapon-info,
@@ -44,7 +45,7 @@ export async function prepareTabletCrowd(count, detailed, samplePoses = false, o
   e.bridge.notifyActorsChanged();
   const restores = [], stepRows = [], meta = { count, detailed, omitCrowdDraw, allMeshes, vendor, architecture, isFallbackAdapter, population, actorMeshes, seed:k.session.seed,
     dpr:devicePixelRatio, screen:[screen.width,screen.height], viewport:[innerWidth,innerHeight], fixedStep:r.fixedStep, capacity:r.table.capacity,
-    hiddenHud: ['talent-choices', 'weapon-select', 'weapon-info', 'weapon-upgrade'],
+    hiddenHud: ['pause-strip', 'choice-backdrop', 'talent-choices', 'weapon-select', 'weapon-info', 'weapon-upgrade'],
     rayAndCollisionOwnership: 'moveActor for player/charge; moveNpcs / planar flow / predictive solver; combatStep includes melee LOS; weapon combat includes hit rays' };
   let step = null, finished = false, tracking = false, playerBefore, counter = 0, captured;
   const long = [];

@@ -57,8 +57,8 @@ overlayWork 是最近一次局部更新工作项，不是 flowCellBudget 的一�
 ## 编辑、MCP 与 Play
 
 作者配置使用共享 `scene_get → scene_edit_nodes → scene_validate → scene_save → scene_open`
-闭环；没有新增专用 NavigationGate 作者 Inspector。Play 中左下角“动态导航门”按钮与
-MCP 共用 `RuntimeSession.setGateOpen`，不修改作者配置或推进模拟。
+闭环。Play 时切回编辑器视图，在画布上方工具区使用“动态导航门”。按钮与
+MCP 共用 `RuntimeSession.setGateOpen`，仅更新当前局的门指令。
 
 ```json
 {"name":"editor_gate","arguments":{"instanceId":"<明确选择的实例>","expectedRevision":"<scene_get.state.revision>","nodeId":"nd_gate_ramp","open":true,"runId":1}}
