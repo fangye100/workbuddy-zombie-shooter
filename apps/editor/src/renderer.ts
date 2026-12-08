@@ -58,6 +58,7 @@ import { SelectionService } from './services/selection';
 import { HierarchyService } from './services/hierarchy';
 import { MaterialPanelService } from './services/material-panel';
 import { PickingService } from './services/picking';
+import { frameClearance } from './services/view-clearance';
 import { AnimationService } from './services/animation';
 import { snapshotObjects, restoreObjects } from './services/author-snapshot';
 import { GizmoService } from './services/gizmo';
@@ -2384,7 +2385,7 @@ export class LabRenderer {
    * 并把一份已完全解析的帧（RenderFrameInput）交给 RendererCore 编码 4 个 pass
    * （ADR-001：编辑器是消费者，不内嵌渲染器）。相机矩阵与 4-pass 命令编码都在 core 内完成。
    */
-  render(p: LabParams, camera: CameraState, time: number, dpr: number, perspectiveFar = 200): void {
+  render(p: LabParams, camera: CameraState, time: number, dpr: number, perspectiveFar = 200, fitNear = false): void {
     this.state.params = p; // 引用恒定，材质 API 靠它回查共享材质
     this.state.frameCounter++; // canvas 矩形缓存按帧刷新
     // 动画推进用的 dt（首帧为 0，避免大跳变）；夹取到 [0,0.1] 防卡顿后暴冲
@@ -2498,6 +2499,20 @@ export class LabRenderer {
       }),
     }));
 
+    const eye = m4.orbitEye(camera.target, camera.distance, camera.yaw, p.cameraElevation);
+    let clearanceSquared = Infinity;
+    if (fitNear) {
+      // 复用实例剔除的世界包围盒。独立模型同样可能贴近镜头，进入包围盒时退回近景裁剪。
+      for (const [index, draw] of objects.entries()) {
+        if (!draw.visible) continue;
+        const { min, max } = draw.instance?.bounds ?? this.worldAabb(this.state.objects[index]!);
+        const dx = Math.max(min[0]! - eye[0], eye[0] - max[0]!, 0);
+        const dy = Math.max(min[1]! - eye[1], eye[1] - max[1]!, 0);
+        const dz = Math.max(min[2]! - eye[2], eye[2] - max[2]!, 0);
+        clearanceSquared = Math.min(clearanceSquared, dx * dx + dy * dy + dz * dz);
+        if (clearanceSquared === 0) break;
+      }
+    }
     objects.push(...(this.poseDrawPort?.drawObjects()??[]));
     // 高亮描边与 gizmo 的帧输入由 features 组装（编辑器侧语义，引擎零改动）
     const highlight = buildSelectionOutline(this);
@@ -2516,11 +2531,13 @@ export class LabRenderer {
       }
     }
 
+    const decals = this.decalFrames.build(this.document, id => {
+      const index = this.findObjectIndexByNodeId(id);
+      const o = index === null ? null : this.state.objects[index];
+      return o && !o.removed && o.visible ? o.modelMatrix : null;
+    }, this.runtimeDecals, eye);
     const input: RenderFrameInput = {
-      decals:this.decalFrames.build(this.document,id=>{
-        const index=this.findObjectIndexByNodeId(id),o=index===null?null:this.state.objects[index];
-        return o&&!o.removed&&o.visible?o.modelMatrix:null;
-      },this.runtimeDecals,m4.orbitEye(camera.target,camera.distance,camera.yaw,p.cameraElevation)),
+      decals,
       sky: this.document?.environment.sky ?? null,
       contacts: this.document?.environment.comic ? {
         data: () => this.sceneContacts.build(this.state.objects, this.dynamicBatches),
@@ -2534,6 +2551,8 @@ export class LabRenderer {
         // 主视图恒为透视（正交只给绑定面板的正/侧视用）
         orthoHalfHeight: null,
         perspectiveFar,
+        perspectiveClearance: fitNear
+          ? frameClearance(eye, Math.sqrt(clearanceSquared), this.dynamicBatches, decals) : 0,
       },
       camera: { target: camera.target, distance: camera.distance, yaw: camera.yaw },
       time,

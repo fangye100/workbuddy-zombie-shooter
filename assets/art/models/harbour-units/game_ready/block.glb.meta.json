@@ -18,8 +18,8 @@
     "file": "block.glb",
     "provenance": "assets/art/models/harbour-units/harbour-units.blend"
   },
-  "sourceHash": "sha256:7239e6037db244a52523adec91ce3da192a527a6a4d1392957c8b0150f13a34b",
-  "updatedAt": "2026-12-08T03:57:51.483Z",
+  "sourceHash": "sha256:a45b1a024e5654062019b1a0224fac6bd5e3e7cab52b2a83d59b5662516ce508",
+  "updatedAt": "2026-12-08T09:05:11.788Z",
   "mapUnit": {
     "id": "block",
     "name": "港城封闭街块",

@@ -115,6 +115,18 @@ export interface RenderFrameParams {
   orthoHalfHeight: number | null;
   /** 透视视口可按观察范围扩大远裁剪距离。 */
   perspectiveFar?: number;
+  /** 镜头到最近几何包围盒的保守距离。提供时，远景可收紧深度范围。 */
+  perspectiveClearance?: number;
+}
+
+const PERSPECTIVE_FOV_Y = Math.PI / 4;
+
+export function perspectiveNear(distance: number, aspect: number, far: number, clearance = 0): number {
+  if (clearance <= 0) return 0.1;
+  // 近裁面四角也要落在镜头周围的净空球内。保留一半余量给轮廓、动画和运行期物件。
+  const halfHeight = Math.tan(PERSPECTIVE_FOV_Y / 2);
+  const cornerDistance = Math.hypot(1, halfHeight, halfHeight * aspect);
+  return Math.max(0.1, Math.min(distance / 4, far / 4, clearance / (2 * cornerDistance)));
 }
 
 /** 单个子网格的绘制描述（bind group 已由调用方解析好） */
@@ -1694,7 +1706,9 @@ export class RendererCore {
       const far = camera.distance + ORTHO_DEPTH;
       projScaleY = m4.ortho(this.proj, oh, aspect, near, far);
     } else {
-      projScaleY = m4.perspective(this.proj, (45 * Math.PI) / 180, aspect, 0.1, p.perspectiveFar ?? 200);
+      const far = p.perspectiveFar ?? 200;
+      const near = perspectiveNear(camera.distance, aspect, far, p.perspectiveClearance);
+      projScaleY = m4.perspective(this.proj, PERSPECTIVE_FOV_Y, aspect, near, far);
     }
     m4.lookAt(this.view, eye, camera.target, [0, 1, 0]);
     m4.multiply(this.viewProj, this.proj, this.view);

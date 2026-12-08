@@ -43,6 +43,7 @@ export interface LabParams {
   pointPosition: [number, number, number];
 
   fogColor: string;
+  fogEdgeStrength: number;
   fogDensity: number;
 
   shadowEnd: number;
@@ -373,6 +374,7 @@ export const PARAM_GROUPS: GroupDef[] = [
         hint: '雾颜色必须与 fill 天空色同色系，否则远处物体会跳出雾。',
       },
       { kind: 'color', key: 'fogColor', label: t('雾颜色') },
+      { kind: 'slider', key: 'fogEdgeStrength', label: t('边缘雾强度'), min: 0, max: 1, step: 0.01 },
     ],
   },
   {
@@ -664,6 +666,7 @@ export function defaultParams(): LabParams {
     pointPosition: [2.6, 1.4, 0],
 
     fogColor: '#6E7A9A',
+    fogEdgeStrength: 0,
     fogDensity: 0.016,
 
     shadowEnd: 0.5,

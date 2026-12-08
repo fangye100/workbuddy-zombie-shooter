@@ -18,8 +18,8 @@
     "file": "cross.glb",
     "provenance": "assets/art/models/harbour-units/harbour-units.blend"
   },
-  "sourceHash": "sha256:46d53d791cc7223154ee47593756b0cf5b8226b09e3a6f7c6bb80b494cac81aa",
-  "updatedAt": "2026-12-08T03:57:51.479Z",
+  "sourceHash": "sha256:bacddc9a1584d33adf4e65a3daaf1fc38204ee49f9a5a0caa394284300655c32",
+  "updatedAt": "2026-12-08T09:05:11.839Z",
   "mapUnit": {
     "id": "cross",
     "name": "港城十字路",

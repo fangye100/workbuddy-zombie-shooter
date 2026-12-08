@@ -18,8 +18,8 @@
     "file": "quay.glb",
     "provenance": "assets/art/models/harbour-district/harbour-district.blend"
   },
-  "sourceHash": "sha256:1f5bcd193b5110e85947064bc6d4735da2b74340558d7f452fb9e43bd73e16b3",
-  "updatedAt": "2026-12-08T04:51:41.880Z",
+  "sourceHash": "sha256:ac9a7043df43597529db13b825e6a4357eba0515bbf5f0f22b9e25160b096dc7",
+  "updatedAt": "2026-12-08T09:05:11.595Z",
   "mapUnit": {
     "id": "quay",
     "name": "滨海步道",

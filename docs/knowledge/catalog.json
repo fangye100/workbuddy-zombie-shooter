@@ -4,6 +4,17 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "harbour-depth-20261208",
+      "path": "docs/evidence/harbour-depth-20261208/README.md",
+      "title": "港湾地面闪烁与海雾实景复拍",
+      "role": "validation",
+      "authority": "evidence",
+      "status": "historical",
+      "topics": ["world", "map", "wfc", "camera", "fog", "render"],
+      "read": "港湾单元的地面镶嵌、城区镜头深度、灯光和边缘雾的桌面实拍与测量。",
+      "sourceRefs": ["scene-schema", "project-rules"]
+    },
+    {
       "id": "harbour-desktop-20261208",
       "path": "docs/evidence/harbour-desktop-20261208/README.md",
       "title": "港湾开阔场地、桌面千人同屏与帧率验收",

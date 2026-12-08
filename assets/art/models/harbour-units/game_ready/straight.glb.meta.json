@@ -18,8 +18,8 @@
     "file": "straight.glb",
     "provenance": "assets/art/models/harbour-units/harbour-units.blend"
   },
-  "sourceHash": "sha256:473f07497863fc6cb9e7fcba9ddbbf4f58dc6659751335eb4385194411415551",
-  "updatedAt": "2026-12-08T03:57:51.474Z",
+  "sourceHash": "sha256:16382aad880a437d74d4a5b0ac8a88acb2a058b57d287cedc0b662c8c507514b",
+  "updatedAt": "2026-12-08T09:05:11.896Z",
   "mapUnit": {
     "id": "straight",
     "name": "港城直路",

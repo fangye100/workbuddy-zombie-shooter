@@ -18,8 +18,8 @@
     "file": "exit.glb",
     "provenance": "assets/art/models/harbour-district/harbour-district.blend"
   },
-  "sourceHash": "sha256:3cb8bcee6d37c3a429ed5c6381ff4c4bcaa340d774746b713c7a10fd416406f9",
-  "updatedAt": "2026-12-08T04:51:41.900Z",
+  "sourceHash": "sha256:bee7e63bd9f20eed4703a46c5045053827091241c5ca6902aac9ae9181af6bad",
+  "updatedAt": "2026-12-08T09:05:11.460Z",
   "mapUnit": {
     "id": "exit",
     "name": "工业区出口",

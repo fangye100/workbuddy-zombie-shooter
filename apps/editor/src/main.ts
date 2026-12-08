@@ -787,6 +787,7 @@ async function boot(): Promise<void> {
     p.fillGroundIntensity = env.hemisphere.groundIntensity;
     p.fogColor = env.fog.color;
     p.fogDensity = env.fog.density;
+    p.fogEdgeStrength = env.fog.edgeStrength ?? 0;
     p.rimColor = env.rim.color;
     p.rimIntensity = env.rim.intensity;
     p.rimPower = env.rim.power;
@@ -4430,7 +4431,7 @@ async function boot(): Promise<void> {
 
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
-    renderer.render(panel.params, camera, elapsed, dpr(), far);
+    renderer.render(panel.params, camera, elapsed, dpr(), far, surfaces.length > 0);
     gameHud.updateFeedback(playCtl.session.runtime);
     if (stepAfterDraw) {
       // 叠层使用刚提交的相机、武器可见性与 VFX 状态。声音仍在开火所在回调消费。

@@ -18,8 +18,8 @@
     "file": "warehouse.glb",
     "provenance": "assets/art/models/harbour-district/harbour-district.blend"
   },
-  "sourceHash": "sha256:7a658a31ab85572f6374576e0c0630284a7687a73d6b40ed0ca433cb3a96a82f",
-  "updatedAt": "2026-12-08T04:51:41.905Z",
+  "sourceHash": "sha256:63365b97cefc3bea84d32d4e89b959e08e610f602d2a303ec5a3df14baf05049",
+  "updatedAt": "2026-12-08T09:05:11.722Z",
   "mapUnit": {
     "id": "warehouse",
     "name": "锯齿顶仓库",

@@ -1,4 +1,5 @@
 import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, type CoreDynamicBatch } from '@aether/render';
+import { dynamicMeshBounds } from './view-clearance';
 
 interface ContactObject {
   visible:boolean; background:boolean; localMin:readonly number[]; localMax:readonly number[];
@@ -7,7 +8,6 @@ interface ContactObject {
 
 /** Pure derived rendering data. Authored transforms and runtime instances remain the owners. */
 export class SceneContacts {
-  private readonly bounds=new WeakMap<Float32Array,number[]>();
   private data=new Float32Array(0);
   build(objects:readonly ContactObject[],batches:readonly CoreDynamicBatch[]|null):Float32Array<ArrayBuffer> {
     const max=objects.length+(batches??[]).reduce((n,b)=>n+b.count,0);
@@ -37,12 +37,7 @@ export class SceneContacts {
         }
         continue;
       }
-      let bounds=this.bounds.get(b.vertices);
-      if(!bounds){
-        let minY=Infinity,minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-        for(let i=0;i<b.vertices.length;i+=15){minY=Math.min(minY,b.vertices[i+1]!);minX=Math.min(minX,b.vertices[i]!);maxX=Math.max(maxX,b.vertices[i]!);minZ=Math.min(minZ,b.vertices[i+2]!);maxZ=Math.max(maxZ,b.vertices[i+2]!);}
-        bounds=[minY,(maxX-minX)*0.5,(maxZ-minZ)*0.5];this.bounds.set(b.vertices,bounds);
-      }
+      const bounds=dynamicMeshBounds(b.vertices);
       const v=b.instances, end=Math.min(b.count,Math.floor(v.length/DYNAMIC_INSTANCE_FLOATS))*DYNAMIC_INSTANCE_FLOATS;
       for(let a=0;a<end;a+=DYNAMIC_INSTANCE_FLOATS){
         if (b.detachedBounds && ((v[a+14]! & DYNAMIC_PART_DETACHED) !== 0)) {
@@ -53,7 +48,7 @@ export class SceneContacts {
             (max[0]!-min[0]!)*v[a+4]!/2, (max[2]!-min[2]!)*v[a+6]!/2);
           continue;
         }
-        put(v[a]!,v[a+1]!+bounds[0]!*v[a+5]!,v[a+2]!,v[a+3]!,bounds[1]!*v[a+4]!,bounds[2]!*v[a+6]!);
+        put(v[a]!,v[a+1]!+bounds.minY*v[a+5]!,v[a+2]!,v[a+3]!,bounds.rx*v[a+4]!,bounds.rz*v[a+6]!);
       }
     }
     return data.subarray(0,at);

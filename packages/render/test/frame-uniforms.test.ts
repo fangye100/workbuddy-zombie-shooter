@@ -237,6 +237,16 @@ describe('packPost', () => {
     expect(d[4]).toBeCloseTo(POST.gradeShadowMult, 6);
   });
 
+  it('边缘雾使用场景显示色，切回旧场景时清空同一缓冲中的雾参数', () => {
+    const dst = new Float32Array(POST_FLOATS);
+    packPost(dst, { ...POST, fogEdgeStrength: 0.45, fogColor: '#789abc' }, 1280, 720);
+    expect(dst[27]).toBeCloseTo(0.45);
+    expect([...dst.slice(41, 44)]).toEqual([...new Float32Array(hexToRgb('#789abc'))]);
+    packPost(dst, POST, 1280, 720);
+    expect(dst[27]).toBe(0);
+    expect([...dst.slice(41, 44)]).toEqual([0, 0, 0]);
+  });
+
   it('bloom 关闭时强度归零，避免 shader 里再判一次', () => {
     const on = new Float32Array(POST_FLOATS);
     const off = new Float32Array(POST_FLOATS);

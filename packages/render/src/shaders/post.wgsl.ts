@@ -161,6 +161,9 @@ fn fs_post(in : VSOut) -> @location(0) vec4f {
     display *= clamp(vig, 0.0, 1.0);
   }
 
-  return vec4f(clamp(display, vec3f(0.0), vec3f(1.0)), 1.0);
+  // 镜头外围的雾幕也覆盖墨线，中心保留战斗可读性。调试视图已在上方返回。
+  let radius = length(in.uv * 2.0 - vec2f(1.0));
+  let veil = smoothstep(0.44, 1.20, radius) * post.ink.w;
+  return vec4f(clamp(mix(display, post.debug.yzw, veil), vec3f(0.0), vec3f(1.0)), 1.0);
 }
 `;

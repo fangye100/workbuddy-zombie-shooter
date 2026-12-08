@@ -18,8 +18,8 @@
     "file": "corner.glb",
     "provenance": "assets/art/models/harbour-units/harbour-units.blend"
   },
-  "sourceHash": "sha256:fece55b63d712f47ad578c3005ea0c53347f8a6e5ed113eb8d8cbe42b4d424f6",
-  "updatedAt": "2026-12-08T03:57:51.476Z",
+  "sourceHash": "sha256:fe7f361565602471fcbde14c8aa7be6b47158cb8b57971aec4c24aab0a5748ea",
+  "updatedAt": "2026-12-08T09:05:11.816Z",
   "mapUnit": {
     "id": "corner",
     "name": "港城转角",

@@ -18,8 +18,8 @@
     "file": "bridge.glb",
     "provenance": "assets/art/models/harbour-district/harbour-landmarks.blend"
   },
-  "sourceHash": "sha256:0dc238c3ce45502a6892f17edb689f9ecb510351d30db995fbbaa658f0d06660",
-  "updatedAt": "2026-12-08T07:17:50.794Z",
+  "sourceHash": "sha256:a8da5fd254d67654d1259b5e5b7a0db4b6782c2299ede92db67f8149dd84f1fe",
+  "updatedAt": "2026-12-08T09:05:11.430Z",
   "mapUnit": {
     "id": "bridge",
     "name": "潮汐运河钢桥",

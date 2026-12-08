@@ -700,7 +700,13 @@ export interface EnvironmentData {
     groundIntensity: number;
   };
   /** `heightFalloff`：高度雾衰减（越高越淡）。原属 LabParams，随场景落盘 */
-  fog: { color: ColorHex; density: number; heightFalloff: number };
+  fog: {
+    color: ColorHex;
+    density: number;
+    heightFalloff: number;
+    /** 屏幕外围混入雾色的强度，缺省为 0。 */
+    edgeStrength?: number;
+  };
   rim: { color: ColorHex; intensity: number; power: number; topBias: number };
   /** 曝光。原属 LabParams（UI 可调的渲染调试参数），成为场景内容后每个场景可不同 */
   exposure: number;
@@ -1217,6 +1223,10 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
     group('ambient', ['color'], ['intensity']);
     group('hemisphere', ['sky', 'ground'], ['skyIntensity', 'groundIntensity']);
     group('fog', ['color'], ['density', 'heightFalloff']);
+    const edgeStrength = env.fog?.edgeStrength;
+    if (edgeStrength !== undefined && (!Number.isFinite(edgeStrength) || edgeStrength < 0 || edgeStrength > 1)) {
+      err('/environment/fog/edgeStrength', 'E_ENV_NUM', '边缘雾强度必须在 0–1 范围内');
+    }
     group('rim', ['color'], ['intensity', 'power', 'topBias']);
     const artRef = (ref: unknown, at: string) => {
       if (ref === undefined || ref === null) return;

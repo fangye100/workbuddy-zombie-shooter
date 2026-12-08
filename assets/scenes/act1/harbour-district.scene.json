@@ -5,23 +5,24 @@
   "act": null,
   "environment": {
     "ambient": {
-      "color": "#94a9b6",
-      "intensity": 0.34
+      "color": "#738896",
+      "intensity": 0.27
     },
     "hemisphere": {
-      "sky": "#99c8ed",
-      "skyIntensity": 0.42,
-      "ground": "#485b76",
-      "groundIntensity": 0.18
+      "sky": "#a6c1d4",
+      "skyIntensity": 0.43,
+      "ground": "#605667",
+      "groundIntensity": 0.17
     },
     "fog": {
-      "color": "#80a4af",
-      "density": 0.0004,
-      "heightFalloff": 0.1
+      "color": "#9cb1b8",
+      "density": 0.0021,
+      "heightFalloff": 0.1,
+      "edgeStrength": 0.45
     },
     "rim": {
-      "color": "#9bdbe0",
-      "intensity": 0.3,
+      "color": "#c0dce0",
+      "intensity": 0.28,
       "power": 3,
       "topBias": 0.45
     },
@@ -29,9 +30,9 @@
     "postOverride": null,
     "sky": {
       "zenith": "#364662",
-      "horizon": "#dbb695",
+      "horizon": "#beb5ab",
       "ground": "#425566",
-      "cloud": "#d6cbbb",
+      "cloud": "#d4c9be",
       "cloudCoverage": 0.54,
       "cloudScale": 1.7,
       "cloudSpeed": 0.002,
@@ -46,7 +47,7 @@
         "path": "assets/art/textures/SKY-01/SKY-01.png",
         "guid": "as_16127080dcc6"
       },
-      "textureMix": 0.68,
+      "textureMix": 0.6,
       "textureYaw": 40
     },
     "comic": {
@@ -55,23 +56,23 @@
       "outlineWidth": 0.7,
       "inkColor": "#111d28",
       "shadowMult": 0.72,
-      "shadowMix": 0.2,
-      "shadowTint": "#263350",
+      "shadowMix": 0.18,
+      "shadowTint": "#293847",
       "litSat": 1.13,
-      "halftoneStrength": 0.1,
+      "halftoneStrength": 0.08,
       "halftoneSize": 5,
-      "vignette": 0.04
+      "vignette": 0.035
     }
   },
   "editorCamera": {
     "target": [
-      55,
+      -8,
       0,
-      0
+      -22
     ],
-    "distance": 435,
-    "yaw": 0.05,
-    "elevation": 1.14
+    "distance": 212,
+    "yaw": -0.25,
+    "elevation": 0.908
   },
   "entryCamera": "nd_cam0000",
   "playerStart": "nd_district_start",
@@ -155,10 +156,10 @@
           0
         ],
         "rotation": [
+          -0.286788218,
           0,
-          0,
-          0,
-          1
+          -0.409576022,
+          0.866025404
         ],
         "scale": [
           1,
@@ -174,8 +175,8 @@
           "kind": "Light",
           "enabled": true,
           "type": "directional",
-          "color": "#fff3e0",
-          "intensity": 1.2,
+          "color": "#ffdeb5",
+          "intensity": 1.5,
           "range": 0,
           "spotAngle": 0,
           "castShadow": false,

@@ -8,6 +8,7 @@ export interface DiscSolid {
 export interface DiscBounds { minX: number; minZ: number; maxX: number; maxZ: number }
 
 const EPS = 1e-5;
+const EMPTY: readonly DiscSolid[] = [];
 
 /** 连续移动圆盘对站定圆盘的首次接触比例；初始重叠只允许向外脱离。 */
 export function discContactFraction(x:number,z:number,toX:number,toZ:number,radius:number,otherX:number,otherZ:number,otherRadius:number): number {
@@ -27,7 +28,7 @@ export class DiscCollisionWorld {
   private normalX = 0;
   private normalZ = 0;
   private hitGap = EPS * .1;
-  private readonly occupancy?: { cells: Uint8Array; width: number; height: number; size: number };
+  private readonly grid?: { cells: (DiscSolid[] | undefined)[]; width: number; height: number; size: number };
 
   /** staticCellSize 仅适用于位置和外形固定的障碍。enabled 可随时切换。 */
   constructor(readonly bounds: Readonly<DiscBounds>, private readonly solids: readonly DiscSolid[], staticCellSize?: number) {
@@ -39,47 +40,56 @@ export class DiscCollisionWorld {
       const spanX = bounds.maxX - bounds.minX, spanZ = bounds.maxZ - bounds.minZ;
       const size = Math.max(staticCellSize, spanX / 256, spanZ / 256);
       const width = Math.ceil(spanX / size), height = Math.ceil(spanZ / size);
-      const cells = new Uint8Array(width * height);
+      // 每个桶覆盖以该格为左上角的 2×2 窗口。常见跨缝移动一次取桶，
+      // 按原始顺序精测，查询时无需合并、排序或分配。超大覆盖退回全表。
+      const cells = new Array<DiscSolid[] | undefined>(width * height);
+      let entries = 0;
       for (const solid of solids) {
         const rx = solid.shape === 'box' ? solid.halfX : solid.radius;
         const rz = solid.shape === 'box' ? solid.halfZ : solid.radius;
-        const x0 = Math.max(0, Math.floor((solid.x - rx - bounds.minX) / size));
+        const x0 = Math.max(0, Math.floor((solid.x - rx - bounds.minX) / size) - 1);
         const x1 = Math.min(width - 1, Math.floor((solid.x + rx - bounds.minX) / size));
-        const z0 = Math.max(0, Math.floor((solid.z - rz - bounds.minZ) / size));
+        const z0 = Math.max(0, Math.floor((solid.z - rz - bounds.minZ) / size) - 1);
         const z1 = Math.min(height - 1, Math.floor((solid.z + rz - bounds.minZ) / size));
-        if (x0 > x1) continue;
-        for (let z = z0; z <= z1; z++) cells.fill(1, z * width + x0, z * width + x1 + 1);
+        if (x0 > x1 || z0 > z1) continue;
+        entries += (x1 - x0 + 1) * (z1 - z0 + 1);
+        if (entries > 1_048_576) return;
+        for (let z = z0; z <= z1; z++) {
+          for (let x = x0; x <= x1; x++) (cells[z * width + x] ??= []).push(solid);
+        }
       }
-      this.occupancy = { cells, width, height, size };
+      this.grid = { cells, width, height, size };
     }
   }
 
-  /** 只有整个扫掠包围盒落在已知空格时才能跳过精确检测。 */
-  private knownEmpty(left: number, right: number, front: number, back: number): boolean {
-    const grid = this.occupancy;
-    if (!grid) return false;
-    const x0 = Math.floor((left - this.bounds.minX) / grid.size), x1 = Math.floor((right - this.bounds.minX) / grid.size);
-    const z0 = Math.floor((front - this.bounds.minZ) / grid.size), z1 = Math.floor((back - this.bounds.minZ) / grid.size);
-    if (x0 < 0 || z0 < 0 || x1 >= grid.width || z1 >= grid.height || (x1-x0+1)*(z1-z0+1) > 16) return false;
-    for (let z = z0; z <= z1; z++) {
-      const row = z * grid.width;
-      for (let x = x0; x <= x1; x++) if (grid.cells[row + x]) return false;
+  private candidates(left: number, right: number, front: number, back: number): readonly DiscSolid[] {
+    const grid = this.grid;
+    if (!grid) return this.solids;
+    const x0 = Math.floor((left - this.bounds.minX) / grid.size);
+    const z0 = Math.floor((front - this.bounds.minZ) / grid.size);
+    const x1 = Math.floor((right - this.bounds.minX) / grid.size);
+    const z1 = Math.floor((back - this.bounds.minZ) / grid.size);
+    if (x0 < 0 || z0 < 0 || x1 >= grid.width || z1 >= grid.height || x1 > x0 + 1 || z1 > z0 + 1) {
+      return this.solids;
     }
-    return true;
+    return grid.cells[z0 * grid.width + x0] ?? EMPTY;
   }
 
   canOccupy(x: number, z: number, radius: number): boolean {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius<0) return false;
     const b=this.bounds;
     if (x<b.minX+radius-EPS || x>b.maxX-radius+EPS || z<b.minZ+radius-EPS || z>b.maxZ-radius+EPS) return false;
-    if (this.knownEmpty(x-radius-EPS, x+radius+EPS, z-radius-EPS, z+radius+EPS)) return true;
-    for (const s of this.solids) {
+    return !this.overlaps(x, z, radius, EPS);
+  }
+
+  private overlaps(x: number, z: number, radius: number, tolerance: number): boolean {
+    for (const s of this.candidates(x-radius-EPS, x+radius+EPS, z-radius-EPS, z+radius+EPS)) {
       if (!s.enabled) continue;
-      if (s.shape==='box') {
-        if (Math.abs(x-s.x)<s.halfX+radius-EPS && Math.abs(z-s.z)<s.halfZ+radius-EPS) return false;
-      } else if (Math.hypot(x-s.x,z-s.z)<s.radius+radius-EPS) return false;
+      if (s.shape === 'box') {
+        if (Math.abs(x-s.x) < s.halfX+radius-tolerance && Math.abs(z-s.z) < s.halfZ+radius-tolerance) return true;
+      } else if (Math.hypot(x-s.x, z-s.z) < s.radius+radius-tolerance) return true;
     }
-    return true;
+    return false;
   }
 
   /** 移动、击退和突扑经过同一 sweep；false 表示起点也无法找到合法位置。 */
@@ -95,7 +105,7 @@ export class DiscCollisionWorld {
     const dx0=toX-x,dz0=toZ-z;
     if (left>b.minX && right<b.maxX && front>b.minZ && back<b.maxZ) {
       let clear=true;
-      if (!this.knownEmpty(left, right, front, back)) for(const s of this.solids){
+      for (const s of this.candidates(left, right, front, back)) {
         if(!s.enabled)continue;
         const hx=s.shape==='box'?s.halfX:s.radius,hz=s.shape==='box'?s.halfZ:s.radius;
         if(left<=s.x+hx && right>=s.x-hx && front<=s.z+hz && back>=s.z-hz){clear=false;break;}
@@ -108,6 +118,8 @@ export class DiscCollisionWorld {
     // 初始重叠显式去穿透；不是跨墙 teleport 到目标。
     let px=Math.min(b.maxX-radius,Math.max(b.minX+radius,x)),pz=Math.min(b.maxZ-radius,Math.max(b.minZ+radius,z));
     for (let pass=0;pass<4;pass++) {
+      // 初始穿透可能把圆盘推出当前桶，修正时仍按完整原顺序逐个处理。
+      if (this.grid && !this.overlaps(px, pz, radius, 0)) break;
       const startX=px,startZ=pz;
       for (const s of this.solids) {
       if (!s.enabled) continue;
@@ -133,7 +145,11 @@ export class DiscCollisionWorld {
       if (dx>0) this.hit((b.maxX-radius-px)/dx,-1,0);
       if (dz<0) this.hit((b.minZ+radius-pz)/dz,0,1);
       if (dz>0) this.hit((b.maxZ-radius-pz)/dz,0,-1);
-      for (const s of this.solids) {
+      // 每次滑动重新取候选。hit 接受 t ≥ -EPS，反向也要留出对应位移。
+      const margin = radius + EPS * (1 + Math.max(Math.abs(dx), Math.abs(dz)));
+      const nearby = this.candidates(Math.min(px, px+dx)-margin, Math.max(px, px+dx)+margin,
+        Math.min(pz, pz+dz)-margin, Math.max(pz, pz+dz)+margin);
+      for (const s of nearby) {
         if (!s.enabled) continue;
         if (s.shape==='box') this.boxHit(px,pz,dx,dz,s.x-s.halfX-radius,s.z-s.halfZ-radius,s.x+s.halfX+radius,s.z+s.halfZ+radius);
         else {
