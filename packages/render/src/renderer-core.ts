@@ -112,6 +112,8 @@ export interface RenderFrameParams {
    * 「包裹器有没有穿出模型」根本目测不准。
    */
   orthoHalfHeight: number | null;
+  /** 透视视口可按观察范围扩大远裁剪距离。 */
+  perspectiveFar?: number;
 }
 
 /** 单个子网格的绘制描述（bind group 已由调用方解析好） */
@@ -1685,7 +1687,7 @@ export class RendererCore {
       const far = camera.distance + ORTHO_DEPTH;
       projScaleY = m4.ortho(this.proj, oh, aspect, near, far);
     } else {
-      projScaleY = m4.perspective(this.proj, (45 * Math.PI) / 180, aspect, 0.1, 200);
+      projScaleY = m4.perspective(this.proj, (45 * Math.PI) / 180, aspect, 0.1, p.perspectiveFar ?? 200);
     }
     m4.lookAt(this.view, eye, camera.target, [0, 1, 0]);
     m4.multiply(this.viewProj, this.proj, this.view);

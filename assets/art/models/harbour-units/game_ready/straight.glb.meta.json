@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_harbourstraight",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "straight.glb",
+    "provenance": "assets/art/models/harbour-units/harbour-units.blend"
+  },
+  "sourceHash": "sha256:473f07497863fc6cb9e7fcba9ddbbf4f58dc6659751335eb4385194411415551",
+  "updatedAt": "2026-12-08T03:57:51.474Z",
+  "mapUnit": {
+    "id": "straight",
+    "name": "港城直路",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "N",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "S",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          -6.5,
+          3.03,
+          0
+        ],
+        "halfExtents": [
+          3.5,
+          3.03,
+          10
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          2.145,
+          -6.5
+        ],
+        "halfExtents": [
+          3.5,
+          2.145,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          2.055,
+          0
+        ],
+        "halfExtents": [
+          3.5,
+          2.055,
+          3
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          0.925,
+          6.5
+        ],
+        "halfExtents": [
+          3.5,
+          0.925,
+          3.5
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

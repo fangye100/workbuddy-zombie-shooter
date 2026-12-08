@@ -285,6 +285,12 @@
       "id": "sc_31ec97841558476081b6dfc0452eb14b",
       "name": "七号码头 · 末班渡轮",
       "enabled": true
+    },
+    {
+      "path": "assets/scenes/sandbox/world-map.scene.json",
+      "id": "sc_world_map_harbour",
+      "name": "地图编辑 · 港城街区",
+      "enabled": true
     }
   ],
   "startIndex": 1,

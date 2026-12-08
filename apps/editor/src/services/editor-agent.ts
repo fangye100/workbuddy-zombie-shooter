@@ -2,6 +2,7 @@ import { createEmptySceneDocument, validateSceneDocument, type EnvironmentData, 
 import { removeNodeTree, sceneFingerprint, validateAuthorNodes, type EditResult, type SpawnEditStore } from '@aether/runtime';
 import type { AuthorSaveResult } from './author-scene-save';
 import { readSceneChoices, checkScene } from './scene-workspace';
+import { changedDistricts, projectWithRecovery } from './world-map-authoring';
 import type {RuntimeDecal,DecalBackend} from '@aether/render';
 
 export interface EditorAgentPort {
@@ -12,7 +13,7 @@ export interface EditorAgentPort {
   playing(): boolean;
   pendingAssets(): number;
   open(path: string): Promise<unknown>;
-  rebuild(): Promise<void>;
+  rebuild(requireComplete: boolean, districts: Set<string>): Promise<void>;
   environmentChanged(): void;
   history(redo: boolean): Promise<EditResult>;
   save(): Promise<AuthorSaveResult>;
@@ -77,11 +78,14 @@ export class EditorAgent {
       }
       if(this.port.playing())fail('PLAY_LOCKED','Stop Play before changing author content.');
       if(name==='scene_open') {
+        const hadDraft = this.port.draft();
         if(typeof args.path!=='string')fail('INVALID_ARGUMENTS','path is required');
         if(store.dirty&&!args.discardUnsaved)fail('UNSAVED_CHANGES','Save first or explicitly set discardUnsaved=true.');
         const choices=await readSceneChoices(); if(!choices.some(c=>c.path===args.path))fail('UNREGISTERED_SCENE','Scene must be registered in aether.project.json.');
         await checkScene(args.path);
         // Recheck after I/O: a human may have edited while preflight was running.
+        if (!hadDraft && this.port.draft()) fail('UI_DRAFT', '预检期间新增了编辑草稿，请先处理');
+        if (this.port.busy() || this.port.pendingAssets()) fail('NOT_READY', '场景仍在更新，请稍后重试');
         if(this.port.store()!==store||sceneFingerprint(store.document)!==args.expectedRevision||this.port.playing())fail('REVISION_CONFLICT','Editor changed during scene preflight.');
         const loaded=await this.port.open(args.path);return {ok:true,loaded,state:this.state()};
       }
@@ -97,6 +101,7 @@ export class EditorAgent {
       if(name==='scene_edit_nodes') {
         const operations=args.operations;
         if(!Array.isArray(operations)||!operations.length||operations.length>128)fail('INVALID_ARGUMENTS','operations must contain 1 to 128 node commands');
+        const restore = store.checkpointNodes();
         const result=store.editNodes(typeof args.label==='string'?args.label:'Agent scene edit',nodes=>{
           for(const op of operations) {
             if(!record(op)||typeof op.nodeId!=='string')fail('INVALID_ARGUMENTS','Each operation needs a stable nodeId');
@@ -114,7 +119,11 @@ export class EditorAgent {
           }
         });
         if(!result.ok)fail('VALIDATION_FAILED',result.error??'Node edit rejected');
-        await this.port.rebuild();return {ok:true,edit:result.edit,state:this.state()};
+        const districts = result.edit?.kind === 'nodes' ? changedDistricts(result.edit.from, result.edit.to) : new Set<string>();
+        if (districts.size) {
+          await projectWithRecovery(strict => this.port.rebuild(strict, districts), restore);
+        } else await this.port.rebuild(false, districts);
+        return {ok:true,edit:result.edit,state:this.state()};
       }
       if(name==='scene_set_environment') {
         if(!record(args.environment))fail('INVALID_ARGUMENTS','environment must be an object');

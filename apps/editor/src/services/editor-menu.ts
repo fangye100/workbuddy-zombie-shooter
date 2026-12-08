@@ -15,6 +15,7 @@ export interface EditorMenuActions {
   resolution(native: boolean): void;
   decals(): void;
   particles(): void;
+  worldMap(): void;
 }
 
 /** Menus only dispatch existing author/play commands; no parallel document state. */
@@ -30,7 +31,7 @@ export class EditorMenu {
         [t('另存为新场景…'), () => this.createScene(true)],
         [t('重新载入当前场景'), () => { const s = actions.current(); if (s) void this.openPath(s.path); }]]],
       [t('编辑'), [[t('撤销  Ctrl+Z'), actions.undo], [t('重做  Ctrl+Y'), actions.redo]]],
-      [t('场景'), [[t('场景与光照'), () => actions.inspect('scene')], [t('物体检视'), () => actions.inspect('inspector')]]],
+      [t('场景'), [[t('地图编辑器…'), () => actions.worldMap()], [t('场景与光照'), () => actions.inspect('scene')], [t('物体检视'), () => actions.inspect('inspector')]]],
       [t('渲染'), [[t('材质、描边与后处理'), () => actions.inspect('render')],
         [t('程序贴花工作区…'), () => actions.decals()],
         [t('平衡分辨率（推荐）'), () => actions.resolution(false)], [t('原生分辨率'), () => actions.resolution(true)]]],

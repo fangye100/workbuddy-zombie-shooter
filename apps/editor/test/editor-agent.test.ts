@@ -85,6 +85,28 @@ describe('Game Editor agent commands',()=>{
     expect(r.ok).toBe(false);expect(r.message).toContain('asset unavailable');expect(s.store.dirty).toBe(true);
     expect((r.state as {revision:string}).revision).toBe(sceneFingerprint(s.store.document));
   });
+  it('地图批编辑投影失败后恢复原文档、历史和视口', async () => {
+    const s = setup();
+    const [sample] = Object.values(import.meta.glob<import('@aether/scene').SceneDocument>(
+      '../../../assets/scenes/sandbox/world-map.scene.json', { eager: true, import: 'default' }));
+    s.store.reload(sample!);
+    const owner = structuredClone(s.store.document.nodes.find(n => n.components.some(c => c.kind === 'WorldMap'))!);
+    owner.name = '修改后的城区';
+    const before = sceneFingerprint(s.store.document);
+    const passes: boolean[] = [];
+    s.port.rebuild = async (strict, districts) => {
+      expect([...districts]).toEqual([owner.id]);
+      passes.push(strict);
+      if (strict) throw new Error('模型读取失败');
+      expect(sceneFingerprint(s.store.document)).toBe(before);
+    };
+    const result = await s.edit('scene_edit_nodes', { operations: [{ op: 'replace', nodeId: owner.id, node: owner }] });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('模型读取失败');
+    expect(passes).toEqual([true, false]);
+    expect(s.store.dirty).toBe(false);
+    expect(s.store.undoDepth).toBe(0);
+  });
   it('keeps capture and diagnostics read-only and rejects unsupported commands',async()=>{
     const s=setup();s.port.runtime=()=>({state:'stopped',weapons:null,audio:{state:'closed',voices:0,buffers:0}});
     expect((await s.agent.call('editor_runtime',{})).runtime).toEqual({state:'stopped',weapons:null,audio:{state:'closed',voices:0,buffers:0}});

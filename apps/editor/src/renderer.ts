@@ -1113,6 +1113,7 @@ export class LabRenderer {
     decode: (blob: Blob, label: string) => Promise<ImageBitmap | null>,
     resolveRuler: (rel: string) => Promise<number | null>,
     resolveUpAxis: (rel: string) => Promise<'auto' | 'y' | 'z'> = async () => 'auto',
+    requireComplete = false,
   ): Promise<{ swapped: number; failed: { name: string; reason: string }[] }> {
     const failed: { name: string; reason: string }[] = [];
     let swapped = 0;
@@ -1121,7 +1122,12 @@ export class LabRenderer {
         const buffer = await fetchAsset(p.path);
         const ruler = await resolveRuler(p.path);
         const model = parseGlb(buffer, ruler, await resolveUpAxis(p.path));
+        if (requireComplete && model.subMeshes.length > 1 &&
+            planSubMeshCount(model.subMeshes.length, this.slotsUsedExcluding(p.index), MAX_MATERIAL_SLOTS) < model.subMeshes.length) {
+          throw new Error(`材质槽不足，完整显示该模型会超过 ${MAX_MATERIAL_SLOTS} 个槽位`);
+        }
         const bmp = model.image === null ? null : await decode(model.image, p.path);
+        if (requireComplete && model.image && !bmp) throw new Error('模型贴图解码失败');
         // 🔴 与 spawnAssetAt 同一防御：补载中途用户可能已按 Play，
         // 此时继续换网格会让"Play 前快照"与磁盘上的节点定义漂移。
         if (this.onPlayStateCheck?.() === true) {
@@ -1152,6 +1158,7 @@ export class LabRenderer {
     const materialWarnings: string[] = [];
     this.applyDocumentMaterials(materialWarnings);
     for (const warning of materialWarnings) console.warn(`[scene-material] ${warning}`);
+    if (requireComplete) for (const reason of materialWarnings) failed.push({ name: '场景材质', reason });
     return { swapped, failed };
   }
 
@@ -2337,7 +2344,7 @@ export class LabRenderer {
    * 并把一份已完全解析的帧（RenderFrameInput）交给 RendererCore 编码 4 个 pass
    * （ADR-001：编辑器是消费者，不内嵌渲染器）。相机矩阵与 4-pass 命令编码都在 core 内完成。
    */
-  render(p: LabParams, camera: CameraState, time: number, dpr: number): void {
+  render(p: LabParams, camera: CameraState, time: number, dpr: number, perspectiveFar = 200): void {
     this.state.params = p; // 引用恒定，材质 API 靠它回查共享材质
     this.state.frameCounter++; // canvas 矩形缓存按帧刷新
     // 动画推进用的 dt（首帧为 0，避免大跳变）；夹取到 [0,0.1] 防卡顿后暴冲
@@ -2485,6 +2492,7 @@ export class LabRenderer {
         cameraElevation: p.cameraElevation,
         // 主视图恒为透视（正交只给绑定面板的正/侧视用）
         orthoHalfHeight: null,
+        perspectiveFar,
       },
       camera: { target: camera.target, distance: camera.distance, yaw: camera.yaw },
       time,

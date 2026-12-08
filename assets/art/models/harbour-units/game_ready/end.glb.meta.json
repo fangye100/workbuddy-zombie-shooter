@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_harbourend",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "end.glb",
+    "provenance": "assets/art/models/harbour-units/harbour-units.blend"
+  },
+  "sourceHash": "sha256:7d737965dc59361e5756e0071d5d0668d7b2a8771754c7fd7762f81ea1943215",
+  "updatedAt": "2026-12-08T03:57:51.482Z",
+  "mapUnit": {
+    "id": "end",
+    "name": "港城尽头",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "N",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          -6.5,
+          3.03,
+          -3.5
+        ],
+        "halfExtents": [
+          3.5,
+          3.03,
+          6.5
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          2.85,
+          -3.5
+        ],
+        "halfExtents": [
+          3.5,
+          2.85,
+          6.5
+        ]
+      },
+      {
+        "center": [
+          0,
+          2.895,
+          6.5
+        ],
+        "halfExtents": [
+          10,
+          2.895,
+          3.5
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

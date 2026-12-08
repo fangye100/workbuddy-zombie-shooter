@@ -1,8 +1,8 @@
 {
-  "schemaVersion": 25,
+  "schemaVersion": 26,
   "id": "sc_31ec97841558476081b6dfc0452eb14b",
   "name": "七号码头 · 末班渡轮",
-  "act": "Act1",
+  "act": null,
   "environment": {
     "ambient": {
       "color": "#94a9b6",

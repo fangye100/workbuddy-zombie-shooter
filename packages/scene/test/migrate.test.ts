@@ -72,10 +72,35 @@ describe('v10 shared motion migration', () => {
   it('upgrades without inventing asset bindings or changing authored data', () => {
     const doc = createEmptySceneDocument('migration-test'); doc.schemaVersion = 10;
     const result = migrateToLatest(doc);
-    expect(result.applied).toEqual(['shared-motion-node-overrides','authored-crowd-attack-budget','unified-weapon-arsenal','scene-audio-cue-mapping','integrated-weapons-audio-body-ik','predictive-crowd-navigation','authored-3d-navigation-surfaces','runtime-navigation-gates','procedural-surface-decals','expanded-procedural-decal-styles','authored-combat-decal-emitter','integrated-navigation-pose-sockets','integrated-navigation-and-vfx','destructible-fracture-components','npc-death-fracture-reference']);
+    expect(result.applied).toEqual(['shared-motion-node-overrides','authored-crowd-attack-budget','unified-weapon-arsenal','scene-audio-cue-mapping','integrated-weapons-audio-body-ik','predictive-crowd-navigation','authored-3d-navigation-surfaces','runtime-navigation-gates','procedural-surface-decals','expanded-procedural-decal-styles','authored-combat-decal-emitter','integrated-navigation-pose-sockets','integrated-navigation-and-vfx','destructible-fracture-components','npc-death-fracture-reference','optional-world-map']);
     expect(result.doc.schemaVersion).toBe(SCHEMA_VERSION);
     expect(result.doc.nodes).toEqual(doc.nodes);
     expect(result.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+  });
+});
+
+describe('v25 → v26 可选地图组件', () => {
+  beforeEach(() => { clearMigrations(); registerSceneMigrations(); });
+  afterEach(() => { clearMigrations(); registerSceneMigrations(); });
+
+  it('保留普通场景的全部作者字段，迁移结果可独立编辑并重复加载', () => {
+    const source = createEmptySceneDocument('旧城区');
+    source.schemaVersion = 25;
+    source.editorCamera.target = [17, 3, -8];
+    source.meta.notes = '保留原始构图';
+    const before = structuredClone(source);
+
+    const result = migrateTo(source, 26);
+    expect(result.applied).toEqual(['optional-world-map']);
+    expect(result.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+    expect(result.doc).toEqual({ ...before, schemaVersion: 26 });
+    const reloaded = migrateTo(JSON.parse(JSON.stringify(result.doc)), 26);
+    expect(reloaded.applied).toEqual([]);
+    expect(reloaded.doc).toEqual(result.doc);
+
+    result.doc.nodes[0]!.name = '编辑后的灯光';
+    result.doc.editorCamera.target[0] = 42;
+    expect(source).toEqual(before);
   });
 });
 
@@ -361,7 +386,7 @@ describe('migrateV2ToV3 —— 玩家起点（WU-1a）', () => {
       'predictive-crowd-navigation',
       'authored-3d-navigation-surfaces',
       'runtime-navigation-gates',
-      'procedural-surface-decals','expanded-procedural-decal-styles','authored-combat-decal-emitter','integrated-navigation-pose-sockets','integrated-navigation-and-vfx','destructible-fracture-components','npc-death-fracture-reference']);
+      'procedural-surface-decals','expanded-procedural-decal-styles','authored-combat-decal-emitter','integrated-navigation-pose-sockets','integrated-navigation-and-vfx','destructible-fracture-components','npc-death-fracture-reference','optional-world-map']);
   });
 });
 
@@ -505,7 +530,7 @@ describe('v17 → v18 动态导航门',()=>{
   afterEach(()=>{clearMigrations();registerSceneMigrations();});
   it('只升级版本，不编造门状态或改变作者节点',()=>{
     const input=docAt(17),copy=structuredClone(input),result=migrateToLatest(input);
-    expect(result.applied).toEqual(['runtime-navigation-gates','procedural-surface-decals','expanded-procedural-decal-styles','authored-combat-decal-emitter','integrated-navigation-pose-sockets','integrated-navigation-and-vfx','destructible-fracture-components','npc-death-fracture-reference']);expect(result.doc.schemaVersion).toBe(SCHEMA_VERSION);expect(input).toEqual(copy);
+    expect(result.applied).toEqual(['runtime-navigation-gates','procedural-surface-decals','expanded-procedural-decal-styles','authored-combat-decal-emitter','integrated-navigation-pose-sockets','integrated-navigation-and-vfx','destructible-fracture-components','npc-death-fracture-reference','optional-world-map']);expect(result.doc.schemaVersion).toBe(SCHEMA_VERSION);expect(input).toEqual(copy);
     expect(result.doc.nodes).toEqual(input.nodes);expect(JSON.stringify(result.doc)).not.toContain('NavigationGate');
   });
 });

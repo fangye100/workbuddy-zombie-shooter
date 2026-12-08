@@ -9,7 +9,7 @@ export function panViewCamera(s:ViewCameraState,dx:number,dy:number,height:numbe
   const el=s.elevationDeg*Math.PI/180,se=Math.sin(el),ce=Math.cos(el),sy=Math.sin(s.yaw),cy=Math.cos(s.yaw),scale=2*s.distance*Math.tan(Math.PI/8)/Math.max(1,height);
   return {...s,target:[clamp(s.target[0]+(-cy*dx-sy*se*dy)*scale,-120,120),clamp(s.target[1]+ce*dy*scale,.05,8),clamp(s.target[2]+(sy*dx-cy*se*dy)*scale,-120,120)]};
 }
-export function zoomViewCamera(s:ViewCameraState,factor:number):ViewCameraState {return {...s,target:[...s.target],distance:clamp(s.distance*factor,1.2,120)};}
+export function zoomViewCamera(s:ViewCameraState,factor:number,maxDistance=120):ViewCameraState {return {...s,target:[...s.target],distance:clamp(s.distance*factor,1.2,maxDistance)};}
 
 export interface ObservationPorts {
   playing():boolean; observing():boolean; setObservation(on:boolean):boolean;

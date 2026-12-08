@@ -526,6 +526,32 @@ export function createFsApiHandler(root: string): FsApiHandler {
           const result = await createProjectScene(root, String(body.path ?? ''), body.document, validateProject);
           sendJson(res, 200, result); return;
         }
+        if (u.pathname === '/__fs/map-units') {
+          if (req.method !== 'GET') { sendJson(res, 405, { error: '仅支持 GET' }); return; }
+          const project = JSON.parse(await fsp.readFile(path.join(root, 'aether.project.json'), 'utf8'));
+          const files = new Set<string>();
+          async function scan(dir: string): Promise<void> {
+            for (const entry of await fsp.readdir(dir, { withFileTypes: true })) {
+              const abs = path.join(dir, entry.name);
+              if (entry.isDirectory()) await scan(abs);
+              else if (entry.isFile() && entry.name.endsWith('.glb.meta.json')) {
+                const source = await fsp.readFile(abs, 'utf8');
+                if (!source.includes('"mapUnit"')) continue;
+                const rel = path.relative(root, abs).split(path.sep).join('/');
+                try {
+                  if (JSON.parse(source).mapUnit !== undefined) files.add(rel.slice(0, -'.meta.json'.length));
+                } catch { throw new Error(`地图单元元数据损坏 ${rel}`); }
+              }
+            }
+          }
+          for (const rel of project.assetRoots) {
+            const dir = resolveInside(root, rel);
+            if (!dir || !resolveInside(root, await fsp.realpath(dir))) throw new Error('项目资产根越界');
+            await scan(dir);
+          }
+          sendJson(res, 200, { paths: [...files].sort() });
+          return;
+        }
         if (u.pathname === '/__fs/list') {
           const dir = u.searchParams.get('dir') ?? '';
           const abs = resolveInside(root, dir);
@@ -565,7 +591,11 @@ export function createFsApiHandler(root: string): FsApiHandler {
           res.setHeader('Content-Type', MIME[path.extname(abs).toLowerCase()] ?? 'application/octet-stream');
           res.setHeader('Content-Length', st.size);
           res.setHeader('Cache-Control', 'no-cache');
-          createReadStream(abs).pipe(res);
+          // 刷新或取消下载后也要关闭文件。Windows 上悬挂的读取句柄会阻止后续原子替换。
+          const stream = createReadStream(abs);
+          res.once('close', () => stream.destroy());
+          stream.once('error', error => res.destroy(error));
+          stream.pipe(res);
           return;
         }
         if (u.pathname === '/__fs/write') {

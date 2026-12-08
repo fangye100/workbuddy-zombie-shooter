@@ -349,6 +349,10 @@ export const migrateV7ToV8: MigrationStep = {
 };
 
 export function registerSceneMigrations(): void {
+  // v26 新增可选的地图作者组件。普通场景仅推进格式版本。
+  if (!listMigrations().some(m => m.from === 25 && m.to === 26)) {
+    registerMigration({ from: 25, to: 26, name: 'optional-world-map', run: doc => structuredClone(doc) });
+  }
   // v25：SpawnPoint 可选 NPC 致死碎裂引用（opt-in）。未配置/显式禁用均保持原死亡表现。
   if(!listMigrations().some(m=>m.from===24&&m.to===25))registerMigration({from:24,to:25,name:'npc-death-fracture-reference',run:doc=>structuredClone(doc)});
   // v24：可破坏物体组件（opt-in）。旧场景没有该组件，作者数据原样保留。

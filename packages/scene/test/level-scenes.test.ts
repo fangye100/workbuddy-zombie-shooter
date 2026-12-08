@@ -1,5 +1,5 @@
 /**
- * 关卡场景的门禁测试（`npm test` 覆盖）。
+ * 关卡场景的门禁测试（`pnpm test` 覆盖）。
  *
  * 与 `scene-files.test.ts` 的分工：那个测**格式合法**（validateSceneDocument 零 error），
  * 这个测**在编辑器里真的能看见**。两者不是一回事 —— 一个场景可以格式完全合法、
@@ -15,7 +15,8 @@
  *    `buildDefaultSpecs()`。表现是「我生成的关卡消失了，变回默认场景」，**不报错**。
  *    GDD 改一版房间数就可能撑爆，这里提前拦住。
  *
- * 数据来源：assets/scenes/act1/*.scene.json，由 tools/level/gen-level.mjs 生成。
+ * act1 目录同时收录独立地图与主线楼层。只有 floor-N 文件由 gen-level.mjs 生成，
+ * 楼层编号、语义标记和掩体布置约定仅适用于这些生成结果。
  * 用 import.meta.glob 而非 node:fs（本仓库无 @types/node，types 是白名单）。
  */
 import { describe, it, expect } from 'vitest';
@@ -33,6 +34,9 @@ const levelModules = import.meta.glob('/assets/scenes/act1/*.scene.json', {
   import: 'default',
 }) as Record<string, SceneDocument>;
 
+const allFiles = Object.keys(levelModules);
+const levelFiles = allFiles.filter((file) => /\/floor-\d+\.scene\.json$/.test(file));
+
 /**
  * **必须可见**的语义组件：这些节点没挂 MeshRenderer 就是在编辑器里隐形。
  *
@@ -47,19 +51,13 @@ const MUST_BE_VISIBLE_KINDS: readonly string[] = [
   ComponentKind.SpawnPoint,
 ];
 
-describe('关卡场景（tools/level/gen-level.mjs 生成）', () => {
-  const files = Object.keys(levelModules);
-
-  it('assets/scenes/act1 下至少有一层关卡', () => {
-    expect(files.length).toBeGreaterThan(0);
-  });
-
-  it.each(files)('%s 通过 validateSceneDocument（零 error）', (file) => {
+describe('act1 目录中的主线与独立场景', () => {
+  it.each(allFiles)('%s 通过 validateSceneDocument（零 error）', (file) => {
     const errors = validateSceneDocument(levelModules[file]).filter((d) => d.severity === 'error');
     expect(errors.map((e) => `${e.path} ${e.code} ${e.message}`)).toEqual([]);
   });
 
-  it.each(files)('%s 实例化后至少有一个可渲染物件', (file) => {
+  it.each(allFiles)('%s 实例化后至少有一个可渲染物件', (file) => {
     const doc = levelModules[file];
     if (doc === undefined) return;
     const graph = SceneGraph.fromDocument(doc);
@@ -68,7 +66,7 @@ describe('关卡场景（tools/level/gen-level.mjs 生成）', () => {
     expect(objects.length).toBeGreaterThan(0);
   });
 
-  it.each(files)('%s 可渲染物件数不超过 MAX_OBJECTS', (file) => {
+  it.each(allFiles)('%s 可渲染物件数不超过 MAX_OBJECTS', (file) => {
     const doc = levelModules[file];
     if (doc === undefined) return;
     const graph = SceneGraph.fromDocument(doc);
@@ -78,7 +76,36 @@ describe('关卡场景（tools/level/gen-level.mjs 生成）', () => {
     expect(objects.length).toBeLessThanOrEqual(MAX_NODES);
   });
 
-  it.each(files)('%s 每个语义节点都挂了 MeshRenderer（gizmo 约定）', (file) => {
+  it('七号码头引用的港口模型可解析，且 GUID 与场景依赖一致', () => {
+    const doc = levelModules['/assets/scenes/act1/pier-07.scene.json']!;
+    const models = import.meta.glob('/assets/art/models/pier07/**/*.glb');
+    const metas = import.meta.glob('/assets/art/models/pier07/**/*.glb.meta.json', {
+      eager: true,
+      import: 'default',
+    }) as Record<string, { guid: string }>;
+    const graph = SceneGraph.fromDocument(doc);
+    graph.updateWorldTransforms();
+    const placed = new Set<string>();
+    for (const { source, visible } of instantiateScene(graph).objects) {
+      if (source.type !== 'asset' || !source.ref.path.startsWith('assets/art/models/pier07/')) continue;
+      const ref = source.ref;
+      expect(visible).toBe(true);
+      expect(models[`/${ref.path}`]).toBeDefined();
+      expect(ref.guid).toBeTruthy();
+      expect(metas[`/${ref.path}.meta.json`]?.guid).toBe(ref.guid);
+      expect(doc.dependencies).toContain(ref.path);
+      placed.add(ref.path);
+    }
+    expect(placed.size).toBeGreaterThan(0);
+  });
+});
+
+describe('主线楼层（tools/level/gen-level.mjs 生成）', () => {
+  it('完整覆盖第一幕三层关卡', () => {
+    expect([...levelFiles].sort()).toEqual([1, 2, 3].map((n) => `/assets/scenes/act1/floor-${n}.scene.json`));
+  });
+
+  it.each(levelFiles)('%s 每个语义节点都挂了 MeshRenderer（gizmo 约定）', (file) => {
     const doc = levelModules[file];
     if (doc === undefined) return;
     const offenders: string[] = [];
@@ -92,7 +119,7 @@ describe('关卡场景（tools/level/gen-level.mjs 生成）', () => {
     expect(offenders).toEqual([]);
   });
 
-  it.each(files)('%s 场景 id 与文件名对应的楼层一致', (file) => {
+  it.each(levelFiles)('%s 场景 id 与文件名对应的楼层一致', (file) => {
     const doc = levelModules[file];
     if (doc === undefined) return;
     const depth = /floor-(\d+)\.scene\.json$/.exec(file)?.[1];
@@ -111,13 +138,13 @@ describe('关卡场景 · 外部资产引用（ADR-018 P4b 门禁）', () => {
   const knownPaths = new Set(
     Object.keys(ENV_GLBS).map((k) => k.replace(/^\//, '').replace(/\\/g, '/')),
   );
-  const levelFiles = Object.keys(levelModules);
   const sidecars = import.meta.glob('/assets/environment/models/**/tex2/*.glb.meta.json', { eager: true, import: 'default' }) as Record<string, { guid: string }>;
   const propModules = import.meta.glob('/assets/environment/props.json', { eager: true, import: 'default' }) as Record<string, { entries: { id: string; footprint: number[] }[] }>;
 
   it('places every delivered environment model in the campaign with resolved GUIDs and dependencies', () => {
     const placed = new Set<string>();
-    for (const doc of Object.values(levelModules)) {
+    for (const file of levelFiles) {
+      const doc = levelModules[file]!;
       for (const node of doc.nodes) for (const c of node.components) {
         if (c.kind !== 'MeshRenderer' || c.source.type !== 'asset') continue;
         const ref = c.source.ref;

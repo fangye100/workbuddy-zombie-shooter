@@ -1,0 +1,45 @@
+import { canonicalJson, validateAssetMeta, type AssetMeta, type WorldMapUnit } from '@aether/scene';
+import { fileUrl, readProjectFile } from '../asset-util';
+
+async function readUnit(path: string) {
+  const result = await readProjectFile(path + '.meta.json');
+  if (!result.ok) throw new Error(`${path} 无法读取单元元数据 · ${result.error}`);
+  const error = validateAssetMeta(result.json).find(d => d.severity === 'error');
+  if (error) throw new Error(`${path} ${error.message}`);
+  const meta = result.json as AssetMeta;
+  if (!meta.mapUnit) throw new Error(`${path} 缺少 mapUnit 规格`);
+  const unit: WorldMapUnit = { ...meta.mapUnit, model: { path, guid: meta.guid }, weight: 1 };
+  return { unit, hash: meta.sourceHash };
+}
+
+/** 按项目资产根发现，不依赖游戏名册。只在作者明确选库时读取最新规格。 */
+export async function loadWorldMapUnits(): Promise<WorldMapUnit[]> {
+  const response = await fetch('/__fs/map-units', { cache: 'no-store' });
+  if (!response.ok) throw new Error(`读取项目地图单元失败 HTTP ${response.status}`);
+  const { paths } = await response.json() as { paths: string[] };
+  const entries = await Promise.all(paths.map(readUnit));
+  const ids = new Set<string>(), guids = new Set<string>();
+  for (const { unit } of entries) {
+    if (ids.has(unit.id) || guids.has(unit.model.guid!)) throw new Error(`地图单元标识重复 · ${unit.model.path}`);
+    ids.add(unit.id);
+    guids.add(unit.model.guid!);
+  }
+  return entries.map(e => e.unit);
+}
+
+/** 保存的是作者选定的规格快照。资源漂移须显式重读，避免无声地改变已有地图。 */
+export async function verifyWorldMapUnits(units: WorldMapUnit[]): Promise<void> {
+  await Promise.all(units.map(async unit => {
+    const path = unit.model.path;
+    const current = await readUnit(path);
+    if (canonicalJson({ ...unit, weight: 1 }) !== canonicalJson(current.unit)) {
+      throw new Error(`${path} 的 GUID 或接口规格已变，请核对后重读单元库`);
+    }
+    const response = await fetch(fileUrl(path), { cache: 'no-cache' });
+    if (!response.ok) throw new Error(`${path} 读取失败 HTTP ${response.status}`);
+    const bytes = await response.arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const hash = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
+    if ('sha256:' + hash !== current.hash) throw new Error(`${path} 与元数据哈希不符，请检查模型及 LFS 检出`);
+  }));
+}

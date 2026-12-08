@@ -70,6 +70,9 @@ import { RuntimeAnimationDebugSource } from './services/animation-debug/runtime-
 import { AnimationDebugPanel } from './services/animation-debug/panel';
 import { BindingPanel } from './services/binding/binding-panel';
 import { DecalWorkbench } from './services/decal-workbench';
+import { WorldMapWorkspace } from './services/world-map-workspace';
+import { applyDistrict, changedDistricts, districtCamera, projectWithRecovery } from './services/world-map-authoring';
+import { verifyWorldMapUnits } from './services/world-map-library';
 import { ParticleWorkspace } from './services/particle-workspace';
 import { BindingPersistence } from './services/binding/binding-persistence';
 import { CharacterBindingBar, characterBindingChoices } from './services/binding/character-binding-bar';
@@ -367,9 +370,9 @@ async function boot(): Promise<void> {
   let playAuthorParams: LabParams | null = null;
   let stopFractureAuthor=()=>{};
   function startPlay(): boolean {
-    if (authorProjectionBusy) { editorMenu.message('场景正在更新，请稍后再播放'); return false; }
+    if (authorProjectionBusy || worldMapWorkspace.busy) { editorMenu.message('场景正在更新，请稍后再播放'); return false; }
     if (particleWorkspace.saving) { editorMenu.message('粒子资产正在保存，请稍后再播放'); return false; }
-    if (sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft) { editorMenu.message('请先应用或放弃表单修改'); return false; }
+    if (hasSceneDraft()) { editorMenu.message('请先应用或放弃表单修改'); return false; }
     if (renderer.pendingAssetCount > 0 || renderer.getSceneSource() === null) {
       editorMenu.message('场景或资产尚未加载完成，请稍后再播放'); return false;
     }
@@ -688,7 +691,7 @@ async function boot(): Promise<void> {
       },
       state: () => ({ dirty: spawnStore?.dirty ?? false, undoDepth: spawnStore?.undoDepth ?? 0 }),
       undo: () => undoSpawnEdit(),
-      redo: () => reportAuthorTransform(authorTransform.history(true)),
+      redo: () => runAuthorHistory(true),
     },
     /**
      * Play 控制器（P5 C5 战斗探针用）：state / outcome / session（setFire /
@@ -745,6 +748,7 @@ async function boot(): Promise<void> {
   // 局部特写，会误以为"关卡没加载出来"。
   /** 飞行中到达的场景机位先暂存，退出自由相机时补应用（不丢） */
   let pendingSceneCamera: EditorCameraData | null = null;
+  let editorOrbitLimit = 120;
   const applySceneCamera = (ec: EditorCameraData): void => {
     // 自由相机是当前机位的**归属者**（编辑态内部也有两套写者）：飞行途中异步
     // 落地的场景机位如果照写，用户刚飞到的地方会被整机瞬移走（独立审核 P1-2
@@ -957,7 +961,7 @@ async function boot(): Promise<void> {
   }
 
   function zoomBy(factor: number): void {
-    camera.distance = zoomViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},factor).distance;
+    camera.distance = zoomViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},factor,playCtl.isPlaying ? 120 : editorOrbitLimit).distance;
   }
 
   // 把屏幕坐标转 NDC 并交给渲染器做射线拾取
@@ -1388,19 +1392,19 @@ async function boot(): Promise<void> {
   const fracturePanel=new FracturePanel(fractureHost,fracturePreview,{document:()=>spawnStore?.document??null,
     scenePath:()=>renderer.getSceneSource()?.url??'',selected:()=>{if(spawnSelActive)return selectedSpawnNode;const index=renderer.getSelected();return index===null?null:renderer.getObjectNodeId(index);},
     locked:()=>playCtl.isPlaying||authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,
-    redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits,focus:bounds=>focusOn(null,bounds)});
+    redo:()=>runAuthorHistory(true),save:saveSpawnEdits,focus:bounds=>focusOn(null,bounds)});
   stopFractureAuthor=()=>fracturePanel.stop();
   (window as unknown as {__editor:Record<string,unknown>}).__editor.fractureAuthor={snapshot:()=>fracturePanel.snapshot(),resources:()=>fracturePreview.resources,lastReleased:()=>fracturePreview.lastReleased};
   const vfxHost=document.createElement('div');atmosphereHost.before(vfxHost);
-  const vfxPanel=new VfxPanel(vfxHost,renderer.core,{receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot()});
+  const vfxPanel=new VfxPanel(vfxHost,renderer.core,{receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot()});
   const vfxGraphPanel=new VfxGraphPanel(vfxHost,renderer.core,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy});
   const particleWorkspace = new ParticleWorkspace(gpu, {playing: () => playCtl.isPlaying, message: text => editorMenu.message(text)});
   (window as unknown as {__editor:Record<string,unknown>}).__editor.vfx={snapshot:()=>({editor:vfxPanel.snapshot(),graph:vfxGraphPanel.snapshot(),play:playCtl.vfx.snapshot()})};
   const vfxBindingHost=document.createElement('div');vfxHost.before(vfxBindingHost);
-  const vfxBindingPanel=new VfxBindingPanel(vfxBindingHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits});
+  const vfxBindingPanel=new VfxBindingPanel(vfxBindingHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
   const vfxEmitterHost=document.createElement('div');vfxBindingHost.before(vfxEmitterHost);
-  const vfxEmitterPanel=new VfxEmitterPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits});
-  const vfxDecalPanel=new VfxDecalPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits});
+  const vfxEmitterPanel=new VfxEmitterPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
+  const vfxDecalPanel=new VfxDecalPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
   const atmospherePanel = new AtmospherePanel(atmosphereHost, {
     environment: () => spawnStore?.document.environment ?? null,
     diagnostic: () => renderer.skyTextureDiagnostic,
@@ -1436,12 +1440,22 @@ async function boot(): Promise<void> {
     if (!id) { editorMenu.message('该物体没有场景节点，无法持久化删除'); return; }
     editAuthorNodes('删除节点及子节点', nodes => removeNodeTree(nodes, id), true);
   }
-  async function rebuildAuthorScene(reportFailure = false): Promise<void> {
+  async function rebuildAuthorScene(reportFailure = false, districts?: Set<string>): Promise<void> {
+    const requireComplete = !!districts?.size;
     stopFractureAuthor();
     const store = spawnStore, source = renderer.getSceneSource();
-    if (!store || !source || authorProjectionBusy) return;
+    if (!store || !source || authorProjectionBusy) {
+      if (reportFailure) throw new Error('场景正在更新或尚未加载');
+      return;
+    }
     authorProjectionBusy = true;
+    worldMapWorkspace.refresh();
     try {
+      if (requireComplete) {
+        const units = store.document.nodes.filter(node => districts?.has(node.id)).flatMap(node => node.components.flatMap(component =>
+          component.kind === 'WorldMap' ? component.grid.units : []));
+        await verifyWorldMapUnits(units);
+      }
       const r = await renderer.loadScene(source.url, async () => ({ ok: true, status: 200, json: store.document }));
       if (!r.ok) throw new Error(r.reason);
       await renderer.loadSceneAssets(async rel => {
@@ -1449,14 +1463,21 @@ async function boot(): Promise<void> {
         if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.arrayBuffer();
       }, decodeTexture, async rel => { const h = await resolveModelHeightM(rel); return h.fromMeta ? h.meters : null; }, async rel => {
         const meta = await assetServer.loadMeta(rel); return meta.missing || meta.errors.length ? 'auto' : meta.meta.importer.upAxisFlip ? 'z' : 'y';
-      }).then(result => { if (result.failed.length) throw new Error(result.failed.map(f => `${f.name}: ${f.reason}`).join('; ')); });
+      }, requireComplete).then(result => { if (result.failed.length) throw new Error(result.failed.map(f => `${f.name}: ${f.reason}`).join('; ')); });
       applySceneLightParams(panel.params, r);
       applySceneEnvironment(store.document.environment);
       for (const warning of r.warnings ?? []) console.warn(`[scene] ${warning}`);
     } catch (e) { editorMenu.message(`场景视图更新失败，文档修改已保留：${String(e)}`); if (reportFailure) throw e; }
     finally {
       renderer.setDocument(store.document); authorMaterialBaseline = materialSnapshot(renderer); authorLightBaseline = lightSnapshot(panel.params);
-      authorProjectionBusy = false; panel.setSelection(null); panel.refreshHierarchy(); panel.syncAll(); refreshSpawnPanel(); editorMenu.refresh(); hudDirty = true;
+      authorProjectionBusy = false;
+      panel.setSelection(null);
+      panel.refreshHierarchy();
+      panel.syncAll();
+      // 严格投影的调用方在成功或恢复后刷新，避免提前释放重做分支中的资产。
+      if (!requireComplete) refreshSpawnPanel();
+      editorMenu.refresh();
+      hudDirty = true;
     }
   }
   const authorSaver = new AuthorSceneSaver();
@@ -1468,9 +1489,73 @@ async function boot(): Promise<void> {
     panel.syncSelectionFromRenderer(true);
     return error;
   });
+  function otherSceneDraft(): boolean {
+    return sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft;
+  }
+  function hasSceneDraft(): boolean { return otherSceneDraft() || worldMapWorkspace.hasDraft; }
+
+  const rebuildMap = (strict: boolean, districts: Set<string>): Promise<void> => rebuildAuthorScene(true, strict ? districts : undefined);
+  async function projectAuthorHistory(redo: boolean) { return projectHistoryStep(redo); }
+
+  // 普通字段的历史保持同步。节点历史需等待三维投影完成后才能继续下一步。
+  function projectHistoryStep(redo: boolean) {
+    const result = authorTransform.history(redo);
+    const finish = () => {
+      reportAuthorTransform(result, redo ? '已重做' : '已撤销');
+      return result;
+    };
+    if (result.edit?.kind === 'nodes') {
+      const edit = result.edit;
+      const districts = changedDistricts(edit.from, edit.to);
+      const projection = districts.size
+        ? projectWithRecovery(strict => rebuildMap(strict, districts), () => { authorTransform.history(!redo); })
+        : rebuildAuthorScene(true);
+      return projection.then(finish);
+    }
+    if (result.edit?.kind === 'environment' && spawnStore) {
+      applySceneEnvironment(spawnStore.document.environment);
+      panel.syncAll();
+    }
+    return finish();
+  }
+
+  const worldMapWorkspace = new WorldMapWorkspace({
+    store: () => spawnStore,
+    locked: () => playCtl.isPlaying || authorProjectionBusy || authorSaver.saving || otherSceneDraft()
+      || renderer.pendingAssetCount > 0 || !renderer.getSceneSource(),
+    apply: async (store, district) => {
+      try {
+        const id = await applyDistrict(store, district, rebuildMap);
+        refreshSpawnPanel();
+        return id;
+      } catch (error) {
+        editorMenu.message(String(error));
+        throw error;
+      }
+    },
+    history: async redo => {
+      const result = await projectAuthorHistory(redo);
+      if (!result.ok) throw new Error(result.error ?? '历史操作失败');
+    },
+    save: async () => {
+      await saveSpawnEdits();
+      return spawnMsg?.text ?? '';
+    },
+    focus: (nodeId, map) => {
+      if (!spawnStore) return;
+      const world = graphOfDoc(spawnStore.document).getNode(nodeId)?.world;
+      if (!world) return;
+      if (freeCamOn) setFreeCam(false);
+      focusAnim = null;
+      const view = districtCamera(world, map, Math.max(1, canvas!.clientWidth) / Math.max(1, canvas!.clientHeight));
+      editorOrbitLimit = Math.max(120, view.distance * 4);
+      applySceneCamera(view);
+    },
+    changed: () => editorMenu.refresh(),
+  });
   editorMenu = new EditorMenu({
     document: () => spawnStore?.document ?? null,
-    dirty: () => (spawnStore?.dirty ?? false) || sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || vfxPanel.hasDraft || vfxGraphPanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasDraft,
+    dirty: () => (spawnStore?.dirty ?? false) || hasSceneDraft() || vfxPanel.hasDraft || vfxGraphPanel.hasDraft || fracturePanel.hasDraft,
     assetDraft: () => particleWorkspace.hasDraft,
     playing: () => playCtl.isPlaying,
     current: () => {
@@ -1479,11 +1564,12 @@ async function boot(): Promise<void> {
     },
     save: saveSpawnEdits,
     undo: () => undoSpawnEdit(),
-    redo: () => reportAuthorTransform(authorTransform.history(true)),
+    redo: () => runAuthorHistory(true),
     inspect: switchInspectorTab,
     resolution: native => { nativeResolution = native; resize(); editorMenu.message(native ? '已切换原生分辨率' : '已切换平衡分辨率'); },
     decals: () => decalWorkbench.open(renderer.getSelected() === null ? null : renderer.getObjectNodeId(renderer.getSelected()!)),
     particles: () => particleWorkspace.open(),
+    worldMap: () => worldMapWorkspace.open(),
   });
   panel.onChange = () => {
     hudDirty = true;
@@ -1505,14 +1591,12 @@ async function boot(): Promise<void> {
   };
   panel.onTransformEdit = (index, input) => reportAuthorTransform(authorTransform.inspector(index, input));
   panel.onAuthorUndo = () => undoSpawnEdit();
-  panel.onAuthorRedo = () => reportAuthorTransform(authorTransform.history(true));
+  panel.onAuthorRedo = () => runAuthorHistory(true);
   panel.onAuthorSave = () => void saveSpawnEdits();
 
-  function reportAuthorTransform(result: import('@aether/runtime').EditResult): void {
-    if (result.edit?.kind === 'nodes') void rebuildAuthorScene();
-    if (result.edit?.kind === 'environment' && spawnStore) { applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); }
+  function reportAuthorTransform(result: import('@aether/runtime').EditResult, action = '已写入场景文档'): void {
     editorMenu.refresh();
-    if (result.ok) spawnMsg = { text: `已写入场景文档：${formatAuthorEdit(result.edit!)}`, kind: 'ok' };
+    if (result.ok) spawnMsg = { text: `${action}：${formatAuthorEdit(result.edit!)}`, kind: 'ok' };
     else if (result.error !== '值没有变化') spawnMsg = { text: result.error ?? '变换被拒绝', kind: 'warn' };
     if (result.ok && spawnAb !== null && spawnStore !== null) {
       const after = captureInitialScatter(spawnStore.document, { seed: playCtl.session.seed });
@@ -1609,6 +1693,9 @@ async function boot(): Promise<void> {
     sceneAuthorPanel.resetDraft();
     atmospherePanel.resetDraft();
     decalWorkbench.resetDraft();
+    worldMapWorkspace.reset();
+    editorOrbitLimit = doc?.nodes.some(n => n.components.some(c => c.kind === 'WorldMap'))
+      ? Math.max(120, doc.editorCamera.distance * 4) : 120;
     authorAssets.clear();
     if (doc === null) {
       spawnStore = null;
@@ -1656,27 +1743,15 @@ async function boot(): Promise<void> {
     hudDirty = true;
   }
 
-  function undoSpawnEdit(): void {
-    const store = spawnStore;
-    if (store === null) return;
-    const undone = authorTransform.history().edit;
-    if (undone === null) return;
-    if (undone.kind === 'nodes') void rebuildAuthorScene();
-    if (undone.kind === 'environment') { applySceneEnvironment(store.document.environment); panel.syncAll(); }
-    panel.syncSelectionFromRenderer(true);
-    // 撤销后 A/B 的"改前"保持不变，只有 B 端点重抓 —— 撤销也要能证明它真的撤了
-    if (spawnAb !== null) {
-      const after = captureInitialScatter(store.document, { seed: playCtl.session.seed });
-      spawnAb = { before: spawnAb.before, after, cmp: compareScatter(spawnAb.before, after) };
-    }
-    spawnMsg = { text: `已撤销：${formatAuthorEdit(undone)}`, kind: 'ok' };
-    refreshSpawnPanel();
-    hudDirty = true;
+  function undoSpawnEdit(): void { runAuthorHistory(false); }
+
+  function runAuthorHistory(redo: boolean): void {
+    void projectAuthorHistory(redo).catch(error => editorMenu.message(String(error)));
   }
 
   /** UI assembly only: field authority, snapshots and concurrent saves belong to authorSaver. */
   async function saveSpawnEdits(): Promise<void> {
-    if (sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft || authorProjectionBusy) { editorMenu.message('请先应用或放弃表单修改，并等待场景更新完成'); return; }
+    if (hasSceneDraft() || authorProjectionBusy) { editorMenu.message('请先应用或放弃表单修改，并等待场景更新完成'); return; }
     if (playCtl.isPlaying) {
       spawnMsg = { text: 'Play 期间禁止作者场景保存，请先停止 Play', kind: 'warn' };
       refreshSpawnPanel();
@@ -1762,6 +1837,7 @@ async function boot(): Promise<void> {
     sceneAuthorPanel.render(renderer.getSelected() === null ? null : renderer.getObjectNodeId(renderer.getSelected()!));
     atmospherePanel.render();
     decalWorkbench.refresh();
+    worldMapWorkspace.refresh();
     // 借用这个统一刷新点：选中变化 / 播放状态变化 / 场景装载都会走到这里，
     // 脚本面板跟着刷，不必在每个选中回调里各挂一次（容易漏）。
     refreshScriptPanel();
@@ -1871,10 +1947,16 @@ async function boot(): Promise<void> {
       },
       edit: (field: 'radius' | 'count', value: number) => editSpawnField(field, value),
       undo: () => undoSpawnEdit(),
-      redo: () => reportAuthorTransform(authorTransform.history(true)),
+      redo: () => runAuthorHistory(true),
       /** 全部撤回（不提交）。此前只有 API 没有任何入口 —— 探针/用户都到不了 */
-      revertAll: () => {
-        while (authorTransform.history().ok) { /* project each author inverse */ }
+      revertAll: async () => {
+        const store = spawnStore;
+        if (!store || hasSceneDraft() || worldMapWorkspace.busy || authorSaver.saving) return;
+        while (spawnStore === store && store.undoDepth > 0) {
+          const step = projectHistoryStep(false);
+          const result = step instanceof Promise ? await step : step;
+          if (!result.ok) break;
+        }
         panel.syncSelectionFromRenderer(true);
         refreshSpawnPanel();
         hudDirty = true;
@@ -2043,7 +2125,7 @@ async function boot(): Promise<void> {
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) {
       e.preventDefault();
       if(holdSlotSession.editable&&holdSlotSession.shown){holdSlotSession.history(k==='y'||e.shiftKey);return;}
-      reportAuthorTransform(authorTransform.history(k === 'y' || e.shiftKey));
+      runAuthorHistory(k === 'y' || e.shiftKey);
       return;
     }
     if ((e.ctrlKey || e.metaKey) && k === 's') {
@@ -4113,6 +4195,7 @@ async function boot(): Promise<void> {
     import.meta.hot.dispose(() => {
       disposed = true;
       decalWorkbench.destroy();
+      worldMapWorkspace.destroy();
       particleWorkspace.destroy();
       actorPreloader.stop();
       animationDebugPanel.dispose();
@@ -4133,23 +4216,22 @@ async function boot(): Promise<void> {
   const editorAgent: EditorAgent = new EditorAgent({
     store: () => spawnStore,
     path: () => renderer.getSceneSource()?.url ?? null,
-    busy: () => authorProjectionBusy,
-    draft: () => sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft,
+    busy: () => authorProjectionBusy || worldMapWorkspace.busy || authorSaver.saving,
+    draft: hasSceneDraft,
     playing: () => playCtl.isPlaying,
     pendingAssets: () => renderer.pendingAssetCount,
     open: async path => {
       authorProjectionBusy = true;
+      worldMapWorkspace.refresh();
       try { const result = await loadAuthorScene(path); const url = new URL(location.href); url.searchParams.set('scene', path); url.searchParams.delete('play'); history.replaceState(null, '', url); return result; }
       finally { authorProjectionBusy = false; refreshSpawnPanel(); }
     },
-    rebuild: () => rebuildAuthorScene(true),
-    environmentChanged: () => { if(spawnStore) applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); refreshSpawnPanel(); editorMenu.message('Agent 已修改场景环境，请保存'); },
-    history: async redo => {
-      const result = authorTransform.history(redo);
-      if(result.edit?.kind === 'nodes') await rebuildAuthorScene(true);
-      else if(result.edit?.kind === 'environment' && spawnStore) { applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); }
-      panel.syncSelectionFromRenderer(true); refreshSpawnPanel(); editorMenu.refresh(); return result;
+    rebuild: async (strict, districts) => {
+      await rebuildMap(strict, districts);
+      if (strict) refreshSpawnPanel();
     },
+    environmentChanged: () => { if(spawnStore) applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); refreshSpawnPanel(); editorMenu.message('Agent 已修改场景环境，请保存'); },
+    history: projectAuthorHistory,
     save: async () => {
       const store = spawnStore, source = renderer.getSceneSource();
       if(!store || !source) throw new Error('No author scene');
@@ -4335,7 +4417,8 @@ async function boot(): Promise<void> {
     // 跟没产出这个信号没有区别（AGENTS.md §2.2：不静默）。
     drainRuntimeDiagnostics();
 
-    renderer.render(panel.params, camera, elapsed, dpr());
+    const far = !playCtl.isPlaying && editorOrbitLimit > 120 ? Math.max(200, camera.distance * 2) : 200;
+    renderer.render(panel.params, camera, elapsed, dpr(), far);
     gameHud.updateFeedback(playCtl.session.runtime);
     if (stepAfterDraw) {
       // 叠层使用刚提交的相机、武器可见性与 VFX 状态。声音仍在开火所在回调消费。

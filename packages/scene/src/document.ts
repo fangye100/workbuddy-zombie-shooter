@@ -18,6 +18,9 @@
  */
 
 import { validateSharedMotionBinding, type SharedMotionBinding } from './shared-motion';
+import { validateWorldMapComponent, validateWorldMapLinks, type WorldMapComponent } from './world-map';
+import { worldMapProjectionError } from './world-map-projection';
+import { validateMaterialBindings } from './material-bindings';
 import { validWeaponArsenal, type WeaponArsenal } from './weapons';
 import { validGameplayAudio, type GameplayAudioConfig } from './audio';
 import { validateBodyIkBinding, type BodyIkBinding } from './body-ik';
@@ -29,7 +32,7 @@ import { validateDecalMark, validateDecalEmitter, MAX_AUTHORED_DECALS, type Deca
 // ---------------------------------------------------------------- 基础标量
 
 /** 场景文件格式版本。每次结构性变更 +1，并必须在 MIGRATIONS 里补一条升级函数 */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 export const SCENE_FILE_EXT = '.scene.json';
 /** 预制体：可复用的节点子树（僵尸 / 房间 / 门 / 掉落物） */
@@ -160,6 +163,7 @@ export function identityTransform(): TransformData {
 // ---------------------------------------------------------------- 组件
 
 export const ComponentKind = {
+  WorldMap: 'WorldMap',
   MeshRenderer: 'MeshRenderer',
   Light: 'Light',
   Camera: 'Camera',
@@ -570,6 +574,7 @@ export function validRunRules(value: unknown): value is RunRulesComponent {
 }
 
 export type ComponentData =
+  | WorldMapComponent
   | DestructibleComponent
   | VfxBindingsComponent
   | VfxDecalComponent
@@ -992,6 +997,7 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
   });
 
   // ---- 组件 ----
+  const maps = new Map<NodeId, WorldMapComponent>();
   d.nodes.forEach((n, i) => {
     const comps = n?.components;
     if (!Array.isArray(comps)) {
@@ -1016,6 +1022,11 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         seen.set(c.kind, ci);
       }
 
+      if (c.kind === ComponentKind.WorldMap) {
+        const errors = validateWorldMapComponent(c);
+        for (const message of errors) err(at, 'E_WORLD_MAP', message);
+        if (!errors.length) maps.set(n.id, c);
+      }
       if (c.kind === ComponentKind.NavZone) {
         const nav = c as NavZoneComponent;
         if(nav.surface!==undefined&&!validSurfaceNavigationSettings(nav.surface))err(`${at}/surface`,'E_NAV_SURFACE_SETTINGS','三维导航配置非法');
@@ -1331,61 +1342,7 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         err(`${at}/source/type`, 'E_MESH_SOURCE_TYPE', `source.type 必须是 'builtin' 或 'asset'`);
       }
 
-      if (!Array.isArray(m.materials)) {
-        err(`${at}/materials`, 'E_MESH_MATERIALS', 'materials 必须是数组');
-        return;
-      }
-      m.materials.forEach((b, bi) => {
-        const bt = `${at}/materials/${bi}`;
-        const match = b?.match;
-        if (typeof match !== 'object' || match === null) {
-          err(`${bt}/match`, 'E_BIND_MATCH', '材质绑定缺少 match');
-          return;
-        }
-        // 取成 unknown 再判：直接用 match.by 判别式窄化会让 else 分支塌成 never，
-        // 那里还要读它拼错误信息（TS2339）。文件是外部输入，本来就不能信类型。
-        const by: unknown = match.by;
-        if (by === 'index') {
-          if (typeof match.value !== 'number' || !Number.isInteger(match.value)) {
-            err(`${bt}/match/value`, 'E_BIND_MATCH_INDEX', 'match.by=index 时 value 必须是整数');
-          }
-        } else if (by === 'primitiveKey' || by === 'nodePath' || by === 'nodeName') {
-          if (typeof match.value !== 'string') {
-            err(`${bt}/match/value`, 'E_BIND_MATCH_STR', `match.by=${String(by)} 时 value 必须是字符串`);
-          }
-        } else {
-          err(`${bt}/match/by`, 'E_BIND_MATCH_BY', `未知的匹配方式：${String(by)}`);
-        }
-        // binding 递归判定（override 嵌套，深度上限防环）
-        const checkRef = (r: unknown, path: string, depth: number): void => {
-          if (depth > 8) {
-            err(path, 'E_BIND_DEEP', '材质绑定嵌套超过 8 层，疑似环');
-            return;
-          }
-          if (typeof r !== 'object' || r === null) {
-            err(path, 'E_BIND_REF', 'binding 缺失或不是对象');
-            return;
-          }
-          const b = r as { type?: string; id?: unknown; base?: unknown };
-          if (b.type === 'shared') {
-            if (typeof b.id !== 'string' || b.id.length === 0) {
-              err(`${path}/id`, 'E_BIND_ID', 'shared 绑定必须有非空 id');
-            }
-          } else if (b.type === 'instance') {
-            if (typeof b.id !== 'string' || b.id.length === 0) {
-              err(`${path}/id`, 'E_BIND_ID', 'instance 绑定必须有非空 id');
-            }
-            if (typeof b.base !== 'string' || b.base.length === 0) {
-              err(`${path}/base`, 'E_BIND_BASE', 'instance 绑定必须有非空 base');
-            }
-          } else if (b.type === 'override') {
-            checkRef(b.base, `${path}/base`, depth + 1);
-          } else {
-            err(`${path}/type`, 'E_BIND_TYPE', `未知的绑定类型：${String(b.type)}`);
-          }
-        };
-        checkRef(b?.material, `${bt}/material`, 0);
-      });
+      validateMaterialBindings(m.materials, at, err);
     });
   });
 
@@ -1411,6 +1368,14 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
 
   const decalCount=d.nodes.reduce((sum,n)=>sum+(Array.isArray(n?.components)?n.components:[]).reduce((count,c)=>count+(c?.kind==='Decal'&&Array.isArray(c.marks)?c.marks.length:0),0),0);
   if(decalCount>MAX_AUTHORED_DECALS)err('/nodes','E_DECAL_CAPACITY',`作者贴花超过 ${MAX_AUTHORED_DECALS} 个实例`);
+  for (const message of validateWorldMapLinks(maps)) err('/nodes', 'E_WORLD_MAP_LINK', message);
+  if (maps.size) {
+    const nodes = new Map(d.nodes.filter(Boolean).map(n => [n.id, n]));
+    for (const [id, map] of maps) {
+      const message = worldMapProjectionError(id, map, nodes);
+      if (message) err('/nodes/' + byId.get(id), 'E_WORLD_MAP_PROJECTION', message);
+    }
+  }
   return out;
 }
 
