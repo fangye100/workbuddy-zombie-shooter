@@ -7,7 +7,9 @@ import { RunProfile } from '../src/presentation/run-profile';
 import { RunSettlement } from '../src/presentation/run-settlement';
 
 const scenes = import.meta.glob('/assets/scenes/act1/harbour-district.scene.json', { eager: true, import: 'default' });
-const source = Object.values(scenes)[0] as SceneDocument;
+// 正式港湾默认用于生存压力测试。移除生存声明，继续覆盖原城区行动模式。
+const source = structuredClone(Object.values(scenes)[0]) as SceneDocument;
+source.nodes = source.nodes.filter(n => !n.id.startsWith('nd_harbour_survival'));
 function session(doc = source): RuntimeSession {
   const { desc, diagnostics } = loadLevelRuntime(doc);
   expect(diagnostics.filter(d => d.severity === 'error')).toEqual([]);

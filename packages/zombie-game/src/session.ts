@@ -25,13 +25,14 @@ import { EnemyAttacks, type EnemyAttackWorld } from './enemy-attacks';
 
 import { CharacterTable, rayCapsuleY, updateLod, type LodThresholds } from '@aether/gameplay';
 import { NpcPartCombat, type NpcPartSurfacePort } from './npc-part-combat';
-import { AttackTokenPool } from '@aether/ai';
+import { AttackTokenPool, UNREACHABLE } from '@aether/ai';
 import { ZombieCrowdNavigation, type ZombieNavigationPolicy } from './crowd-navigation';
 import { ZombieSurfaceCrowdNavigation } from './surface-crowd-navigation';
 import { NPC_STATS, PLAYER_STATS, PLAYER_WEAPON, lookupCharacterStats } from '@aether/content';
 import type { CharacterStatsEntry } from '@aether/content';
 import type { NodeId, Vec3 } from '@aether/scene';
 import { Expedition, type ExpeditionMode, type ExpeditionSave } from './expedition';
+import { orderSurvivalCandidates, type SurvivalCandidate } from './survival-waves';
 import type { LevelRuntimeDesc, LoadDiagnostic, DestructibleDesc } from './loader';
 import type { BehaviorContext, BehaviorExecutor, BehaviorLogEntry } from "@aether/runtime";
 import { NULL_BEHAVIOR_EXECUTOR } from "@aether/runtime";
@@ -655,7 +656,7 @@ export class RuntimeSession {
    *
    * 旧实现是 `roomAliveEnemies()` 每次遍历整张实体表（O(房间数 × 容量)/tick），
    * 500 只规模下纯属浪费。生成时 +n、死亡回收时 −1 —— 计数与实体表的一致性
-   * 由「NPC 销毁只走 `kill()` 这一条路」保证（`destroy` 全仓库只此一处调用）。
+   * 由 NPC 销毁统一走 `retireNpc()` 保证，死亡与生存模式的屏外回收共用释放路径。
    */
   private readonly roomAlive = new Map<NodeId, number>();
   /** 会话事件缓冲（wave-start / room-cleared / C5 胜负） */
@@ -783,6 +784,14 @@ export class RuntimeSession {
   /** The headed Play host can defer entrances that intersect the current view. Headless simulation has no camera. */
   setReinforcementVisibility(outside: (x:number,y:number,z:number,radius:number,height:number)=>boolean): void {
     this.reinforcementVisibility = outside;
+  }
+
+  /** HUD 读取波次调度器的当前状态，不另行维护计时。 */
+  survivalStatus(): { wave: number; alive: number; limit: number; nextSec: number } | null {
+    const room = this.desc.rooms.find(r => r.enabled && r.survival);
+    const state = room && this.waveRooms.get(room.nodeId)?.reinforcements;
+    return state ? { wave: state.wave, alive: this.countNpc(), limit: state.limit,
+      nextSec: Math.max(0, (state.due - this.tickCount) * this.fixedStep) } : null;
   }
 
   /** 存活实体的视图。CLI 指标、渲染 Bridge、断言都从这里取 */
@@ -930,7 +939,7 @@ export class RuntimeSession {
       sourceGeneration: sourceSlot < 0 ? -1 : this.tbl.generation[sourceSlot]!,
     }));
     if (died && this.kindOf[targetSlot] === 1 && sourceSlot === this.playerId) this.progress?.recordKill();
-    if (died) this.kill(targetSlot);
+    if (died) this.retireNpc(targetSlot);
     // 玩家死亡 = 本局失败终态（docs/23 §2.5）：事件当场发、世界本 step 后冻结。
     // 🔴 不自动清场 —— 让玩家看清死状，UI 决定何时退（编辑器不自动 Stop）。
     // 🔴 **判定条件来自场景真源** `desc.loseCondition`（loader 从 SceneDocument 读）：
@@ -949,11 +958,11 @@ export class RuntimeSession {
   }
 
   /**
-   * 死亡回收（只由 applyDamage 调用）。NPC：槽位销毁回 freelist —— aliveCount
+   * NPC 回收：槽位销毁回 freelist —— aliveCount
    * 有减有增，不再单调撞 512（docs/23 §1.1 的「死亡回收」缺口）。玩家：槽位
    * 保留（死了要看得见死状，C5 的失败冻结接管语义，destroy 会让 view 丢实体）。
    */
-  private kill(slot: number): void {
+  private retireNpc(slot: number): void {
     if (this.kindOf[slot] === 0) return; // 玩家：见上，槽位与 alive 标记都保留
     this.decRoomAlive(slot, -1);
     this.npcParts.retire(slot);
@@ -1444,31 +1453,64 @@ export class RuntimeSession {
   private updateReinforcements(roomNodeId: NodeId, wave: NonNullable<RoomWaveState['reinforcements']>): number {
     if (this.tickCount < wave.due) return 0;
     wave.due = this.tickCount + wave.interval;
+    const survival = this.desc.rooms.find(r => r.nodeId === roomNodeId)?.survival;
+    if (survival && this.reinforcementVisibility) {
+      const sources = new Set(this.desc.spawns.filter(s => s.enabled && s.roomNodeId === roomNodeId).map(s => s.nodeId));
+      for (let slot = 0; slot < this.table.capacity; slot++) {
+        if (!this.table.isAlive(slot) || this.kindOf[slot] !== 1 || !sources.has(this.sourceOf[slot]!)) continue;
+        const x = this.table.posX[slot]!, y = this.table.posY[slot]!, z = this.table.posZ[slot]!;
+        if (Math.hypot(x - this.goalX, z - this.goalZ) <= survival.maxDistanceM) continue;
+        const stats = this.defIdToStats.get(this.table.defId[slot]!)!;
+        if (this.reinforcementVisibility(x, y, z, this.table.radius[slot]!, stats.capsuleHeight)) {
+          this.retireNpc(slot);
+        }
+      }
+    }
     let free = wave.limit - (this.table.aliveCount - 1);
     if (free <= 0) return 0;
     const group = wave.groups[wave.next]!;
+    if (survival) free = Math.min(free, survival.batchSize);
     // Build from the original formation, even when only part of its capacity is free.
     // A busy entry can skip occupied positions; nobody spawns inside another capsule.
-    const births: Array<{ s: LevelRuntimeDesc['spawns'][number]; points: [number, number, number][] }> = [];
+    const births = new Map<LevelRuntimeDesc['spawns'][number], [number, number, number][]>();
     const reserved: {x:number; z:number; radius:number}[] = [];
+    let candidates: SurvivalCandidate<LevelRuntimeDesc['spawns'][number]>[] = [];
     for (const s of group) {
       const stats = lookupCharacterStats(s.characterId);
       if (!stats) continue;
-      const points: [number, number, number][] = [];
-      for (const point of this.prepareNpcBatch(s, wave.wave+1)) {
-        if (!free) break;
-        const [x,y,z] = point, r = stats.capsuleRadius;
-        if (this.reinforcementVisibility && !this.reinforcementVisibility(x,y,z,r,stats.capsuleHeight)) continue;
-        if (!this.canSpawnPlanar(x, z, r, reserved)) continue;
-        points.push(point); reserved.push({x,z,radius:r}); free--;
+      if (survival) {
+        const extent = s.formation ? s.formation.spacingM * Math.ceil(s.count / s.formation.columns) + s.formation.spacingM * s.formation.columns : s.radius;
+        if (Math.hypot(s.x - this.goalX, s.z - this.goalZ) > survival.maxDistanceM + extent) continue;
       }
-      if (points.length) births.push({s,points});
+      for (const point of this.prepareNpcBatch(s, wave.wave+1)) candidates.push({ source: s, point });
+    }
+    if (survival) candidates = orderSurvivalCandidates(candidates,
+      [this.goalX, 0, this.goalZ], wave.wave, survival);
+    for (const { source: s, point } of candidates) {
       if (!free) break;
+      const stats = lookupCharacterStats(s.characterId)!;
+      const [x,y,z] = point, radius = stats.capsuleRadius;
+      if (this.reinforcementVisibility && !this.reinforcementVisibility(x,y,z,radius,stats.capsuleHeight)) continue;
+      if (survival && this.navigation instanceof ZombieCrowdNavigation) {
+        const cell = this.navigation.field.cellIndexAtWorld(x, z);
+        if (cell < 0 || this.navigation.field.integration[cell] === UNREACHABLE) continue;
+      }
+      if (!this.canSpawnPlanar(x, z, radius, reserved)) continue;
+      const points = births.get(s) ?? [];
+      points.push(point);
+      births.set(s, points);
+      reserved.push({x,z,radius});
+      free--;
     }
     wave.next = (wave.next+1) % wave.groups.length;
     let made = 0;
-    for (const {s,points} of births) made += this.spawnBatch(s, points);
-    if (made) this.sessionEventBuf.push({type:'wave-start',tick:this.tickCount,roomNodeId,wave:++wave.wave});
+    for (const [s,points] of births) made += this.spawnBatch(s, points);
+    if (made) {
+      this.sessionEventBuf.push({type:'wave-start',tick:this.tickCount,roomNodeId,wave:++wave.wave});
+      if (survival && wave.wave % survival.burstWaves === 0) {
+        wave.due += Math.round(survival.restSec / this.fixedStep);
+      }
+    }
     return made;
   }
 

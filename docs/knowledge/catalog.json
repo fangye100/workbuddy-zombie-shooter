@@ -32,8 +32,8 @@
       "role": "editor",
       "authority": "guide",
       "status": "current",
-      "topics": ["world", "map", "wfc", "editor", "blender", "navigation", "expedition", "mcp"],
-      "read": "可选城区制作、跨区接口、WFC 约束、实例预算、Blender 单元与港湾行动。含 v27 兼容边界、MCP 操作和分阶段桌面验收。",
+      "topics": ["world", "map", "wfc", "editor", "blender", "navigation", "expedition", "survival", "crowd", "mcp"],
+      "read": "可选城区制作、跨区接口、WFC 约束、实例预算、Blender 单元、港湾行动与千人生存测试。含 v27 兼容边界、MCP 操作和分阶段桌面验收。",
       "sourceRefs": ["project-rules", "architecture-policy", "scene-schema", "asset-metadata"]
     },
     {

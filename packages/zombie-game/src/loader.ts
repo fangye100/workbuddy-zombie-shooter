@@ -27,6 +27,7 @@
 import { SceneGraph, decomposeMatrixToTrs, validateSceneDocument, validRunRules, validPlayCapacity, validNavigationSettings, validSurfaceNavigationSettings, type SurfaceNavigationSettings, type NavigationSettings, type RunRulesComponent } from '@aether/scene';
 import type { NavigationSurface } from '@aether/ai';
 import { compileExpedition, DISTRICT_MISSION, type ExpeditionPlan } from './expedition';
+import { readSurvivalWaves, SURVIVAL_WAVES, type SurvivalWaveConfig } from './survival-waves';
 import { lookupCharacterStats } from '@aether/content';
 import { solidCollider, type SolidColliderDesc, type NavigationGateDesc } from "@aether/runtime";
 import type {
@@ -61,6 +62,7 @@ export interface RoomDesc {
   clearTarget?: NodeId | null;
   depth: number;
   reinforcements?: NonNullable<RoomVolumeComponent['reinforcements']>;
+  survival?: SurvivalWaveConfig;
   minX: number;
   maxX: number;
   minZ: number;
@@ -663,12 +665,25 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
   }
   if (ruleComponents.length > 1 || ruleComponents.some(c => !validRunRules(c))) err('E_RUN_RULES', '场景成长规则无效或重复');
   const runRules = ruleComponents[0] as RunRulesComponent | undefined;
+  for (const script of scripts.filter(s => s.behavior === SURVIVAL_WAVES)) {
+    const room = rooms.find(r => r.nodeId === script.nodeId && r.enabled);
+    try {
+      if (!room?.reinforcements || room.survival) throw new Error('生存战声明须唯一挂在启用持续补波的房间上');
+      room.survival = readSurvivalWaves(script);
+    } catch (error) { err('E_SURVIVAL_WAVES', String(error), script.nodeId); }
+  }
+  const survivalRooms = new Set(rooms.filter(r => r.survival).map(r => r.nodeId));
+  if (survivalRooms.size) {
+    // 场景显式选择生存测试时，仅由这些补波房间驱动遭遇。
+    for (const room of rooms) room.enabled &&= survivalRooms.has(room.nodeId);
+    for (const spawn of spawns) spawn.enabled &&= spawn.roomNodeId !== null && survivalRooms.has(spawn.roomNodeId);
+  }
   for (const room of rooms) {
     if (!room.enabled || !room.reinforcements) continue;
     const managed = spawns.filter(s => s.enabled && s.roomNodeId === room.nodeId && s.count > 0);
     const opening = managed.filter(s => s.trigger === 'room-enter');
     const timed = managed.filter(s => s.trigger === 'timer');
-    if (room.clearRule !== 'none' || !opening.length || !timed.length || opening.some(s => Math.max(1, s.wave) !== Math.max(1, opening[0]!.wave))
+    if (room.clearRule !== 'none' || (!opening.length && !room.survival) || !timed.length || opening.some(s => Math.max(1, s.wave) !== Math.max(1, opening[0]!.wave))
       || opening.reduce((n, s) => n + s.count, 0) > room.reinforcements.maxAlive || !surfaceNav || surfaceNav.surface) {
       err('E_ROOM_REINFORCEMENTS', '持续补波需要不判定通关的房间、平面导航、一组进入波及定时刷怪点；首波不能超过活体上限', room.nodeId);
     }
@@ -691,7 +706,7 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
   if (runRules?.bossAttack && !spawns.some(s => s.nodeId === runRules.bossAttack!.source && s.enabled)) err('E_BOSS_SOURCE', 'Boss 攻击必须引用可用的刷怪点');
   let expedition: ExpeditionPlan | null = null;
   try {
-    expedition = compileExpedition(doc, graph, scripts, rooms);
+    expedition = survivalRooms.size ? null : compileExpedition(doc, graph, scripts, rooms);
     if (expedition && !runRules) err('E_EXPEDITION', '城区行动需要启用 RunRules');
   } catch (error) { err('E_EXPEDITION', String(error)); }
   const hasError = diags.some((d) => d.severity === 'error');
@@ -715,7 +730,7 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
       navigationGates,
       nav,
       loseCondition,
-      scripts: scripts.filter(script => script.behavior !== DISTRICT_MISSION),
+      scripts: scripts.filter(script => script.behavior !== DISTRICT_MISSION && script.behavior !== SURVIVAL_WAVES),
       ...(expedition ? { expedition } : {}),
     },
     diagnostics: diags,

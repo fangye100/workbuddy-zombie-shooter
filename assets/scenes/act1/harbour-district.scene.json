@@ -401,10 +401,10 @@
             "windupJitterFrac": 0.15,
             "cooldownJitterFrac": 0.35
           },
-          "campaign": "harbour",
+          "campaign": "harbour-survival",
           "scrapPerKill": 3,
-          "firstChoiceKills": 1,
-          "choiceEveryKills": 8,
+          "firstChoiceKills": 20,
+          "choiceEveryKills": 40,
           "eventScrap": 25,
           "healCost": 18,
           "healAmount": 35,
@@ -471,7 +471,7 @@
             }
           ],
           "arsenal": {
-            "equipped": "pistol",
+            "equipped": "smg",
             "switchSec": 0.4,
             "definitions": [
               {
@@ -935,7 +935,7 @@
                 },
                 "ammo": {
                   "magazineSize": 32,
-                  "reserveRounds": 192,
+                  "reserveRounds": 1200,
                   "reloadSec": 1.8,
                   "perShot": 1,
                   "reloadMode": "magazine"
@@ -2228,7 +2228,8 @@
               "rate": 1,
               "gain": 1
             }
-          }
+          },
+          "npcAggro": "global"
         }
       ]
     },
@@ -37502,11 +37503,6098 @@
           }
         }
       ]
+    },
+    {
+      "id": "nd_harbour_survival",
+      "parent": null,
+      "name": "港湾千人生存测试",
+      "transform": {
+        "position": [
+          70,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "RoomVolume",
+          "enabled": true,
+          "roomType": "combat",
+          "theme": "none",
+          "bounds": {
+            "center": [
+              70,
+              0,
+              0
+            ],
+            "size": [
+              380,
+              6,
+              240
+            ]
+          },
+          "clearRule": "none",
+          "clearTarget": null,
+          "depth": 1,
+          "reinforcements": {
+            "intervalSec": 1.2,
+            "maxAlive": 1000
+          }
+        },
+        {
+          "kind": "Script",
+          "enabled": true,
+          "behavior": "survival-waves",
+          "params": {
+            "batchSize": 200,
+            "minDistanceM": 20,
+            "maxDistanceM": 90,
+            "burstWaves": 5,
+            "restSec": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_0_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-110,-10)",
+      "transform": {
+        "position": [
+          -180,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_0_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-110,10)",
+      "transform": {
+        "position": [
+          -180,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_0_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-110,30)",
+      "transform": {
+        "position": [
+          -180,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_0_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-110,50)",
+      "transform": {
+        "position": [
+          -180,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_0_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-110,70)",
+      "transform": {
+        "position": [
+          -180,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_0_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-110,90)",
+      "transform": {
+        "position": [
+          -180,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_1_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-90,-30)",
+      "transform": {
+        "position": [
+          -160,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_1_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-90,-10)",
+      "transform": {
+        "position": [
+          -160,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_1_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-90,10)",
+      "transform": {
+        "position": [
+          -160,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_1_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-90,30)",
+      "transform": {
+        "position": [
+          -160,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_1_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-90,50)",
+      "transform": {
+        "position": [
+          -160,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_1_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-90,70)",
+      "transform": {
+        "position": [
+          -160,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_1_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-90,90)",
+      "transform": {
+        "position": [
+          -160,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_0",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-70,-110)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          -110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-70,-90)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-70,-70)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-70,-50)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-70,-30)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-70,-10)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-70,10)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-70,30)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-70,50)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-70,70)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_2_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-70,90)",
+      "transform": {
+        "position": [
+          -140,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_0",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-50,-110)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          -110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-50,-90)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-50,-70)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-50,-50)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-50,-30)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-50,-10)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-50,10)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-50,30)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-50,50)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-50,70)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_3_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-50,90)",
+      "transform": {
+        "position": [
+          -120,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_0",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-30,-110)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          -110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-30,-90)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-30,-70)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-30,-50)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-30,-30)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-30,-10)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-30,10)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-30,30)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-30,50)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-30,70)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_4_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-30,90)",
+      "transform": {
+        "position": [
+          -100,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-10,-90)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-10,-70)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-10,-50)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-10,-30)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-10,-10)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-10,30)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (-10,50)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (-10,70)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (-10,90)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_5_11",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (-10,110)",
+      "transform": {
+        "position": [
+          -80,
+          0,
+          110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_6_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (10,-90)",
+      "transform": {
+        "position": [
+          -60,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_6_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (10,-70)",
+      "transform": {
+        "position": [
+          -60,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_6_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (10,-50)",
+      "transform": {
+        "position": [
+          -60,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_6_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (10,-10)",
+      "transform": {
+        "position": [
+          -60,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_6_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (10,30)",
+      "transform": {
+        "position": [
+          -60,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_6_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (10,70)",
+      "transform": {
+        "position": [
+          -60,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_6_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (10,90)",
+      "transform": {
+        "position": [
+          -60,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_6_11",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (10,110)",
+      "transform": {
+        "position": [
+          -60,
+          0,
+          110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_7_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (30,-90)",
+      "transform": {
+        "position": [
+          -40,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_7_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (30,-70)",
+      "transform": {
+        "position": [
+          -40,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_7_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (30,-50)",
+      "transform": {
+        "position": [
+          -40,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_7_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (30,-10)",
+      "transform": {
+        "position": [
+          -40,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_7_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (30,30)",
+      "transform": {
+        "position": [
+          -40,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_7_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (30,50)",
+      "transform": {
+        "position": [
+          -40,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_7_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (30,70)",
+      "transform": {
+        "position": [
+          -40,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_7_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (30,90)",
+      "transform": {
+        "position": [
+          -40,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_0",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (50,-110)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          -110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (50,-90)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (50,-70)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (50,-50)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (50,-30)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (50,-10)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (50,10)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (50,30)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (50,50)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (50,70)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_8_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (50,90)",
+      "transform": {
+        "position": [
+          -20,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_0",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (70,-110)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (70,-70)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (70,-50)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (70,-30)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (70,-10)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (70,10)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (70,30)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (70,50)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (70,70)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_9_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (70,90)",
+      "transform": {
+        "position": [
+          0,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_0",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (90,-110)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          -110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (90,-90)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (90,-70)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (90,-50)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (90,-30)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (90,-10)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (90,10)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (90,30)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (90,50)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (90,70)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_10_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (90,90)",
+      "transform": {
+        "position": [
+          20,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_0",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (110,-110)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          -110
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_1",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (110,-90)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          -90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_2",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (110,-70)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          -70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (110,-50)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (110,-30)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (110,-10)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (110,10)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (110,30)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_8",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (110,50)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_9",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (110,70)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          70
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_11_10",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (110,90)",
+      "transform": {
+        "position": [
+          40,
+          0,
+          90
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_14_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (170,-50)",
+      "transform": {
+        "position": [
+          100,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_14_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (170,-30)",
+      "transform": {
+        "position": [
+          100,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_14_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (170,-10)",
+      "transform": {
+        "position": [
+          100,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_14_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (170,10)",
+      "transform": {
+        "position": [
+          100,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_14_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (170,30)",
+      "transform": {
+        "position": [
+          100,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_15_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (190,-50)",
+      "transform": {
+        "position": [
+          120,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_15_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (190,-30)",
+      "transform": {
+        "position": [
+          120,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_15_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (190,-10)",
+      "transform": {
+        "position": [
+          120,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_15_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (190,10)",
+      "transform": {
+        "position": [
+          120,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_15_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (190,30)",
+      "transform": {
+        "position": [
+          120,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_16_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (210,-50)",
+      "transform": {
+        "position": [
+          140,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_16_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (210,-30)",
+      "transform": {
+        "position": [
+          140,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_16_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (210,-10)",
+      "transform": {
+        "position": [
+          140,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_16_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (210,10)",
+      "transform": {
+        "position": [
+          140,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_16_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (210,30)",
+      "transform": {
+        "position": [
+          140,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_17_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (230,-50)",
+      "transform": {
+        "position": [
+          160,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_17_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (230,-30)",
+      "transform": {
+        "position": [
+          160,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_17_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (230,-10)",
+      "transform": {
+        "position": [
+          160,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_17_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (230,10)",
+      "transform": {
+        "position": [
+          160,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_17_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (230,30)",
+      "transform": {
+        "position": [
+          160,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_18_3",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (250,-50)",
+      "transform": {
+        "position": [
+          180,
+          0,
+          -50
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_18_4",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-03 (250,-30)",
+      "transform": {
+        "position": [
+          180,
+          0,
+          -30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-03",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_18_5",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-04 (250,-10)",
+      "transform": {
+        "position": [
+          180,
+          0,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-04",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_18_6",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-01 (250,10)",
+      "transform": {
+        "position": [
+          180,
+          0,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-01",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_harbour_survival_18_7",
+      "parent": "nd_harbour_survival",
+      "name": "屏外补员 E-02 (250,30)",
+      "transform": {
+        "position": [
+          180,
+          0,
+          30
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "SpawnPoint",
+          "enabled": true,
+          "characterId": "E-02",
+          "count": 169,
+          "wave": 1,
+          "trigger": "timer",
+          "delaySec": 0,
+          "radius": 0,
+          "prefab": null,
+          "formation": {
+            "columns": 13,
+            "spacingM": 1.2
+          }
+        }
+      ]
     }
   ],
   "meta": {
     "createdAt": "2026-12-08T05:00:00.000Z",
-    "updatedAt": "2026-12-08T07:20:09.181Z",
-    "notes": "从市政潮汐广场出发。向北到管理站，穿海关高楼巷补给，再到诊所。向东过运河钢桥可转入篮球场、足球场或工业区，沿南岸可从七号码头撤离。重排保留开放场地、岸线和多路通行骨架。"
-  }
+    "updatedAt": "2026-12-08T09:16:49.709Z",
+    "notes": "千人生存压力测试。Play 后自动开始，1.2 秒一批，每批最多 200，连续五批后额外喘息 5 秒，存活上限 1000。补员从玩家周围 20–90 米的屏外合法入口四向交错选择，移动后跟随更新。鼠标瞄准、按住开火，数字键切换武器。"
+  },
+  "playCapacity": 1024,
+  "playNpcMeshes": "original"
 }

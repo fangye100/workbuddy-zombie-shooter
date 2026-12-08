@@ -137,6 +137,8 @@ it('港湾两区 100 个种子经实际关卡加载、碰撞扫掠和导航烘�
   const layouts = new Map<string, Set<string>>();
   for (let seed = 0; seed < 100; seed++) {
     const doc = structuredClone(source);
+    // 本轮保持城区行动的百种子验收，持续候选入口由 survival-waves.test 覆盖实际投放。
+    doc.nodes = doc.nodes.filter(n => !n.id.startsWith('nd_harbour_survival'));
     const districts = doc.nodes.flatMap(node => {
       const map = node.components.find(c => c.kind === 'WorldMap');
       return map ? [{ node, map }] : [];

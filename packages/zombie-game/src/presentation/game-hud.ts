@@ -13,6 +13,7 @@ export function gameHudModel(runtime: RuntimeSession) {
   const current = player ? rooms.find(r => runtime.insideRoom(r,player)) : undefined;
   const cleared = runtime.clearedRooms();
   const run = runtime.expedition;
+  const survival = runtime.survivalStatus();
   const action = run?.action(runtime.expeditionPosition, cleared);
   const canInteract = (!!current && runtime.interactionTarget() === current.nodeId) || !!action;
   const wave = [...runtime.sessionEvents].reverse().find(e => e.type === 'wave-start' && e.roomNodeId === current?.nodeId)?.wave;
@@ -20,9 +21,13 @@ export function gameHudModel(runtime: RuntimeSession) {
     title: g(runtime.desc.sceneName),
     hp: player?.hp ?? 0, maxHp: player?.maxHp ?? 1, hit: (player?.hitFlash ?? 0) > 0,
     time: Math.floor(runtime.tick * runtime.fixedStep), enemies: runtime.countNpc(),
-    progress: run ? `${run.completed(cleared)} / ${run.plan.objectives.length}` : `${cleared.length} / ${rooms.length}`,
+    progress: survival ? `${survival.alive} / ${survival.limit}`
+      : run ? `${run.completed(cleared)} / ${run.plan.objectives.length}` : `${cleared.length} / ${rooms.length}`,
+    survival,
     room: run ? run.district(runtime.expeditionPosition)?.name ?? '城区边界' : g(current?.name ?? '前往下一个房间'),
-    objective: run ? expeditionHint(runtime) : g(canInteract ? '按 E 交互，完成事件房'
+    objective: survival ? (survival.wave ? '生存第 ' + survival.wave + ' 波' : '首波准备') + ' · ' + (survival.alive >= survival.limit
+      ? '达到存活上限，击杀后继续补员' : survival.nextSec.toFixed(1) + ' 秒后补波')
+      : run ? expeditionHint(runtime) : g(canInteract ? '按 E 交互，完成事件房'
       : current && cleared.includes(current.nodeId) ? '房间已完成 · 沿道路继续前进'
       : current?.clearRule === 'elite-dead' ? '击败精英目标' : wave ? `第 ${wave} 波 · 消灭敌人` : '探索并清理房间'),
     canInteract,
@@ -118,7 +123,7 @@ export class GameHud {
     this.health.max = m.maxHp; this.health.value = Math.max(0, m.hp);
     this.health.setAttribute('aria-valuetext', `${Math.ceil(m.hp)} / ${m.maxHp}`);
     this.healthText.textContent = `${Math.ceil(m.hp)} / ${m.maxHp}`;
-    const progressLabel = runtime.expedition ? '目标' : '房间';
+    const progressLabel = m.survival ? '存活上限' : runtime.expedition ? '目标' : '房间';
     this.stats.textContent = g(`敌人 ${m.enemies}　·　${progressLabel} ${m.progress}\n${Math.floor(m.time / 60)}:${String(m.time % 60).padStart(2, '0')}`);
     this.objective.textContent = g(m.outcome === 'game-over' ? '本局结束 · 再试一次'
       : m.outcome === 'floor-clear' ? runtime.expedition ? '撤离成功' : '本层通关！' : paused ? '已暂停' : `${m.room} · ${m.objective}`);
