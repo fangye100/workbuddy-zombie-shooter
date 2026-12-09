@@ -37,9 +37,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { testSceneUrl } from './editor-smoke-lib.mjs';
 
 const CHROME = process.env.CHROME_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const URL_APP = process.env.EDITOR_URL ?? 'https://localhost:5100/';
+const URL_APP = testSceneUrl(process.env.EDITOR_URL ?? 'https://localhost:5100/');
 // 端口每轮唯一 —— 见文件头「被测对象身份是一条隐含断言」
 const PORT = 9300 + (process.pid % 600);
 const USER_DIR = path.resolve('.workbuddy/tmp/chrome-profile-parity');

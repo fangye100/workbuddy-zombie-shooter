@@ -93,6 +93,30 @@ describe('预测避让与群体接触',()=>{
     expect(out[0]).toBe(1);
     expect(distances[0]).toBe(1);
   });
+  it('连续求解遇到换位、换层、等距和缩容时，与逐步重新查找逐位一致', () => {
+    const { b, s } = setup(12);
+    for (let round = 0; round < 8; round++) {
+      b.count = round === 4 ? 6 : 12;
+      const settings = { ...options, maxNeighbors: round === 6 ? 2 : 4, stuckWindowSec: 10 };
+      for (let i = 0; i < b.count; i++) {
+        b.ids[i] = (i + round) % 12;
+        b.generation[i] = round + 1;
+        b.x[i] = i % 3 + (round === 3 && i < 4 ? 30 : 0);
+        b.z[i] = Math.floor(i / 3);
+        b.layer[i] = (i + round) % 7 === 0 ? 1 : 0;
+        b.minY[i] = (i + round) % 5 === 0 ? 3 : 0;
+        b.maxY[i] = b.minY[i]! + 2;
+        b.preferredX[i] = i % 2 ? 1 : -1;
+      }
+      const fresh = setup(12).s;
+      const reference = structuredClone(b);
+      fresh.solve(reference, settings, 1 / 30);
+      s.solve(b, settings, 1 / 30);
+      for (const key of ['nextX', 'nextZ', 'outX', 'outZ', 'stuck'] as const)
+        expect(new Uint8Array(b[key].buffer)).toEqual(new Uint8Array(reference[key].buffer));
+      expect(s.snapshot()).toEqual(fresh.snapshot());
+    }
+  });
   it('接触候选按桶序返回，包含混合桶中严格大于阈值的下标',()=>{
     const hash=new SpatialHash(0,0,4,1,1,6),out=new Int32Array(6);
     hash.build(Float32Array.of(.25,1.25,.25,3.25,.25,3.25),new Float32Array(6),6);

@@ -1,0 +1,354 @@
+{
+  "title": "开发入口与显式运行模式，桌面真实 WebGPU",
+  "device": {
+    "display": "DISPLAY1",
+    "window": {
+      "left": 3848,
+      "top": 0,
+      "width": 1920,
+      "height": 1121,
+      "windowState": "normal"
+    },
+    "vendor": "nvidia",
+    "architecture": "lovelace"
+  },
+  "method": [
+    "在有界面 Chrome 的独立上下文访问表中 URL。仓库根目录分别用 pnpm run editor 与 pnpm run dev 启动固定 5100 和 5101，已有服务时复用。5100 验开发默认页、显式 test 和显式 normal。5101 验 M0 的两个显式模式。",
+    "港湾先通过正式按钮的 DOM click 进入 Play、暂停和 Stop，再完整刷新并重新进入 Play。通过桌面浏览器模拟 667×375 和 390×844 视口，分别核对战斗和暂停。每项间隔约 570ms 连读两次提交数。编辑器取 __editor.renderer.core.submittedFrames，M0 在实际 GPUDevice 的 queue.submit 成功后计数。",
+    "测试模式 FPS 元素均可见、可读且 pointer-events:none。编辑器与 __editor.fps() 同刻一位小数一致。以 visibleGameHudRects() 核对 FPS 矩形与其它可见 HUD 无交叠。普通模式核对元素隐藏、提交数仍持续增长。矩形为 CSS 像素 x、y、宽、高。修后浏览器未记录控制台错误或未捕获异常。",
+    "初测暂停框与 FPS 下沿交叠约 9 CSS 像素，M0 两种模式都曾报 staging-1 已映射。此表记录各自修正后的复测。"
+  ],
+  "screenshots": [
+    "fps-landscape-pause.png",
+    "corner-tail-fps.png"
+  ],
+  "rows": [
+    {
+      "name": "default",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/",
+      "scene": "/assets/scenes/act1/floor-1.scene.json",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "state": "stopped",
+      "ticks": [
+        0,
+        0
+      ],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        433,
+        468
+      ],
+      "rect": [
+        926.31,
+        125.8,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "editor",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?runMode=test&scene=assets/scenes/sandbox/default.scene.json",
+      "scene": "assets/scenes/sandbox/default.scene.json",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "state": "stopped",
+      "ticks": [
+        0,
+        0
+      ],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        51,
+        85
+      ],
+      "rect": [
+        926.31,
+        125.8,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "play",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets/scenes/act1/harbour-district.scene.json&runMode=test",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "state": "playing",
+      "ticks": [
+        24,
+        41
+      ],
+      "visible": true,
+      "reading": "52.3 FPS",
+      "submissions": [
+        55,
+        87
+      ],
+      "rect": [
+        911.31,
+        6,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "pause",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets/scenes/act1/harbour-district.scene.json&runMode=test",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "state": "paused",
+      "ticks": [
+        57,
+        57
+      ],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        159,
+        194
+      ],
+      "rect": [
+        911.31,
+        6,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "stop",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets%2Fscenes%2Fact1%2Fharbour-district.scene.json&runMode=test",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "state": "stopped",
+      "ticks": [
+        0,
+        0
+      ],
+      "visible": true,
+      "reading": "23.3 FPS",
+      "submissions": [
+        256,
+        278
+      ],
+      "rect": [
+        926.31,
+        125.8,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "restart",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets%2Fscenes%2Fact1%2Fharbour-district.scene.json&runMode=test",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "state": "playing",
+      "ticks": [
+        23,
+        41
+      ],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        119,
+        154
+      ],
+      "rect": [
+        911.31,
+        6,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "landscape",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets%2Fscenes%2Fact1%2Fharbour-district.scene.json&runMode=test",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        667,
+        375
+      ],
+      "state": "playing",
+      "ticks": [
+        76,
+        94
+      ],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        225,
+        260
+      ],
+      "rect": [
+        291.71,
+        6,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "landscape-pause",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets%2Fscenes%2Fact1%2Fharbour-district.scene.json&runMode=test",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        667,
+        375
+      ],
+      "state": "paused",
+      "ticks": [
+        99,
+        99
+      ],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        311,
+        345
+      ],
+      "rect": [
+        291.71,
+        6,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "portrait",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets%2Fscenes%2Fact1%2Fharbour-district.scene.json&runMode=test",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        390,
+        844
+      ],
+      "state": "playing",
+      "ticks": [
+        118,
+        135
+      ],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        393,
+        427
+      ],
+      "rect": [
+        153.31,
+        6,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "portrait-pause",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets%2Fscenes%2Fact1%2Fharbour-district.scene.json&runMode=test",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        390,
+        844
+      ],
+      "state": "paused",
+      "ticks": [
+        140,
+        140
+      ],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        476,
+        511
+      ],
+      "rect": [
+        153.31,
+        6,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "normal",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets/scenes/act1/harbour-district.scene.json&runMode=normal",
+      "scene": "assets/scenes/act1/harbour-district.scene.json",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "state": "playing",
+      "ticks": [
+        23,
+        40
+      ],
+      "visible": false,
+      "reading": null,
+      "submissions": [
+        64,
+        98
+      ],
+      "rect": null
+    },
+    {
+      "name": "m0-test",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5101/?runMode=test",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "ticks": [],
+      "visible": true,
+      "reading": "60.0 FPS",
+      "submissions": [
+        92,
+        126
+      ],
+      "rect": [
+        911.31,
+        241.6,
+        83.79,
+        26.6
+      ]
+    },
+    {
+      "name": "m0-normal",
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5101/?runMode=normal",
+      "viewport": [
+        1906,
+        1026
+      ],
+      "ticks": [],
+      "visible": false,
+      "reading": null,
+      "submissions": [
+        93,
+        127
+      ],
+      "rect": null
+    }
+  ],
+  "sha256": {
+    "apps/editor/src/main.ts": "ff04512dd90848bd2a60818b585a31e6929295f0a68448a72cf6d02e7d2d8793",
+    "apps/editor/index.html": "b69dd78d20c0d2e0713896dbb13add253b5924d114634bdbf9d703bf359b97ec",
+    "apps/editor/src/services/viewport-fps.ts": "8d783fa3aa6cb19e2b347e9170fc96f8cb23c1c13ab15e7a9a0d36926ddb104d",
+    "apps/editor/src/services/viewport-fps.css": "38735a5836a9053c006cac89ccd332344c2043ff5684d2fa6715c4f9fedc046b",
+    "apps/samples/00-init/index.html": "cdd3d9cacc37fb7568d2feada7f97b88c048bbb423b32b92f18dd7d54b7100c2",
+    "apps/samples/00-init/main.ts": "87ac6b3910ed5c0eb2d2dc9398e4040c12a35363929f6c121d8621563aa38cfe",
+    "packages/gfx/src/device.ts": "dbfa319ef664400ac0bd23663a767f17eeb5aa6791e6fa468a57e2ba62d478fb"
+  }
+}

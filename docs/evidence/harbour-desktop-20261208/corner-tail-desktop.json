@@ -1,0 +1,1901 @@
+{
+  "title": "港湾贴角千人长帧复测，桌面硬件 WebGPU",
+  "findings": [
+    "三轮正式窗口中，单步摊销的模拟与表现中位数由 9.08 降至 6.74 ms。实际提交超过 50 ms 的次数合计从 1 变为 3。两版同时变更了 FPS 模板。",
+    "同模板交叉两对，旧版每局最慢提交间隔 56.5 和 94.2 ms，候选为 41.3 和 34.8 ms。两对摊步变化方向不同。第二次旧版出现连续 1、2、3、2 步，详见 tail-cross2。各局波动较大，仍有偶发长帧。",
+    "独立诊断中，基线 frame 3829 的单步占 49.7 ms，提交间隔 75.2 ms，下一帧 rAF 才报 50.3 ms。候选 frame 4048 连续执行三步，advance 111.9 ms，提交间隔 132.1 ms，当帧 GPU 通道合计 2.63 ms。候选带诊断采样时有 42 个多步帧。逐帧实测说明连续补步可放大延迟，最初变慢的线程调度原因仍未确定。"
+  ],
+  "neighborOrdering": {
+    "ticks": [390, 453],
+    "method": "离线重放墙角的 64 步，只比较最近邻次序。搬移计一次有序项向后移一位。两版返回相同的索引和双精度距离。",
+    "queries": 63475,
+    "ringMembersEach": 2293988,
+    "recheckedPreviousIndices": 732972,
+    "oldInsertions": 1113126,
+    "newInsertions": 765790,
+    "oldShifts": 3084875,
+    "newShifts": 93337,
+    "equalResultSha256": "ea56875f3f8b8a775f620bc7c476c5d47f1363091d180d0df2a595cd6c9be333",
+    "randomizedOracle": {"seed":71093,"rounds":720,"queries":24565,"returnedItems":180776,"sha256":"2247ed17697a543c01f53186bc67c1c820cd891f8deec4b0edf790229bc263d2"},
+    "routeStateSha256": {
+      "plaza": "2026026ed2069f83ae8f4e24b2f460e7c6bf7bddfa0aa8f033128ff9969ab6ca",
+      "corner": "42920f718d62194e2588c2df2756de3e0e01e6af0de90e281c3ea3ddce55406d"
+    }
+  },
+  "command": "node tools/verify/harbour-wall-route.mjs --port 9473 --left 3848 --top 0 --route corner --out <独立输出目录>",
+  "method": [
+    "每轮新建同一有界面 Chrome 内的独立上下文，正式港湾生存 Play。种子 1，30 Hz，前 170 步输入 (1,-1)，随后在墙角静止。仅隔离局将初始生命和上限设为 100000，保留伤害，未主动攻击。四类真实模型共 1000 个存活实体，可见数随视锥和遮挡变化。",
+    "对齐窗口取每帧结束 tick 390..2250。提交指向主画布的完整 scene/post 命令。submitMs 为相邻实际提交间隔，rafMs 为相邻浏览器动画帧时间戳之差，cpuMs 为回调墙钟耗时，均为毫秒。计时不测显示器呈现延迟。slowest5s 为最慢 5 秒提交率。",
+    "正式计时开启主画布计数、帧和路线记录。每约 0.5 秒核可见 FPS 与 __editor.fps() 一位小数相等、实际提交数递增。首图在窗口前，中图计入正式结果，末图在导出后，受导出影响。clean 扣除与截图开始至结束后 250ms 重叠的间隔。beforeScreenshots 是截图调用前读数，像素可能在抓图时刷新。",
+    "所有本轮样本均前台、每回调有效提交一次，12 点核对位置、生命、人数和全槽 X/Z 摘要。peakAndLong 含最慢提交、提交或 rAF 超 50ms 及相邻帧。steps>1 代表单帧推进多个固定步。历史两局只回看原始时序，缺少分阶段计时。",
+    "基线使用当时默认开发入口，FPS 在底部。候选显式 runMode=test，读数移至顶部。两版 AI 与显示模板源码哈希分别列出。窗口位置取 CDP 桌面坐标，截图内矩形为 CSS 像素。",
+    "独立 --diagnose 轮另开 CPU 采样、长任务、阶段包装和 GPU timestamp-query。采样次数只反映命中分布。按 CDP NavigationStart 双端校时，将 profile 时间换到页面 performance.now 毫秒，按 frameId 对齐各 render pass 耗时之和。GPU 数据不含排队等待。回调起止、提交、任务开始均用页面单调时钟。"
+  ],
+  "environment": {
+    "secure": true,
+    "info": {
+      "vendor": "nvidia",
+      "architecture": "lovelace"
+    },
+    "fallback": false,
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "display": "DISPLAY1",
+    "displayBounds": [3840,-67,2048,1280],
+    "window": {
+      "left": 3848,
+      "top": 0,
+      "width": 1920,
+      "height": 1121,
+      "windowState": "normal"
+    },
+    "viewport": [1906,1026],
+    "dpr": 1.25,
+    "raster": [1379,742],
+    "yaw": 0,
+    "elevation": 70,
+    "distance": 26
+  },
+  "sources": {
+    "head": "eb790fbba9b336f7bc30c171ecb7ac284a674820",
+    "sceneSha256": "bec3a503686a43a1da48b160a37339a1c2d1f3a3b1a8bd3ba4a6815499f59a70",
+    "collisionSha256": "6969eaf342fa2a21eba24e7eeb4c25201f617f9090c78d0706ffeb0fb3c9f3ed",
+    "base": {
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets%2Fscenes%2Fact1%2Fharbour-district.scene.json",
+      "fpsSha256": {
+        "apps/editor/index.html": "0ff66b1cf27e11514021aae5d6a6ad843d545bbf0f4514f343bf91c7793ad45b",
+        "apps/editor/src/main.ts": "85b1a3d4f058345d0a8ddf2ec9c414dc4015f3ed951b1dde067b45b64a6e9283"
+      },
+      "absent": [
+        "packages/ai/src/nearest-order.ts",
+        "apps/editor/src/services/viewport-fps.ts",
+        "apps/editor/src/services/viewport-fps.css"
+      ],
+      "aiSha256": {
+        "packages/ai/src/navigation.ts": "84de5324c869d8428b2e1ed481d2c42fe652f8936f08af1cbba35d2014edff94",
+        "packages/ai/src/crowd-avoidance.ts": "41e5a669f274116df6db52b43396b37666299dbbfee2146db0e75bcb1d7748b3"
+      }
+    },
+    "candidate": {
+      "url": "https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&runMode=test&scene=assets%2Fscenes%2Fact1%2Fharbour-district.scene.json",
+      "aiSha256": {
+        "packages/ai/src/navigation.ts": "bb9c23f5966928e5bee398b1564ea4250053af103077b4ef9e71f7584e0e72b7",
+        "packages/ai/src/crowd-avoidance.ts": "f995805e1f6937f1566c1b4df364eb46eec414086e18cad1d663b0282f388957",
+        "packages/ai/src/nearest-order.ts": "8d22d1d509814c4379240ded67fea6d214c297f42fa29598d982f8961d37531b"
+      },
+      "fpsSha256": {
+        "apps/editor/index.html": "b69dd78d20c0d2e0713896dbb13add253b5924d114634bdbf9d703bf359b97ec",
+        "apps/editor/src/main.ts": "edaf0fbad11c0725071ab09bb103bdf15b3044302bf460091b7b4775b5a1077d",
+        "apps/editor/src/services/viewport-fps.ts": "44c9e79b6085879a16f16743ac0372a2e8acd62b11c9a3bbb453c647c8ead413",
+        "apps/editor/src/services/viewport-fps.css": "e58b9dfe1c3ce50364d60f99c98700488499d76bfaa750ebc454a19b036759a5"
+      }
+    }
+  },
+  "screenshot": {
+    "id": "tail-new1",
+    "file": "corner-tail-fps.png",
+    "sha256": "5f8894fe3bd1a92fd0665aff74696e46b7c5d4aa3cb6f3d67f5b7c1c6f9823b0",
+    "name": "middle",
+    "fps": "60.0 FPS",
+    "begin": 47281.3,
+    "tick": 1312,
+    "rect": {
+      "x": 911.3063,
+      "y": 6,
+      "width": 83.7875,
+      "height": 26.6,
+      "top": 6,
+      "right": 995.0938,
+      "bottom": 32.6,
+      "left": 911.3063
+    },
+    "canvas": {
+      "x": 0,
+      "y": 0,
+      "width": 1906.4,
+      "height": 1026.4,
+      "top": 0,
+      "right": 1906.4,
+      "bottom": 1026.4,
+      "left": 0
+    },
+    "screen": {
+      "x": 3848,
+      "y": 0,
+      "width": 2048,
+      "height": 1281
+    },
+    "fontSize": "16px",
+    "color": "rgb(242, 249, 255)",
+    "backgroundColor": "rgb(16, 25, 35)",
+    "pointerEvents": "none",
+    "end": 48170.8
+  },
+  "checkpoints": {
+    "columns": [
+      "tick",
+      "x",
+      "z",
+      "hp",
+      "npc",
+      "fnv1aXZ"
+    ],
+    "rows": [
+      [1,-59.8939,-0.1061,100000,0,2935961423],
+      [37,-56.0755,-3.9244,100000,200,1774261468],
+      [73,-52.2571,-7.7428,100000,400,3061845305],
+      [109,-48.4386,-11.5612,100000,600,3305168266],
+      [145,-44.6202,-15.3796,100000,800,509897181],
+      [181,-43.35,-16.65,100000,1000,391795148],
+      [390,-43.35,-16.65,99952,1000,573607726],
+      [600,-43.35,-16.65,99904,1000,1752423780],
+      [1200,-43.35,-16.65,99808,1000,1974970329],
+      [1800,-43.35,-16.65,99700,1000,888954492],
+      [2191,-43.35,-16.65,99586,1000,4282422908],
+      [2250,-43.35,-16.65,99574,1000,1107065586]
+    ]
+  },
+  "eventColumns": [
+    "frameId",
+    "tick",
+    "steps",
+    "rafMs",
+    "submitMs",
+    "cpuMs",
+    "simAndPresentationMs",
+    "screenshotOverlap"
+  ],
+  "historical": {
+    "source": "corner-historical-frames.json"
+  },
+  "base": [
+    {
+      "id": "tail-base1",
+      "utc": "2026-12-09T01:10:50.765Z",
+      "ticks": [390,2250],
+      "seconds": 62.0013,
+      "submissions": 3719,
+      "fps": 59.9665,
+      "slowest5s": 59.4,
+      "submitMs": {
+        "p50": 16.6,
+        "p95": 26.3,
+        "p99": 29.8,
+        "max": 56.5,
+        "gt33_34": 9,
+        "gt50": 1,
+        "gt100": 0
+      },
+      "rafMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 17,
+        "max": 33.1,
+        "gt33_34": 0,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "cpuMs": {
+        "p50": 5.3,
+        "p95": 12.4,
+        "p99": 16.9,
+        "max": 39.9,
+        "gt33_34": 1,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "simAndPresentationMsPerTick": 7.1934,
+      "catchUpFrames": 0,
+      "clean": {
+        "fps": 59.9592,
+        "seconds": 60.8914,
+        "submitMs": {
+          "p50": 16.7,
+          "p95": 26.4,
+          "p99": 29.8,
+          "max": 56.5,
+          "gt33_34": 9,
+          "gt50": 1,
+          "gt100": 0
+        }
+      },
+      "hud": {
+        "count": 123,
+        "min": 58,
+        "max": 60,
+        "beforeScreenshots": [
+          "60.0 FPS",
+          "60.0 FPS",
+          "56.0 FPS"
+        ]
+      },
+      "stop": {
+        "registered": 99,
+        "disposed": 99,
+        "pending": 0
+      },
+      "peakAndLong": [
+        [1149,538,1,16.9,22.6,8.7,4.4,false],
+        [1150,539,1,17.8,56.5,39.9,32.2,false],
+        [1151,540,1,32.2,18.6,17.8,13.9,false]
+      ]
+    },
+    {
+      "id": "tail-base2",
+      "utc": "2026-12-09T01:12:12.755Z",
+      "ticks": [390,2250],
+      "seconds": 62.0013,
+      "submissions": 3717,
+      "fps": 59.9342,
+      "slowest5s": 59,
+      "submitMs": {
+        "p50": 17.3,
+        "p95": 29.3,
+        "p99": 31,
+        "max": 50,
+        "gt33_34": 5,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "rafMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 34,
+        "gt33_34": 1,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "cpuMs": {
+        "p50": 6,
+        "p95": 18,
+        "p99": 19.9,
+        "max": 42.6,
+        "gt33_34": 3,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "simAndPresentationMsPerTick": 9.0838,
+      "catchUpFrames": 0,
+      "clean": {
+        "fps": 59.9237,
+        "seconds": 60.6938,
+        "submitMs": {
+          "p50": 17.6,
+          "p95": 29.3,
+          "p99": 31,
+          "max": 50,
+          "gt33_34": 5,
+          "gt50": 0,
+          "gt100": 0
+        }
+      },
+      "hud": {
+        "count": 122,
+        "min": 54.2,
+        "max": 60,
+        "beforeScreenshots": [
+          "60.0 FPS",
+          "60.0 FPS",
+          "60.0 FPS"
+        ]
+      },
+      "stop": {
+        "registered": 99,
+        "disposed": 99,
+        "pending": 0
+      },
+      "peakAndLong": [
+        [2952,1451,0,16.3,7.5,1.4,0.1,false],
+        [2953,1452,1,16.7,50,35.9,23.7,false],
+        [2954,1453,1,34,44.5,42.6,36.4,false]
+      ]
+    },
+    {
+      "id": "tail-base3",
+      "utc": "2026-12-09T01:13:35.908Z",
+      "ticks": [390,2250],
+      "seconds": 62.013,
+      "submissions": 3717,
+      "fps": 59.9229,
+      "slowest5s": 59,
+      "submitMs": {
+        "p50": 16.6,
+        "p95": 29.7,
+        "p99": 31.5,
+        "max": 47.6,
+        "gt33_34": 8,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "rafMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 33.6,
+        "gt33_34": 1,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "cpuMs": {
+        "p50": 5.8,
+        "p95": 18.2,
+        "p99": 20,
+        "max": 41.3,
+        "gt33_34": 3,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "simAndPresentationMsPerTick": 9.5247,
+      "catchUpFrames": 0,
+      "clean": {
+        "fps": 59.9286,
+        "seconds": 60.8558,
+        "submitMs": {
+          "p50": 16.6,
+          "p95": 29.7,
+          "p99": 31.5,
+          "max": 47.6,
+          "gt33_34": 8,
+          "gt50": 0,
+          "gt100": 0
+        }
+      },
+      "hud": {
+        "count": 122,
+        "min": 56,
+        "max": 60,
+        "beforeScreenshots": [
+          "60.0 FPS",
+          "60.0 FPS",
+          "40.6 FPS"
+        ]
+      },
+      "stop": {
+        "registered": 99,
+        "disposed": 99,
+        "pending": 0
+      },
+      "peakAndLong": [
+        [1950,943,1,16.7,30,17.1,5.2,false],
+        [1951,944,1,17.6,47.6,41.3,33.1,false],
+        [1952,944,0,32.6,6.1,4.3,0.8,false]
+      ]
+    }
+  ],
+  "candidate": [
+    {
+      "id": "tail-new1",
+      "utc": "2026-12-09T01:25:34.588Z",
+      "ticks": [390,2250],
+      "seconds": 62.0105,
+      "submissions": 3717,
+      "fps": 59.9253,
+      "slowest5s": 59.2,
+      "submitMs": {
+        "p50": 15.3,
+        "p95": 24.8,
+        "p99": 28.1,
+        "max": 69.5,
+        "gt33_34": 3,
+        "gt50": 2,
+        "gt100": 0
+      },
+      "rafMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 47.8,
+        "gt33_34": 2,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "cpuMs": {
+        "p50": 5.4,
+        "p95": 10.4,
+        "p99": 15.3,
+        "max": 56.5,
+        "gt33_34": 2,
+        "gt50": 1,
+        "gt100": 0
+      },
+      "simAndPresentationMsPerTick": 6.7429,
+      "catchUpFrames": 0,
+      "clean": {
+        "fps": 59.9281,
+        "seconds": 60.8563,
+        "submitMs": {
+          "p50": 15.3,
+          "p95": 24.8,
+          "p99": 28.2,
+          "max": 69.5,
+          "gt33_34": 3,
+          "gt50": 2,
+          "gt100": 0
+        }
+      },
+      "hud": {
+        "count": 123,
+        "min": 54,
+        "max": 60.1,
+        "beforeScreenshots": [
+          "60.0 FPS",
+          "60.0 FPS",
+          "56.0 FPS"
+        ]
+      },
+      "stop": {
+        "registered": 99,
+        "disposed": 99,
+        "pending": 0
+      },
+      "peakAndLong": [
+        [2522,1235,0,16.7,9.6,1.7,0.2,false],
+        [2523,1236,1,17.8,62,42.8,34.4,false],
+        [2524,1237,1,32.1,22,20.9,17.3,false],
+        [2877,1414,1,16.7,21.6,6.9,5.1,false],
+        [2878,1415,1,19,69.5,56.5,46.9,false],
+        [2879,1416,1,47.8,22.7,21.8,17.6,false]
+      ]
+    },
+    {
+      "id": "tail-new2",
+      "utc": "2026-12-09T01:26:56.119Z",
+      "ticks": [390,2250],
+      "seconds": 62.0096,
+      "submissions": 3719,
+      "fps": 59.9585,
+      "slowest5s": 59,
+      "submitMs": {
+        "p50": 16.8,
+        "p95": 28.8,
+        "p99": 30.9,
+        "max": 48.3,
+        "gt33_34": 5,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "rafMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.9,
+        "max": 33.6,
+        "gt33_34": 1,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "cpuMs": {
+        "p50": 5.7,
+        "p95": 16.1,
+        "p99": 18.7,
+        "max": 35.9,
+        "gt33_34": 2,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "simAndPresentationMsPerTick": 8.212,
+      "catchUpFrames": 0,
+      "clean": {
+        "fps": 59.969,
+        "seconds": 60.1477,
+        "submitMs": {
+          "p50": 16.8,
+          "p95": 28.4,
+          "p99": 30.7,
+          "max": 48.3,
+          "gt33_34": 5,
+          "gt50": 0,
+          "gt100": 0
+        }
+      },
+      "hud": {
+        "count": 122,
+        "min": 58,
+        "max": 60.1,
+        "beforeScreenshots": [
+          "60.0 FPS",
+          "60.0 FPS",
+          "60.0 FPS"
+        ]
+      },
+      "stop": {
+        "registered": 99,
+        "disposed": 99,
+        "pending": 0
+      },
+      "peakAndLong": [
+        [3302,1627,0,16.6,10.7,2.3,0.2,false],
+        [3303,1628,1,16.7,48.3,34.8,23.4,false],
+        [3304,1629,1,33.6,29.7,28.2,23.7,false]
+      ]
+    },
+    {
+      "id": "tail-new3",
+      "utc": "2026-12-09T01:28:17.595Z",
+      "ticks": [390,2250],
+      "seconds": 62.0082,
+      "submissions": 3714,
+      "fps": 59.8792,
+      "slowest5s": 58.8,
+      "submitMs": {
+        "p50": 18,
+        "p95": 24.9,
+        "p99": 27.3,
+        "max": 66.5,
+        "gt33_34": 10,
+        "gt50": 1,
+        "gt100": 0
+      },
+      "rafMs": {
+        "p50": 16.7,
+        "p95": 16.9,
+        "p99": 17,
+        "max": 49.1,
+        "gt33_34": 2,
+        "gt50": 0,
+        "gt100": 0
+      },
+      "cpuMs": {
+        "p50": 5.4,
+        "p95": 10.4,
+        "p99": 14.2,
+        "max": 56.5,
+        "gt33_34": 2,
+        "gt50": 1,
+        "gt100": 0
+      },
+      "simAndPresentationMsPerTick": 6.7239,
+      "catchUpFrames": 0,
+      "clean": {
+        "fps": 59.8718,
+        "seconds": 60.8634,
+        "submitMs": {
+          "p50": 18,
+          "p95": 24.9,
+          "p99": 27.3,
+          "max": 66.5,
+          "gt33_34": 10,
+          "gt50": 1,
+          "gt100": 0
+        }
+      },
+      "hud": {
+        "count": 122,
+        "min": 54,
+        "max": 60.1,
+        "beforeScreenshots": [
+          "60.0 FPS",
+          "60.0 FPS",
+          "60.0 FPS"
+        ]
+      },
+      "stop": {
+        "registered": 99,
+        "disposed": 99,
+        "pending": 0
+      },
+      "peakAndLong": [
+        [1081,523,1,16.5,23.6,8.9,7.4,false],
+        [1082,524,1,18.1,66.5,56.5,46.4,false],
+        [1083,525,1,48.9,29.3,26.4,19.8,false]
+      ]
+    }
+  ],
+  "crossover": {
+    "method": "新显示模板交叉验证。仅对独立验收页的两个 AI 模块使用 CDP Fetch 在响应阶段替换。先用本机 Vite 编译工作树文件并按实际导入 URL 还原，验证与服务响应去掉 source map 后完全相同，再用相同转换编译 eb790fbb 的对应文件。全局源码与浏览器其他标签继续使用候选。各局报告的磁盘 AI 哈希描述服务文件，实际使用的旧模块见本节。",
+    "order": [
+      "tail-cross1",
+      "tail-pair2",
+      "tail-pair3",
+      "tail-cross2"
+    ],
+    "excluded": "tail-pair1 在 tick 1846 失去焦点，门禁拒绝，另开一局重测。",
+    "replay": "旧 AI 加 --baseline-ai，候选保持默认。首轮旧 AI 由同一拦截逻辑的临时预加载版本执行，第二轮使用正式开关。",
+    "fpsSha256": {
+      "apps/editor/index.html": "b69dd78d20c0d2e0713896dbb13add253b5924d114634bdbf9d703bf359b97ec",
+      "apps/editor/src/main.ts": "ff04512dd90848bd2a60818b585a31e6929295f0a68448a72cf6d02e7d2d8793",
+      "apps/editor/src/services/viewport-fps.ts": "0aaecf6879e37a768febee7b489ad67fcb815d084e6be12e7935e57b7b991734",
+      "apps/editor/src/services/viewport-fps.css": "38735a5836a9053c006cac89ccd332344c2043ff5684d2fa6715c4f9fedc046b"
+    },
+    "runs": [
+      {
+        "run": {
+          "id": "tail-cross1",
+          "utc": "2026-12-09T01:34:26.017Z",
+          "ticks": [390,2250],
+          "seconds": 62.0109,
+          "submissions": 3718,
+          "fps": 59.9411,
+          "slowest5s": 59,
+          "submitMs": {
+            "p50": 17,
+            "p95": 27.4,
+            "p99": 30.2,
+            "max": 56.5,
+            "gt33_34": 9,
+            "gt50": 1,
+            "gt100": 0
+          },
+          "rafMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 17,
+            "max": 33.7,
+            "gt33_34": 3,
+            "gt50": 0,
+            "gt100": 0
+          },
+          "cpuMs": {
+            "p50": 5.4,
+            "p95": 13.9,
+            "p99": 16.7,
+            "max": 42,
+            "gt33_34": 1,
+            "gt50": 0,
+            "gt100": 0
+          },
+          "simAndPresentationMsPerTick": 7.489,
+          "catchUpFrames": 0,
+          "clean": {
+            "fps": 59.9443,
+            "seconds": 60.8565,
+            "submitMs": {
+              "p50": 17,
+              "p95": 27.5,
+              "p99": 30.2,
+              "max": 56.5,
+              "gt33_34": 9,
+              "gt50": 1,
+              "gt100": 0
+            }
+          },
+          "hud": {
+            "count": 122,
+            "min": 58,
+            "max": 60.1,
+            "beforeScreenshots": [
+              "60.0 FPS",
+              "60.0 FPS",
+              "50.3 FPS"
+            ]
+          },
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          },
+          "peakAndLong": [
+            [3518,1729,0,16.6,8.7,1.7,0.2,false],
+            [3519,1730,1,16.7,56.5,42,36,false],
+            [3520,1731,1,33.7,24.8,23.3,18.8,false]
+          ]
+        },
+        "variant": "eb790fbb",
+        "modules": [
+          {
+            "path": "packages/ai/src/navigation.ts",
+            "candidateSha": "bb9c23f5966928e5bee398b1564ea4250053af103077b4ef9e71f7584e0e72b7",
+            "oldSha": "84de5324c869d8428b2e1ed481d2c42fe652f8936f08af1cbba35d2014edff94",
+            "servedJsSha": "c7147a838a99a49713bdab4ca279fab5c355f0f6c28878bf522f993eabee16d0",
+            "replacedJsSha": "806863a4f92876a0a1c16842653ee5849649515b916c69d6d27650e4b27ffd69",
+            "matched": true
+          },
+          {
+            "path": "packages/ai/src/crowd-avoidance.ts",
+            "candidateSha": "f995805e1f6937f1566c1b4df364eb46eec414086e18cad1d663b0282f388957",
+            "oldSha": "41e5a669f274116df6db52b43396b37666299dbbfee2146db0e75bcb1d7748b3",
+            "servedJsSha": "b4ffc5678cdd588e4b0e20d238078ea77a6b1fbe01db082cba96c6beca297f69",
+            "replacedJsSha": "cd1de9e406be78df686bacc70f4d72c51116fece594cfb920dfedb7d9b63e0d3",
+            "matched": true
+          }
+        ]
+      },
+      {
+        "run": {
+          "id": "tail-pair2",
+          "utc": "2026-12-09T01:37:09.458Z",
+          "ticks": [390,2250],
+          "seconds": 62.0089,
+          "submissions": 3722,
+          "fps": 60.0075,
+          "slowest5s": 59.6,
+          "submitMs": {
+            "p50": 16.5,
+            "p95": 27.9,
+            "p99": 30.3,
+            "max": 41.3,
+            "gt33_34": 8,
+            "gt50": 0,
+            "gt100": 0
+          },
+          "rafMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 17.3,
+            "gt33_34": 0,
+            "gt50": 0,
+            "gt100": 0
+          },
+          "cpuMs": {
+            "p50": 6.2,
+            "p95": 15.5,
+            "p99": 19.4,
+            "max": 30.2,
+            "gt33_34": 0,
+            "gt50": 0,
+            "gt100": 0
+          },
+          "simAndPresentationMsPerTick": 8.2735,
+          "catchUpFrames": 0,
+          "clean": {
+            "fps": 60.0187,
+            "seconds": 60.7144,
+            "submitMs": {
+              "p50": 16.4,
+              "p95": 27.9,
+              "p99": 30.3,
+              "max": 41.3,
+              "gt33_34": 8,
+              "gt50": 0,
+              "gt100": 0
+            }
+          },
+          "hud": {
+            "count": 122,
+            "min": 60,
+            "max": 60,
+            "beforeScreenshots": [
+              "60.0 FPS",
+              "60.0 FPS",
+              "60.0 FPS"
+            ]
+          },
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          },
+          "peakAndLong": [
+            [2558,1249,0,16.7,5,3.1,0.3,false],
+            [2559,1250,1,16.7,41.3,27.9,22.5,false],
+            [2560,1250,0,16.7,5.2,3.8,0.4,false]
+          ]
+        },
+        "variant": "candidate"
+      },
+      {
+        "run": {
+          "id": "tail-pair3",
+          "utc": "2026-12-09T01:38:34.779Z",
+          "ticks": [390,2250],
+          "seconds": 62.003,
+          "submissions": 3722,
+          "fps": 60.0132,
+          "slowest5s": 59.6,
+          "submitMs": {
+            "p50": 16.6,
+            "p95": 27,
+            "p99": 30.2,
+            "max": 34.8,
+            "gt33_34": 3,
+            "gt50": 0,
+            "gt100": 0
+          },
+          "rafMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 17.8,
+            "gt33_34": 0,
+            "gt50": 0,
+            "gt100": 0
+          },
+          "cpuMs": {
+            "p50": 6.3,
+            "p95": 15,
+            "p99": 20,
+            "max": 24.7,
+            "gt33_34": 0,
+            "gt50": 0,
+            "gt100": 0
+          },
+          "simAndPresentationMsPerTick": 8.4135,
+          "catchUpFrames": 0,
+          "clean": {
+            "fps": 60.023,
+            "seconds": 60.5768,
+            "submitMs": {
+              "p50": 16.1,
+              "p95": 27,
+              "p99": 30.2,
+              "max": 34.8,
+              "gt33_34": 3,
+              "gt50": 0,
+              "gt100": 0
+            }
+          },
+          "hud": {
+            "count": 122,
+            "min": 60,
+            "max": 60,
+            "beforeScreenshots": [
+              "60.0 FPS",
+              "60.0 FPS",
+              "60.0 FPS"
+            ]
+          },
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          },
+          "peakAndLong": [
+            [2267,1104,0,16.5,4.7,3,0.3,false],
+            [2268,1105,1,16.9,34.8,21.1,16.1,false],
+            [2269,1105,0,16.6,4.2,3.5,0.3,false]
+          ]
+        },
+        "variant": "candidate"
+      },
+      {
+        "run": {
+          "id": "tail-cross2",
+          "utc": "2026-12-09T01:39:56.971Z",
+          "ticks": [390,2250],
+          "seconds": 62.0275,
+          "submissions": 3663,
+          "fps": 59.0383,
+          "slowest5s": 52.8,
+          "submitMs": {
+            "p50": 21.9,
+            "p95": 29.7,
+            "p99": 33.1,
+            "max": 94.2,
+            "gt33_34": 29,
+            "gt50": 3,
+            "gt100": 0
+          },
+          "rafMs": {
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 33.3,
+            "max": 99.9,
+            "gt33_34": 28,
+            "gt50": 3,
+            "gt100": 0
+          },
+          "cpuMs": {
+            "p50": 7.8,
+            "p95": 21.2,
+            "p99": 29,
+            "max": 77.1,
+            "gt33_34": 8,
+            "gt50": 2,
+            "gt100": 0
+          },
+          "simAndPresentationMsPerTick": 10.9835,
+          "catchUpFrames": 3,
+          "clean": {
+            "fps": 59.024,
+            "seconds": 60.6025,
+            "submitMs": {
+              "p50": 21.9,
+              "p95": 29.8,
+              "p99": 33.1,
+              "max": 94.2,
+              "gt33_34": 29,
+              "gt50": 3,
+              "gt100": 0
+            }
+          },
+          "hud": {
+            "count": 122,
+            "min": 27.1,
+            "max": 60,
+            "beforeScreenshots": [
+              "60.0 FPS",
+              "60.0 FPS",
+              "37.9 FPS"
+            ]
+          },
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          },
+          "peakAndLong": [
+            [3685,1811,1,33.4,45,44,33.3,false],
+            [3686,1812,1,50.1,53.2,45.7,35.7,false],
+            [3687,1814,2,50,94.2,76.1,63.5,false],
+            [3688,1817,3,99.9,79.2,77.1,69.9,false],
+            [3689,1819,2,66.5,46.4,45.2,38.8,false],
+            [3690,1820,1,50,27.6,25.5,19.8,false]
+          ]
+        },
+        "variant": "eb790fbb",
+        "modules": [
+          {
+            "path": "packages/ai/src/crowd-avoidance.ts",
+            "candidateSha": "f995805e1f6937f1566c1b4df364eb46eec414086e18cad1d663b0282f388957",
+            "oldSha": "41e5a669f274116df6db52b43396b37666299dbbfee2146db0e75bcb1d7748b3",
+            "servedJsSha": "b4ffc5678cdd588e4b0e20d238078ea77a6b1fbe01db082cba96c6beca297f69",
+            "replacedJsSha": "cd1de9e406be78df686bacc70f4d72c51116fece594cfb920dfedb7d9b63e0d3",
+            "matched": true
+          },
+          {
+            "path": "packages/ai/src/navigation.ts",
+            "candidateSha": "bb9c23f5966928e5bee398b1564ea4250053af103077b4ef9e71f7584e0e72b7",
+            "oldSha": "84de5324c869d8428b2e1ed481d2c42fe652f8936f08af1cbba35d2014edff94",
+            "servedJsSha": "c7147a838a99a49713bdab4ca279fab5c355f0f6c28878bf522f993eabee16d0",
+            "replacedJsSha": "806863a4f92876a0a1c16842653ee5849649515b916c69d6d27650e4b27ffd69",
+            "matched": true
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "run": {
+        "id": "tail-detail1",
+        "utc": "2026-12-09T01:15:08.482Z",
+        "ticks": [390,2250],
+        "seconds": 62.0096,
+        "submissions": 3718,
+        "fps": 59.9423,
+        "slowest5s": 59,
+        "submitMs": {
+          "p50": 16,
+          "p95": 27.8,
+          "p99": 30.9,
+          "max": 75.2,
+          "gt33_34": 8,
+          "gt50": 1,
+          "gt100": 0
+        },
+        "rafMs": {
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.9,
+          "max": 50.3,
+          "gt33_34": 2,
+          "gt50": 1,
+          "gt100": 0
+        },
+        "cpuMs": {
+          "p50": 6.1,
+          "p95": 14.8,
+          "p99": 18.8,
+          "max": 61.6,
+          "gt33_34": 1,
+          "gt50": 1,
+          "gt100": 0
+        },
+        "simAndPresentationMsPerTick": 8.3805,
+        "catchUpFrames": 0,
+        "clean": {
+          "fps": 59.9377,
+          "seconds": 60.8131,
+          "submitMs": {
+            "p50": 16,
+            "p95": 27.8,
+            "p99": 30.9,
+            "max": 75.2,
+            "gt33_34": 8,
+            "gt50": 1,
+            "gt100": 0
+          }
+        },
+        "hud": {
+          "count": 123,
+          "min": 56,
+          "max": 60.1,
+          "beforeScreenshots": [
+            "60.0 FPS",
+            "60.0 FPS",
+            "44.5 FPS"
+          ]
+        },
+        "stop": {
+          "registered": 103,
+          "disposed": 103,
+          "pending": 0
+        },
+        "peakAndLong": [
+          [3828,1887,0,16.7,12,2,0.3,false],
+          [3829,1888,1,16.7,75.2,61.6,55,false],
+          [3830,1889,1,50.3,29.2,26.1,21.2,false],
+          [3831,1890,1,33,23.4,18.5,14.6,false]
+        ]
+      },
+      "gpu": {
+        "samples": 3718,
+        "dropped": 0,
+        "passMs": {
+          "p50": 4.0684,
+          "p95": 5.3361,
+          "p99": 5.6381,
+          "max": 7.4967,
+          "gt33": 0,
+          "gt50": 0,
+          "gt100": 0
+        }
+      },
+      "clockStart": {
+        "navigationStartUs": 582793616484,
+        "before": 4057.6,
+        "pageMs": 4071.924,
+        "after": 4083.2
+      },
+      "clockEnd": {
+        "navigationStartUs": 582793616484,
+        "before": 80454.9,
+        "pageMs": 80460.684,
+        "after": 80482.4
+      },
+      "peak": {
+        "frameId": 3829,
+        "submitMs": 75.2,
+        "rafMs": 16.7,
+        "tasks": [
+          [
+            "longtask",
+            67701.4,
+            63
+          ],
+          [
+            "long-animation-frame",
+            67687.2,
+            76.1
+          ]
+        ],
+        "steps": [
+          {
+            "frameId": 3829,
+            "tick": 1888,
+            "startMs": 67702,
+            "endMs": 67751.7,
+            "stepMs": 49.7,
+            "intentAndTransferMs": 1.1,
+            "solveExceptContactsMs": 40.4,
+            "otherStepMs": 0.1,
+            "moveNpcsMs": 48.2,
+            "moveNpcsCalls": 1,
+            "solveMs": 47.1,
+            "solveCalls": 1,
+            "contactsMs": 6.7,
+            "contactsCalls": 1,
+            "combatMs": 0.1,
+            "combatCalls": 1,
+            "enemyEffectsMs": 1.3,
+            "enemyEffectsCalls": 1,
+            "motionCaptureMs": 0,
+            "motionCaptureCalls": 1,
+            "moving": 991,
+            "candidateChecks": 40462,
+            "velocityConstraints": 11892,
+            "infeasibleVelocities": 760,
+            "contactPairs": 5077,
+            "residualOverlapPairs": 1308,
+            "blockedMoves": 0,
+            "maxPenetrationM": 0.0104,
+            "stuckAgents": 175,
+            "projectionCalls": 7831
+          }
+        ],
+        "callbackSampling": {
+          "samples": 33,
+          "maxSampleGapUs": 3266,
+          "topStacks": {
+            "advance > r.step > step > moveNpcs > step > solve > neighbors > queryNearest": 10,
+            "update > advance > r.step > step > moveNpcs > step > solve > resolveContacts": 3,
+            "update > advance > r.step > step > moveNpcs > step > solve > projectVelocity": 2,
+            "update > advance > r.step > step > moveNpcs > step > solve > constraint": 2,
+            "frame > update > advance > r.step > step > moveNpcs > step > solve": 2,
+            "frame > update > refresh > rebuildSlots": 2,
+            "frame > update > advance > r.step > step > moveNpcs > step > move": 1,
+            "step > moveNpcs > step > solve > neighbors > queryNearest > PredictiveCrowdSolver.includeNeighbor > compatible": 1,
+            "advance > r.step > step > moveNpcs > step > solve > move > candidates": 1,
+            "frame > update > advance > r.step > step > moveNpcs > step > constraint": 1
+          }
+        },
+        "callbacks": [
+          {
+            "id": 3827,
+            "tick": 1887,
+            "start": 67668.2,
+            "end": 67674.9,
+            "submit": 67674.8,
+            "raf": 16.5,
+            "cpu": 6.7,
+            "sim": 5.6,
+            "gpu": 4.1718,
+            "advance": 4.4,
+            "samples": 4,
+            "topSelf": {
+              "step": 1,
+              "projectVelocity": 1,
+              "move": 1,
+              "rebuildSlots": 1
+            }
+          },
+          {
+            "id": 3828,
+            "tick": 1887,
+            "start": 67685.1,
+            "end": 67687.1,
+            "submit": 67686.8,
+            "raf": 16.7,
+            "cpu": 2,
+            "sim": 0.3,
+            "gpu": 4.7503,
+            "advance": 0,
+            "samples": 1,
+            "topSelf": {
+              "actorHoldSlot": 1
+            }
+          },
+          {
+            "id": 3829,
+            "tick": 1888,
+            "start": 67701.4,
+            "end": 67763.1,
+            "submit": 67762,
+            "raf": 16.7,
+            "cpu": 61.6,
+            "sim": 55,
+            "gpu": 3.4396,
+            "advance": 49.7,
+            "samples": 33,
+            "topSelf": {
+              "queryNearest": 10,
+              "constraint": 3,
+              "resolveContacts": 3,
+              "move": 2,
+              "projectVelocity": 2,
+              "solve": 2,
+              "rebuildSlots": 2,
+              "compatible": 1,
+              "candidates": 1
+            }
+          },
+          {
+            "id": 3830,
+            "tick": 1889,
+            "start": 67765.4,
+            "end": 67791.5,
+            "submit": 67791.2,
+            "raf": 50.3,
+            "cpu": 26.1,
+            "sim": 21.2,
+            "gpu": 3.4386,
+            "advance": 17.5,
+            "samples": 17,
+            "topSelf": {
+              "queryNearest": 4,
+              "projectVelocity": 2,
+              "rebuildSlots": 2,
+              "sampleFlow": 1,
+              "step": 1,
+              "solve": 1,
+              "candidates": 1,
+              "move": 1,
+              ":150": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "run": {
+        "id": "tail-detail2",
+        "utc": "2026-12-09T01:17:32.043Z",
+        "ticks": [390,2250],
+        "seconds": 62.0116,
+        "submissions": 3719,
+        "fps": 59.9565,
+        "slowest5s": 59.2,
+        "submitMs": {
+          "p50": 16.6,
+          "p95": 28,
+          "p99": 31.3,
+          "max": 49,
+          "gt33_34": 7,
+          "gt50": 0,
+          "gt100": 0
+        },
+        "rafMs": {
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.9,
+          "max": 33.6,
+          "gt33_34": 2,
+          "gt50": 0,
+          "gt100": 0
+        },
+        "cpuMs": {
+          "p50": 5.5,
+          "p95": 17.2,
+          "p99": 20.9,
+          "max": 34.6,
+          "gt33_34": 2,
+          "gt50": 0,
+          "gt100": 0
+        },
+        "simAndPresentationMsPerTick": 8.3271,
+        "catchUpFrames": 0,
+        "clean": {
+          "fps": 59.9635,
+          "seconds": 60.887,
+          "submitMs": {
+            "p50": 16.6,
+            "p95": 28,
+            "p99": 31.3,
+            "max": 49,
+            "gt33_34": 7,
+            "gt50": 0,
+            "gt100": 0
+          }
+        },
+        "hud": {
+          "count": 123,
+          "min": 56,
+          "max": 60,
+          "beforeScreenshots": [
+            "60.0 FPS",
+            "60.0 FPS",
+            "12.3 FPS"
+          ]
+        },
+        "stop": {
+          "registered": 103,
+          "disposed": 103,
+          "pending": 0
+        },
+        "peakAndLong": [
+          [1662,813,0,16.7,12.3,1.6,0.2,false],
+          [1663,814,1,16.7,49,34.6,25.9,false],
+          [1664,815,1,33.6,24.4,23.4,18.5,false]
+        ]
+      },
+      "gpu": {
+        "samples": 3719,
+        "dropped": 0,
+        "passMs": {
+          "p50": 4.1482,
+          "p95": 5.2337,
+          "p99": 5.631,
+          "max": 6.5925,
+          "gt33": 0,
+          "gt50": 0,
+          "gt100": 0
+        }
+      },
+      "clockStart": {
+        "navigationStartUs": 582937144928,
+        "before": 2797.1,
+        "pageMs": 2797.835,
+        "after": 2799
+      },
+      "clockEnd": {
+        "navigationStartUs": 582937144928,
+        "before": 79060.1,
+        "pageMs": 79061.867,
+        "after": 79109.3
+      },
+      "peak": {
+        "frameId": 1663,
+        "submitMs": 49,
+        "rafMs": 16.7,
+        "tasks": [],
+        "steps": [
+          {
+            "frameId": 1663,
+            "tick": 814,
+            "startMs": 30355.2,
+            "endMs": 30363.8,
+            "stepMs": 8.6,
+            "intentAndTransferMs": 0.8,
+            "solveExceptContactsMs": 2,
+            "otherStepMs": 0.2,
+            "moveNpcsMs": 3.8,
+            "moveNpcsCalls": 1,
+            "solveMs": 3,
+            "solveCalls": 1,
+            "contactsMs": 1,
+            "contactsCalls": 1,
+            "combatMs": 0,
+            "combatCalls": 1,
+            "enemyEffectsMs": 4.6,
+            "enemyEffectsCalls": 1,
+            "motionCaptureMs": 0,
+            "motionCaptureCalls": 1,
+            "moving": 990,
+            "candidateChecks": 38914,
+            "velocityConstraints": 11823,
+            "infeasibleVelocities": 712,
+            "contactPairs": 4737,
+            "residualOverlapPairs": 1213,
+            "blockedMoves": 0,
+            "maxPenetrationM": 0.0154,
+            "stuckAgents": 159,
+            "projectionCalls": 7398
+          }
+        ],
+        "callbackSampling": {
+          "samples": 19,
+          "maxSampleGapUs": 3539,
+          "topStacks": {
+            "frame > update > refresh > rebuildSlots": 4,
+            "frame > update > advance > r.step > step > moveNpcs > step > arrivalRange": 1,
+            "advance > r.step > step > moveNpcs > step > solve > neighbors > queryNearest": 1,
+            "advance > r.step > step > moveNpcs > step > solve > resolveContacts > move": 1,
+            "advance > r.step > step > step > obstruction > nearestSolidHit > raySolid > transform": 1,
+            "update > advance > r.step > step > step > obstruction > nearestSolidHit > raySolid": 1,
+            "step > step > mapNewSoftBodies > mapNewBodies > forEachRigidBodyHandle > js-to-wasm:ii: > wasm-function[1210] > wasm-to-js": 1,
+            "update > onFixedTick > tick > stepOne > staticSupportSurfaces > translation > rbTranslation > wasm-function[1430]": 1,
+            "frame > update > refresh > rebuildSlots > view > viewAt": 1,
+            "frame > update > refresh > rebuildSlots > frames": 1
+          }
+        },
+        "callbacks": [
+          {
+            "id": 1661,
+            "tick": 813,
+            "start": 30321.1,
+            "end": 30327.3,
+            "submit": 30327.2,
+            "raf": 16.6,
+            "cpu": 6.2,
+            "sim": 4.8,
+            "gpu": 4.0909,
+            "advance": 4,
+            "samples": 4,
+            "topSelf": {
+              "height": 1,
+              "projectVelocity": 1,
+              "overlaps": 1,
+              "weapon-system.ts:25": 1
+            }
+          },
+          {
+            "id": 1662,
+            "tick": 813,
+            "start": 30337.9,
+            "end": 30339.5,
+            "submit": 30339.5,
+            "raf": 16.7,
+            "cpu": 1.6,
+            "sim": 0.2,
+            "gpu": 4.9357,
+            "advance": 0,
+            "samples": 1,
+            "topSelf": {
+              "rigidFromMatrix": 1
+            }
+          },
+          {
+            "id": 1663,
+            "tick": 814,
+            "start": 30354.6,
+            "end": 30389.2,
+            "submit": 30388.5,
+            "raf": 16.7,
+            "cpu": 34.6,
+            "sim": 25.9,
+            "gpu": 5.3545,
+            "advance": 8.8,
+            "samples": 19,
+            "topSelf": {
+              "rebuildSlots": 4,
+              "arrivalRange": 1,
+              "queryNearest": 1,
+              "move": 1,
+              "transform": 1,
+              "raySolid": 1,
+              "wasm-to-js": 1,
+              "wasm-function[1430]": 1,
+              "viewAt": 1
+            }
+          },
+          {
+            "id": 1664,
+            "tick": 815,
+            "start": 30389.9,
+            "end": 30413.3,
+            "submit": 30412.9,
+            "raf": 33.6,
+            "cpu": 23.4,
+            "sim": 18.5,
+            "gpu": 4.1011,
+            "advance": 15.8,
+            "samples": 16,
+            "topSelf": {
+              "constraint": 2,
+              "queryNearest": 2,
+              "move": 2,
+              "frame": 1,
+              "candidates": 1,
+              "len2": 1,
+              "build": 1,
+              "resolveContacts": 1,
+              "emit": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "run": {
+        "id": "tail-post-detail",
+        "utc": "2026-12-09T01:41:23.319Z",
+        "ticks": [390,2250],
+        "seconds": 62.058,
+        "submissions": 3429,
+        "fps": 55.2386,
+        "slowest5s": 31,
+        "submitMs": {
+          "p50": 23.1,
+          "p95": 32.4,
+          "p99": 51.6,
+          "max": 132.1,
+          "gt33_34": 140,
+          "gt50": 39,
+          "gt100": 3
+        },
+        "rafMs": {
+          "p50": 16.7,
+          "p95": 33.2,
+          "p99": 50.1,
+          "max": 149.8,
+          "gt33_34": 116,
+          "gt50": 35,
+          "gt100": 1
+        },
+        "cpuMs": {
+          "p50": 9.3,
+          "p95": 26.6,
+          "p99": 45.7,
+          "max": 130,
+          "gt33_34": 96,
+          "gt50": 26,
+          "gt100": 3
+        },
+        "simAndPresentationMsPerTick": 13.7309,
+        "catchUpFrames": 42,
+        "clean": {
+          "fps": 55.1106,
+          "seconds": 60.424,
+          "submitMs": {
+            "p50": 23.1,
+            "p95": 32.5,
+            "p99": 51.7,
+            "max": 132.1,
+            "gt33_34": 140,
+            "gt50": 39,
+            "gt100": 3
+          }
+        },
+        "hud": {
+          "count": 120,
+          "min": 17.4,
+          "max": 60,
+          "beforeScreenshots": [
+            "60.0 FPS",
+            "60.0 FPS",
+            "24.0 FPS"
+          ]
+        },
+        "stop": {
+          "registered": 103,
+          "disposed": 103,
+          "pending": 0
+        },
+        "peakAndLong": [
+          [2449,1171,0,16.8,7.6,7,0.5,false],
+          [2450,1172,1,16.7,51.8,35.7,28.4,false],
+          [2451,1173,1,49.9,29.9,27.6,21.4,false],
+          [2501,1203,1,33.2,36.5,34.9,27.8,false],
+          [2502,1204,1,50.1,34.9,33,25.3,false],
+          [2503,1205,1,33.3,32.8,30.9,23.8,false],
+          [2505,1207,1,33,38.4,36.6,26.2,false],
+          [2506,1209,2,49.9,50.8,45,38,false],
+          [2507,1210,1,33.3,23.8,21.9,17.9,false],
+          [3812,1869,1,33.3,40.6,37.2,30.6,false],
+          [3813,1870,1,50.2,38.7,37.2,29.9,false],
+          [3814,1871,1,33.1,33.6,32.2,26.6,false],
+          [3834,1886,1,33.4,45.1,43.5,33.1,false],
+          [3835,1887,1,50.1,46.2,42.9,34.1,false],
+          [3836,1888,1,33.3,49.8,47.8,37.1,false],
+          [3837,1890,2,50,76,73.4,65.3,false],
+          [3838,1892,2,83.2,65.4,63.8,53.1,false],
+          [3839,1894,2,66.8,62.1,44.9,39.1,false],
+          [3840,1896,2,66.5,43.2,41.9,35,false],
+          [3841,1897,1,33.4,24.3,22.6,17.6,false],
+          [3868,1912,1,16.6,39.1,37.9,28.4,false],
+          [3869,1913,1,50.1,51.5,50.3,39.2,false],
+          [3870,1915,2,50.2,92.7,90.1,74.6,false],
+          [3871,1917,2,83.4,83,78.5,66.4,false],
+          [3872,1920,3,83,85.2,82,75.3,false],
+          [3873,1922,2,83.4,51.7,50.3,41.3,false],
+          [3874,1924,2,66.6,48.9,41.9,35.7,false],
+          [3875,1925,1,33.3,36.7,24.4,18.2,false],
+          [3903,1942,1,33.3,49.2,37,26.6,false],
+          [3904,1943,1,50.1,33.2,31.9,23.6,false],
+          [3905,1944,1,33.1,29,27.6,22.2,false],
+          [3943,1968,1,33.3,41,39,32.9,false],
+          [3944,1970,2,50,61.9,59.9,51.4,false],
+          [3945,1972,2,66.6,62.3,45.7,38.9,false],
+          [3946,1973,1,50,25.4,23.8,17.8,false],
+          [3971,1988,1,33.1,40.7,39.4,30.3,false],
+          [3972,1989,1,33.6,69.4,53.6,41,false],
+          [3973,1991,2,83.4,109.3,106.6,93,false],
+          [3974,1994,3,99.8,93.6,90.9,82.9,false],
+          [3975,1997,3,100,67.9,64.4,56.8,false],
+          [3976,1999,2,66.6,40.2,39.1,34,false],
+          [3977,2000,1,33.2,22.6,21.6,16.4,false],
+          [3992,2009,0,16.7,10,7.5,1.1,false],
+          [3993,2010,1,33.4,51.6,43.8,32.2,false],
+          [3994,2012,2,50,90.5,76.4,60.2,false],
+          [3995,2014,2,83.3,57.8,54.9,46.8,false],
+          [3996,2016,2,50,52.9,41.3,34.5,false],
+          [3997,2017,1,50,31.4,26.4,19.2,false],
+          [4009,2028,1,33.5,42.8,41.8,32.2,false],
+          [4010,2029,1,33.4,54.7,41.6,34.1,false],
+          [4011,2031,2,66.5,74.8,74.8,60.9,false],
+          [4012,2033,2,66.8,60.1,56.7,46.5,false],
+          [4013,2035,2,66.6,45.3,40.1,35.2,false],
+          [4014,2036,1,33.2,31.5,23.1,18.3,false],
+          [4029,2048,1,33.3,43.9,33.2,25.4,false],
+          [4030,2049,1,50.1,46.4,38,28.2,false],
+          [4031,2051,2,50,77,75.7,60.5,false],
+          [4032,2053,2,83.3,66.3,55.7,48.2,false],
+          [4033,2055,2,66.6,50.5,47.7,39,false],
+          [4034,2057,2,50,47.5,39.5,33.8,false],
+          [4045,2064,0,16.6,8.9,7.5,0.6,false],
+          [4046,2065,1,33.6,58,49.1,38.8,false],
+          [4047,2067,2,49.9,116.8,100.7,89,false],
+          [4048,2070,3,100,132.1,130,119.7,false],
+          [4049,2073,3,149.8,97.5,89,79,false],
+          [4050,2075,2,83.4,58.6,49.1,41.8,false],
+          [4051,2077,2,66.7,48.2,42.9,37.5,false],
+          [4052,2079,2,49.8,43.7,42.5,36.8,false],
+          [4068,2091,1,33.3,48.1,41,33.5,false],
+          [4069,2093,2,50.1,72.3,59,50.1,false],
+          [4070,2095,2,66.7,50.1,47.7,42.5,false],
+          [4071,2096,1,49.9,25.3,23.9,18.6,false],
+          [4095,2110,1,33.5,46.5,44.8,34.1,false],
+          [4096,2111,1,49.9,62.5,45.4,35.4,false],
+          [4097,2113,2,66.7,78.1,76.3,65.9,false],
+          [4098,2116,3,83.2,79.8,77.9,70.7,false],
+          [4099,2118,2,66.8,49.5,46.9,40.5,false],
+          [4100,2119,1,49.8,28.9,27.3,22,false],
+          [4172,2165,1,33.3,47.5,34.6,28,false],
+          [4173,2167,2,50,51.7,50.5,44.5,false],
+          [4174,2169,2,66.6,49.6,44.4,37.6,false],
+          [4175,2170,1,33.5,26.1,24.6,18.1,false],
+          [4217,2192,1,16.6,35.5,34.3,27,false],
+          [4218,2193,1,33.5,53.2,47.2,32.5,false],
+          [4219,2194,1,50,47.8,38.9,29.8,false],
+          [4220,2196,2,49.9,55.9,54.7,47.1,false],
+          [4221,2197,1,50,34.4,33.3,24.5,false]
+        ]
+      },
+      "aiSha256": {
+        "packages/ai/src/navigation.ts": "bb9c23f5966928e5bee398b1564ea4250053af103077b4ef9e71f7584e0e72b7",
+        "packages/ai/src/crowd-avoidance.ts": "f995805e1f6937f1566c1b4df364eb46eec414086e18cad1d663b0282f388957",
+        "packages/ai/src/nearest-order.ts": "8d22d1d509814c4379240ded67fea6d214c297f42fa29598d982f8961d37531b"
+      },
+      "fpsSha256": {
+        "apps/editor/index.html": "b69dd78d20c0d2e0713896dbb13add253b5924d114634bdbf9d703bf359b97ec",
+        "apps/editor/src/main.ts": "ff04512dd90848bd2a60818b585a31e6929295f0a68448a72cf6d02e7d2d8793",
+        "apps/editor/src/services/viewport-fps.ts": "0aaecf6879e37a768febee7b489ad67fcb815d084e6be12e7935e57b7b991734",
+        "apps/editor/src/services/viewport-fps.css": "38735a5836a9053c006cac89ccd332344c2043ff5684d2fa6715c4f9fedc046b"
+      },
+      "gpu": {
+        "samples": 3429,
+        "dropped": 0,
+        "passMs": {
+          "p50": 2.388,
+          "p95": 4.0243,
+          "p99": 4.7462,
+          "max": 7.4414,
+          "gt33": 0,
+          "gt50": 0,
+          "gt100": 0
+        }
+      },
+      "clockStart": {
+        "navigationStartUs": 584368742733,
+        "before": 5492,
+        "pageMs": 5495.385,
+        "after": 5506.2
+      },
+      "clockEnd": {
+        "navigationStartUs": 584368742733,
+        "before": 81993.7,
+        "pageMs": 81995.749,
+        "after": 82060.4
+      },
+      "peak": {
+        "frameId": 4048,
+        "submitMs": 132.1,
+        "rafMs": 100,
+        "tasks": [
+          [
+            "longtask",
+            75061.4,
+            64
+          ],
+          [
+            "longtask",
+            75126.3,
+            101
+          ],
+          [
+            "long-animation-frame",
+            75053.9,
+            57.3
+          ],
+          [
+            "longtask",
+            75228.9,
+            137
+          ],
+          [
+            "long-animation-frame",
+            75126.2,
+            101.5
+          ],
+          [
+            "longtask",
+            75367.3,
+            98
+          ],
+          [
+            "long-animation-frame",
+            75228.2,
+            137
+          ],
+          [
+            "long-animation-frame",
+            75366.7,
+            90.1
+          ]
+        ],
+        "steps": [
+          {
+            "frameId": 4048,
+            "tick": 2068,
+            "startMs": 75230.5,
+            "endMs": 75271.6,
+            "stepMs": 41.1,
+            "intentAndTransferMs": 4.9,
+            "solveExceptContactsMs": 17.3,
+            "otherStepMs": 0.1,
+            "moveNpcsMs": 30.6,
+            "moveNpcsCalls": 1,
+            "solveMs": 25.7,
+            "solveCalls": 1,
+            "contactsMs": 8.4,
+            "contactsCalls": 1,
+            "combatMs": 0.2,
+            "combatCalls": 1,
+            "enemyEffectsMs": 10.2,
+            "enemyEffectsCalls": 1,
+            "motionCaptureMs": 0,
+            "motionCaptureCalls": 1,
+            "moving": 987,
+            "candidateChecks": 40784,
+            "velocityConstraints": 11844,
+            "infeasibleVelocities": 718,
+            "contactPairs": 4734,
+            "residualOverlapPairs": 1215,
+            "blockedMoves": 0,
+            "maxPenetrationM": 0.011,
+            "stuckAgents": 188,
+            "projectionCalls": 7449
+          },
+          {
+            "frameId": 4048,
+            "tick": 2069,
+            "startMs": 75271.6,
+            "endMs": 75309.3,
+            "stepMs": 37.7,
+            "intentAndTransferMs": 2.8,
+            "solveExceptContactsMs": 15.8,
+            "otherStepMs": 0,
+            "moveNpcsMs": 26,
+            "moveNpcsCalls": 1,
+            "solveMs": 23.2,
+            "solveCalls": 1,
+            "contactsMs": 7.4,
+            "contactsCalls": 1,
+            "combatMs": 0.4,
+            "combatCalls": 1,
+            "enemyEffectsMs": 11.3,
+            "enemyEffectsCalls": 1,
+            "motionCaptureMs": 0,
+            "motionCaptureCalls": 1,
+            "moving": 987,
+            "candidateChecks": 40798,
+            "velocityConstraints": 11844,
+            "infeasibleVelocities": 720,
+            "contactPairs": 4697,
+            "residualOverlapPairs": 1197,
+            "blockedMoves": 0,
+            "maxPenetrationM": 0.011,
+            "stuckAgents": 0,
+            "projectionCalls": 7467
+          },
+          {
+            "frameId": 4048,
+            "tick": 2070,
+            "startMs": 75309.4,
+            "endMs": 75342.3,
+            "stepMs": 32.9,
+            "intentAndTransferMs": 2.6,
+            "solveExceptContactsMs": 14.4,
+            "otherStepMs": 0,
+            "moveNpcsMs": 24.9,
+            "moveNpcsCalls": 1,
+            "solveMs": 22.3,
+            "solveCalls": 1,
+            "contactsMs": 7.9,
+            "contactsCalls": 1,
+            "combatMs": 0.4,
+            "combatCalls": 1,
+            "enemyEffectsMs": 7.6,
+            "enemyEffectsCalls": 1,
+            "motionCaptureMs": 0,
+            "motionCaptureCalls": 1,
+            "moving": 987,
+            "candidateChecks": 40790,
+            "velocityConstraints": 11844,
+            "infeasibleVelocities": 718,
+            "contactPairs": 4785,
+            "residualOverlapPairs": 1228,
+            "blockedMoves": 0,
+            "maxPenetrationM": 0.011,
+            "stuckAgents": 0,
+            "projectionCalls": 7449
+          }
+        ],
+        "callbackSampling": {
+          "samples": 85,
+          "maxSampleGapUs": 2449,
+          "topStacks": {
+            "update > advance > r.step > step > step > obstruction > nearestSolidHit > raySolid": 11,
+            "update > advance > r.step > step > moveNpcs > step > solve > projectVelocity": 7,
+            "update > advance > r.step > step > moveNpcs > step > solve > constraint": 6,
+            "advance > r.step > step > moveNpcs > step > solve > resolveContacts > move": 5,
+            "advance > r.step > step > moveNpcs > step > solve > neighbors > queryNearest": 5,
+            "update > advance > r.step > step > moveNpcs > step > solve > move": 4,
+            "frame > update > advance > r.step > step > moveNpcs > step > solve": 4,
+            "frame > update > advance > r.step > step > moveNpcs > step > sampleFlow": 3,
+            "frame > update > advance > r.step > step > step > emit": 3,
+            "update > advance > r.step > step > moveNpcs > step > solve > resolveContacts": 2
+          }
+        },
+        "callbacks": [
+          {
+            "id": 4046,
+            "tick": 2065,
+            "start": 75061.6,
+            "end": 75110.7,
+            "submit": 75109.6,
+            "raf": 33.6,
+            "cpu": 49.1,
+            "sim": 38.8,
+            "gpu": 4.0315,
+            "advance": 30.8,
+            "samples": 33,
+            "topSelf": {
+              "move": 3,
+              "projectVelocity": 3,
+              "raySolid": 3,
+              "queryNearest": 2,
+              "constraint": 2,
+              "rayAabb": 2,
+              "rebuildSlots": 2,
+              "frame": 1,
+              "candidates": 1
+            }
+          },
+          {
+            "id": 4047,
+            "tick": 2067,
+            "start": 75126.4,
+            "end": 75227.2,
+            "submit": 75226.4,
+            "raf": 49.9,
+            "cpu": 100.7,
+            "sim": 89,
+            "gpu": 3.6895,
+            "advance": 79.9,
+            "samples": 65,
+            "topSelf": {
+              "raySolid": 8,
+              "projectVelocity": 6,
+              "queryNearest": 6,
+              "move": 6,
+              "step": 3,
+              "rayAabb": 3,
+              "(garbage collector)": 3,
+              "solve": 3,
+              "writeBuffer": 3
+            }
+          },
+          {
+            "id": 4048,
+            "tick": 2070,
+            "start": 75229.1,
+            "end": 75359.2,
+            "submit": 75358.5,
+            "raf": 100,
+            "cpu": 130,
+            "sim": 119.7,
+            "gpu": 2.6255,
+            "advance": 111.9,
+            "samples": 85,
+            "topSelf": {
+              "move": 10,
+              "raySolid": 10,
+              "projectVelocity": 7,
+              "constraint": 6,
+              "queryNearest": 5,
+              "solve": 4,
+              "sampleFlow": 3,
+              "emit": 3,
+              "overlaps": 2
+            }
+          },
+          {
+            "id": 4049,
+            "tick": 2073,
+            "start": 75367.6,
+            "end": 75456.6,
+            "submit": 75456,
+            "raf": 149.8,
+            "cpu": 89,
+            "sim": 79,
+            "gpu": 2.7587,
+            "advance": 73.1,
+            "samples": 58,
+            "topSelf": {
+              "projectVelocity": 6,
+              "queryNearest": 6,
+              "raySolid": 6,
+              "resolveContacts": 4,
+              "step": 3,
+              "constraint": 3,
+              "sampleFlow": 2,
+              "candidates": 2,
+              "rebuild": 2
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

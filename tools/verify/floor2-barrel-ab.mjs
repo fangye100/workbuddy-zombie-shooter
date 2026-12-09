@@ -19,7 +19,7 @@ const target = (await ep.json()).find(x => x.id === tabId && x.type === 'page' &
 if (!target) throw Error('已授权同源测试标签不存在');
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; });
-const cdp = new Cdp(ws, undefined, { timeoutMs: 100000 });
+const cdp = new Cdp(ws, undefined, { timeoutMs: 100000, testAppUrl: base.href });
 const evaluate = (fn, ...args) => cdp.eval('(' + fn.toString() + ')(' + args.map(a => JSON.stringify(a)).join(',') + ')');
 await mkdir(directory, { recursive: true });
 const output = (label, name) => resolve(directory, label + '-' + name);

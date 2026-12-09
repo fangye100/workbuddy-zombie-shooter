@@ -23,6 +23,8 @@ pnpm run editor:smoke -- --headed
 Tailscale。默认 Chrome profile/CDP 被他人占用时，不 kill 或删 profile；改用支持的
 交互工具，或停止这条验证路径并报告具体归属冲突。
 
+已确认是本项目的有界面测试 Chrome 时，核心与绑定冒烟可带 `--headed --reuse-browser --cdp <端口> --window-position <x>,<y>`。每次连接均新建隔离上下文，在指定屏幕开测试窗口。剪贴板权限只授予该上下文，套件结束断开后该窗口自动关闭。
+
 探针必要时启动临时服务并管理自身测试会话，不启动未记录的长期替代服务。明确启动的
 长期服务须 detached，并记录工作目录、日志和准确停止方法。
 
@@ -32,9 +34,15 @@ Tailscale。默认 Chrome profile/CDP 被他人占用时，不 kill 或删 profi
 
 使用可见实际场景，区分代码 input hook 与真实 UI 路径。Edit→Apply→Save→Reload 和
 Play→Stop/资源清理分别检查；截图及状态记录版本/范围，构建或仅出现 canvas 不够。
-所有有画面的测试从正式采样开始到结束都须显示可读的实时 FPS，截图保留读数。编辑器主画布的
-`#play-fps` 与 `window.__editor.fps()` 共用实际提交计数，首个数值出现后开始采样。独立渲染测试页
-使用其被测画布的实际帧数。纯逻辑回放记录实际模拟步数，测吞吐时使用 steps/s。
+所有有画面的场景测试从正式采样开始到结束都须显示实时 FPS。编辑器、纯游戏试玩和 5101 的 M0 示例都在视口顶部使用基础模板的 `#play-fps`。它每半秒按主画布成功提交的帧数更新，编辑器的 `window.__editor.fps()` 读取同一份采样。等待首个数字后再取证。需要连同 FPS 存档时截完整页面，编辑器 MCP 的 `editor_capture` 仅导出画布。
+
+启动时依次读取以下选项，采用第一个值为 `test` 或 `normal` 的选项。
+
+1. 链接参数 `?runMode=test` 或 `?runMode=normal`。测试显示，普通试玩隐藏。同一服务可同时打开两种窗口。[打开港湾测试试玩](https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=assets/scenes/act1/harbour-district.scene.json&runMode=test)
+2. 启动或构建前设置 `VITE_RUN_MODE`，例如 PowerShell 中执行 `$env:VITE_RUN_MODE='test'`。也支持 Vite 的 `--mode test` 和 `--mode normal`。
+3. 无配置时，本地开发服务默认显示，发布构建默认隐藏。
+
+仓库的场景探针会为被测应用的导航带上 `runMode=test`。显式的普通模式链接可用于检查隐藏行为。编辑器测试就绪时校验可见读数与提交 FPS 一致，普通窗口也可读取诊断值。独立渲染测试按被测画布的实际帧数采样，纯逻辑回放的吞吐使用 steps/s。
 画面匹配/证据纪律见[品质指南](art/visual-quality-playbook.md)，历史硬件范围见
 [P0 接入](32-P0-asset-intake-2026-10-05.md)。
 

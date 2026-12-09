@@ -52,7 +52,7 @@ const display=()=>android('dumpsys','display').split(String.fromCharCode(10)).ma
 const ep=(await(await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(t=>t.type==='page'&&t.id===tabId&&new URL(t.url).origin===base.origin);
 if(!ep)throw Error('verified test tab unavailable');
 const ws=new WebSocket(ep.webSocketDebuggerUrl);await new Promise((ok,fail)=>{ws.onopen=ok;ws.onerror=fail;});
-const c=new Cdp(ws,undefined,{timeoutMs:100000});
+const c=new Cdp(ws,undefined,{timeoutMs:100000,testAppUrl:base.href});
 const code=(fn,...args)=>c.eval('('+fn.toString()+')('+args.map(a=>JSON.stringify(a)).join(',')+')');
 const save=(name,d)=>writeFile(directory+'/'+name+'.json',JSON.stringify(d),{flag:'wx'});
 async function stopTrace() {

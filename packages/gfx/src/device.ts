@@ -93,10 +93,18 @@ export class StagingRing {
   beginFrame(): void {
     this.frame = (this.frame + 1) % this.buffers.length;
     const buf = this.buffers[this.frame]!;
-    if (this.mapped[this.frame] === null) {
-      void buf.mapAsync(GPUMapMode.WRITE).then(() => {
-        this.mapped[this.frame] = buf.getMappedRange();
-      });
+    if (buf.mapState === 'unmapped') void this.mapSlot(this.frame, buf);
+  }
+
+  private async mapSlot(slot: number, buf: GPUBuffer): Promise<void> {
+    try {
+      await buf.mapAsync(GPUMapMode.WRITE);
+      // 映射可能跨过多帧，完成时只发布到发起请求的槽。
+      this.mapped[slot] = buf.getMappedRange();
+    } catch (error) {
+      // 获取范围失败时也要释放映射，以便下一轮重试。
+      if (buf.mapState === 'mapped') buf.unmap();
+      console.error(`[gfx] staging-${slot} 映射失败`, error);
     }
   }
 
