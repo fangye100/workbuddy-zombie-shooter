@@ -27,6 +27,7 @@ import { CharacterTable, rayCapsuleY, updateLod, type LodThresholds } from '@aet
 import { NpcPartCombat, type NpcPartSurfacePort } from './npc-part-combat';
 import { AttackTokenPool, UNREACHABLE } from '@aether/ai';
 import { ZombieCrowdNavigation, type ZombieNavigationPolicy } from './crowd-navigation';
+import { createFlatFlowDiagnostics, type FlatFlowDiagnostics } from './flow-diagnostics';
 import { ZombieSurfaceCrowdNavigation } from './surface-crowd-navigation';
 import { NPC_STATS, PLAYER_STATS, PLAYER_WEAPON, lookupCharacterStats } from '@aether/content';
 import type { CharacterStatsEntry } from '@aether/content';
@@ -506,6 +507,17 @@ export class RuntimeSession {
     height: i => this.defIdToStats.get(this.table.defId[i]!)?.capsuleHeight ?? 1.8,
   };
   navigationSnapshot() { return this.navigation.snapshot(); }
+  private flatFlowView?: FlatFlowDiagnostics;
+
+  /** 多层表面在同一 XZ 可有不同通行方向，无法用单张平面场表示。 */
+  flowDiagnostics(): FlatFlowDiagnostics | null {
+    if (!(this.navigation instanceof ZombieCrowdNavigation)) return null;
+    return this.flatFlowView ??= createFlatFlowDiagnostics(
+      this, this.navigation, id => this.kindOf[id] === 1, this.navigationPolicy.height,
+      (origin, dir, distance) => nearestSolidHit(origin, dir, this.liveSolids, distance) !== null,
+    );
+  }
+
   /** 刷怪随机流的根种子。reset() 之后仍然用它派生，保证"同种子重跑" */
   private readonly initialSeed: number;
 

@@ -2,6 +2,7 @@
 export * from './loader';
 export * from './expedition';
 export * from './session';
+export type { FlatFlowDiagnostics, FlowDiagnosticCell, FlowDiagnosticNpc, FlowNpcIdentity } from './flow-diagnostics';
 export * from './play-session';
 export * from './spawn-ab';
 export * from './run-progress';

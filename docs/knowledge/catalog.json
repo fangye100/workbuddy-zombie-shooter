@@ -2968,7 +2968,7 @@
         "architecture",
         "mcp"
       ],
-      "read": "NavZone.crowd v16、分帧流场、预测避让、连续碰撞、游戏策略、MCP观察和CPU/GPU验收边界",
+      "read": "NavZone.crowd v16、分帧流场、预测避让、连续碰撞、游戏策略、MCP 观察、编辑器 Play 流场调试与港湾墙角千人验收",
       "sourceRefs": [
         "project-rules",
         "scene-schema",
