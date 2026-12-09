@@ -188,6 +188,8 @@ export class ActorLibrary {
     this.albedoLimit = limit;
   }
   private sharedMotions: SharedMotionRuntime | null = null;
+  // Solved clips already identify the target rest pose and motion source content.
+  private bakedMotions = new WeakMap<ResolvedMotion['clips'], { fps: number; palette: BakedPalette }>();
   setSharedMotions(motions: SharedMotionRuntime): void { this.sharedMotions = motions; }
   /** asset-manifest.json 的原始 JSON（可后补，见 setManifest） */
   private manifestJson: unknown;
@@ -351,8 +353,10 @@ export class ActorLibrary {
       // two clips silently removes attack/death/reload at t1. Keep that finite
       // authored profile; quality still controls sample rate and actor demand loading.
       // Legacy embedded libraries retain their optional-clip budget.
-      const bakeClips = [...(motion ? animations : limitClips(animations, this.bake.maxClips))];
-      const palette = bakePosePalette(sk, bakeClips, { fps: this.bake.fps });
+      const cached = motion && this.bakedMotions.get(motion.clips);
+      const palette = cached?.fps === this.bake.fps ? cached.palette
+        : bakePosePalette(sk, motion ? animations : [...limitClips(animations, this.bake.maxClips)], { fps: this.bake.fps });
+      if (motion && palette !== cached?.palette) this.bakedMotions.set(motion.clips, { fps: this.bake.fps, palette });
       // 片段元数据（M3）：合并 BakedPalette.clips 与 clipBasePose，Bridge 选片用
       const clips: ActorClipMeta[] = palette.clips.map((c, i) => ({
         name: c.name,

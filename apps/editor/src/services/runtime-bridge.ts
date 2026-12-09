@@ -18,11 +18,12 @@ import { createCapsule, DEFAULT_MOTION_TRANSITION_SEC } from '@aether/scene';
 import { rayCapsuleY } from '@aether/gameplay';
 import { lookupCharacterStats } from '@aether/content';
 import type { RuntimeSession, EntityView, NpcPartIdentity } from '@aether/zombie-game';
-import { NpcMotionPresentation } from '@aether/zombie-game/presentation/npc-motion';
+import { behaviorClipIndex, NpcMotionPresentation } from '@aether/zombie-game/presentation/npc-motion';
+import { palettePlayerMotionChoice } from '@aether/zombie-game/presentation/player-motion';
 import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, DYNAMIC_PART_MASK, PalettePoseTransitions, poseIndexAt, readPalettePose, type CoreDynamicBatch } from '@aether/render';
 import type { ActorMesh, ActorClipMeta } from './runtime-actors';
 import { characterYaw } from './character-facing';
-import { behaviorClipIndex, paletteChoice, type WeaponMotion } from './animation-debug/selection';
+import { describePaletteChoice } from './animation-debug/selection';
 import { deliver, noIk, type AnimationIdentity, type AnimationSink, type AnimationSnapshot } from './animation-debug/contracts';
 import type { NpcPartPlayback } from './npc-part-playback';
 
@@ -122,9 +123,9 @@ const LOD_TIER_PROXY = 2;
 
 /** 一批实例 + 它对应的实体身份（供选中反查） */
 interface BatchSlot {
-  /** Selection input already read when packing the GPU player, retained without a debug clone. */
-  playerWeapon?: WeaponMotion | null;
-  poseTransitions?: { data: Float32Array<ArrayBuffer>; revision: number };
+  /** Selection already made when packing the GPU player, retained for observation. */
+  playerMotion?: ReturnType<typeof palettePlayerMotionChoice>;
+  poseTransitions?: { data: Float32Array<ArrayBuffer>; revision: number; changedRanges: number[] };
   poseSources?: (Float32Array<ArrayBuffer> | null)[];
   meshId: string;
   vertices: Float32Array<ArrayBuffer>;
@@ -183,9 +184,8 @@ export class RuntimeBridge {
     const clipIndex = tr?.clip ?? -1, clip = actor?.clips[clipIndex], phase = slot.instances[o + 13]!;
     const stats = lookupCharacterStats(e.characterId);
     const behavior = e.behavior === 1 && stats?.moveSpeed === 0 ? 0 : e.behavior;
-    const decision = actor ? paletteChoice(actor.clips, behavior, e.kind === 'player' ? slot.playerWeapon ?? null : null, true).decision! : null;
+    const decision = actor ? describePaletteChoice(actor.clips, behavior, clipIndex, e.kind === 'player' ? slot.playerMotion : undefined) : null;
     if (decision) {
-      decision.actual = clip?.name ?? 'bind pose';
       const cue = this.npcMotion.cue(e, tick, this.session!.fixedStep);
       if (cue && clip && (clip.name === cue.state || cue.state === 'hit_b' && clip.name === 'hit')) {
         decision.requested = cue.state; decision.source = e.alive && e.motionCue ? 'game-cue' : 'combat-event'; decision.fallback = clip.name === cue.state ? null : `${cue.state} → ${clip.name}`;
@@ -518,6 +518,7 @@ export class RuntimeBridge {
       const inst = slot.instances;
       const sel = this.selected;
       const actor = slot.actor;
+      let poseChanged = false;
       for (let i = 0; i < n; i++) {
         const e = slot.entities[i]!;
         const observing = !!this.debugSink && this.debugIdentity?.id === e.id && this.debugIdentity.generation === e.generation && this.debugIdentity.runId === e.runId;
@@ -559,22 +560,21 @@ export class RuntimeBridge {
           // Anchored actors can acquire a chase target while their authored speed
           // remains zero. Their idle motion uses time, not a frozen walking gait.
           const behavior = e.behavior === 1 && slot.anchored ? 0 : e.behavior;
-          const weapon=e.kind==='player'?this.session.weapons.animation:null;
-          if (e.kind === 'player') slot.playerWeapon = weapon;
+          const behaviorIndex = slot.behaviorClips![behavior === 1 ? 1 : behavior === 2 ? 2 : behavior === 4 ? 3 : 0]!;
+          const playerMotion = e.kind === 'player' ? palettePlayerMotionChoice(actor.clips, this.session.weapons.animation, e.runId, behaviorIndex) : undefined;
+          if (playerMotion) slot.playerMotion = playerMotion;
           const cue = this.npcMotion.cue(e, tick, fixedStep);
           let cueIndex = cue ? actor.clips.findIndex(c => c.name === cue.state) : -1;
           if (cueIndex < 0 && cue?.state === 'hit_b') cueIndex = actor.clips.findIndex(c => c.name === 'hit');
-          const clipIdx = cueIndex >= 0 ? cueIndex : weapon && weapon.action !== 'idle'
-            ? paletteChoice(actor.clips, behavior, weapon).index
-            : slot.behaviorClips![behavior === 1 ? 1 : behavior === 2 ? 2 : behavior === 4 ? 3 : 0]!;
+          const clipIdx = cueIndex >= 0 ? cueIndex : playerMotion?.index ?? behaviorIndex;
           const clip = clipIdx >= 0 ? actor.clips[clipIdx]! : null;
           phase01 = clip !== null ? animPhase(tick, fixedStep, e.id, clip.durationSec) : 0;
           if (behavior===2 || behavior===4 && clip?.name==='recover') phase01=Math.min(.999,Math.max(0,e.behaviorPhase??0));
-          if(weapon && weapon.action!=='idle')phase01=Math.min(.999,weapon.phase);
+          if (playerMotion?.phase != null) phase01 = Math.min(.999, playerMotion.phase);
           if(cueIndex >= 0)phase01=cue!.phase;
           const nominal = clip ? actor.motion?.states[clip.name]?.nominalSpeedMps : undefined;
           const poseKey = `${e.runId}:${e.id}:${e.generation}`;
-          if (clip && nominal && clip.durationSec > 0 && (!weapon || weapon.action==='idle')) {
+          if (clip && nominal && clip.durationSec > 0 && playerMotion?.phase == null) {
             gaitKeys.add(poseKey);
             const previous = this.gait.get(poseKey);
             const cycles = previous?.clip === clip.name ? previous.cycles + Math.hypot(e.x - previous.x, e.z - previous.z) / (nominal * clip.durationSec) : phase01;
@@ -603,12 +603,16 @@ export class RuntimeBridge {
           if (transition.from) {
             const stride = actor.palette.jointCount * 16;
             if (!slot.poseTransitions || slot.poseTransitions.data.length < n * stride) {
-              slot.poseTransitions = { data: new Float32Array(n * stride), revision: 0 };
+              slot.poseTransitions = { data: new Float32Array(n * stride), revision: 0, changedRanges: [] };
               slot.poseSources = [];
             }
             if (slot.poseSources?.[i] !== transition.from) {
-              slot.poseTransitions.data.set(transition.from, i * stride);
-              slot.poseTransitions.revision++;
+              const pose = slot.poseTransitions, start = i * stride, end = start + stride;
+              pose.data.set(transition.from, start);
+              if (!poseChanged) { pose.revision++; pose.changedRanges.length = 0; poseChanged = true; }
+              const ranges = pose.changedRanges;
+              if (ranges[ranges.length - 1] === start) ranges[ranges.length - 1] = end;
+              else ranges.push(start, end);
             }
             (slot.poseSources ??= [])[i] = transition.from;
             inst[o + 17] = i * actor.palette.jointCount;

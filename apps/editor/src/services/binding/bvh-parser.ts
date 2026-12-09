@@ -22,6 +22,8 @@
  *    `missingBones`，交给调用方决定是报错还是忽略。
  */
 
+import { HUMANIK_BONES } from './humanik-template';
+
 export type Vec3 = readonly [number, number, number];
 
 /** End Site 的内部占位名（BVH 里它没有名字，但要进解析栈） */
@@ -368,9 +370,7 @@ export function restWorldPositions(
 /**
  * 归一化关节名，用于跨命名约定的匹配。
  *
- * 处理：`mixamorig` 前缀、`Hips_01` 之类的数字残留不处理（靠模糊匹配兜）、
- * 分隔符 `:` `_` `-` `.`、以及 Mixamo / 3ds Max / Blender 之间大小写不一致的
- * 复合词（upleg / forearm / toebase）。
+ * 处理 `mixamorig` 前缀、分隔符和大小写。`Hips_01` 的数字后缀留给匹配阶段。
  */
 export function normalizeJointName(name: string): string {
   let s = name.trim().toLowerCase();
@@ -397,6 +397,8 @@ export interface JointMapResult {
   mapping: Record<string, string>;
   /** 没对上号的 BVH 关节名 */
   unmatched: string[];
+  /** 多个 BVH 关节争用同一个 HumanIK 骨名，需明确命名后重新导入 */
+  ambiguous: string[];
   /** 没有任何 BVH 关节喂到的 HumanIK 骨名（重定向时保持静止） */
   missingBones: string[];
 }
@@ -404,50 +406,64 @@ export interface JointMapResult {
 /**
  * 把 BVH 关节名映射到 HumanIK 27 骨（tip 骨无 BVH 对应，保持 local 偏移跟随父骨）。
  *
- * 先精确匹配（归一化后全等），再最长公共前缀模糊匹配（阈值 4 —— 低于 4 的
- * 前缀重合，比如 `Sp` 同时是 Spine / Shoulder 的前缀，会把肩关节错配到脊柱上）。
+ * 先全局锁定归一化后无歧义的完整骨名，再容许完整骨名后的数字编号。
+ * 有 BVH 父链时，编号别名还必须与已映射的最近 HumanIK 祖先一致。
  */
 export function mapBvhJointsToHumanik(
   bvhJointNames: readonly string[],
   boneNames: readonly string[],
+  joints?: Readonly<Record<string, Pick<BvhJoint, 'parent'>>>,
 ): JointMapResult {
-  const targets = new Map<string, string>();
-  for (const b of boneNames) targets.set(normalizeJointName(b), b);
-
-  const mapping: Record<string, string> = {};
-  const unmatched: string[] = [];
+  const targets = boneNames.map((bone) => [normalizeJointName(bone), bone] as const)
+    .sort((a, b) => b[0].length - a[0].length);
+  const exact = new Map(targets);
+  const mapping: Record<string, string> = Object.create(null);
   const used = new Set<string>();
+  const ambiguous = new Set<string>();
+  const exactCandidates = new Map<string, string[]>();
+  const aliasCandidates = new Map<string, string[]>();
 
   for (const jn of bvhJointNames) {
     const key = normalizeJointName(jn);
-    const exact = targets.get(key);
-    if (exact !== undefined && !used.has(exact)) {
-      mapping[jn] = exact;
-      used.add(exact);
-      continue;
-    }
-    let best: string | null = null;
-    let bestP = 0;
-    for (const [tk, tb] of targets) {
-      if (used.has(tb)) continue;
-      let p = 0;
-      const n = Math.min(key.length, tk.length);
-      while (p < n && key[p] === tk[p]) p++;
-      if (p > bestP && p >= 4) {
-        best = tb;
-        bestP = p;
-      }
-    }
-    if (best !== null) {
-      mapping[jn] = best;
-      used.add(best);
+    const exactBone = exact.get(key);
+    const bone = exactBone ?? targets.find(([prefix]) => key.startsWith(prefix) && /^\d+$/.test(key.slice(prefix.length)))?.[1];
+    if (bone === undefined) continue;
+    const group = exactBone === undefined ? aliasCandidates : exactCandidates;
+    const names = group.get(bone) ?? [];
+    names.push(jn);
+    group.set(bone, names);
+  }
+
+  function assign(bone: string, names: readonly string[]): void {
+    if (names.length === 1) {
+      mapping[names[0]!] = bone;
+      used.add(bone);
     } else {
-      unmatched.push(jn);
+      for (const name of names) ambiguous.add(name);
     }
   }
 
-  const missingBones = boneNames.filter((b) => !used.has(b));
-  return { mapping, unmatched, missingBones };
+  for (const [bone, names] of exactCandidates) assign(bone, names);
+  for (const bone of boneNames) {
+    const names = aliasCandidates.get(bone);
+    if (!names || exactCandidates.has(bone)) continue;
+    let targetAncestor = HUMANIK_BONES[bone]?.parent ?? null;
+    while (targetAncestor !== null && !used.has(targetAncestor)) targetAncestor = HUMANIK_BONES[targetAncestor]?.parent ?? null;
+    const valid = names.filter((name) => {
+      if (!joints) return true;
+      let ancestor = joints[name]?.parent ?? null;
+      while (ancestor !== null && mapping[ancestor] === undefined) ancestor = joints[ancestor]?.parent ?? null;
+      return (ancestor === null ? null : mapping[ancestor]) === targetAncestor;
+    });
+    assign(bone, valid);
+  }
+
+  return {
+    mapping,
+    unmatched: bvhJointNames.filter((name) => mapping[name] === undefined),
+    ambiguous: bvhJointNames.filter((name) => ambiguous.has(name)),
+    missingBones: boneNames.filter((bone) => !used.has(bone)),
+  };
 }
 
 // ─────────────────────── rest 骨向 ───────────────────────

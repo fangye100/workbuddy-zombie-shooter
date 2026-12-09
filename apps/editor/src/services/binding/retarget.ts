@@ -179,6 +179,7 @@ export function retargetBvh(bvh: BvhFile, options: RetargetOptions = {}): Retarg
   const { mapping, unmatched, missingBones } = mapBvhJointsToHumanik(
     bvh.order,
     skinBones(),
+    bvh.joints,
   );
   if (Object.keys(mapping).length === 0) {
     throw new Error(

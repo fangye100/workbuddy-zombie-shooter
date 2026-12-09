@@ -15,17 +15,21 @@ v14→v15 为 `integrated-weapons-audio-body-ik`。已有过渡保留，缺字�
 配置继承时长。
 
 - `skin.ts`：临时 IK 前局部姿态快照、TRS 计算。
-- `RuntimeSceneMotion`：片段选择及固定 tick 过渡推进；播放速度只改片段时间，不改过渡
-  时长。重复渲染/暂停不推进第二个动画时钟。
+- `RuntimeSceneMotion` 在每个已完成的模拟 tick 接收选片输入，包括同一渲染帧的补步。
+  游戏表现层提供玩家和 NPC 的片段选择。播放速度只改片段时间，过渡沿固定步时钟推进。
 - `PalettePoseTransitions`：实例角色的 CPU 快照；`RuntimeBridge` 用 run/id/generation
   标识，打包混合权重和源矩阵偏移，移除已消失/不可见实体。
-- `RendererCore`：每批快照 storage buffer；版本/数据变化才上传，调色板/容量替换、
+- `RendererCore`：每批快照 storage buffer；连续版本只上传变更的行，新建或跳版上传整批。调色板/容量替换、
   Play Stop 及渲染器销毁时释放；现有 PlaySession 登记共用动态资源释放路径。
+
+2026-12-09 的[动画回归证据](../evidence/animation-regression-20261209/README.md)包含补帧与动作打断反例、单行上传以及两次港湾 Play 的结果。
 
 ## 连续性与 IK 顺序
 
 场景骨架对象在 IK 前取源姿态：位移/缩放线性插值，旋转最短弧归一化 slerp；之后只执行
 一次 HumanIK。过渡中再切片段，捕获当前混合姿态，避免跳回旧片段或累积 IK 修正。
+武器切换按其接受动作的模拟边界取样；先推进旧过渡到该边界，再建立新的快照。重复渲染和
+暂停保持该 tick 的选片、混合权重和姿态。
 
 群体仅在片段变化时快照当前混合的调色板矩阵，GPU 插值位置/法线/描边至当前目标姿态，
 不新增每 NPC 每帧 CPU FK。批内行变化重写对应快照，源姿态跟随实体身份而非不稳定行号。

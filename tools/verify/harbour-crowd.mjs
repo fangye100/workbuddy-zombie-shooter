@@ -14,6 +14,7 @@ const { values: options } = parseArgs({ options: {
   url: { type: 'string', default: 'https://fangye-win11-office.tail6b29a2.ts.net:5100/' },
   out: { type: 'string' }, left: { type: 'string' }, top: { type: 'string' },
   profile: { type: 'boolean' },
+  'fixed-cohort': { type: 'boolean' },
   endurance: { type: 'boolean' },
   seconds: { type: 'string', default: '6' }, reference: { type: 'boolean' }, follow: { type: 'boolean' },
 } });
@@ -111,10 +112,14 @@ try {
   url.searchParams.set('scene', scene);
   url.searchParams.set('game', '1');
   const testDoc = options.reference ? JSON.parse(source) : fixture(JSON.parse(source), template, options.follow);
+  // The open arena normally replenishes up to 1,023. Only cap its test copy when measuring a fixed cohort.
+  if (options.reference && options['fixed-cohort']) {
+    testDoc.nodes.find(n => n.id === 'nd_co_room').components.find(c => c.kind === 'RoomVolume').reinforcements.maxAlive = 1000;
+  }
   report.fixtureHash = sha256(JSON.stringify(testDoc));
   const init = '(' + crowdPerformanceBootstrap + ')(false,false,true);(' + recordCrowdIdInputs + ')(true);';
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: init });
-  if (!options.reference) {
+  if (!options.reference || options['fixed-cohort']) {
     await c.send('Fetch.enable', { patterns: [{ urlPattern: url.origin + '/__fs/file?path=' + encodeURIComponent(scene) + '*' }] });
     socket.addEventListener('message', event => {
       const msg = JSON.parse(event.data);

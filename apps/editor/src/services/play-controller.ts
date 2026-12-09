@@ -875,7 +875,8 @@ export class PlayController {
   update(dt: number): number {
     if (this.preparingMobileDebris || this.preparingFractureVfx) return 0;
     this.npcParts?.checkDraws();
-    const n = this.session.advance(dt);
+    const motions = this.sharedMotions;
+    const n = this.session.advance(dt, motions ? runtime => motions.sync(runtime) : undefined);
     this.consumeDestructibleEvents();
     this.consumeDeathFractures();
     if (n > 0) {
@@ -890,7 +891,6 @@ export class PlayController {
       }
       this.syncGates();
       this.decals?.sync(this.session.runtime);
-      this.sharedMotions?.sync(this.session.runtime);
       this.playerPresentation?.sync(this.session.runtime?.player() ?? null, this.bodyIk?.locomotion(this.session.runtime?.player()?.sourceNodeId ?? '') ?? false);
       this.bridge.refresh();
       this.syncPlayCamera();

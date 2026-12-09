@@ -86,7 +86,7 @@ import { refreshAuthorResources, renamedResourcePath } from './services/resource
 import { buildCylinderOverlay } from './services/binding/cylinder-overlay';
 import { rigToTPoseWithImage, downloadBlob } from './services/binding/binding-export';
 import type { BindAnimationInput, BindExportStats } from './services/binding/binding-export';
-import type { FitResult, JointPositions } from './services/binding/binding-math';
+import type { JointPositions } from './services/binding/binding-math';
 import { skeletonPositionsFromGltf } from './services/binding/import-skeleton';
 import type { SkeletonImportResult } from './services/binding/import-skeleton';
 import {
@@ -2674,7 +2674,7 @@ async function boot(): Promise<void> {
       binding = new BindingPanel(bindingDockEl, {
         onClose: () => closeBinding(),
         onChange: () => characterBindingBar?.setDirty(binding?.hasUnsavedChanges() ?? false),
-        onApply: (fit, opts) => void applyBinding(fit, opts?.smoothWeights ?? true),
+        onApply: async (isCurrent) => (await exportBound({ download: true, isCurrent })) !== null,
         onLoadBvh: () => pickBvhFile((t, n) => loadBvhForBinding(t, n)),
         onExportAnim: () => void exportAnimGlb(),
         onSave: () => void saveBinding(),
@@ -2780,66 +2780,48 @@ async function boot(): Promise<void> {
     grip.addEventListener('pointercancel', end);
   }
 
-  /**
-   * 应用 T-pose：算权重 → 反解网格 → 导出 GLB → 回灌显示。
-   *
-   * @param fit     当前姿态的拟合结果（面板刻意先交 fit、后复位关节：
-   *                LBS 权重必须在当前姿态骨架 + 当前姿态网格上算，顺序反了
-   *                A-pose 手臂权重全错）
-   * @param anim    可选的重定向动画，一并烘焙进 `animations[]`
-   * @param suffix  文件名后缀（`_tpose` / `_anim`）；download=false 时不落盘
-   */
-  async function exportBound(
-    fit: FitResult,
-    anim: BindAnimationInput | null,
-    download: boolean,
-    suffix: string,
-    smoothWeights = true,
-  ): Promise<BindExportStats | null> {
+  /** 普通、带动画和试算导出共用当前姿态的最终预览权重。 */
+  async function exportBound({ download, anim, isCurrent }: {
+    download: boolean;
+    anim?: BindAnimationInput;
+    isCurrent?: () => boolean;
+  }): Promise<BindExportStats | null> {
     const s = bindingSession;
-    if (s === null || binding === null) return null;
-    const mesh = binding.getMesh();
+    const current = binding;
+    if (s === null || current === null) return null;
+    const mesh = current.getMesh();
     if (mesh === null) return null;
+    const version = bindingLoadVersion;
+    const inputSig = current.editSignature();
+    const sameModel = () => s === bindingSession && version === bindingLoadVersion;
+    const canPublish = () => sameModel() && (isCurrent?.() ?? true);
     try {
-      const weightMode = binding.getWeightMode();
-      const inputSig = binding.editSignature();
-      const computed = weightMode === 'volumetric' ? await binding.prepareSkin() : null;
-      if (s !== bindingSession || mesh.vertices !== binding.getMesh()?.vertices || inputSig !== binding.editSignature()) throw new Error('导出期间角色或蒙皮输入已变更');
+      const computed = await current.prepareSkin();
+      if (!canPublish()) return null;
+      if (inputSig !== current.editSignature()) throw new Error('导出期间蒙皮输入已变更');
       const base = {
         name: s.name,
         vertices: mesh.vertices,
         indices: mesh.indices,
         image: s.image,
-        placed: structuredClone(binding.getState().positions),
-        smoothWeights,
-        weightMode,
-        volumetric: binding.getVolumetricOptions(),
-        rigidRegions: binding.getEditorData().rigidRegions ?? [],
-        ...(computed ? { computedSkin: computed.skin, ...(computed.volumetric ? { volumetricStats: computed.volumetric } : {}) } : {}),
-        // 平滑迭代 / λ 由面板外置（旧评审 §2.4，进 .meta.json 可复现）；
-        // 面板未开（如顶部菜单直接导出）时退回 runExport 默认值
-        smoothIters: binding?.getSmoothIters() ?? 2,
-        smoothLambda: binding?.getSmoothLambda() ?? 0.5,
-        // Skin Wrapper（代理圆柱体）蒙皮：有则按圆柱体包裹算权重，否则退回胶囊权重。
-        // 权重算法由面板显式选择（默认 wrapper，保持历史行为）；选「距离衰减」时
-        // 必须传 undefined，否则 runExport 会一直走圆柱体分支（cylinders 载入即建）。
-        cylinders: weightMode === 'wrapper' ? (structuredClone(binding.getCylinders()) ?? undefined) : undefined,
-        mirrorWeights: binding?.getMirrorWeights() ?? false,
+        placed: structuredClone(current.getState().positions),
+        computedSkin: computed.skin,
+        ...(computed.volumetric ? { volumetricStats: computed.volumetric } : {}),
       };
       // exactOptionalPropertyTypes：`animation?: T` 不接受显式 undefined，只能整包展开
       const res = await rigToTPoseWithImage(
-        anim === null ? base : { ...base, animation: anim },
+        anim === undefined ? base : { ...base, animation: anim },
       );
-      if (s !== bindingSession || inputSig !== binding.editSignature()) throw new Error('导出期间蒙皮输入已变更');
-      const file = `${s.name}${suffix}.glb`;
+      if (!canPublish()) return null;
+      if (inputSig !== current.editSignature()) throw new Error('导出期间蒙皮输入已变更');
+      const file = `${s.name}${anim === undefined ? '_tpose' : '_anim'}.glb`;
       if (download) {
         downloadBlob(file, new Blob([res.glb], { type: 'model/gltf-binary' }));
       }
-      // 回灌 T-pose 网格：网格摆正 + 骨架摆正，两者重合即证明反解成立（一眼可验证）
-      binding.showTPoseResult(res.fit, res.tposeVertices);
+      current.showTPoseResult(res.tposeVertices);
       const st = res.stats;
       const animPart =
-        anim === null
+        anim === undefined
           ? ''
           : ` · 动画 ${st.animClips.join('/')} (${st.animChannels} 轨道)`;
       panel.setModelInfo(
@@ -2848,7 +2830,8 @@ async function boot(): Promise<void> {
           `${(st.bytes / 1024).toFixed(0)} KB · 最大姿态偏移 ${st.maxPoseAngleDeg.toFixed(1)}° · ` +
           `身高 ${st.heightBefore.toFixed(3)} → ${st.heightAfter.toFixed(3)} m` +
           animPart +
-          (st.zeroWeightVerts > 0 ? ` · ⚠ ${st.zeroWeightVerts} 个零权重顶点` : ''),
+          (st.zeroWeightVerts > 0 ? ` · ⚠ ${st.zeroWeightVerts} 个零权重顶点` : '') +
+          (st.approximateUnposeVerts > 0 ? ` · ⚠ ${st.approximateUnposeVerts} 个顶点使用近似反解` : ''),
       );
       console.log('[绑定] 导出完成', {
         name: s.name,
@@ -2861,23 +2844,18 @@ async function boot(): Promise<void> {
         heightBefore: st.heightBefore,
         heightAfter: st.heightAfter,
         zeroWeightVerts: st.zeroWeightVerts,
+        approximateUnposeVerts: st.approximateUnposeVerts,
         animChannels: st.animChannels,
         animClips: st.animClips,
       });
       return st;
     } catch (err) {
-      panel.setModelInfo(`绑定导出失败：${String(err)}`);
-      console.error('[绑定] 导出失败', err);
+      if (canPublish()) {
+        panel.setModelInfo(`绑定导出失败：${String(err)}`);
+        console.error('[绑定] 导出失败', err);
+      }
       return null;
     }
-  }
-
-  async function applyBinding(
-    fit: FitResult,
-    download = true,
-    smoothWeights = true,
-  ): Promise<BindExportStats | null> {
-    return await exportBound(fit, null, download, '_tpose', smoothWeights);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -3382,7 +3360,7 @@ async function boot(): Promise<void> {
   }
 
   /** 导出「T-pose 网格 + 骨架 + 会话烘焙动画」的 GLB（与预览同版本，双守门） */
-  async function exportAnimGlb(): Promise<BindExportStats | null> {
+  async function exportAnimGlb({ download = true }: { download?: boolean } = {}): Promise<BindExportStats | null> {
     if (binding === null) return null;
     const c = guardedAnimForConsumption();
     if (c === null) return null;
@@ -3392,7 +3370,7 @@ async function boot(): Promise<void> {
       rotations: c.rotations,
       translation: c.translation,
     };
-    return await exportBound(binding.currentFit(), anim, true, '_anim');
+    return await exportBound({ download, anim, isCurrent: () => animClip === c });
   }
 
   /**
@@ -3607,7 +3585,7 @@ async function boot(): Promise<void> {
 
   function exportTposeFromMenu(): void {
     if (binding === null || bindingSession === null) return;
-    void applyBinding(binding.currentFit(), true, binding.getSmoothWeights());
+    void exportBound({ download: true });
   }
 
   function loadBvhFromMenu(): void {
@@ -3677,10 +3655,7 @@ async function boot(): Promise<void> {
       select: (n: string | null) => binding?.select(n),
       distance: (n: string) => binding?.distanceToMesh(n) ?? NaN,
       /** 只跑导出算一遍（不触发下载），返回统计结果供断言 */
-      dryRun: async () => {
-        if (binding === null) return null;
-        return await applyBinding(binding.currentFit(), false);
-      },
+      dryRun: () => exportBound({ download: false }),
       /**
        * 3D 视口 Skin Wrapper 包裹器圆柱体（自动化断言用）：
        * 开关状态 + 本帧实际送进管线的顶点数（>0 才说明真的画了）。
@@ -3766,18 +3741,7 @@ async function boot(): Promise<void> {
         return loadBvhForObject(text, name, obj);
       },
       /** 导出带动画的 GLB 走一遍全流程（不落盘），返回统计供断言；与用户导出同守门 */
-      exportDryRun: async () => {
-        if (binding === null) return null;
-        const c = guardedAnimForConsumption();
-        if (c === null) return null;
-        const anim: BindAnimationInput = {
-          name: c.name,
-          times: c.times,
-          rotations: c.rotations,
-          translation: c.translation,
-        };
-        return await exportBound(binding.currentFit(), anim, false, '_anim');
-      },
+      exportDryRun: () => exportAnimGlb({ download: false }),
       /** 场景物体当前的片段数与正在播的片段下标 */
       objectClips: (index: number) => {
         const obj = renderer.state.objects[index];

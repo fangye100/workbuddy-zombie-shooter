@@ -1,4 +1,5 @@
 import type { AnimClip, AnimTrack, AssetMeta, PoseLayerPreset, SharedMotionClip, SkeletonData } from '@aether/scene';
+import { sampleTrack } from '@aether/render';
 import { RetargetSession } from './binding/retarget-session';
 import { parseBvh } from './binding/bvh-parser';
 import { buildSourceMotion } from './binding/motion-retarget/source-motion';
@@ -60,7 +61,7 @@ export async function solveSharedMotion(
     session.updateRecipeSettings({ spaceMode: 'normalize-gait' });
     const outcome = session.solve(); stats.solves++;
     if (outcome.status === 'failed') throw new SharedMotionError('MOTION_SOLVE', outcome.diagnostics.map(d => `${d.code}: ${d.message}`).join('; '));
-    const baked = session.bake();
+    const baked = session.bake({ lockHorizontalHips: source.config.rootPolicy === 'in-place' });
     if (!baked.ok) throw new SharedMotionError('MOTION_BAKE', baked.message);
     // Local tracks already identify the real target nodes, including intermediate hierarchy.
     const tracks: AnimTrack[] = [];
@@ -70,21 +71,17 @@ export async function solveSharedMotion(
       tracks.push({ node, path: 'rotation', times, values: Float32Array.from(t.rotations), stride: 4, interpolation: 'LINEAR' });
       if (t.translations) {
         const values = Float32Array.from(t.translations);
-        if (source.config.rootPolicy === 'in-place' && t.bone === 'Hips') {
-          // Retain vertical body motion; horizontal navigation remains owned by gameplay.
-          for (let f = 0; f < times.length; f++) { values[f * 3] = values[0]!; values[f * 3 + 2] = values[2]!; }
-        }
         tracks.push({ node, path: 'translation', times, values, stride: 3, interpolation: 'LINEAR' });
       }
     }
     if (!tracks.length) throw new SharedMotionError('MOTION_NO_TRACKS', source.state);
     let duration = tracks[0]!.times.at(-1) ?? 0;
-    if (source.config.poseAtS !== undefined) {
-      if (source.config.poseAtS > duration) throw new SharedMotionError('MOTION_POSE_RANGE', source.state);
+    const poseAt = source.config.poseAtS;
+    if (poseAt !== undefined) {
+      // 末帧与播放时刻按轨道时间精度比较。采样沿用正常播放的插值。
+      if (Math.fround(poseAt) > duration) throw new SharedMotionError('MOTION_POSE_RANGE', source.state);
       for (const track of tracks) {
-        let f = 0;
-        while (f + 1 < track.times.length && track.times[f + 1]! <= source.config.poseAtS) f++;
-        const value = track.values.slice(f * track.stride, (f + 1) * track.stride);
+        const { value } = sampleTrack(track, poseAt);
         track.times = new Float32Array([0, 1]); track.values = new Float32Array(track.stride * 2);
         track.values.set(value); track.values.set(value, track.stride);
       }
@@ -100,7 +97,7 @@ export async function solveSharedMotion(
       nominalSpeedMps = source.config.nominalSpeedMps * targetHeight / sourceHeight;
     }
     states[source.state] = { loop: source.config.loop, ...(nominalSpeedMps === undefined ? {} : { nominalSpeedMps }) };
-    reports.push({ state: source.state, status: outcome.status, diagnostics: [...target.diagnostics, ...outcome.diagnostics], metrics: outcome.metrics });
+    reports.push({ state: source.state, status: outcome.status, diagnostics: [...load.diagnostics, ...target.diagnostics, ...outcome.diagnostics], metrics: outcome.metrics });
   }
   return { key, clips, states, reports };
 }

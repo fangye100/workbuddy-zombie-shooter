@@ -24,7 +24,6 @@ import {
   reposeMesh,
   smoothSkinWeights,
   unposeMesh,
-  unposeNormals,
   type JointPositions,
   type SkinWeights,
 } from '../src/services/binding/binding-math';
@@ -227,7 +226,7 @@ describe('unposeMesh：网格反解回 T-pose', () => {
       const vT = seg.a.map((v, k) => (v + seg.b[k]!) / 2 + (k === 2 ? 0.025 : 0)) as [number, number, number];
       const vP = rotZ(vT, T.LeftArm!, -65);
       const verts = new Float32Array(15); verts.set(vP);
-      const out = unposeMesh(verts, 15, 1, {
+      const { vertices: out } = unposeMesh(verts, 15, 1, {
         joints: new Uint16Array([HUMANIK_ORDER.indexOf(bone), 0, 0, 0]),
         weights: new Float32Array([1, 0, 0, 0]),
       }, fit);
@@ -267,7 +266,7 @@ describe('unposeMesh：网格反解回 T-pose', () => {
 
     const verts = new Float32Array(15);
     verts[0] = vP[0]; verts[1] = vP[1]; verts[2] = vP[2];
-    const out = unposeMesh(verts, 15, 1, { joints, weights }, fit);
+    const { vertices: out } = unposeMesh(verts, 15, 1, { joints, weights }, fit);
     // 精度取 6 位：顶点存 Float32Array，0.555 附近的 ulp 就有 6e-8，
     // 卡到 1e-9 是在跟 float32 的表示误差较劲，不是在实现较劲。
     expect(out[0]).toBeCloseTo(vT[0], 6);
@@ -282,7 +281,7 @@ describe('unposeMesh：网格反解回 T-pose', () => {
     const ji = HUMANIK_ORDER.indexOf('Hips');
     const verts = new Float32Array(15);
     verts[0] = v[0]; verts[1] = v[1]; verts[2] = v[2];
-    const out = unposeMesh(
+    const { vertices: out } = unposeMesh(
       verts, 15, 1,
       { joints: new Uint16Array([ji, 0, 0, 0]), weights: new Float32Array([1, 0, 0, 0]) },
       fit,
@@ -305,10 +304,10 @@ describe('unposeMesh：网格反解回 T-pose', () => {
     const verts = new Float32Array(15);
     verts[0] = 0; verts[1] = 0; verts[2] = 0;
     verts[3] = nP[0]; verts[4] = nP[1]; verts[5] = nP[2];
-    const out = unposeNormals(
+    const { vertices: out } = unposeMesh(
       verts, 15, 1,
       { joints: new Uint16Array([ji, 0, 0, 0]), weights: new Float32Array([1, 0, 0, 0]) },
-      fit,
+      fit, [3],
     );
     expect(out[3]).toBeCloseTo(0, 9);
     expect(out[4]).toBeCloseTo(1, 9);
@@ -526,12 +525,57 @@ function makeMesh(n: number): { verts: Float32Array<ArrayBuffer>; idx: Uint32Arr
 }
 
 describe('rigToTPose：导出的 GLB 契约', () => {
+  it('肩与手臂各占一半时，反解的点和两组方向经正向蒙皮回到原值', () => {
+    const { verts, idx } = makeMesh(3);
+    verts.set([0.1875, 1.5925, 0.01, 0.6, 0, 0.8, 0, 0.8, 0.6], 0);
+    const shoulder = HUMANIK_ORDER.indexOf('LeftShoulder');
+    const arm = HUMANIK_ORDER.indexOf('LeftArm');
+    const joints = new Uint16Array([shoulder, arm, 0, 0, shoulder, arm, 0, 0, shoulder, arm, 0, 0]);
+    const weights = new Float32Array([0.5, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0.5, 0.5, 0, 0]);
+    const res = rigToTPose({
+      name: 'mixed', vertices: verts, indices: idx, image: null, placed: poseLeftArm(T, -90),
+      computedSkin: { joints, weights },
+    });
+    expect(res.stats.approximateUnposeVerts).toBe(0);
+    const deltas = ['LeftShoulder', 'LeftArm'].map(name =>
+      matMul(res.fit.posedWorld[name]!, matInvertRigid(res.fit.tposeWorld[name]!)),
+    );
+    for (const offset of [0, 3, 6]) {
+      const v = [res.tposeVertices[offset]!, res.tposeVertices[offset + 1]!, res.tposeVertices[offset + 2]!] as const;
+      const transformed = deltas.map(m => {
+        const point = matPoint(m, v);
+        return offset === 0 ? point : point.map((p, axis) => p - m[12 + axis]!);
+      });
+      const blended = transformed[0]!.map((c, axis) => (c + transformed[1]![axis]!) / 2);
+      const normalization = offset === 0 ? 1 : Math.hypot(...blended);
+      const error = Math.hypot(...blended.map((c, axis) => c / normalization - verts[offset + axis]!));
+      expect(error).toBeLessThan(1e-6);
+    }
+  });
+
+  it.each([-180, -179.99])('接近相反旋转（%s°）时使用有界近似并报告顶点数', angle => {
+    const { verts, idx } = makeMesh(3);
+    verts.set([0.1875, 1.5925, 0.01]);
+    const shoulder = HUMANIK_ORDER.indexOf('LeftShoulder');
+    const arm = HUMANIK_ORDER.indexOf('LeftArm');
+    const joints = new Uint16Array([shoulder, arm, 0, 0, shoulder, 0, 0, 0, shoulder, 0, 0, 0]);
+    const weights = new Float32Array([0.5, 0.5, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+    const res = rigToTPose({
+      name: 'singular', vertices: verts, indices: idx, image: null, placed: poseLeftArm(T, angle),
+      computedSkin: { joints, weights },
+    });
+    expect(res.stats.approximateUnposeVerts).toBe(1);
+    expect(res.tposeVertices.every(Number.isFinite)).toBe(true);
+    expect(Math.hypot(...res.tposeVertices.slice(0, 3))).toBeLessThan(3);
+  });
+
   it('源姿态模式保留网格，真实 GLB 导入后所有 bind-pose 蒙皮矩阵为恒等', () => {
     const { verts, idx } = makeMesh(120);
     const placed = poseLeftArm(T, -65);
     const res = rigToTPose({ name: 'source-pose', vertices: verts, indices: idx,
       image: null, placed, bindPose: 'source' });
     expect(res.tposeVertices).toEqual(verts);
+    expect(res.stats.approximateUnposeVerts).toBe(0);
     const parsed = parseRigGlb(res.glb, null, 'y');
     const sk = parsed.skeleton!;
     expect(sk.joints).toHaveLength(27);

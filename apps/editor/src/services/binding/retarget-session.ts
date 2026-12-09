@@ -18,7 +18,7 @@
  *    的 `retarget` 块；存前校验、读后走 scene 包的校验/迁移，不静默修数据；
  *  - 诊断汇总（状态 + 逐约束残差 + 接触段）由 `summary()` 输出，呈现层（工作台）只渲染。
  *
- * 本文件不做 UI、不含求解规则；数值约定继承 contracts.ts（米 / 秒 / xyzw / 规范世界系）。
+ * 求解继承 contracts.ts 的规范世界约定，烘焙适配器负责返回播放骨架的局部轨道。
  */
 
 import {
@@ -34,6 +34,7 @@ import {
   type BuildSourceMotionOptions,
 } from './motion-retarget/source-motion';
 import {
+  axisToYQuat,
   buildTargetRig,
   computeDirectionBaseline,
 } from './motion-retarget/rig-calibration';
@@ -42,6 +43,7 @@ import {
   bakeWorldSolveToLocal,
   type BakeBone,
   type BakeOutputRig,
+  type BakeOptions,
   type LocalTrack,
 } from './motion-retarget/bake-adapter';
 import type {
@@ -246,7 +248,7 @@ function diagnoseSourceCalibration(cal: RetargetCalibration, source: SessionSour
   }
   // rest 偏移链（源单位）→ 换算到米、经 up 轴换基后的世界 Y
   const chainY = restChainYOf(source.bvh, source.motion.unitScaleSource, source.motion.upAxisSource);
-  const { mapping } = mapBvhJointsToHumanik(source.bvh.order, skinBones());
+  const { mapping } = mapBvhJointsToHumanik(source.bvh.order, skinBones(), source.bvh.joints);
   const jointOfBone = new Map(Object.entries(mapping).map(([jn, b]) => [b, jn] as const));
   // 骨盆参照 = **映射到 Hips 的那个关节**，不是 BVH 根关节。`Root → Hips` 层级里根
   // 关节的 OFFSET 常是 [0,0,0]（Blender / 3ds Max 常规导出形态），取根关节会得到
@@ -627,7 +629,7 @@ export function bakeOutputRigFromSkeleton(
   }
 
   return {
-    output: { order, bones, fingerprint, rootParentWorld },
+    output: { order, bones, fingerprint, rootParentWorld, rawToCanonical: { unitScale, rotation: qAxis } },
     diagnostics,
   };
 }
@@ -652,21 +654,13 @@ export function bakeOutputRigFromTemplate(fingerprint: string): BakeOutputRig {
   return { order, bones, fingerprint, rootParentWorld: null };
 }
 
-function axisToYQuat(axis: 'x' | 'y' | 'z'): Quat {
-  if (axis === 'y') return [0, 0, 0, 1];
-  if (axis === 'z') {
-    const h = (-90 * Math.PI / 180) / 2;
-    return [Math.sin(h), 0, 0, Math.cos(h)];
-  }
-  return [0, 0, 0, 1];
-}
-
 // ---------------------------------------------------------------- 会话
 
 interface SessionSource {
   bvh: BvhFile;
   motion: SourceMotion;
   clipName: string;
+  diagnostics: RetargetDiagnostic[];
 }
 
 /** 目标的来源快照：标定变化时按原骨架重建 rig，绝不做 rig→骨架往返（会二次归一） */
@@ -766,13 +760,17 @@ export class RetargetSession {
       return { ok: false, diagnostics };
     }
     let motion: SourceMotion;
+    const { ambiguous } = mapBvhJointsToHumanik(bvh.order, skinBones(), bvh.joints);
+    if (ambiguous.length > 0) {
+      diagnostics.push(warn('SOURCE_BONE_AMBIGUOUS', `源关节命名有歧义，未映射：${ambiguous.join('、')}`));
+    }
     try {
       motion = buildSourceMotion(bvh, opts);
     } catch (e) {
       diagnostics.push(err('SOURCE_BUILD_FAILED', `源采样失败：${String(e)}`));
       return { ok: false, diagnostics };
     }
-    this.source = { bvh, motion, clipName };
+    this.source = { bvh, motion, clipName, diagnostics };
     this.sourceOpts = { ...opts };
     this.bump();
     // 标定归属（UX 复审 P1）：换了源（不同骨架/比例）时旧标定必须重新验明——
@@ -821,7 +819,7 @@ export class RetargetSession {
     const opts = { ...this.sourceOpts, rootMotion: mode };
     try {
       const motion = buildSourceMotion(this.source.bvh, opts);
-      this.source = { bvh: this.source.bvh, motion, clipName: this.source.clipName };
+      this.source = { ...this.source, motion };
       this.sourceOpts = opts;
       this.bump();
       return { ok: true, diagnostics: [] };
@@ -1032,7 +1030,7 @@ export class RetargetSession {
           if (wantUnit !== null) opts.unitScale = wantUnit;
           if (wantAxis !== null) opts.forceUpAxis = ({ x: 0, y: 1, z: 2 } as const)[wantAxis];
           const motion = buildSourceMotion(this.source.bvh, opts);
-          this.source = { bvh: this.source.bvh, motion, clipName: this.source.clipName };
+          this.source = { ...this.source, motion };
           this.sourceOpts = opts;
           this.bump();
         } catch (e) {
@@ -1277,7 +1275,7 @@ export class RetargetSession {
   }
 
   /** 世界解 → 当前输出骨架的局部轨道（同一版本守门 + bake 自身指纹守门） */
-  bake(): { ok: true; tracks: LocalTrack[] } | { ok: false; code: string; message: string; diagnostics: RetargetDiagnostic[] } {
+  bake(options?: BakeOptions): { ok: true; tracks: LocalTrack[] } | { ok: false; code: string; message: string; diagnostics: RetargetDiagnostic[] } {
     const guard = this.requireResult();
     if (!guard.ok) {
       return { ok: false, code: guard.code, message: guard.message, diagnostics: [] };
@@ -1285,7 +1283,7 @@ export class RetargetSession {
     if (this.target === null || guard.outcome.clip === null) {
       return { ok: false, code: 'MRS_NO_TARGET', message: '缺少输出骨架或世界解', diagnostics: [] };
     }
-    const baked = bakeWorldSolveToLocal(guard.outcome.clip, this.target.output);
+    const baked = bakeWorldSolveToLocal(guard.outcome.clip, this.target.output, options);
     if (baked.tracks === null) {
       return {
         ok: false,
@@ -1420,6 +1418,7 @@ export class RetargetSession {
     const diagSource = this.isStale() && failure !== null ? failure : outcome ?? failure;
     const diagnostics = [
       ...this.sessionDiagnostics,
+      ...(this.source?.diagnostics ?? []),
       ...this.srcCalDiagnostics,
       ...this.tgtCalDiagnostics,
       ...(diagSource?.diagnostics ?? []),
@@ -1643,6 +1642,7 @@ export class RetargetSession {
       {
         name: cur?.name ?? this.source.clipName,
         ...(cur?.spaceMode !== undefined ? { spaceMode: cur.spaceMode } : {}),
+        ...(cur && { rotationBaseline: cur.rotationBaseline }),
         ...(cur?.annotations !== undefined ? { annotations: cur.annotations } : {}),
       },
     );

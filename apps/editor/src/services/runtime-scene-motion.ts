@@ -1,28 +1,26 @@
 /** Play-owned animation presentation for authored skinned scene nodes. */
 import { DEFAULT_MOTION_TRANSITION_SEC, type SceneDocument } from '@aether/scene';
 import type { RuntimeSession } from '@aether/zombie-game';
-import { playerMotionChoice, type PlayerMotionInput } from '@aether/zombie-game/presentation/player-motion';
+import { playerMotionChoice, sceneMotionChoice, type PlayerMotionInput, type SceneMotionInput } from '@aether/zombie-game/presentation/player-motion';
 import { motionDirection } from '@aether/runtime';
 import { advancePoseTransition, createSkinState, selectClip, poseTransitionWeight, createPoseLayerState, selectPoseLayer, advancePoseLayerTransition } from '@aether/render';
 import type { SceneObject } from '../renderer';
 import { SharedMotionRuntime, type ResolvedMotion } from './shared-motion-runtime';
 import { bodyAimActive } from './runtime-body-ik';
-import { sceneChoice, type SceneChoiceInput } from './animation-debug/selection';
+import { describeSceneChoice } from './animation-debug/selection';
 import { deliver, noIk, type AnimationSink, type AnimationSnapshot } from './animation-debug/contracts';
 import { observeIk } from './animation-debug/ik-observation';
 
 type MotionObject = Pick<SceneObject, 'skeleton' | 'animations' | 'skinState' | 'loadedAssetPath' | 'removed' | 'scale'>;
 interface Entry {
   nodeId: string; name: string; object: MotionObject; player: boolean; speed: number;
-  defaultState: string; result: ResolvedMotion; state: string; startTick: number;
+  defaultState: string; result: ResolvedMotion; state: string;
   manual: boolean;
   manualCompleted?: boolean;
   elapsed: number; lastTick: number;
-  weaponActionStamp?: string;
   composite?: ReturnType<typeof playerMotionChoice>;
-  upperStamp?: string;
-  upperLastTick?: number;
-  revision: number; fromState: string; choice?: SceneChoiceInput;
+  revision: number; fromState: string;
+  choice?: { input: SceneMotionInput; result: ReturnType<typeof sceneMotionChoice> };
 }
 export class RuntimeSceneMotion {
   private generation = 0;
@@ -59,7 +57,7 @@ export class RuntimeSceneMotion {
         { id: 'base-locomotion', label: '持续基础步态', matched: true, selected: true, reason: `${e.composite.base}; 武器 phase 不控制基础时钟` },
         { id: 'upper-weapon', label: '独立区域武器动作', matched: true, selected: true, reason: `${e.composite.requested} → ${e.composite.upper ?? 'base only'}; ${e.composite.fallback ?? '直接命中'}` },
       ],
-    } : e.choice && !e.manual ? sceneChoice(e.choice, true).decision! : {
+    } : e.choice && !e.manual ? describeSceneChoice(e.choice.input, e.choice.result) : {
       requested: e.state, actual: e.state, source: e.manual ? 'manual' : e.manualCompleted ? 'manual-completed' : 'configured-default', fallback: null, actionStamp: '', rules: [],
     };
     if (e.manual) decision.rules.push({ id: 'manual', label: '已有控制面板手动覆盖', matched: true, selected: true,
@@ -128,7 +126,7 @@ export class RuntimeSceneMotion {
           object.animations = result.clips; object.skinState = createSkinState(object.skeleton!, result.clips);
           if (binding.poseLayer) object.skinState.poseLayer = createPoseLayerState(object.skeleton!, binding.poseLayer, result.presets);
           const entry: Entry = { nodeId: node.id, name: node.name, object, player: node.id === doc.playerStart && mesh.playBinding === 'player',
-            speed: binding.speed, defaultState: binding.defaultState, result, state: '', startTick: this.tick, manual: false, elapsed: 0, lastTick: this.tick, revision: 0, fromState: '' };
+            speed: binding.speed, defaultState: binding.defaultState, result, state: '', manual: false, elapsed: 0, lastTick: this.tick, revision: 0, fromState: '' };
           this.entries.set(node.id, entry); this.select(entry, binding.defaultState, false); this.changed();
         } catch (error) {
           if (generation === this.generation) { this.nodeStatus.set(node.id, 'failed'); this.errors.push({ nodeId: node.id, message: String(error) }); this.changed(); }
@@ -147,7 +145,7 @@ export class RuntimeSceneMotion {
   setState(nodeId: string, state: string): boolean {
     const entry = this.entries.get(nodeId); if (!entry || !entry.result.states[state]) return false;
     if (entry.object.skinState?.poseLayer) selectPoseLayer(entry.object.skinState, -1);
-    delete entry.composite;
+    delete entry.composite; delete entry.choice;
     this.select(entry, state, true); this.emitDebug(nodeId); return true;
   }
   private select(entry: Entry, state: string, manual: boolean, immediate = false, replay = false): void {
@@ -156,13 +154,40 @@ export class RuntimeSceneMotion {
     const changedPose = entry.state !== state || manual || immediate || replay;
     if (changedPose) {
       entry.fromState = entry.state; entry.revision++;
-      selectClip(skin, skin.clips.findIndex(c => c.name === state), immediate || !entry.state ? 0 : entry.result.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC); entry.startTick = this.tick;
-      entry.elapsed = 0; entry.lastTick = this.tick;
+      selectClip(skin, skin.clips.findIndex(c => c.name === state), immediate || !entry.state ? 0 : entry.result.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC);
+      entry.elapsed = 0;
     }
     entry.state = state; entry.manual = manual; entry.manualCompleted = false; skin.playing = false;
     // Capture the start even when this fixed-tick delta completes a short transition.
     if (changedPose) this.emitDebug(entry.nodeId);
   }
+
+  private advance(entry: Entry, tick: number): void {
+    const skin = entry.object.skinState!;
+    const config = entry.result.states[entry.state]!, clip = skin.clips[skin.clip]!;
+    const dt = Math.max(0, tick - entry.lastTick) * this.step;
+    const gait = entry.player && !entry.manual && config.nominalSpeedMps ? this.playerSpeed / (config.nominalSpeedMps * entry.object.scale) : 1;
+    advancePoseTransition(skin, dt);
+    advancePoseLayerTransition(skin, dt);
+    entry.elapsed += dt * entry.speed * gait;
+    entry.lastTick = tick;
+    const phase = entry.manual ? null : entry.choice?.result.phase;
+    skin.loop = config.loop;
+    skin.time = phase != null ? phase * clip.duration : clipTime(entry.elapsed, clip.duration, config.loop);
+
+    const layer = skin.poseLayer, upperClip = layer && skin.clips[layer.clip];
+    if (layer && upperClip && entry.composite) {
+      layer.loop = entry.result.states[upperClip.name]?.loop ?? false;
+      const phase = entry.composite.phase;
+      layer.time = phase !== null ? phase * upperClip.duration : clipTime(layer.time + dt * entry.speed, upperClip.duration, layer.loop);
+    }
+  }
+
+  private weaponSwitchTick(entry: Entry, startTick: number): number {
+    // WeaponSystem stamps the step before RuntimeSession increments its completed-tick count.
+    return Math.max(entry.lastTick, Math.min(startTick + 1, this.tick));
+  }
+
   sync(runtime: RuntimeSession | null): void {
     if (!runtime) return;
     this.step = runtime.fixedStep;
@@ -172,10 +197,10 @@ export class RuntimeSceneMotion {
       this.runId = player.runId; this.lastPlayer = null; this.playerSpeed = 0;
       this.playerDirection = null;
       for (const entry of this.entries.values()) {
-        this.select(entry, entry.defaultState, false, true);
-        entry.startTick = runtime.tick; entry.manual = false; entry.elapsed = 0; entry.lastTick = runtime.tick;
-        delete entry.choice; delete entry.weaponActionStamp; delete entry.composite; delete entry.upperStamp; entry.upperLastTick = runtime.tick;
+        entry.lastTick = runtime.tick;
+        delete entry.choice; delete entry.composite;
         if (entry.object.skinState?.poseLayer) { const layer = entry.object.skinState.poseLayer; layer.clip = -1; layer.time = 0; delete layer.transition; delete layer.fromClip; }
+        this.select(entry, entry.defaultState, false, true);
       }
     }
     if (player && this.lastPlayer && this.tick > this.lastPlayer.tick) {
@@ -183,55 +208,42 @@ export class RuntimeSceneMotion {
       this.playerDirection = motionDirection(player.x - this.lastPlayer.x, player.z - this.lastPlayer.z, player.yaw);
     }
     if (player) this.lastPlayer = { x: player.x, z: player.z, tick: this.tick };
+    const weapon = runtime.weapons?.animation;
     for (const entry of this.entries.values()) {
       const skin = entry.object.skinState; if (!skin) continue;
-      const upperDt = Math.max(0, this.tick - (entry.upperLastTick ?? this.tick)) * this.step;
-      entry.upperLastTick = this.tick;
-      const clipConfig = entry.result.states[entry.state]!;
-      if (entry.manual && !clipConfig.loop && (this.tick - entry.startTick) * this.step * entry.speed >= skin.clips[skin.clip]!.duration) {
-        entry.manual = false; entry.manualCompleted = !entry.player;
+      if (entry.manual) {
+        this.advance(entry, this.tick);
+        if (!skin.loop && skin.time >= skin.clips[skin.clip]!.duration) {
+          entry.manual = false; entry.manualCompleted = !entry.player;
+        }
       }
       if (entry.player && !entry.manual && skin.poseLayer) {
         const input: PlayerMotionInput = { states: entry.result.states, defaultState: entry.defaultState, speed: this.playerSpeed,
-          weapon: runtime.weapons?.animation, runId: runtime.runId, ...(this.playerDirection ? { locomotionState: `walk_${this.playerDirection}` } : {}) };
+          weapon, runId: runtime.runId, ...(this.playerDirection ? { locomotionState: `walk_${this.playerDirection}` } : {}) };
         const choice = playerMotionChoice(input), index = choice.upper === null ? -1 : skin.clips.findIndex(c => c.name === choice.upper);
+        const replay = !!weapon && !!choice.stamp && choice.stamp !== entry.composite?.stamp;
+        const upperChanged = index !== skin.poseLayer.clip || replay;
+        if (upperChanged) {
+          this.advance(entry, replay ? this.weaponSwitchTick(entry, weapon.startTick) : this.tick);
+          selectPoseLayer(skin, index, replay);
+        }
         entry.composite = choice;
-        const upperChanged = index !== skin.poseLayer.clip || (choice.stamp !== entry.upperStamp && !!choice.stamp);
-        selectPoseLayer(skin, index, choice.stamp !== entry.upperStamp && !!choice.stamp);
         if (upperChanged) this.emitDebug(entry.nodeId);
-        entry.upperStamp = choice.stamp;
+        if (choice.base !== entry.state) this.advance(entry, this.tick);
         this.select(entry, choice.base, false);
       } else if (entry.player && !entry.manual) {
-        const action=runtime.weapons?.animation;
-        const keepGait=!!skin.bodyIk?.binding.locomotionWhileAiming && bodyAimActive(skin.bodyIk);
-        const input: SceneChoiceInput = { states: entry.result.states, defaultState: entry.defaultState, speed: this.playerSpeed, keepGait,
-          weapon: action, firing: runtime.firing, runId: runtime.runId, ...(this.playerDirection ? { locomotionState: `walk_${this.playerDirection}` } : {}) };
-        const { requested, state, stamp } = sceneChoice(input);
-        // Retain the last executed resolver inputs even when another actor is observed.
-        // This is lightweight presentation metadata; snapshots/history remain selected-only.
-        entry.choice = input;
-        if(requested && stamp!==entry.weaponActionStamp){this.select(entry,state,false,false,true);}
-        entry.weaponActionStamp=stamp;
-        this.select(entry, entry.result.states[state] ? state : entry.defaultState, false);
+        const keepGait = !!skin.bodyIk?.binding.locomotionWhileAiming && bodyAimActive(skin.bodyIk);
+        const input: SceneMotionInput = { states: entry.result.states, defaultState: entry.defaultState, speed: this.playerSpeed, keepGait,
+          weapon, firing: runtime.firing, runId: runtime.runId, ...(this.playerDirection ? { locomotionState: `walk_${this.playerDirection}` } : {}) };
+        const choice = sceneMotionChoice(input);
+        const replay = !!weapon && !!choice.weaponClip && choice.stamp !== entry.choice?.result.stamp;
+        if (choice.state !== entry.state || replay) {
+          this.advance(entry, replay ? this.weaponSwitchTick(entry, weapon.startTick) : this.tick);
+        }
+        entry.choice = { input, result: choice };
+        this.select(entry, choice.state, false, false, replay);
       }
-      const config = entry.result.states[entry.state]!, clip = skin.clips[skin.clip]!;
-      const gait = entry.player && !entry.manual && config.nominalSpeedMps ? this.playerSpeed / (config.nominalSpeedMps * entry.object.scale) : 1;
-      const dt = Math.max(0, this.tick - entry.lastTick) * this.step;
-      advancePoseTransition(skin, dt);
-      advancePoseLayerTransition(skin, upperDt);
-      const layer = skin.poseLayer, upperClip = layer && skin.clips[layer.clip];
-      if (layer && upperClip && entry.composite) {
-        layer.loop = entry.result.states[upperClip.name]?.loop ?? false;
-        if (entry.composite.phase !== null) layer.time = entry.composite.phase * upperClip.duration;
-        else layer.time = layer.loop && upperClip.duration > 0 ? (layer.time + upperDt * entry.speed) % upperClip.duration : Math.min(layer.time + upperDt * entry.speed, upperClip.duration);
-      }
-      entry.elapsed += dt * entry.speed * gait;
-      entry.lastTick = this.tick;
-      const time = entry.elapsed;
-      const weapon=entry.player && !entry.manual?runtime.weapons?.animation:null;
-      const isWeaponClip=!skin.poseLayer && weapon && weapon.action!=='idle' && !(weapon.action==='fire' && skin.bodyIk?.binding.locomotionWhileAiming && bodyAimActive(skin.bodyIk)) && [weapon.clip,weapon.action==='fire'?'shoot':weapon.action,weapon.fallback].includes(entry.state);
-      skin.time = isWeaponClip?weapon.phase*clip.duration:config.loop && clip.duration > 0 ? time % clip.duration : Math.min(time, clip.duration);
-      skin.loop = config.loop; skin.playing = false;
+      this.advance(entry, this.tick);
       this.emitDebug(entry.nodeId);
     }
   }
@@ -246,4 +258,8 @@ export class RuntimeSceneMotion {
       reports: e.result.reports.map(r => ({ state: r.state, status: r.status, warnings: [...new Set(r.diagnostics.filter(d => d.severity !== 'info').map(d => d.code))], metrics: r.metrics })),
     })) };
   }
+}
+
+function clipTime(time: number, duration: number, loop: boolean): number {
+  return loop && duration > 0 ? time % duration : Math.min(time, duration);
 }

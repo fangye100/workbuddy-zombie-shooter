@@ -1,0 +1,629 @@
+{
+  "baselineRevision": "c0588bcc098531e039717c751c7e7a7318f107d1",
+  "baseline": {
+    "counterexamples": {
+      "unitRoundTrip": [
+        {
+          "unit": 1,
+          "rawRestY": 1,
+          "solvedYM": 1.03,
+          "playedRawY": 1.0299999713897705,
+          "playedYM": 1.0299999713897705,
+          "status": "partial"
+        },
+        {
+          "unit": 0.01,
+          "rawRestY": 100,
+          "solvedYM": 1.03,
+          "playedRawY": 1.0299999713897705,
+          "playedYM": 0.010299999713897705,
+          "status": "partial"
+        }
+      ],
+      "stateClock": {
+        "fixedStep": 0.03333333333333333,
+        "transition": 0.16,
+        "step": {
+          "elapsed": 0.03333333333333333,
+          "upper": "reload",
+          "from": "active"
+        },
+        "catchUp": {
+          "elapsed": null,
+          "upper": "reload",
+          "from": "finished"
+        },
+        "maxJointDifferenceDeg": 68.35538178451091
+      },
+      "warmCache": {
+        "asset": "assets/characters/models/H-01/rigged/H01_SCAVENGER_LOD0_animation_ready.glb",
+        "profile": "player",
+        "samples": 32,
+        "inputBytes": 455849,
+        "additionalSolves": 0,
+        "medianMs": 5.314799999999991,
+        "p95Ms": 7.083399999999983
+      },
+      "oneNpcTransition": {
+        "count": 1000,
+        "changedRowsSecondTick": 1,
+        "before": 1,
+        "after": 2,
+        "changedRowBytes": 1792,
+        "uploadParameterBytes": 1792000
+      },
+      "mapping": {
+        "mapping": {
+          "LeftArm": "LeftArm",
+          "LeftArmTwist": "LeftShoulder",
+          "LeftForeArm": "LeftForeArm",
+          "LeftHand": "LeftHand"
+        },
+        "unmatched": [],
+        "missingBones": [
+          "Hips",
+          "Spine",
+          "Spine1",
+          "Spine2",
+          "Neck",
+          "Head",
+          "RightShoulder",
+          "RightArm",
+          "RightForeArm",
+          "RightHand",
+          "LeftUpLeg",
+          "LeftLeg",
+          "LeftFoot",
+          "LeftToeBase",
+          "RightUpLeg",
+          "RightLeg",
+          "RightFoot",
+          "RightToeBase"
+        ]
+      },
+      "realPoseAtS": {
+        "t": 0.2,
+        "times": [
+          0.13333334028720856,
+          0.1666666716337204,
+          0.20000000298023224,
+          0.23333333432674408
+        ],
+        "maxDeg": {
+          "node": 9,
+          "deg": 1.0998729127897058
+        },
+        "bone": "LeftArm"
+      }
+    },
+    "selection": {
+      "mapping": {
+        "LeftArmTwist": "LeftForeArm",
+        "LeftForeArm": "LeftHand",
+        "LeftHand": "LeftUpLeg",
+        "LeftUpLeg": "LeftLeg",
+        "LeftLeg": "LeftFoot",
+        "LeftFoot": "LeftToeBase"
+      },
+      "unmatched": [
+        "LeftToeBase"
+      ],
+      "scene": "idle",
+      "palette": "walk"
+    },
+    "bindRoundTrip": {
+      "before": [
+        0.18750000000000006,
+        1.5924999999999998,
+        0.01
+      ],
+      "after": [
+        0.17874999403953543,
+        1.5712499940395355,
+        0.009999999776482582
+      ],
+      "errorM": 0.0229809781695196,
+      "angleDeg": 90,
+      "weights": [
+        0.5,
+        0.5
+      ]
+    },
+    "roster": {
+      "actors": 9,
+      "vertices": 137587,
+      "invalid": 0
+    },
+    "rigPanel": {
+      "smoothOff": {
+        "badge": "✓ 已绑定",
+        "smooth": false,
+        "mode": "wrapper",
+        "againstUnsmoothedPreview": {
+          "overOneMicrometer": 1338,
+          "maxM": 0.058138864871425694
+        },
+        "downloads": 0
+      },
+      "smoothOn": {
+        "badge": "✓ 已绑定",
+        "smooth": true,
+        "mode": "wrapper",
+        "serialized": {
+          "bytes": 3135852,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 0
+        },
+        "downloads": 1
+      },
+      "volume": {
+        "badge": "✓ 已绑定",
+        "smooth": true,
+        "mode": "volumetric",
+        "serialized": {
+          "bytes": 3135852,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 0
+        },
+        "downloads": 2
+      },
+      "pending": {
+        "badge": "✓ 已绑定",
+        "smooth": true,
+        "mode": "volumetric",
+        "downloads": 2
+      },
+      "failed": {
+        "badge": "✓ 已绑定",
+        "smooth": true,
+        "mode": "volumetric",
+        "downloads": 2
+      }
+    },
+    "animatedGlb": {
+      "info": "已导出 E01_Shambler_900_rigged_animated_anim.glb · 4209 顶点 / 3000 面 / 3069 KB · 最大姿态偏移 37.2° · 身高 2.050 → 2.020 m · 动画 rig-review (23 轨道)",
+      "smooth": false,
+      "matches": {
+        "unsmoothed": {
+          "bytes": 3142836,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 16836
+        },
+        "smoothed": {
+          "bytes": 3142836,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 0
+        }
+      }
+    },
+    "openSceneGpuWrites": {
+      "elapsedMs": 5502.700000047684,
+      "writes": 55,
+      "bytes": 24914176,
+      "maxWriteBytes": 458752,
+      "stop": {
+        "state": "stopped",
+        "ledger": {
+          "registered": 22,
+          "disposed": 22,
+          "pending": 0
+        }
+      }
+    }
+  },
+  "repaired": {
+    "counterexamples": {
+      "unitRoundTrip": [
+        {
+          "unit": 1,
+          "rawRestY": 1,
+          "solvedYM": 1.03,
+          "playedRawY": 1.0299999713897705,
+          "playedYM": 1.0299999713897705,
+          "status": "partial"
+        },
+        {
+          "unit": 0.01,
+          "rawRestY": 100,
+          "solvedYM": 1.03,
+          "playedRawY": 103,
+          "playedYM": 1.03,
+          "status": "partial"
+        }
+      ],
+      "stateClock": {
+        "fixedStep": 0.03333333333333333,
+        "transition": 0.16,
+        "step": {
+          "elapsed": 0,
+          "upper": "reload",
+          "from": "active"
+        },
+        "catchUp": {
+          "elapsed": 0,
+          "upper": "reload",
+          "from": "active"
+        },
+        "maxJointDifferenceDeg": 3.4150945850063755e-06
+      },
+      "warmCache": {
+        "asset": "assets/characters/models/H-01/rigged/H01_SCAVENGER_LOD0_animation_ready.glb",
+        "profile": "player",
+        "samples": 32,
+        "inputBytes": 455849,
+        "additionalSolves": 0,
+        "medianMs": 0.2984000000000151,
+        "p95Ms": 0.46510000000000673
+      },
+      "oneNpcTransition": {
+        "count": 1000,
+        "changedRowsSecondTick": 1,
+        "before": 1,
+        "after": 2,
+        "changedRowBytes": 1792,
+        "fullCapacityBytes": 1792000,
+        "ranges": [
+          448,
+          896
+        ],
+        "incrementalUploadBytes": 1792
+      },
+      "mapping": {
+        "mapping": {
+          "LeftArm": "LeftArm",
+          "LeftForeArm": "LeftForeArm",
+          "LeftHand": "LeftHand"
+        },
+        "unmatched": [
+          "LeftArmTwist"
+        ],
+        "ambiguous": [],
+        "missingBones": [
+          "Hips",
+          "Spine",
+          "Spine1",
+          "Spine2",
+          "Neck",
+          "Head",
+          "LeftShoulder",
+          "RightShoulder",
+          "RightArm",
+          "RightForeArm",
+          "RightHand",
+          "LeftUpLeg",
+          "LeftLeg",
+          "LeftFoot",
+          "LeftToeBase",
+          "RightUpLeg",
+          "RightLeg",
+          "RightFoot",
+          "RightToeBase"
+        ]
+      },
+      "realPoseAtS": {
+        "t": 0.2,
+        "times": [
+          0.13333334028720856,
+          0.1666666716337204,
+          0.20000000298023224,
+          0.23333333432674408
+        ],
+        "maxDeg": {
+          "node": 19,
+          "deg": 1.7075472925031877e-06
+        },
+        "bone": "LeftLeg"
+      }
+    },
+    "selection": {
+      "mapping": {},
+      "unmatched": [
+        "LeftArmTwist"
+      ],
+      "scene": "idle",
+      "palette": "idle"
+    },
+    "bindRoundTrip": {
+      "before": [
+        0.18750000000000006,
+        1.5924999999999998,
+        0.01
+      ],
+      "after": [
+        0.18750002294778817,
+        1.5924999514222145,
+        0.009999999776482582
+      ],
+      "errorM": 5.3725712362556414e-08,
+      "angleDeg": 90,
+      "weights": [
+        0.5,
+        0.5
+      ]
+    },
+    "roster": {
+      "actors": 9,
+      "vertices": 137587,
+      "invalid": 0
+    },
+    "rigPanel": {
+      "smoothOff": {
+        "badge": "✓ 已绑定",
+        "smooth": false,
+        "mode": "wrapper",
+        "againstUnsmoothedPreview": {
+          "overOneMicrometer": 0,
+          "maxM": 0
+        },
+        "serialized": {
+          "bytes": 3135852,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 0
+        },
+        "downloads": 1
+      },
+      "smoothOn": {
+        "badge": "✓ 已绑定",
+        "smooth": true,
+        "mode": "wrapper",
+        "serialized": {
+          "bytes": 3135852,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 0
+        },
+        "downloads": 2
+      },
+      "volume": {
+        "badge": "✓ 已绑定",
+        "smooth": true,
+        "mode": "volumetric",
+        "serialized": {
+          "bytes": 3135852,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 0
+        },
+        "downloads": 3
+      },
+      "pending": {
+        "badge": "正在绑定…",
+        "smooth": true,
+        "mode": "volumetric",
+        "downloads": 3
+      },
+      "failed": {
+        "badge": "● 未导出",
+        "smooth": true,
+        "mode": "volumetric",
+        "downloads": 3
+      }
+    },
+    "animatedGlb": {
+      "info": "已导出 E01_Shambler_900_rigged_animated_anim.glb · 4209 顶点 / 3000 面 / 3069 KB · 最大姿态偏移 37.2° · 身高 2.050 → 2.042 m · 动画 rig-review (23 轨道)",
+      "smooth": false,
+      "matches": {
+        "unsmoothed": {
+          "bytes": 3142832,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 0
+        },
+        "smoothed": {
+          "bytes": 3142832,
+          "vertices": 4209,
+          "differentJointOrWeightSlots": 16836
+        }
+      }
+    },
+    "openSceneGpuWrites": {
+      "elapsedMs": 5505.299999952316,
+      "writes": 75,
+      "bytes": 5087488,
+      "maxWriteBytes": 458752,
+      "stop": {
+        "state": "stopped",
+        "ledger": {
+          "registered": 22,
+          "disposed": 22,
+          "pending": 0
+        }
+      }
+    }
+  },
+  "harbourTwoPlays": {
+    "scene": "assets/scenes/act1/harbour-district.scene.json",
+    "runs": [
+      {
+        "tick": 182,
+        "npc": 1000,
+        "actors": [
+          "E-01",
+          "E-02",
+          "E-03",
+          "E-04"
+        ],
+        "samePalette": [],
+        "fps": 59.98800239952027,
+        "batches": [
+          {
+            "mesh": "actor:E-04",
+            "count": 249
+          },
+          {
+            "mesh": "actor:E-01",
+            "count": 98
+          },
+          {
+            "mesh": "actor:E-02",
+            "count": 359
+          },
+          {
+            "mesh": "actor:E-03",
+            "count": 294
+          }
+        ],
+        "outcome": "running",
+        "errors": null,
+        "stop": {
+          "registered": 99,
+          "disposed": 99,
+          "pending": 0
+        }
+      },
+      {
+        "tick": 184,
+        "npc": 1000,
+        "actors": [
+          "E-01",
+          "E-02",
+          "E-03",
+          "E-04"
+        ],
+        "samePalette": [
+          "E-01",
+          "E-02",
+          "E-03",
+          "E-04"
+        ],
+        "fps": 60.01936108422072,
+        "batches": [
+          {
+            "mesh": "actor:E-04",
+            "count": 249
+          },
+          {
+            "mesh": "actor:E-01",
+            "count": 98
+          },
+          {
+            "mesh": "actor:E-02",
+            "count": 359
+          },
+          {
+            "mesh": "actor:E-03",
+            "count": 294
+          }
+        ],
+        "outcome": "running",
+        "errors": null,
+        "stop": {
+          "registered": 198,
+          "disposed": 198,
+          "pending": 0
+        }
+      }
+    ],
+    "gpu": {
+      "vendor": "nvidia",
+      "architecture": "lovelace",
+      "fallback": false,
+      "secure": true,
+      "fps": 37.301329873499846
+    },
+    "exceptions": [],
+    "errors": []
+  },
+  "floor1": {
+    "scene": "assets/scenes/act1/floor-1.scene.json",
+    "idle": {
+      "tick": 36,
+      "base": "idle",
+      "upper": "ready",
+      "t": 0.1,
+      "action": "idle",
+      "fps": 23.228803716608578,
+      "stats": {
+        "solves": 12,
+        "cacheHits": 0,
+        "failures": 0,
+        "workerResults": 1
+      }
+    },
+    "move": {
+      "tick": 39,
+      "base": "walk_r",
+      "upper": "ready",
+      "t": 0.14465681516917311,
+      "action": "idle",
+      "fps": 60,
+      "stats": {
+        "solves": 20,
+        "cacheHits": 0,
+        "failures": 0,
+        "workerResults": 2
+      }
+    },
+    "released": {
+      "tick": 82,
+      "base": "idle",
+      "upper": "ready",
+      "t": 0.03333333333333333,
+      "action": "idle",
+      "fps": 60.007742934572164,
+      "stats": {
+        "solves": 28,
+        "cacheHits": 0,
+        "failures": 0,
+        "workerResults": 3
+      }
+    },
+    "stop": {
+      "playing": false,
+      "pending": 0
+    },
+    "exceptions": [],
+    "consoleErrors": [],
+    "actionSamples": 83,
+    "firstShoot": [
+      40,
+      "walk_r",
+      "shoot",
+      "fire",
+      60
+    ]
+  },
+  "fixedCohort": {
+    "scene": "assets/scenes/sandbox/crowd-open-1000.scene.json",
+    "sceneHash": "5130054d2fdf725d907867b7b16db74e5757e5cfb758f57e65b4925e22123ed9",
+    "fixtureHash": "9787ef7e67d776e9bfa78f7522c23ac5460274a848247f23dfc3097b7c337039",
+    "gpu": {
+      "secure": true,
+      "info": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "device": "",
+        "description": ""
+      },
+      "fallback": false,
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+    },
+    "cadence": {
+      "callbacks": 360,
+      "submissions": 360,
+      "missing": 0,
+      "duplicate": 0,
+      "invalid": false,
+      "spanMs": 5983.299999952316,
+      "fps": 60.000334264178804,
+      "slowestWindowFps": 59.8
+    },
+    "stop": {
+      "state": "stopped",
+      "ledger": {
+        "registered": 24,
+        "disposed": 24,
+        "pending": 0
+      }
+    },
+    "exceptions": [],
+    "consoleErrors": [],
+    "startCount": 1000,
+    "endCount": 1000,
+    "firstPixels": {
+      "visible": 1000,
+      "outsideHud": 1000
+    },
+    "finalPixels": {
+      "visible": 1000,
+      "outsideHud": 959
+    }
+  }
+}

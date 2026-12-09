@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { playerMotionChoice, weaponHandGoals } from '../../src/presentation/player-motion';
+import { palettePlayerMotionChoice, playerMotionChoice, sceneMotionChoice, weaponHandGoals } from '../../src/presentation/player-motion';
 import { WeaponSystem } from '@aether/runtime';
 import { legacyWeaponArsenal } from '@aether/scene';
+
+describe('full-body player weapon presentation policy', () => {
+  const input = { defaultState: 'idle', speed: 1, keepGait: false, firing: false, runId: 7 };
+  const weapon = { action: 'equip', clip: 'pistol-equip', fallback: 'idle', phase: .4, weaponId: 'pistol', startTick: 4 } as const;
+
+  it.each([
+    [['walk', 'idle', 'equip', 'pistol-equip'], 'pistol-equip', .4],
+    [['walk', 'idle', 'equip'], 'equip', .4],
+    [['walk', 'idle'], 'idle', .4],
+    [['walk', 'attack'], 'walk', null],
+  ] as const)('selects the same weapon clip and phase with available states %j', (available, expected, phase) => {
+    const clips = available.map(name => ({ name }));
+    const states = Object.fromEntries(available.map(name => [name, {}]));
+    expect(sceneMotionChoice({ ...input, states, weapon })).toMatchObject({ state: expected, phase });
+    const palette = palettePlayerMotionChoice(clips, weapon, input.runId, 0);
+    expect(clips[palette.index]!.name).toBe(expected);
+    expect(palette.phase).toBe(phase);
+  });
+
+  it('leaves gait running when fire candidates are missing and retains the legacy fire input', () => {
+    const clips = ['walk', 'idle', 'attack'].map(name => ({ name }));
+    const weaponWithoutFallback = { ...weapon, action: 'fire', clip: 'pistol-fire', fallback: 'missing' } as const;
+    expect(palettePlayerMotionChoice(clips, weaponWithoutFallback, input.runId, 0)).toMatchObject({ index: 0, phase: null });
+    expect(sceneMotionChoice({ ...input, firing: true, states: { walk: {}, shoot: {} }, weapon: null })).toMatchObject({ state: 'shoot', phase: null });
+  });
+});
+
 describe('player region presentation policy',()=>{
   const states={idle:{},walk:{},run:{},walk_r:{},shoot:{},reload:{},ready:{}};
   const input={states,defaultState:'idle',speed:3,locomotionState:'walk_r',runId:1};

@@ -281,8 +281,9 @@ export class PlaySession {
    *
    * 单帧最多 `maxCatchUpSteps` 步；超出部分**丢弃**而不是攒着 —— 攒着会让
    * 下一次卡顿后的追赶更凶，最终变成"卡一下然后快进"。
+   * 宿主可通过 onFixedTick 读取每个真正完成的模拟步，包括同一渲染帧内的补步。
    */
-  advance(dt: number): number {
+  advance(dt: number, onFixedTick?: (runtime: RuntimeSession) => void): number {
     if (this._state !== 'playing' || this.session === null) return 0;
     if (!(dt > 0)) return 0; // NaN / 负数 / 0 一律不推进，别把坏 dt 喂给累加器
 
@@ -290,9 +291,11 @@ export class PlaySession {
     this.accumulator += dt;
     let n = 0;
     while (this.accumulator >= step && n < this.maxCatchUpSteps) {
+      const before = onFixedTick ? this.session.tick : undefined;
       this.session.step();
       this.accumulator -= step;
       n++;
+      if (onFixedTick && this.session.tick !== before) onFixedTick(this.session);
     }
     // 追赶上限用尽：剩下的时间直接丢掉，避免下帧补得更凶
     if (this.accumulator > step * this.maxCatchUpSteps) this.accumulator = 0;

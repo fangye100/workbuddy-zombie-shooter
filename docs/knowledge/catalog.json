@@ -4,6 +4,17 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "animation-regression-20261209",
+      "path": "docs/evidence/animation-regression-20261209/README.md",
+      "title": "绑骨、重定向、动作切换及桌面千人回归",
+      "role": "validation",
+      "authority": "evidence",
+      "status": "historical",
+      "topics": ["animation", "rigging", "retarget", "crowd", "performance"],
+      "read": "绑定面板及动画 GLB 权重核对、真实骨架播放、换弹补帧、脏行上传与港湾连续两次 Play 的实测和复验入口。",
+      "sourceRefs": ["project-rules", "scene-schema"]
+    },
+    {
       "id": "harbour-depth-20261208",
       "path": "docs/evidence/harbour-depth-20261208/README.md",
       "title": "港湾地面闪烁与海雾实景复拍",

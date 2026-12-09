@@ -1,8 +1,8 @@
 /**
  * bake-adapter.ts —— 规范世界解 → 指定输出骨架的节点局部轨道（MR-06 数学核心）。
  *
- * docs/16 §5 烘焙转换契约：先把世界解转到输出坐标系，再
- *   M_local = inv(M_parent_world) · M_joint_world → 局部 TRS。
+ * 规范坐标中计算 M_local = inv(M_parent_world) · M_joint_world，
+ * 再将局部 TRS 换回播放节点的单位与坐标基底。
  * 根骨有容器/骨架父节点时同规则（rootParentWorld），不只对四肢转换。
  * 支持正的统一父缩放；非均匀缩放/反射/shear 无法经刚性骨架表达 → 显式拒绝。
  * 未出现在解里的骨保持 rest（不出轨道），不丢轨道也不伪造。
@@ -29,15 +29,22 @@ export interface BakeOutputRig {
   fingerprint: string;
   /** 根骨父容器（骨架父节点/Armature）的世界变换；null = 根直接挂场景原点 */
   rootParentWorld?: { pos: V3; quat: Quat; uniformScale: number } | null;
+  /** 烘焙骨架 rest/FK 用规范坐标，轨道写回原节点 TRS。模板目标两个空间相同。 */
+  rawToCanonical?: { unitScale: number; rotation: Quat };
+}
+
+export interface BakeOptions {
+  /** 原地片段仅保留规范世界 Y 方向的髋位移。 */
+  lockHorizontalHips?: boolean;
 }
 
 export interface LocalTrack {
   bone: string;
   nodeIndex: number;
   times: Float64Array;
-  /** (frames × 4) xyzw */
+  /** (frames × 4) 原始播放骨架局部 xyzw */
   rotations: Float64Array;
-  /** (frames × 3)；根骨才有（非根保持 rest 局部平移） */
+  /** (frames × 3) 原始播放骨架局部单位；根骨才有（非根保持 rest 局部平移） */
   translations: Float64Array | null;
 }
 
@@ -175,6 +182,10 @@ function diagnoseBakeInput(clip: WorldSolveClip, output: BakeOutputRig): Retarge
       fail('MRB_PARENT_TRS', 'Output root parent translation must be finite and rotation must be normalized');
     }
   }
+  const basis = output.rawToCanonical;
+  if (basis && (!Number.isFinite(basis.unitScale) || basis.unitScale <= 0 || !validQuat(basis.rotation))) {
+    fail('MRB_OUTPUT_BASIS', 'Output basis must have a finite positive unit scale and a normalized rotation');
+  }
   if (clip.frames.length === 0 || clip.frames.length !== clip.times.length) {
     fail('MRB_TIMES', 'The clip must have one time per frame and at least one frame');
   }
@@ -201,7 +212,7 @@ function diagnoseBakeInput(clip: WorldSolveClip, output: BakeOutputRig): Retarge
   return diagnostics;
 }
 
-export function bakeWorldSolveToLocal(clip: WorldSolveClip, output: BakeOutputRig): BakeResult {
+export function bakeWorldSolveToLocal(clip: WorldSolveClip, output: BakeOutputRig, options: BakeOptions = {}): BakeResult {
   const diagnostics = diagnoseBakeInput(clip, output);
   if (clip.skeletonFingerprint !== output.fingerprint) {
     diagnostics.push({
@@ -214,6 +225,8 @@ export function bakeWorldSolveToLocal(clip: WorldSolveClip, output: BakeOutputRi
   if (diagnostics.some((d) => d.severity === 'error')) return { tracks: null, diagnostics };
 
   const rootParent = output.rootParentWorld ?? null;
+  const basis = output.rawToCanonical;
+  const inverseBasisRotation = basis ? conj(basis.rotation) : null;
   const tracks: LocalTrack[] = [];
   const cachePerFrame: Map<string, { pos: V3; quat: Quat }>[] = clip.frames.map(() => new Map());
   const cum = cumulativeScales(output);
@@ -255,6 +268,7 @@ export function bakeWorldSolveToLocal(clip: WorldSolveClip, output: BakeOutputRi
 
     const rotations = new Float64Array(frames * 4);
     const translations = b.parent === null || output.bones[b.parent] === undefined ? new Float64Array(frames * 3) : null;
+    const lockedHips = options.lockHorizontalHips && name === 'Hips' ? clip.frames[0]!.bonePos[name]! : null;
 
     for (let f = 0; f < frames; f++) {
       const fr = clip.frames[f]!;
@@ -282,21 +296,24 @@ export function bakeWorldSolveToLocal(clip: WorldSolveClip, output: BakeOutputRi
         parentScale = p.restUniformScale ?? 1;
       }
 
-      // 局部旋转 = inv(parentQ) · worldQ
+      // 局部旋转 = inv(parentQ) · worldQ，再从规范基底换回原节点基底。
       const localR = quatMul(conj(parentWorldQ), wq);
-      rotations[f * 4] = localR[0];
-      rotations[f * 4 + 1] = localR[1];
-      rotations[f * 4 + 2] = localR[2];
-      rotations[f * 4 + 3] = localR[3];
+      const rawR = basis && inverseBasisRotation ? quatMul(inverseBasisRotation, quatMul(localR, basis.rotation)) : localR;
+      rotations.set(rawR, f * 4);
 
       // 局部平移 = inv(parentQ) · (worldP − parentP) / cum(bone)（R08：累计缩放，非仅直接父）
       if (translations !== null) {
-        const d: V3 = [wp[0] - parentWorldP[0], wp[1] - parentWorldP[1], wp[2] - parentWorldP[2]];
+        const d: V3 = [
+          (lockedHips?.[0] ?? wp[0]) - parentWorldP[0],
+          wp[1] - parentWorldP[1],
+          (lockedHips?.[2] ?? wp[2]) - parentWorldP[2],
+        ];
         const lt = rotateInv(parentWorldQ, d);
-        const invS = 1 / (cum.get(name) ?? parentScale);
-        translations[f * 3] = lt[0] * invS;
-        translations[f * 3 + 1] = lt[1] * invS;
-        translations[f * 3 + 2] = lt[2] * invS;
+        const rawT = inverseBasisRotation ? rotate(inverseBasisRotation, lt) : lt;
+        const scale = (cum.get(name) ?? parentScale) * (basis?.unitScale ?? 1);
+        translations[f * 3] = rawT[0] / scale;
+        translations[f * 3 + 1] = rawT[1] / scale;
+        translations[f * 3 + 2] = rawT[2] / scale;
       } else {
         // 可表达性验收：非根骨世界位置必须等于 父世界 · (rest 偏移 × 累计缩放)
         const expected = rotate(parentWorldQ, [
@@ -336,6 +353,8 @@ export function readBackWorld(
   const trackOf = new Map<string, LocalTrack>();
   for (const t of tracks) trackOf.set(t.bone, t);
   const rootParent = output.rootParentWorld ?? null;
+  const basis = output.rawToCanonical;
+  const inverseBasisRotation = basis ? conj(basis.rotation) : null;
   const cumRb = cumulativeScales(output); // R08：读回同样用累计缩放，否则验证自己造出的错值
   const out: Array<Record<string, { pos: V3; quat: Quat }>> = [];
   for (let f = 0; f < frames; f++) {
@@ -353,16 +372,20 @@ export function readBackWorld(
         quatView[name] = w.quat;
         continue;
       }
-      const localR: Quat = [t.rotations[f * 4]!, t.rotations[f * 4 + 1]!, t.rotations[f * 4 + 2]!, t.rotations[f * 4 + 3]!];
+      const rawR: Quat = [t.rotations[f * 4]!, t.rotations[f * 4 + 1]!, t.rotations[f * 4 + 2]!, t.rotations[f * 4 + 3]!];
+      const localR = basis && inverseBasisRotation ? quatMul(basis.rotation, quatMul(rawR, inverseBasisRotation)) : rawR;
+      let lt = b.restLocalT;
+      if (t.translations !== null) {
+        const rawT: V3 = [t.translations[f * 3]!, t.translations[f * 3 + 1]!, t.translations[f * 3 + 2]!];
+        lt = basis ? rotate(basis.rotation, [rawT[0] * basis.unitScale, rawT[1] * basis.unitScale, rawT[2] * basis.unitScale]) : rawT;
+      }
       const parent = b.parent !== null && output.bones[b.parent] !== undefined ? (frame[b.parent] ?? null) : null;
       if (parent === null) {
         if (rootParent !== null) {
           const wq = quatMul(rootParent.quat, localR);
-          const lt: V3 = t.translations === null ? b.restLocalT : [t.translations[f * 3]!, t.translations[f * 3 + 1]!, t.translations[f * 3 + 2]!];
           const wp = rotate(rootParent.quat, [lt[0] * rootParent.uniformScale, lt[1] * rootParent.uniformScale, lt[2] * rootParent.uniformScale]);
           frame[name] = { pos: [rootParent.pos[0] + wp[0], rootParent.pos[1] + wp[1], rootParent.pos[2] + wp[2]], quat: wq };
         } else {
-          const lt: V3 = t.translations === null ? b.restLocalT : [t.translations[f * 3]!, t.translations[f * 3 + 1]!, t.translations[f * 3 + 2]!];
           frame[name] = { pos: [lt[0]!, lt[1]!, lt[2]!], quat: localR };
         }
         posView[name] = frame[name]!.pos;
@@ -370,7 +393,6 @@ export function readBackWorld(
       } else {
         const wq = quatMul(parent.quat, localR);
         const sCum = cumRb.get(name) ?? 1;
-        const lt: V3 = t.translations === null ? b.restLocalT : [t.translations[f * 3]!, t.translations[f * 3 + 1]!, t.translations[f * 3 + 2]!];
         const off = rotate(parent.quat, [lt[0] * sCum, lt[1] * sCum, lt[2] * sCum]);
         frame[name] = { pos: [parent.pos[0] + off[0], parent.pos[1] + off[1], parent.pos[2] + off[2]], quat: wq };
         posView[name] = frame[name]!.pos;

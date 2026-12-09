@@ -327,10 +327,35 @@ describe('关节名 → HumanIK 映射', () => {
     expect(r.mapping['lefttoebase']).toBe('LeftToeBase');
   });
 
-  it('公共前缀 < 4 的不做模糊匹配（Spock 不能配到 Spine 上）', () => {
+  it('公共前缀不能将无关关节配到标准骨上', () => {
     const r = mapBvhJointsToHumanik(['Spock'], skinBones());
     expect(r.mapping['Spock']).toBeUndefined();
     expect(r.unmatched).toEqual(['Spock']);
+  });
+
+  it('辅助骨插在标准臂骨之前时保留整个人形映射', () => {
+    const bvh = realSample();
+    const names = [...bvh.order];
+    const index = names.indexOf('mixamorig:LeftArm');
+    names.splice(index + 1, 0, 'LeftArmTwist');
+    const r = mapBvhJointsToHumanik(names, skinBones());
+    expect(r.unmatched).toEqual(['LeftArmTwist']);
+    expect(r.missingBones).toEqual([]);
+    expect(r.mapping).toEqual(mapBvhJointsToHumanik(bvh.order, skinBones()).mapping);
+  });
+
+  it('编号别名须与已匹配父链相容，保留明确的同名冲突诊断', () => {
+    const bvh = realSample();
+    const text = buildBvh(0).replace('JOINT LeftForeArm', 'JOINT LeftForeArm_01');
+    const aliased = parseBvh(text);
+    expect(mapBvhJointsToHumanik(aliased.order, skinBones(), aliased.joints).mapping['LeftForeArm_01']).toBe('LeftForeArm');
+    aliased.joints.LeftForeArm_01!.parent = 'RightForeArm';
+    const wrongParent = mapBvhJointsToHumanik(aliased.order, skinBones(), aliased.joints);
+    expect(wrongParent.unmatched).toContain('LeftForeArm_01');
+    const ambiguous = mapBvhJointsToHumanik([...bvh.order, 'Left_Arm'], skinBones());
+    expect(ambiguous.ambiguous).toEqual(['mixamorig:LeftArm', 'Left_Arm']);
+    expect(ambiguous.missingBones).toEqual(['LeftArm']);
+    expect(ambiguous.mapping['mixamorig:LeftForeArm']).toBe('LeftForeArm');
   });
 
   it('normalizeJointName 处理 mixamorig 前缀与各种分隔符', () => {

@@ -119,7 +119,7 @@ export function buildSourceMotion(
   bvh: BvhFile,
   opts: BuildSourceMotionOptions = {},
 ): SourceMotion {
-  const { mapping } = mapBvhJointsToHumanik(bvh.order, skinBones());
+  const { mapping } = mapBvhJointsToHumanik(bvh.order, skinBones(), bvh.joints);
   const mappedBones = Object.keys(mapping).length;
   if (mappedBones === 0) {
     throw new Error('BVH 里没有任何关节能对上 HumanIK 骨架，无法构造源采样');
@@ -343,7 +343,7 @@ export function markerWorldPositions(sm: SourceMotion, bone: string, offset: V3)
 
 /** 源 rest 骨向（HumanIK 名索引）——方向换基的输入。零向量 = 该骨无可用朝向 */
 export function sourceRestDirections(bvh: BvhFile, upAxis?: 0 | 1 | 2): Record<string, V3> {
-  const { mapping } = mapBvhJointsToHumanik(bvh.order, skinBones());
+  const { mapping } = mapBvhJointsToHumanik(bvh.order, skinBones(), bvh.joints);
   // upAxis 覆盖必须传**有效采样轴向**（SourceMotion.upAxisSource）：基准与采样不同轴向
   // 会让摆臂对齐整体扭曲（PR 复审 P2）
   const qUp = upAxisQuat(upAxis ?? bvh.upAxis);

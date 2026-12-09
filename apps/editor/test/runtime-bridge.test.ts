@@ -396,6 +396,38 @@ function animatedBridge(): { bridge: RuntimeBridge; play: PlaySession; actor: Ac
 }
 
 describe('RuntimeBridge pose transition packing', () => {
+  it('packs the authored idle fallback and weapon phase for pistol equip when only idle and walk exist', () => {
+    const { play } = started();
+    const runtime = play.runtime!;
+    const player = runtime.player()!;
+    const actor = { ...animatedActorMesh(0), characterId: player.characterId, meshId: `actor:${player.characterId}` };
+    const backupWeapon = runtime.weapons.definitions.find(weapon => weapon.id !== 'pistol')!;
+    expect(runtime.weapons.restore({ ...runtime.weapons.snapshot(), equipped: backupWeapon.id })).toBe(true);
+    expect(runtime.equipWeapon('pistol')).toBe(true);
+    const ticksToEquip = Math.ceil(runtime.weapons.config.switchSec / (2 * play.fixedStep));
+    runtime.run(ticksToEquip + 1);
+    const weapon = runtime.weapons.animation;
+    expect(weapon).toMatchObject({ action: 'equip', clip: 'pistol-equip', fallback: 'idle' });
+    expect(weapon.phase).toBeGreaterThan(0);
+
+    // Use the moving behavior input from the audited palette path explicitly.
+    const view = runtime.view.bind(runtime);
+    const moving = vi.spyOn(runtime, 'view').mockImplementation(() => view().map(entity => entity.kind === 'player' ? { ...entity, behavior: 1 } : entity));
+    const bridge = new RuntimeBridge({ get: id => id === player.characterId ? actor : null });
+    try {
+      bridge.attach(runtime);
+      bridge.watchDebug({ kind: 'entity', id: player.id, runId: player.runId, generation: player.generation }, () => {});
+      const snapshot = bridge.debugSnapshot()!;
+      expect(snapshot.decision).toMatchObject({ requested: 'pistol-equip', actual: 'idle', fallback: 'pistol-equip → idle' });
+      expect(snapshot.clip!.phase).toBeCloseTo(weapon.phase);
+      const batch = bridge.batches()!.find(item => item.meshId === actor.meshId)!;
+      expect(batch.instances[11]).toBe(poseIndexAt(actor.palette, 0, weapon.phase));
+    } finally {
+      moving.mockRestore();
+      bridge.attach(null);
+      play.stop();
+    }
+  });
   it('受击变体先精确选择 hit_b，只有缺片才回退 hit', () => {
     const f=animatedBridge(),base=f.bridge.entities.find(e=>e.characterId==='E-01')!;
     f.actor.clips[0]!.name='hit';f.actor.clips[1]!.name='hit_b';
@@ -446,6 +478,7 @@ describe('RuntimeBridge pose transition packing', () => {
     expect(batch.instances[16]).toBe(0); expect(batch.poseTransitions!.data[12]).toBeCloseTo(displayed);
     entities.reverse(); bridge.refresh(); batch=bridge.batches()![0]!;
     expect(batch.instances[20+16]).toBe(0); expect(batch.poseTransitions!.data[48+12]).toBeCloseTo(displayed);
+    expect(batch.poseTransitions!.changedRanges).toEqual([48,96]);
     (rt as {tick:number}).tick=10; bridge.refresh(); expect(bridge.batches()![0]!.instances[20+16]).toBe(1);
     bridge.attach(null); expect(bridge.batches()).toBeNull();
   });

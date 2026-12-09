@@ -156,7 +156,7 @@ describe('validateRetargetRecipe', () => {
   });
 
   it('算法版本过期 → 警告（结果需重算，但不阻塞保存）', () => {
-    const r = { ...goodRecipe(), algorithmVersion: 'mr-foot-0' };
+    const r = { ...goodRecipe(), algorithmVersion: 'mr-foot-2' };
     const d = validateRetargetRecipe(r);
     expect(codes(d)).toEqual([]);
     expect(d.some((x) => x.code === 'W_RTR_ALGO_STALE')).toBe(true);
@@ -170,7 +170,7 @@ describe('validateRetargetRecipe', () => {
     const det = defaultContactDetection();
     expect(det.speedExit).toBeGreaterThan(det.speedEnter);
     expect(det.minDurationS).toBeGreaterThan(0);
-    expect(RETARGET_ALGORITHM_VERSION).toBe('mr-foot-2');
+    expect(RETARGET_ALGORITHM_VERSION).toBe('mr-foot-3');
   });
 });
 

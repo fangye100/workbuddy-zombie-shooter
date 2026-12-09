@@ -13,7 +13,7 @@ import { BindingSession } from '../src/services/binding/binding-session';
  *   - 每条编辑路径都进历史（撤销严格对称，PR #8 复审的全量快照不变量）；
  *   - 非法输入被拒且不留痕（不改状态、不打历史）；
  *   - hydrate 的形状校验（脏数据保持现值，不静默修数据）；
- *   - Bind bookkeeping（freezeBindPose / markExported / clearExportStamp 的指纹语义）。
+ *   - Bind bookkeeping（冻结姿态、确认产物与导出指纹）。
  */
 
 /** 最小合法网格：两个三角形拼一个四边形（15-float 顶点布局，只填 pos，其余置 0） */
@@ -276,15 +276,56 @@ describe('BindingSession 持久化（hydrate / getEditorData）', () => {
 });
 
 describe('BindingSession Bind bookkeeping', () => {
-  it('freezeBindPose + markExported 后指纹一致；再改动 → 过期；clearExportStamp → 从未绑定', () => {
+  it('只有成功的产物会记录绑定指纹，编辑或 Detach 会使徽标失效', async () => {
     const s = readySession();
     expect(s.getBoundSig()).toBeNull();
-    s.freezeBindPose();
-    s.markExported();
+    await s.applyBinding(async () => true);
     expect(s.getBoundSig()).toBe(s.editSig()); // ✓ 已绑定
     s.poseJoint('Head', [0.2, 2.2, 0]);
     expect(s.getBoundSig()).not.toBe(s.editSig()); // ● 未导出（已过期）
     s.clearExportStamp();
+    expect(s.getBoundSig()).toBeNull();
+  });
+
+  it('待决时已冻结姿态但还无产物，重复点击去重，失败后可重试', async () => {
+    const s = readySession();
+    let rejectExport!: (error: Error) => void;
+    const pending = s.applyBinding(() => new Promise<boolean>((_resolve, reject) => { rejectExport = reject; }));
+    expect(s.isBinding()).toBe(true);
+    expect(s.getBindPose()).toEqual(s.positions);
+    expect(s.getBoundSig()).toBeNull();
+    await s.applyBinding(async () => { throw new Error('重复导出'); });
+    rejectExport(new Error('Worker 失败'));
+    await expect(pending).rejects.toThrow('Worker 失败');
+    expect(s.isBinding()).toBe(false);
+    expect(s.getBoundSig()).toBeNull();
+    await s.applyBinding(async () => true);
+    expect(s.getBoundSig()).toBe(s.editSig());
+  });
+
+  it.each(['编辑', '切换角色', 'Detach'])('%s 使旧请求不能确认绑定', async reason => {
+    const s = readySession();
+    let finish!: (success: boolean) => void;
+    let isCurrent!: () => boolean;
+    const pending = s.applyBinding(check => {
+      isCurrent = check;
+      return new Promise<boolean>(resolve => { finish = resolve; });
+    });
+    expect(isCurrent()).toBe(true);
+    if (reason === '编辑') {
+      s.setSmoothWeights(false);
+    } else if (reason === '切换角色') {
+      const { vertices, indices } = makeQuad();
+      const oldSig = s.editSig();
+      s.setModel('相同编辑指纹的新角色', vertices, indices);
+      expect(s.editSig()).toBe(oldSig);
+    } else {
+      s.clearExportStamp();
+      expect(s.getBindPose()).not.toBeNull();
+    }
+    expect(isCurrent()).toBe(false);
+    finish(true);
+    await pending;
     expect(s.getBoundSig()).toBeNull();
   });
 

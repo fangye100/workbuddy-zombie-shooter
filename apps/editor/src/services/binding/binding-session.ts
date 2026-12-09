@@ -168,6 +168,7 @@ export class BindingSession {
    * 与当前 `editSig()` 不等即说明结果已过期（「● 未导出 / ✓ 已绑定」徽标的数据源）。
    */
   private boundSig: string | null = null;
+  private bindRequest: object | null = null;
 
   // ── Undo/Redo（快照 = 全量持久化编辑态，见 snapshotState） ──
   private undoStack: string[] = [];
@@ -200,7 +201,7 @@ export class BindingSession {
     this.meshIndices = indices;
     this.vertexFloats = vertexFloats;
     this.bindPose = null;
-    this.boundSig = null;
+    this.clearExportStamp();
     this.cylinders = null;
     this.mirrorWeights = false;
     // smoothWeights 也要重置：老 .meta.json 没有这三个键时 hydrate 不会碰它们，
@@ -226,7 +227,7 @@ export class BindingSession {
     this.vertexFloats = 15;
     this._positions = tposeWorldPositions();
     this.bindPose = null;
-    this.boundSig = null;
+    this.clearExportStamp();
     this.cylinders = null;
     this.mirrorWeights = false;
     this.smoothWeights = true;
@@ -849,14 +850,29 @@ export class BindingSession {
     return true;
   }
 
-  /** Bind Skin 导出成功之后调用：记下这一刻的编辑指纹（徽标据此判断「之后动过没有」） */
-  markExported(): void {
-    this.boundSig = this.editSig();
+  isBinding(): boolean {
+    return this.bindRequest !== null;
+  }
+
+  /** 冻结点击时的姿态，等同一角色与编辑输入的产物确认成功后记录指纹。 */
+  async applyBinding(exportBinding: (isCurrent: () => boolean) => Promise<boolean>): Promise<void> {
+    const sig = this.editSig();
+    if (sig === null || this.isBinding()) return;
+    this.freezeBindPose();
+    const request = {};
+    this.bindRequest = request;
+    const isCurrent = () => this.bindRequest === request && this.editSig() === sig;
+    try {
+      if (await exportBinding(isCurrent) && isCurrent()) this.boundSig = sig;
+    } finally {
+      if (this.bindRequest === request) this.bindRequest = null;
+    }
   }
 
   /** Detach Skin：结果移除 → 回到「未导出」（Bind Pose 与关节编辑保留） */
   clearExportStamp(): void {
     this.boundSig = null;
+    this.bindRequest = null;
   }
 
   /** 深拷贝一份关节坐标（冻结 Bind Pose 用，避免与实时编辑互相污染） */

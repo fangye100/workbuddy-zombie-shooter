@@ -252,8 +252,8 @@ export interface CoreDynamicBatch {
   syncPartFlags?: () => void;
   /** 静态无纹理批次：缓存网格、材质与实例槽都通过 preload 后才能绘制。 */
   preloadedStatic?: true;
-  /** Interrupted/current pose snapshots, revised only when a source or row changes. */
-  poseTransitions?: { data: Float32Array<ArrayBuffer>; revision: number };
+  /** Changed ranges are float offsets [start,end) relative to the preceding revision. */
+  poseTransitions?: { data: Float32Array<ArrayBuffer>; revision: number; changedRanges?: readonly number[] };
   albedo?: ImageBitmap | null;
   /**
    * 网格缓存键。同一个 key 的顶点/索引只上传一次，之后忽略 `vertices`/`indices`。
@@ -1477,10 +1477,19 @@ export class RendererCore {
       const nRigid = Math.min(n, Math.floor(b.rigid.length / RIGID_INSTANCE_FLOATS));
       this.device.queue.writeBuffer(slot.rigidBuf, 0, b.rigid, 0, nRigid * RIGID_INSTANCE_FLOATS);
     }
-    if (b.poseTransitions && (slot.poseData !== b.poseTransitions.data || slot.poseRevision !== b.poseTransitions.revision)) {
-      this.device.queue.writeBuffer(slot.poseBuf, 0, b.poseTransitions.data);
-      slot.poseData = b.poseTransitions.data;
-      slot.poseRevision = b.poseTransitions.revision;
+    const pose = b.poseTransitions;
+    if (pose && (slot.poseData !== pose.data || slot.poseRevision !== pose.revision)) {
+      if (pose.changedRanges && slot.poseData === pose.data && slot.poseRevision === pose.revision - 1) {
+        for (let i = 0; i < pose.changedRanges.length; i += 2) {
+          const start = pose.changedRanges[i]!, end = pose.changedRanges[i + 1]!;
+          this.device.queue.writeBuffer(slot.poseBuf, start * Float32Array.BYTES_PER_ELEMENT, pose.data, start, end - start);
+        }
+      } else {
+        // New/reassigned buffers and consumers that skipped a revision need a complete snapshot.
+        this.device.queue.writeBuffer(slot.poseBuf, 0, pose.data);
+      }
+      slot.poseData = pose.data;
+      slot.poseRevision = pose.revision;
     }
   }
 

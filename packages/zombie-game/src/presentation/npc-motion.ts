@@ -69,3 +69,18 @@ export class NpcMotionPresentation {
     return this.deaths.delete(identity(entity));
   }
 }
+export function behaviorClipName(behavior: number): string {
+  switch (behavior) {
+    case 1: return 'walk';
+    case 2: return 'attack';
+    case 4: return 'recover';
+    default: return 'idle';
+  }
+}
+
+export function behaviorClipIndex(clips: readonly { name: string }[], behavior: number): number {
+  if (!clips.length) return -1;
+  let index = clips.findIndex(c => c.name === behaviorClipName(behavior));
+  if (index < 0 && behavior === 4) index = clips.findIndex(c => c.name === 'idle');
+  return index < 0 ? 0 : index;
+}

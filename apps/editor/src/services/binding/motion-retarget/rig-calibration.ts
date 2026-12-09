@@ -420,7 +420,7 @@ function dot3(a: V3, b: V3): number {
 }
 
 /** up 轴 → Y-up 的固定刚转（与 source-motion 同约定：Z-up 绕 X −90°） */
-function axisToYQuat(axis: 'x' | 'y' | 'z'): Quat {
+export function axisToYQuat(axis: 'x' | 'y' | 'z'): Quat {
   if (axis === 'y') return [0, 0, 0, 1];
   if (axis === 'z') {
     const h = (-90 * Math.PI / 180) / 2;

@@ -21,7 +21,9 @@ import { HUMANIK_BONES, HUMANIK_ORDER, tposeWorldPositions } from '../../src/ser
 import type { JointPositions } from '../../src/services/binding/binding-math';
 import {
   calibrationFingerprint,
+  RETARGET_ALGORITHM_VERSION,
   type RetargetCalibration,
+  type RetargetRecipe,
 } from '@aether/scene';
 import type { SkeletonData } from '@aether/scene';
 
@@ -233,6 +235,22 @@ describe('retarget-session A14 两入口与导出同配方/结果', () => {
     expect(o2.dependencyFingerprint).toBe(o1.dependencyFingerprint);
     expect(o2.status).toBe(o1.status);
     expect(o2.clip!.frames.length).toBe(o1.clip!.frames.length);
+  });
+
+  it('旧算法配方重新求解，保留作者参数和不受支持的基准诊断', () => {
+    const s = new RetargetSession(memStore().store);
+    s.loadSourceBvh(walkBvh(), 'walk');
+    s.setTarget({ fitPositions: tposeWorldPositions(), name: 'binding-fit' });
+    s.solve();
+    const old = JSON.parse(s.recipeJson()!) as RetargetRecipe;
+    old.algorithmVersion = 'mr-foot-2';
+    old.weights.pose = 2;
+    expect(s.loadRecipeJson(JSON.stringify(old)).ok).toBe(true);
+    expect(s.solve().status).not.toBe('failed');
+    expect(JSON.parse(s.recipeJson()!)).toEqual({ ...old, algorithmVersion: RETARGET_ALGORITHM_VERSION });
+    old.rotationBaseline = 'world-rest';
+    expect(s.loadRecipeJson(JSON.stringify(old)).ok).toBe(true);
+    expect(s.solve().diagnostics.map(d => d.code)).toContain('MRC_BASELINE_MODE_MISMATCH');
   });
 });
 

@@ -12,7 +12,7 @@
  *   1. 用**当前姿态**的骨架 + **当前姿态**的网格算 LBS 权重 w。
  *      此刻骨架与模型真实肢体重合，权重才会分配到正确的骨上。
  *      （若先摆成 T-pose 再算，权重会按 T 字形算，A-pose 的手臂就全错了。）
- *   2. 用 ΔR 把网格**反解回 T-pose**：v_T = Σ w_k · M_T_k · M_P_k⁻¹ · v_P。
+ *   2. 用 ΔR 把网格**反解回 T-pose**：v_T = (Σ w_k · M_P_k · M_T_k⁻¹)⁻¹ · v_P。
  *      ΔR 在此被**消耗掉**，不再存在于产物里。
  *   3. 写骨架：每根骨只有 translation = 标准朝向 × 采纳骨长，**rotation 恒为
  *      单位四元数（JSON 里直接省略该字段）**；inverseBind = M_T⁻¹ = T(−p)。
@@ -39,7 +39,6 @@ import {
   matMul,
   smoothSkinWeights,
   unposeMesh,
-  unposeNormals,
   type FitResult,
   type JointPositions,
   type SkinWeights,
@@ -89,7 +88,7 @@ export interface BindExportInput {
   weightMode?: WeightMode;
   volumetric?: VolumetricOptions;
   rigidRegions?: RigidSkinRegion[];
-  /** Already-final weights from the same session snapshot (Worker preview/export parity). */
+  /** 当前会话已经用于预览的最终权重。 */
   computedSkin?: SkinWeights;
   volumetricStats?: VolumetricStats;
   falloff?: number;
@@ -130,11 +129,13 @@ export interface BindExportStats {
   maxPoseAngleDeg: number;
   /** 姿态偏移超过 15° 的骨，提示用户这个模型不是标准 T-pose */
   offAxisBones: string[];
-  /** 反解前后的身高（米）。反解是刚体变换，两者应几乎相等，差太多说明权重/骨位有问题 */
+  /** 反解前后的网格包围盒高度（米）。 */
   heightBefore: number;
   heightAfter: number;
   /** 零权重顶点数，应为 0（兜底逻辑保证） */
   zeroWeightVerts: number;
+  /** 混合矩阵近奇异、退回逐骨逆变换近似的顶点数。源姿态导出为 0。 */
+  approximateUnposeVerts: number;
   /**
    * 所有 tip 骨的权重总和，**必为 0**（tip 不参与 skin 计算）。
    * 顺带给出引用过 tip 的顶点数 `tipRefVerts`，非 0 就是回归。
@@ -243,13 +244,13 @@ function runExport(
   }
 
   if (input.computedSkin === undefined) skin = applyRigidRegions(skin, vertices, VF, input.rigidRegions ?? []);
-  // ③ 反解：顶点 → T-pose，法线同步旋转
-  let tposeVertices = input.bindPose === 'source'
-    ? new Float32Array(vertices) : unposeMesh(vertices, VF, vertexCount, skin, fit);
-  if (input.bindPose !== 'source') tposeVertices = unposeNormals(tposeVertices, VF, vertexCount, skin, fit, NORMAL_OFFSET);
+  const sourceBind = input.bindPose === 'source';
+  const { vertices: tposeVertices, approximateVertices } = sourceBind
+    ? { vertices: new Float32Array(vertices), approximateVertices: 0 }
+    : unposeMesh(vertices, VF, vertexCount, skin, fit, [NORMAL_OFFSET, NORMAL_OFFSET + 3]);
 
   const glb = buildGlb(
-    name, tposeVertices, indices, VF, vertexCount, skin, fit, imageBytes, mime, anim, input.bindPose === 'source',
+    name, tposeVertices, indices, VF, vertexCount, skin, fit, imageBytes, mime, anim, sourceBind,
   );
   const stats = buildStats(vertices, tposeVertices, VF, vertexCount, indices, fit, skin);
   if (volumetric) stats.volumetric = volumetric;
@@ -262,7 +263,7 @@ function runExport(
     fit,
     skin,
     tposeVertices,
-    stats: { ...stats, bytes: glb.byteLength, ...animInfo },
+    stats: { ...stats, approximateUnposeVerts: approximateVertices, bytes: glb.byteLength, ...animInfo },
   };
 }
 
@@ -290,7 +291,7 @@ function buildStats(
   indices: Uint32Array,
   fit: FitResult,
   skin: SkinWeights,
-): Omit<BindExportStats, 'bytes' | 'animChannels' | 'animClips'> {
+): Omit<BindExportStats, 'bytes' | 'animChannels' | 'animClips' | 'approximateUnposeVerts'> {
   const spanY = (v: Float32Array): number => {
     let lo = Infinity;
     let hi = -Infinity;

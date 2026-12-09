@@ -6,7 +6,7 @@ import { FractureCompanionVfx } from './fracture-companion-vfx';
 import { PlayFractureRenderer, basisFromQuat } from './fracture-renderer';
 import { ActorLibrary, type ActorMesh } from './runtime-actors';
 import { SharedMotionRuntime } from './shared-motion-runtime';
-import { paletteChoice } from './animation-debug/selection';
+import { behaviorClipIndex } from '@aether/zombie-game/presentation/npc-motion';
 import { animPhase } from './runtime-bridge';
 
 /** 作者宿主只组合正式准备器/物理/渲染器。没有游戏伤害、奖励、导航或第二套运动求解。 */
@@ -116,7 +116,7 @@ export class FracturePreview {
   }
   private sampleActor(): void {
     const actor=this.actor, event=this.event; if (!actor || !event) return;
-    const clipIndex=paletteChoice(actor.clips,1,null).index;
+    const clipIndex=behaviorClipIndex(actor.clips,1);
     const clip=actor.clips[clipIndex];
     const pose=clip ? poseIndexAt(actor.palette,clipIndex,animPhase(this.tick,1/30,0,clip.durationSec)) : actor.restPose;
     const count=actor.palette.jointCount, matrices=actor.palette.data.slice(pose*count*16,(pose+1)*count*16);

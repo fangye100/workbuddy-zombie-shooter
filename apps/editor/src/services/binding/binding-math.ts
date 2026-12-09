@@ -14,7 +14,7 @@
  *
  *   1. 用「当前姿态骨架」（含 ΔR）算 LBS 权重 w —— 此时骨架与模型真实肢体重合，权重才对；
  *   2. 用 ΔR 把网格**反解回 T-pose**：
- *        v_T = Σ_k w_k · M_T_k · M_P_k⁻¹ · v_P
+ *        v_T = (Σ_k w_k · M_P_k · M_T_k⁻¹)⁻¹ · v_P
  *      （M_P = 当前姿态骨世界矩阵，M_T = 同骨长的 T-pose 骨世界矩阵）
  *   3. 产物：网格 = T-pose，骨架 = T-pose（只有采纳的骨长，旋转全清），
  *      inverseBind = M_T⁻¹，权重 = w。
@@ -635,54 +635,6 @@ export function computeSkinDiagnostics(
 
 // ─────────────────────────── 姿态拟合与反解 ───────────────────────────
 
-/**
- * 法线反解：与顶点同步回到 T-pose，否则网格虽然摆正了、明暗却还留在旧姿态。
- *
- * 法线的变换矩阵是顶点变换矩阵的**逆转置**。Δ_k 是纯刚体旋转（Rᵀ），
- * 逆转置 = 它自身，所以：
- *
- *   n_T = normalize( Σ_k w_k · R_world_kᵀ · n_P )
- *
- * `matInvertRigid(M_P)` 的线性部分正好就是 R_worldᵀ，直接取来用。
- * @returns 顶点数组的副本，仅法线分量（offset 3..5）被替换
- */
-export function unposeNormals(
-  vertices: Float32Array,
-  vertexFloats: number,
-  vertexCount: number,
-  skin: SkinWeights,
-  fit: FitResult,
-  normalOffset = 3,
-): Float32Array<ArrayBuffer> {
-  // Δ_k 的线性部分 = R_world_kᵀ（T-pose 世界旋转是 identity，故不含 R_T）
-  const lin: Mat4[] = HUMANIK_ORDER.map(
-    (name) => matInvertRigid(fit.posedWorld[name]!),
-  );
-  const out = new Float32Array(vertices);
-  for (let i = 0; i < vertexCount; i++) {
-    const o = i * vertexFloats;
-    const nx = vertices[o + normalOffset]!;
-    const ny = vertices[o + normalOffset + 1]!;
-    const nz = vertices[o + normalOffset + 2]!;
-    let x = 0, y = 0, z = 0;
-    for (let k = 0; k < 4; k++) {
-      const w = skin.weights[i * 4 + k]!;
-      if (w <= 0) continue;
-      const m = lin[skin.joints[i * 4 + k]!]!;
-      x += w * (m[0]! * nx + m[4]! * ny + m[8]! * nz);
-      y += w * (m[1]! * nx + m[5]! * ny + m[9]! * nz);
-      z += w * (m[2]! * nx + m[6]! * ny + m[10]! * nz);
-    }
-    const len = Math.hypot(x, y, z);
-    if (len > 1e-12) {
-      out[o + normalOffset] = x / len;
-      out[o + normalOffset + 1] = y / len;
-      out[o + normalOffset + 2] = z / len;
-    }
-  }
-  return out;
-}
-
 export interface FitResult {
   /** 采纳的骨长（米），键 = 骨名 */
   lengths: Record<string, number>;
@@ -773,15 +725,6 @@ export function fitSkeleton(placed: JointPositions): FitResult {
 }
 
 /**
- * 把网格从「当前姿态」反解回「T-pose」。
- *
- *   v_T = Σ_k w_k · M_T_k · M_P_k⁻¹ · v_P
- *
- * 权重为 1 时精确；多骨影响时是标准做法（逐骨刚体变换再按权重混合），
- * 业界 pose-space 反解即此。反解后网格呈 T 字形，可与 T-pose 骨架直接绑定，
- * bind pose 保持干净。
- */
-/**
  * 把网格从一个姿态重姿态到另一个姿态（刚性骨变换按权重混合，业界 pose-space 标准做法）。
  *
  *   v' = Σ_k w_k · M_to_k · M_from_k⁻¹ · v
@@ -790,10 +733,7 @@ export function fitSkeleton(placed: JointPositions): FitResult {
  * @param toWorld   目标姿态每骨世界矩阵（如 T-pose / A-pose 世界矩阵）
  * @param normalOffset 可选：顶点布局里法线的 float 偏移（引擎布局 = 3）。
  *    传入时法线同步按 Δ 的线性部分（纯刚体旋转，逆转置 = 自身）旋转并归一化，
- *    否则法线保持原样。导出路径不用它（`unposeMesh` 后接 `unposeNormals`），
- *    面板的 T/A 预览用它 —— 网格转了、法线不转，预览光照会留在旧姿态。
- *
- * 反解回 T-pose 只是本函数的特例（from=当前姿态，to=T-pose），见 `unposeMesh`。
+ *    否则法线保持原样。面板的 A-pose 和测试姿态预览用它。
  */
 export function reposeMesh(
   positions: Float32Array,
@@ -851,13 +791,88 @@ export function reposeMesh(
   return out;
 }
 
-/** 反解回 T-pose（reposeMesh 的特例：from=当前姿态，to=T-pose） */
+const AFFINE_ELEMENTS = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14] as const;
+
+function blendSkinMatrix(out: Mat4, matrices: readonly Mat4[], skin: SkinWeights, slot: number): boolean {
+  out.fill(0);
+  let weighted = false;
+  for (let k = slot; k < slot + 4; k++) {
+    const weight = skin.weights[k]!;
+    if (weight <= 0) continue;
+    const matrix = matrices[skin.joints[k]!]!;
+    for (const i of AFFINE_ELEMENTS) out[i] = out[i]! + weight * matrix[i]!;
+    weighted = true;
+  }
+  return weighted;
+}
+
+/** 用余子式衡量逆矩阵的放大率，近奇异时由调用方选择有界近似。 */
+function invertSkinMatrix(out: Mat4, m: Mat4): boolean {
+  const a = m[0]!, b = m[1]!, c = m[2]!;
+  const d = m[4]!, e = m[5]!, f = m[6]!;
+  const g = m[8]!, h = m[9]!, i = m[10]!;
+  const c00 = e * i - f * h, c10 = c * h - b * i, c20 = b * f - c * e;
+  const c01 = f * g - d * i, c11 = a * i - c * g, c21 = c * d - a * f;
+  const c02 = d * h - e * g, c12 = b * g - a * h, c22 = a * e - b * d;
+  const det = a * c00 + b * c01 + c * c02;
+  const maxCofactor = Math.max(
+    Math.abs(c00), Math.abs(c10), Math.abs(c20),
+    Math.abs(c01), Math.abs(c11), Math.abs(c21),
+    Math.abs(c02), Math.abs(c12), Math.abs(c22),
+  );
+  // 限制逆矩阵单个系数的幅度；混合 180° 相反旋转可使一个或多个方向塌缩。
+  if (Math.abs(det) <= 1e-2 * maxCofactor) return false;
+  out[0] = c00 / det; out[1] = c10 / det; out[2] = c20 / det;
+  out[4] = c01 / det; out[5] = c11 / det; out[6] = c21 / det;
+  out[8] = c02 / det; out[9] = c12 / det; out[10] = c22 / det;
+  const x = m[12]!, y = m[13]!, z = m[14]!;
+  out[12] = -(out[0]! * x + out[4]! * y + out[8]! * z);
+  out[13] = -(out[1]! * x + out[5]! * y + out[9]! * z);
+  out[14] = -(out[2]! * x + out[6]! * y + out[10]! * z);
+  return true;
+}
+
+/**
+ * 反解 T-pose：先混合从 T 到当前姿态的骨矩阵，再按顶点求逆。
+ * 渲染蒙皮也用该混合矩阵的线性部分推进法线和描边方向，因此反解方向复用同一个逆矩阵。
+ */
 export function unposeMesh(
   positions: Float32Array,
   vertexFloats: number,
   vertexCount: number,
   skin: SkinWeights,
   fit: FitResult,
-): Float32Array<ArrayBuffer> {
-  return reposeMesh(positions, vertexFloats, vertexCount, skin, fit.posedWorld, fit.tposeWorld);
+  normalOffsets: readonly number[] = [],
+): { vertices: Float32Array<ArrayBuffer>; approximateVertices: number } {
+  const forward = HUMANIK_ORDER.map(name => matMul(fit.posedWorld[name]!, matInvertRigid(fit.tposeWorld[name]!)));
+  const rigidInverses = forward.map(matInvertRigid);
+  const blended = matIdentity();
+  const inverse = matIdentity();
+  const vertices = new Float32Array(positions);
+  let approximateVertices = 0;
+
+  for (let vertex = 0; vertex < vertexCount; vertex++) {
+    const slot = vertex * 4;
+    if (!blendSkinMatrix(blended, forward, skin, slot)) continue;
+    if (!invertSkinMatrix(inverse, blended)) {
+      // 仍使用同一组权重。逐骨逆变换的混合避免顶点沿塌缩方向被大幅拉远。
+      blendSkinMatrix(inverse, rigidInverses, skin, slot);
+      approximateVertices++;
+    }
+    const offset = vertex * vertexFloats;
+    vertices.set(matPoint(inverse, [positions[offset]!, positions[offset + 1]!, positions[offset + 2]!]), offset);
+    for (const normalOffset of normalOffsets) {
+      const n = offset + normalOffset;
+      const x = positions[n]!, y = positions[n + 1]!, z = positions[n + 2]!;
+      const nx = inverse[0]! * x + inverse[4]! * y + inverse[8]! * z;
+      const ny = inverse[1]! * x + inverse[5]! * y + inverse[9]! * z;
+      const nz = inverse[2]! * x + inverse[6]! * y + inverse[10]! * z;
+      const length = Math.hypot(nx, ny, nz);
+      if (length <= 1e-12) continue;
+      vertices[n] = nx / length;
+      vertices[n + 1] = ny / length;
+      vertices[n + 2] = nz / length;
+    }
+  }
+  return { vertices, approximateVertices };
 }

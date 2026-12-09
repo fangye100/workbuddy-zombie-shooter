@@ -44,6 +44,7 @@ import {
   fitSkeleton,
   computeSkinDiagnostics,
   reposeMesh,
+  unposeMesh,
   aposeWorld,
   type FitResult,
   type JointPositions,
@@ -91,11 +92,6 @@ const NUDGE_STEP_FINE = 0.005;
 const BIND_ZOOM_MIN = 24;
 const BIND_ZOOM_MAX = 2400;
 
-export interface ApplyOptions {
-  /** apply 时是否对皮肤权重做热扩散平滑（默认 true） */
-  smoothWeights: boolean;
-}
-
 interface Tri {
   i0: number; i1: number; i2: number;
   depth: number;
@@ -108,10 +104,9 @@ export interface BindingPanelHooks {
   onChange?(fit: FitResult): void;
   /**
    * 点「Bind Skin」：外部在这里做 re-gen —— 算权重 → 反解网格 → 导出 GLB。
-   * 面板只负责把拟合结果交出去，不关心导出细节（导出在 binding-export.ts）。
-   * @param opts 额外选项（如平滑开关），外部据此决定是否平滑权重。
+   * 导出方在写出前用 isCurrent 确认请求仍有效，完成产物后返回 true。
    */
-  onApply?(fit: FitResult, opts?: ApplyOptions): void;
+  onApply?(isCurrent: () => boolean): Promise<boolean>;
   /**
    * 点「载入 BVH…」：外部在这里选文件 → 解析 → 重定向到当前骨架。
    * 面板不碰文件 IO，只负责把入口暴露出来（与 onApply 同样的分层）。
@@ -179,6 +174,7 @@ export class BindingPanel {
   private statsEl!: HTMLElement;
   private animEl!: HTMLElement;
   private bvhBtn!: HTMLButtonElement;
+  private applyBtn!: HTMLButtonElement;
   private exportAnimBtn!: HTMLButtonElement;
   private bindPoseBtn!: HTMLButtonElement;
   /** 「保存绑定」按钮与状态回显（写入成功/失败短暂提示） */
@@ -500,6 +496,7 @@ export class BindingPanel {
     this.statsEl = this.rootEl.querySelector<HTMLElement>('[data-bd="stats"]')!;
     this.animEl = this.rootEl.querySelector<HTMLElement>('[data-bd="anim"]')!;
     this.bvhBtn = this.rootEl.querySelector<HTMLButtonElement>('[data-bd="bvh"]')!;
+    this.applyBtn = this.rootEl.querySelector<HTMLButtonElement>('[data-bd="apply"]')!;
     this.exportAnimBtn = this.rootEl.querySelector<HTMLButtonElement>('[data-bd="export-anim"]')!;
     this.bindPoseBtn = this.rootEl.querySelector<HTMLButtonElement>('[data-bd="pov-bind"]')!;
     this.saveBtn = this.rootEl.querySelector<HTMLButtonElement>('[data-bd="save"]')!;
@@ -517,8 +514,7 @@ export class BindingPanel {
       .addEventListener('click', () => { this.mirror('L2R'); });
     this.rootEl.querySelector<HTMLButtonElement>('[data-bd="mirror-rl"]')!
       .addEventListener('click', () => { this.mirror('R2L'); });
-    this.rootEl.querySelector<HTMLButtonElement>('[data-bd="apply"]')!
-      .addEventListener('click', () => this.applyTPose());
+    this.applyBtn.addEventListener('click', () => void this.applyTPose());
     this.bvhBtn.addEventListener('click', () => this.hooks.onLoadBvh?.());
     this.exportAnimBtn.addEventListener('click', () => this.hooks.onExportAnim?.());
 
@@ -853,22 +849,19 @@ export class BindingPanel {
         );
       }
     } else {
-      // T / A：把当前姿态网格重姿态为目标姿态（刚体骨变换按权重混合）。
-      // ⚠️ 预览权重必须与 Bind Skin **实际导出**同源：走 previewSkin() 这一条路径
-      // （算法 → 镜像 → 平滑与 runExport 严格同序），否则预览的是一套、导出的又是
-      // 另一套（旧评审 P0-3 的隐形部分）。
+      // T 预览与导出共用最终权重及反解。A 预览使用当前姿态到目标姿态的骨变换。
       const skin = this.previewSkin();
       if (skin === null) {
         this.meshVerts = this.srcVerts;
       } else {
         const fit = this.currentFit();
         const n = this.srcVerts.length / this.vertexFloats;
-        const toWorld = this.previewMode === 'T' ? fit.tposeWorld : aposeWorld(this.session.positions);
-        this.meshVerts = reposeMesh(
-          this.srcVerts, this.vertexFloats, n,
-          skin, fit.posedWorld, toWorld,
-          NORMAL_OFFSET, // 法线同步旋转：网格转了、法线不转，预览光照会留在旧姿态
-        );
+        this.meshVerts = this.previewMode === 'T'
+          ? unposeMesh(this.srcVerts, this.vertexFloats, n, skin, fit, [NORMAL_OFFSET, NORMAL_OFFSET + 3]).vertices
+          : reposeMesh(
+            this.srcVerts, this.vertexFloats, n,
+            skin, fit.posedWorld, aposeWorld(this.session.positions), NORMAL_OFFSET,
+          );
       }
     }
     // 网格变了 → 离屏缓存失效（下一帧重建）
@@ -913,9 +906,10 @@ export class BindingPanel {
   }
 
   /** Bind Skin waits for the same Worker result used by preview and diagnostics. */
-  async prepareSkin(): Promise<BindingSkinResult | null> {
+  async prepareSkin(): Promise<BindingSkinResult> {
     const result = this.requestSkin(); if (result) return result;
-    if (this.volumeTask) return this.volumeTask.promise;
+    const computed = await this.volumeTask?.promise;
+    if (computed) return computed;
     throw new Error(this.volumeError?.message ?? '没有可用于绑定的网格');
   }
   getVolumetricOptions(): VolumetricOptions { return this.session.getVolumetricOptions(); }
@@ -1349,24 +1343,23 @@ export class BindingPanel {
    * 那一瞬间，骨架的姿势就叫 bind pose。所以这里**绝不**把 `positions` 复位成 T-pose，
    * 绑定后你仍停留在 bind pose（与 T pose 天然不同），可随时切 T / A 预览对比。
    */
-  private applyTPose(): void {
-    const fit = this.currentFit();
-    // 冻结保存 Bind Pose（绑定瞬间的带 offset 姿态），永久存在；Detach 不清空，再 Bind 才刷新。
-    this.session.freezeBindPose();
-    this.bindPoseBtn.disabled = false;
-    this.hooks.onApply?.(fit, { smoothWeights: this.session.getSmoothWeights() });
-    // 注意：不复位 positions —— 骨骼保持 bind pose 不动（用户铁律）。
-    // 记下这一刻的编辑指纹：徽标据此判断「之后动过没有」。
-    this.session.markExported();
-    this.refresh();
+  private async applyTPose(): Promise<void> {
+    if (this.hooks.onApply === undefined) return;
+    const pending = this.session.applyBinding(this.hooks.onApply);
+    this.bindPoseBtn.disabled = this.session.getBindPose() === null;
+    this.updateExportBadge();
+    try {
+      await pending;
+    } finally {
+      this.updateExportBadge();
+    }
   }
 
   /**
    * 反解结果回灌：把 re-gen 出的 T-pose 网格存着（供「T」预览复用），
    * 但**骨骼保持 bind pose 不动** —— 绑定是动词，绑完骨架姿势即定，绝不跳回 T-pose。
    */
-  showTPoseResult(fit: FitResult, verts: Float32Array<ArrayBuffer>): void {
-    void fit; // fit 由 session.currentFit() 现算（22 骨规模极小），无需缓存
+  showTPoseResult(verts: Float32Array<ArrayBuffer>): void {
     this.tposeMesh = verts;
     this.unposed = false;
     this.syncDisplay();
@@ -1853,6 +1846,7 @@ export class BindingPanel {
     const el = this.exportBadgeEl;
     if (el === undefined) return;
     const sig = this.session.editSig();
+    this.applyBtn.disabled = sig === null || this.session.isBinding();
     if (sig === null) {
       el.hidden = true;
       el.className = 'bd-badge';
@@ -1861,6 +1855,12 @@ export class BindingPanel {
       return;
     }
     el.hidden = false;
+    if (this.session.isBinding()) {
+      el.className = 'bd-badge';
+      el.textContent = '正在绑定…';
+      el.removeAttribute('title');
+      return;
+    }
     const boundSig = this.session.getBoundSig();
     const stale = boundSig === null || boundSig !== sig;
     el.className = stale ? 'bd-badge bd-badge-warn' : 'bd-badge bd-badge-ok';

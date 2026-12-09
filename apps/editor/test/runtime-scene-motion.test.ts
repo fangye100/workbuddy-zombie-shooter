@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEmptySceneDocument, type SceneNode, type SharedMotionBinding } from '@aether/scene';
+import { createEmptySceneDocument, parseGlb, type SceneDocument, type SceneNode, type SharedMotionBinding } from '@aether/scene';
 import type { RuntimeSession } from '@aether/zombie-game';
 import { createBodyIkState, createSkinState, sampleAnimationPose } from '@aether/render';
 import { newBodyIkControl } from '@aether/scene';
@@ -8,6 +8,10 @@ import { SharedMotionRuntime, type ResolvedMotion } from '../src/services/shared
 import { skeletonFromFitPositions } from '../src/services/binding/retarget-session';
 import { tposeWorldPositions } from '../src/services/binding/humanik-template';
 import type { AnimationSnapshot } from '../src/services/animation-debug/contracts';
+import { PlayController } from '../src/services/play-controller';
+import { RuntimeBridge } from '../src/services/runtime-bridge';
+import { PlayVfx } from '../src/services/play-vfx';
+import type { LabRenderer } from '../src/renderer';
 
 const binding: SharedMotionBinding = { library: { path: 'assets/motion.json', guid: 'as_motion' }, profile: 'player', defaultState: 'idle', speed: 1 };
 function fixture() {
@@ -176,6 +180,68 @@ describe('Play-owned shared scene motion', () => {
 });
 
 describe('player base plus weapon region assembly',()=>{
+  it('正式 floor-1 H-01 开火被换弹打断后，逐步和补帧得到同一混合姿态', async () => {
+    const scenes = import.meta.glob<SceneDocument>('/assets/scenes/act1/floor-1.scene.json', { eager: true, import: 'default' });
+    const models = import.meta.glob<Uint8Array>('/assets/characters/models/H-01/rigged/H01_SCAVENGER_LOD0_animation_ready.glb', { query: '?bytes', import: 'default' });
+    const texts = import.meta.glob<string>([
+      '/assets/animations/{gameplay,mixamo}/*.{bvh,json}',
+      '/assets/characters/models/H-01/rigged/H01_SCAVENGER_LOD0_animation_ready.glb.meta.json',
+    ], { query: '?raw', import: 'default' });
+    const library = new SharedMotionRuntime(path => texts[`/${path}`]!());
+    const authored = Object.values(scenes)[0]!;
+    const playerNode = authored.nodes.find(node => node.id === authored.playerStart)!;
+    const mesh = playerNode.components.find(component => component.kind === 'MeshRenderer')!;
+    if (mesh.source.type !== 'asset') throw new Error('H-01 模型引用缺失');
+    const assetPath = mesh.source.ref.path;
+    const bytes = await models[`/${assetPath}`]!();
+    const model = parseGlb(bytes.slice().buffer, null);
+    if (!model.skeleton) throw new Error('H-01 骨架缺失');
+    const skeleton = model.skeleton;
+
+    async function run(cadence: readonly number[]) {
+      const doc = structuredClone(authored);
+      const object = { skeleton, animations: model.animations, skinState: createSkinState(skeleton, model.animations),
+        loadedAssetPath: assetPath, removed: false, scale: 1 };
+      const motions = new RuntimeSceneMotion(library, id => id === playerNode.id ? object : null);
+      const renderer = { getDocument: () => doc, findObjectIndexByNodeId: () => null,
+        snapshotAuthorState: () => ({ count: 0, objects: [], selectedIndex: null }), restoreAuthorState: () => ({ mismatched: false }),
+        core: { releaseDynamicResources: () => {}, width: 0, height: 0 } } as unknown as LabRenderer;
+      const controller = new PlayController(renderer, new RuntimeBridge(), { sharedMotions: motions });
+      // The animation path is CPU-sampled here; the test renderer has no VFX device.
+      const vfx = vi.spyOn(PlayVfx.prototype, 'start').mockImplementation(() => {});
+      try {
+        expect(controller.start()).toBe(true);
+        await vi.waitFor(() => expect(motions.summary().pending).toBe(0), { timeout: 10000 });
+        const loaded = motions.summary();
+        expect(loaded.nodes.find(node => node.nodeId === playerNode.id), JSON.stringify(loaded.errors.filter(error => error.nodeId === playerNode.id))).toBeDefined();
+        const frame = (count: number) => expect(controller.update(count * controller.session.fixedStep + 1e-10)).toBe(count);
+        frame(5); frame(5);
+        controller.session.setFire(true); frame(1); controller.session.setFire(false); frame(2);
+        expect(motions.debugSnapshot(playerNode.id)!.layer!.clip!.name).toBe('shoot');
+        const source = sampleAnimationPose(object.skinState);
+        expect(controller.session.runtime!.reload()).toBe(true);
+        for (const count of cadence) frame(count);
+        expect(controller.tick).toBe(17);
+        const layer = object.skinState.poseLayer!;
+        expect(object.skinState.clips[layer.clip]!.name).toBe('reload');
+        expect(layer.transition!.elapsed).toBeCloseTo(4 / 30);
+        expect(layer.transition!.from).toEqual(source);
+        const pose = sampleAnimationPose(object.skinState);
+        const summary = motions.debugSnapshot(playerNode.id);
+        expect(controller.update(0)).toBe(0);
+        controller.pause(); expect(controller.update(1 / 30)).toBe(0);
+        expect(sampleAnimationPose(object.skinState)).toEqual(pose);
+        expect(motions.debugSnapshot(playerNode.id)).toEqual(summary);
+        return pose;
+      } finally {
+        controller.stop();
+        vfx.mockRestore();
+      }
+    }
+
+    expect(await run([1, 1, 1, 1])).toEqual(await run([4]));
+  }, 20000);
+
   it('continues gait and freezes only upper weapon phase across fire/reload/missing equip and same ticks',async()=>{
     const f=fixture(),mesh=f.doc.nodes.at(-1)!.components[0]!;if(mesh.kind!=='MeshRenderer')throw new Error('fixture');
     mesh.sharedMotion={...binding,poseLayer:{roots:['Spine'],exclude:[],weight:1,transitionSec:.16}};

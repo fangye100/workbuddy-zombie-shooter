@@ -1,6 +1,23 @@
 /** Player presentation policy: locomotion and accepted weapon actions have separate outputs. */
 import type { WeaponAnimation, WeaponSystem } from '@aether/runtime';
 import type { Vec3 } from '@aether/core';
+
+function weaponClipCandidates(weapon: WeaponAnimation): string[] {
+  return [weapon.clip, weapon.action === 'fire' ? 'shoot' : weapon.action, weapon.fallback];
+}
+
+function weaponActionStamp(runId: number, weapon: WeaponAnimation): string {
+  return `${runId}:${weapon.weaponId}:${weapon.action}:${weapon.startTick}`;
+}
+
+function fullBodyWeaponChoice(weapon: PlayerMotionInput['weapon'], runId: number, has: (name: string) => boolean, keepGait = false) {
+  const active = weapon && weapon.action !== 'idle';
+  const candidates = active && !(weapon.action === 'fire' && keepGait) ? weaponClipCandidates(weapon) : [];
+  const weaponClip = candidates.find(has);
+  return { candidates, weaponClip, stamp: active ? weaponActionStamp(runId, weapon) : '',
+    phase: weaponClip && weapon ? weapon.phase : null };
+}
+
 export interface PlayerMotionInput {
   states: Record<string, unknown>;
   defaultState: string;
@@ -9,6 +26,30 @@ export interface PlayerMotionInput {
   weapon: WeaponAnimation | null | undefined;
   runId: number;
 }
+
+export interface SceneMotionInput extends PlayerMotionInput {
+  keepGait: boolean;
+  firing: boolean;
+}
+
+/** Full-body playback for a scene skeleton without an authored region layer. */
+export function sceneMotionChoice(i: SceneMotionInput) {
+  const has = (name: string): boolean => !!i.states[name];
+  const weapon = fullBodyWeaponChoice(i.weapon, i.runId, has, i.keepGait);
+  const legacyShoot = !i.weapon && i.firing && !i.keepGait && has('shoot');
+  const locomotion = i.speed > .05 && i.locomotionState && has(i.locomotionState) ? i.locomotionState
+    : i.speed > 2.5 && has('run') ? 'run' : i.speed > .05 ? 'walk' : 'idle';
+  const desired = weapon.weaponClip ?? (legacyShoot ? 'shoot' : locomotion);
+  return { ...weapon, state: has(desired) ? desired : i.defaultState, requested: weapon.candidates[0] ?? desired, legacyShoot, locomotion };
+}
+
+/** A palette samples the same weapon candidates and otherwise uses its existing behavior clip. */
+export function palettePlayerMotionChoice(clips: readonly { name: string }[], weapon: WeaponAnimation, runId: number, behaviorIndex: number) {
+  const choice = fullBodyWeaponChoice(weapon, runId, name => clips.some(c => c.name === name));
+  const weaponIndex = choice.weaponClip ? clips.findIndex(c => c.name === choice.weaponClip) : -1;
+  return { ...choice, weaponIndex, index: weaponIndex >= 0 ? weaponIndex : behaviorIndex };
+}
+
 export function playerMotionChoice(i: PlayerMotionInput) {
   const has = (state: string): boolean => !!i.states[state];
   const moving = i.speed > .05;
@@ -17,11 +58,11 @@ export function playerMotionChoice(i: PlayerMotionInput) {
   const w = i.weapon, active = !!w && w.action !== 'idle';
   const requested = w?.clip || 'ready';
   const isLocomotion = (name: string): boolean => ['idle','walk','run','jump',i.defaultState].includes(name) || name.startsWith('walk_');
-  const actionCandidates = active ? [w.clip, w.action === 'fire' ? 'shoot' : w.action, w.fallback].filter(s => !isLocomotion(s)) : [requested, 'ready'].filter(s => !isLocomotion(s));
+  const actionCandidates = (active ? weaponClipCandidates(w) : [requested, 'ready']).filter(s => !isLocomotion(s));
   const actual = actionCandidates.find(has) ?? (has('ready') ? 'ready' : null);
   const missing = active ? !actionCandidates.some(has) : !!w && requested !== 'ready' && (!has(requested) || isLocomotion(requested));
   return { base, upper: actual, requested, action: w?.action ?? 'idle', phase: active ? w.phase : null,
-    stamp: active ? `${i.runId}:${w.weaponId}:${w.action}:${w.startTick}` : '',
+    stamp: active ? weaponActionStamp(i.runId, w) : '',
     fallback: actual !== requested ? `${requested} → ${actual ?? 'base only'}` : null,
     diagnostics: missing ? [`WEAPON_CLIP_MISSING: ${requested}; base ${base} retained; procedural pose available only with configured IK`] : [] };
 }

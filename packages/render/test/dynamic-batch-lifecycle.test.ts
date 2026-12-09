@@ -23,6 +23,18 @@ function host() {
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
+  it('uploads one changed pose among 1,000 and resynchronizes after a missed revision or slot replacement',()=>{
+    const {gpu,draw,slot}=host(), stride=28*16;
+    const pose={data:new Float32Array(1000*stride),revision:1,changedRanges:[stride,2*stride]};
+    const b={...batch('actor:poses'),poseTransitions:pose};
+    const writes=()=>gpu.device.queue.writeBuffer.mock.calls.filter(([buf]:[unknown])=>buf===slot.poseBuf);
+    draw([b]);pose.revision++;draw([b]);draw([b]);
+    const spans=()=>writes().map((args:unknown[])=>[args[1],args[3]??0,args[4]??(args[2] as Float32Array).length]);
+    expect(spans()).toEqual([[0,0,1000*stride],[1792,stride,stride]]);
+    pose.revision+=2;draw([b]);expect(spans().at(-1)).toEqual([0,0,1000*stride]);
+    pose.data=pose.data.slice();pose.revision++;draw([b]);expect(writes().at(-1)[2]).toBe(pose.data);
+    expect(spans().at(-1)).toEqual([0,0,1000*stride]);
+  });
   it('uploads aligned triangle-list indices losslessly and binds that width for main, ink and frozen draws',()=>{
     const {gpu,pass,slot}=host();
     delete gpu.dynamicMesh; // Exercise the production mesh cache and upload.
