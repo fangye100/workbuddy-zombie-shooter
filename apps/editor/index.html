@@ -219,10 +219,18 @@
   }
   .curve-cap { font-size: 10px; color: var(--text-dim); margin-bottom: 9px; }
 
-  #hud {
-    position: fixed;
-    right: calc(var(--insp-w) + 18px);
-    top: calc(var(--topbar-h, 40px) + 12px);
+  /* 作者工具随页面排版。展开调试内容时留出独立滚动区，画布按剩余空间取景。 */
+  #editor-tools {
+    display: flex; flex: 0 0 auto; align-items: flex-start; flex-wrap: wrap;
+    gap: 4px 8px; padding: 3px 12px; max-height: 35vh; overflow: auto;
+    background: #151d19; border-top: 1px solid #304039;
+  }
+  #editor-tools > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  #editor-tools summary { cursor: pointer; }
+  body.game-view #editor-tools { display: none; }
+  #observation-camera-hint { padding: 6px 0; color: #eee; font: 12px/1.45 system-ui, sans-serif; }
+  #editor-tools #hud {
+    max-width: min(540px, 100%);
     background: rgba(10, 8, 18, 0.86);
     border: 2px solid var(--ink);
     border-radius: 6px;
@@ -231,21 +239,17 @@
     font-size: 11px;
     line-height: 1.7;
     color: var(--zombie);
-    pointer-events: none;
-    min-width: 168px;
   }
   #hud b { color: var(--paper); font-weight: 400; }
   #hud .warn { color: var(--blood); }
 
-  #runtime-motion-panel {
-    position: fixed; right: 14px; top: 86px; z-index: 80;
-    max-width: 340px; max-height: 68vh; overflow: auto;
-    padding: 8px; background: var(--panel); border: 2px solid var(--ink);
-    border-radius: 6px; font-size: 11px;
+  #editor-tools :is(#runtime-motion-panel, #runtime-body-ik-panel, #actor-hold-slot-panel, .gate-panel) {
+    max-width: min(340px, 100%); padding: 5px 8px;
+    background: var(--panel); border: 1px solid #465347;
+    border-radius: 5px; font-size: 12px;
   }
-  #runtime-motion-panel[hidden] { display: none; }
-  #runtime-motion-panel summary { cursor: pointer; }
-  #runtime-motion-panel fieldset { margin-top: 8px; }
+  #editor-tools fieldset { margin-top: 8px; min-width: 0; }
+  #editor-tools :is(input, select) { max-width: 100%; }
   #runtime-motion-panel button { margin: 3px; }
   #runtime-motion-panel .hint { overflow-wrap: anywhere; }
 
@@ -635,7 +639,7 @@
    * 同理文件类型色用 akind-（原 adk-），不用任何以 ad 开头的类名。
    * ==================================================================== */
   #asset-dock {
-    height: var(--dock-h);
+    height: min(var(--dock-h), var(--dock-limit, 100vh));
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
@@ -1307,48 +1311,17 @@
   #asset-dock[hidden] { display: none; }
   @media(max-width: 1100px) { #topbar { flex-wrap: wrap; height: auto; min-height: 40px; flex-basis: auto; } #model-info { display: none; } .scene-status { display: block; flex-basis: 100%; max-width: 100%; padding: 0 8px 4px; } .editor-menu summary { padding: 8px 6px; } }
 
-  .game-hud { position: absolute; top: 16px; left: 16px; z-index: 20; display: grid; gap: 5px; width: min(370px, calc(100% - 32px)); padding: 12px; border-left: 4px solid #b6db64; background: #111b17dc; color: #eef1dc; box-sizing: border-box; pointer-events: none; box-shadow: 4px 5px 0 #0008; }
-  .game-hud[hidden], .game-hud [hidden] { display: none; }
-  .game-hud.hit { border-color: #ff6454; box-shadow: 0 0 24px #e8402a80; }
-  .game-hud strong { font-size: 18px; } .game-hud progress { width: 100%; height: 12px; accent-color: #b9dc64; }
-  .game-hud span, .game-hud small { font-size: 12px; color: #c2cebb; } .game-hud p { margin: 4px 0; }
-  .game-hud button { pointer-events: auto; cursor: pointer; background: #b5d86b; color: #152012; border: 0; padding: 9px 14px; margin-right: 6px; border-radius: 3px; font-weight: 700; }
 
   #gizmo-bar { position: relative; top: auto; left: auto; right: auto; flex: 0 0 auto; width: 100%; overflow-x: auto; z-index: 21; background: #151d19; }
   #gizmo-bar .gz-inner { flex: 0 0 auto; width: max-content; min-width: 100%; box-sizing: border-box; border: 0; border-radius: 0; box-shadow: none; background: transparent; padding: 6px 12px; }
-  #observation-camera-hint { position: fixed; left: 16px; bottom: 112px; z-index: 1100; max-width: min(480px, calc(100vw - 32px)); padding: 6px 10px; background: #171a21; color: #eee; border-radius: 4px; font: 12px/1.45 system-ui, sans-serif; pointer-events: none; }
-  #observation-camera-hint[hidden] { display: none; }
-  #hud[hidden] { display: none; }
-  #hud { top: 100px; max-width: min(540px, 70vw); }
-  .run-hud { position:absolute; z-index:24; bottom:18px; left:18px; right:18px; max-width:650px; color:#fff6e2; background:#171327eb; border:2px solid #5d506e; border-radius:10px; padding:12px; white-space:pre-line; font-size:12px; line-height:1.6; }
-  .run-hud[hidden], .run-hud [hidden] { display:none; }
-  .run-settlement { position:absolute; top:18px; right:18px; z-index:23; width:260px; padding:16px; color:#fff6e2; background:#171327f2; border:2px solid #ffd451; border-radius:8px; box-shadow:4px 5px 0 #0008; }
-  .run-settlement[hidden] { display:none; }
-  .run-settlement button { background:#ffd451; color:#171327; border:0; padding:10px; border-radius:4px; cursor:pointer; } .run-settlement button:disabled { opacity:.5; cursor:default; }
-  .run-hud button { color:#fff6e2; background:#322744; border:1px solid #847093; border-radius:6px; padding:10px; cursor:pointer; font:inherit; }
-  .run-hud button:hover { border-color:#ffd451; background:#493753; }
-  .run-hud button:disabled { opacity:.45; cursor:default; }
-  .run-hud.choosing { bottom:auto; top:50%; left:50%; right:auto; transform:translate(-50%,-50%); width:calc(100% - 56px); box-shadow:0 0 0 2000px #110d2099,5px 8px 0 #0009; padding:20px; border-color:#ffd451; }
-  .talent-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:12px 0; }
-  .talent-choices:empty { display:none; }
-  .talent-choices > strong { grid-column:1/-1; font-size:20px; color:#ffd451; }
-  .talent-choices button { display:grid; gap:12px; text-align:left; min-height:125px; border-top:4px solid #f07846; }
-  .talent-choices button strong { font-size:16px; color:#ffd451; }
-  .run-supply { display:flex; gap:10px; margin-top:10px; }
-  @media(max-width:1000px) { .talent-choices { grid-template-columns:1fr; } .talent-choices button { min-height:0; } .run-hud { font-size:11px; } }
   .combat-feedback { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:19; }
   .combat-feedback[hidden] { display:none; }
   /* Play uses the game viewport at every desktop width; Stop restores exact author layout. */
   #mainrow:has(.game-hud:not([hidden])) { grid-template-columns:0 0 minmax(0,1fr) 0 0; grid-template-rows:minmax(0,1fr) 0; }
   #mainrow:has(.game-hud:not([hidden])) > :is(#panel,#inspector,#split-left,#split-right,#asset-dock) { display:none; }
-  .run-hud.choosing { max-height:calc(100% - 36px); overflow-y:auto; box-sizing:border-box; }
-  @media(max-width:1200px) {
-    .game-hud { top:10px; left:10px; padding:10px; }
-  }
 </style>
 </head>
 <body data-page-node-id="3v5jFlBFoZOAl9ZXixHniU">
-<span id="observation-camera-hint" hidden>观察：左拖环绕 · 右/中键/Shift拖平移 · 滚轮缩放 · 1–7切枪 · Esc返回</span>
 <div id="topbar" data-page-node-id="DWAspFABjPYSzYXohJSEZM">
   <div class="tb-brand" data-page-node-id="HdwGLcaHineyrHk4rpdHcf">Web3D <em data-page-node-id="O0i8eCBITlCOAUYm6yHJfD">Editor</em></div>
   <div class="tb-menus" data-page-node-id="vbJDAHfCbrcoMGMvC78aMX">
@@ -1365,6 +1338,10 @@
     </div>
   </div>
   <span class="tb-status" id="model-info"></span>
+</div>
+<div id="editor-tools">
+  <span id="observation-camera-hint" hidden>观察：左拖环绕 · 右/中键/Shift拖平移 · 滚轮缩放 · 1–7切枪 · Esc返回</span>
+  <div id="hud" hidden data-page-node-id="IB6dB5JtrSOh2aZCR5gYdH"></div>
 </div>
 <div id="mainrow" data-page-node-id="2Cxv2YNaoPTtxF2JK44Tph">
 <div class="panel" id="panel" data-page-node-id="SCyKf1cEE4HmfH8QmaT4B0">
@@ -1465,8 +1442,6 @@
 
 <!-- 右键菜单：资产库 / 层级面板共用，由 main.ts 填充 -->
 <div id="ctx-menu" data-page-node-id="k8GzVsS5xMvEU2xlH9DUau"></div>
-
-<div id="hud" data-page-node-id="IB6dB5JtrSOh2aZCR5gYdH"></div>
 
 <div id="fatal" data-page-node-id="48Qy046v9rPnZFcqKek59V">
   <div class="card" data-page-node-id="NqAT0VyGVGUEseHrLOPjyD">

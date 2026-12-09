@@ -5,13 +5,25 @@ export const PLAY_OBSERVATION_TITLE='Play/Pause 观察：左拖环绕、右/中�
 export function orbitViewCamera(s:ViewCameraState,dx:number,dy:number):ViewCameraState {
   return {...s,target:[...s.target],yaw:s.yaw-dx*.006,elevationDeg:clamp(s.elevationDeg+dy*.25,-89,89)};
 }
-export function panViewCamera(s:ViewCameraState,dx:number,dy:number,height:number):ViewCameraState {
+export function panViewCamera(s:ViewCameraState,dx:number,dy:number,height:number,mapView=false):ViewCameraState {
   const el=s.elevationDeg*Math.PI/180,se=Math.sin(el),ce=Math.cos(el),sy=Math.sin(s.yaw),cy=Math.cos(s.yaw),scale=2*s.distance*Math.tan(Math.PI/8)/Math.max(1,height);
+  if (mapView) {
+    // 俯视时沿地面移动，避免跨区拖动累积高度。近水平视角改沿画面平移，避免除以接近零的俯角。
+    const ground = Math.abs(se) >= .15;
+    const depth = ground ? dy / se : se * dy;
+    return { ...s, target: [
+      s.target[0] + (-cy * dx - sy * depth) * scale,
+      s.target[1] + (ground ? 0 : ce * dy * scale),
+      s.target[2] + (sy * dx - cy * depth) * scale,
+    ] };
+  }
   return {...s,target:[clamp(s.target[0]+(-cy*dx-sy*se*dy)*scale,-120,120),clamp(s.target[1]+ce*dy*scale,.05,8),clamp(s.target[2]+(sy*dx-cy*se*dy)*scale,-120,120)]};
 }
-export function zoomViewCamera(s:ViewCameraState,factor:number):ViewCameraState {return {...s,target:[...s.target],distance:clamp(s.distance*factor,1.2,120)};}
+export function zoomViewCamera(s:ViewCameraState,factor:number,maxDistance=120):ViewCameraState {return {...s,target:[...s.target],distance:clamp(s.distance*factor,1.2,maxDistance)};}
 
 export interface ObservationPorts {
+  mapView?():boolean;
+  zoomLimit?():number;
   playing():boolean; observing():boolean; setObservation(on:boolean):boolean;
   releaseGameInput():void; equip(index:number):void; changed():void;
   /** Pause创作handle窄声明；空白仍归观察导航。 */
@@ -24,9 +36,9 @@ export class PlayObservationNavigation {
     button.onclick=()=>this.toggle(!ports.observing());
     const consume=(e:Event)=>{e.preventDefault();e.stopImmediatePropagation();};
     canvas.addEventListener('pointerdown',e=>{if(!ports.observing())return;consume(e);if(ports.claimPointer?.(e)||this.drag)return;this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey};canvas.setPointerCapture(e.pointerId);},true);
-    canvas.addEventListener('pointermove',e=>{if(!ports.observing())return;consume(e);if(ports.claimPointer?.(e))return;const d=this.drag;if(!d||d.id!==e.pointerId)return;const s=view.get(),dx=e.clientX-d.x,dy=e.clientY-d.y;view.set(d.pan?panViewCamera(s,dx,dy,canvas.clientHeight):orbitViewCamera(s,dx,dy));d.x=e.clientX;d.y=e.clientY;ports.changed();},true);
+    canvas.addEventListener('pointermove',e=>{if(!ports.observing())return;consume(e);if(ports.claimPointer?.(e))return;const d=this.drag;if(!d||d.id!==e.pointerId)return;const s=view.get(),dx=e.clientX-d.x,dy=e.clientY-d.y;view.set(d.pan?panViewCamera(s,dx,dy,canvas.clientHeight,ports.mapView?.()):orbitViewCamera(s,dx,dy));d.x=e.clientX;d.y=e.clientY;ports.changed();},true);
     for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(!ports.observing())return;consume(e);if(ports.claimPointer?.(e))return;if(this.drag?.id===e.pointerId)this.release();},true);
-    canvas.addEventListener('wheel',e=>{if(!ports.observing())return;consume(e);view.set(zoomViewCamera(view.get(),Math.exp(e.deltaY*.0012)));ports.changed();},{capture:true,passive:false});
+    canvas.addEventListener('wheel',e=>{if(!ports.observing())return;consume(e);view.set(zoomViewCamera(view.get(),Math.exp(e.deltaY*.0012),ports.zoomLimit?.()));ports.changed();},{capture:true,passive:false});
     for(const name of ['dblclick','contextmenu'] as const)canvas.addEventListener(name,e=>{if(ports.observing())consume(e);},true);
     window.addEventListener('keydown',e=>{if(!ports.observing()||e.ctrlKey||e.metaKey||e.altKey||e.target instanceof HTMLElement&&(e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)))return;
       if(e.key==='Escape'||e.key.toLowerCase()==='v'){consume(e);if(!e.repeat)this.toggle(false);return;}

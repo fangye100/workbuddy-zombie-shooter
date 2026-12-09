@@ -16,7 +16,7 @@ export function buildGizmo(host: LabRenderer): CoreGizmo | null {
   const selIdx = s.selectedIndex;
   if (selIdx === null) return null;
   const o = s.objects[selIdx];
-  if (o === undefined || o.removed || !o.visible) return null;
+  if (o === undefined || o.removed || !o.visible || o.prototypeIndex !== undefined) return null;
   const origin: [number, number, number] = [o.pos[0], o.pos[1], o.pos[2]];
   const q: m4.Quat = s.gizmoSpace === 'local' ? o.quat : [0, 0, 0, 1];
   return { origin, quat: q, mode: s.gizmoMode, activeAxis: s.gizmoActiveAxis };

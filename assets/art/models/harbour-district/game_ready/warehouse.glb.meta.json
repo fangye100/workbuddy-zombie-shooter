@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_districtwarehouse",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "warehouse.glb",
+    "provenance": "assets/art/models/harbour-district/harbour-district.blend"
+  },
+  "sourceHash": "sha256:63365b97cefc3bea84d32d4e89b959e08e610f602d2a303ec5a3df14baf05049",
+  "updatedAt": "2026-12-08T09:05:11.722Z",
+  "mapUnit": {
+    "id": "warehouse",
+    "name": "锯齿顶仓库",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "E",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "W",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          0,
+          4,
+          -6.5
+        ],
+        "halfExtents": [
+          10,
+          4,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          0,
+          4,
+          6.5
+        ],
+        "halfExtents": [
+          10,
+          4,
+          3.5
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

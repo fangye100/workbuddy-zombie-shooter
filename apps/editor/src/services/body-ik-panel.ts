@@ -8,7 +8,7 @@ export class BodyIkPanel {
     const key = JSON.stringify([active, summary.pending, summary.errors, summary.nodes.map(n => [n.nodeId, n.binding, n.diagnostics.map(d => [d.controlId, d.code])])]);
     if (key === this.key || this.host.contains(document.activeElement)) return;
     this.key = key;
-    const expanded = this.host.querySelector('details')?.open ?? true;
+    const expanded = this.host.querySelector('details')?.open ?? false;
     this.host.replaceChildren(); this.host.hidden = !active;
     if (!active) return;
     const details = document.createElement('details'); details.open = expanded;

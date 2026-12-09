@@ -1,4 +1,5 @@
 import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, type CoreDynamicBatch } from '@aether/render';
+import { dynamicMeshBounds } from './view-clearance';
 
 interface ContactObject {
   visible:boolean; background:boolean; localMin:readonly number[]; localMax:readonly number[];
@@ -7,15 +8,16 @@ interface ContactObject {
 
 /** Pure derived rendering data. Authored transforms and runtime instances remain the owners. */
 export class SceneContacts {
-  private readonly bounds=new WeakMap<Float32Array,number[]>();
   private data=new Float32Array(0);
   build(objects:readonly ContactObject[],batches:readonly CoreDynamicBatch[]|null):Float32Array<ArrayBuffer> {
     const max=objects.length+(batches??[]).reduce((n,b)=>n+b.count,0);
     if(this.data.length<max*8)this.data=new Float32Array(Math.max(512,max*8));
+    const data=this.data;
     let at=0;
     const put=(x:number,y:number,z:number,yaw:number,rx:number,rz:number)=>{
-      if(![x,y,z,yaw,rx,rz].every(Number.isFinite))return;
-      this.data.set([x,y+0.016,z,yaw,Math.max(0.12,rx),Math.max(0.12,rz),0,0],at);at+=8;
+      if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||!Number.isFinite(yaw)||!Number.isFinite(rx)||!Number.isFinite(rz))return;
+      data[at]=x;data[at+1]=y+0.016;data[at+2]=z;data[at+3]=yaw;
+      data[at+4]=Math.max(0.12,rx);data[at+5]=Math.max(0.12,rz);data[at+6]=0;data[at+7]=0;at+=8;
     };
     for(const o of objects){
       if(!o.visible||o.background)continue;
@@ -35,14 +37,9 @@ export class SceneContacts {
         }
         continue;
       }
-      let bounds=this.bounds.get(b.vertices);
-      if(!bounds){
-        let minY=Infinity,minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-        for(let i=0;i<b.vertices.length;i+=15){minY=Math.min(minY,b.vertices[i+1]!);minX=Math.min(minX,b.vertices[i]!);maxX=Math.max(maxX,b.vertices[i]!);minZ=Math.min(minZ,b.vertices[i+2]!);maxZ=Math.max(maxZ,b.vertices[i+2]!);}
-        bounds=[minY,(maxX-minX)*0.5,(maxZ-minZ)*0.5];this.bounds.set(b.vertices,bounds);
-      }
-      for(let i=0;i<Math.min(b.count,Math.floor(b.instances.length/DYNAMIC_INSTANCE_FLOATS));i++){
-        const a=i*DYNAMIC_INSTANCE_FLOATS,v=b.instances;
+      const bounds=dynamicMeshBounds(b.vertices);
+      const v=b.instances, end=Math.min(b.count,Math.floor(v.length/DYNAMIC_INSTANCE_FLOATS))*DYNAMIC_INSTANCE_FLOATS;
+      for(let a=0;a<end;a+=DYNAMIC_INSTANCE_FLOATS){
         if (b.detachedBounds && ((v[a+14]! & DYNAMIC_PART_DETACHED) !== 0)) {
           const { min, max } = b.detachedBounds, yaw = v[a+3]!;
           const x = (min[0]! + max[0]!) * v[a+4]! / 2, z = (min[2]! + max[2]!) * v[a+6]! / 2;
@@ -51,9 +48,9 @@ export class SceneContacts {
             (max[0]!-min[0]!)*v[a+4]!/2, (max[2]!-min[2]!)*v[a+6]!/2);
           continue;
         }
-        put(v[a]!,v[a+1]!+bounds[0]!*v[a+5]!,v[a+2]!,v[a+3]!,bounds[1]!*v[a+4]!,bounds[2]!*v[a+6]!);
+        put(v[a]!,v[a+1]!+bounds.minY*v[a+5]!,v[a+2]!,v[a+3]!,bounds.rx*v[a+4]!,bounds.rz*v[a+6]!);
       }
     }
-    return this.data.subarray(0,at);
+    return data.subarray(0,at);
   }
 }

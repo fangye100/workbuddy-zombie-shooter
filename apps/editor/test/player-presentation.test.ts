@@ -9,6 +9,7 @@ import type { LabRenderer } from '../src/renderer';
 // 角色/快照套件的renderer没有GPU设备；正式关卡VFX另有真实headed验收。
 vi.mock('../src/services/play-vfx', () => ({ PlayVfx: class {
   start() {} stop() {} update() {}
+  async prepareFractureVfx() {}
 } }));
 
 const files = import.meta.glob('../../../assets/scenes/act1/floor-*.scene.json', { eager: true });
@@ -85,7 +86,7 @@ describe('scene-authored player presentation', () => {
     delete mesh.playBinding; doc.schemaVersion = 7;
     const result = migrateToLatest(doc);
     expect(result.to).toBe(SCHEMA_VERSION);
-    expect(result.applied).toEqual(['support-player-mesh-binding', 'support-authored-comic-atmosphere', 'support-authored-art-textures', 'shared-motion-node-overrides', 'authored-crowd-attack-budget', 'unified-weapon-arsenal', 'scene-audio-cue-mapping', 'integrated-weapons-audio-body-ik','predictive-crowd-navigation','authored-3d-navigation-surfaces','runtime-navigation-gates','procedural-surface-decals','expanded-procedural-decal-styles','authored-combat-decal-emitter','integrated-navigation-pose-sockets','integrated-navigation-and-vfx','destructible-fracture-components','npc-death-fracture-reference']);
+    expect(result.applied).toEqual(['support-player-mesh-binding', 'support-authored-comic-atmosphere', 'support-authored-art-textures', 'shared-motion-node-overrides', 'authored-crowd-attack-budget', 'unified-weapon-arsenal', 'scene-audio-cue-mapping', 'integrated-weapons-audio-body-ik','predictive-crowd-navigation','authored-3d-navigation-surfaces','runtime-navigation-gates','procedural-surface-decals','expanded-procedural-decal-styles','authored-combat-decal-emitter','integrated-navigation-pose-sockets','integrated-navigation-and-vfx','destructible-fracture-components','npc-death-fracture-reference','optional-world-map','district-constraints']);
     expect(result.doc.nodes).toEqual(doc.nodes);
     expect(doc.schemaVersion).toBe(7);
   });

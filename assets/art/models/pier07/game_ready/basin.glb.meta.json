@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_iy1ako5b",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "basin.glb",
+    "provenance": "assets/art/models/pier07/pier-07.blend"
+  },
+  "sourceHash": "sha256:27192b85824d6f08b771c67e6cbe75419bcb2d192ed9d67646a8b48b17e7df56",
+  "updatedAt": "2026-12-08T02:46:50.224Z"
+}

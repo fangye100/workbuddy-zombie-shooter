@@ -1,0 +1,78 @@
+.wm-overview {
+  box-sizing: border-box;
+  width: min(94vw, 1180px);
+  height: min(88dvh, 850px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #46534e;
+  border-radius: 9px;
+  background: #19211f;
+  color: #e5ece7;
+  color-scheme: dark;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+.wm-overview[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(210px, 25%, 310px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.wm-overview::backdrop { background: #070d11c9; }
+.wm-overview header, .wm-overview footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: #232d29;
+}
+.wm-overview header { grid-column: 1 / -1; }
+.wm-overview h2 { margin: 0; font-size: 18px; white-space: nowrap; }
+.wm-overview header span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b5c4bd; }
+.wm-overview button {
+  padding: 9px 14px;
+  min-height: 44px;
+  border: 1px solid #485751;
+  border-radius: 5px;
+  color: inherit;
+  background: #18211e;
+  font: inherit;
+  cursor: pointer;
+}
+.wm-overview header button { width: auto; flex: 0 0 auto; margin-left: auto; white-space: nowrap; }
+.wm-overview button:hover, .wm-overview button[aria-current] { border-color: #bce37c; }
+.wm-overview button:focus-visible { outline: 2px solid #bce37c; outline-offset: 2px; }
+.wm-overview button[aria-current] { color: #ceefa2; background: #283827; }
+.wm-overview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #101718;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wm-overview nav {
+  grid-row: 2 / 4;
+  grid-column: 2;
+  overflow: auto;
+  padding: 14px;
+  border-left: 1px solid #35433d;
+}
+.wm-overview nav button { width: 100%; text-align: left; overflow-wrap: anywhere; margin-bottom: 10px; }
+.wm-overview small { display: block; margin-top: 3px; color: #b8c7c1; font-size: 12px; }
+.wm-overview footer { flex-wrap: wrap; font-size: 12px; color: #c0cfc9; }
+.wm-overview footer span::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  margin-right: 6px;
+  border-top: 3px solid #bce37c;
+  vertical-align: middle;
+}
+.wm-overview footer span:nth-child(2)::before { border-color: #b4cdd2; }
+.wm-overview footer span:nth-child(3)::before { border-color: #58f2df; }
+@media (max-width: 680px) {
+  .wm-overview[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto minmax(90px, 26%); }
+  .wm-overview nav { grid-column: 1; grid-row: 4; padding: 10px; border: 0; }
+  .wm-overview footer { gap: 10px; padding: 8px 10px; }
+}

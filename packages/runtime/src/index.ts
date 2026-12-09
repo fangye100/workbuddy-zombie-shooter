@@ -21,6 +21,8 @@ export * from './triangle-ray';
 export * from './mesh-ray';
 export * from './environment-edit';
 export * from './scene-authoring';
+export * from './world-map-solver';
+export * from './world-map-edit';
 
 export * from './weapon-system';
 export * from './weapon-combat';

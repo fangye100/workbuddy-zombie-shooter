@@ -1,7 +1,9 @@
 /** Supported author mutations and snapshot-based scene persistence. No UI or renderer state. */
-import type { SceneDocument, SceneNode } from '@aether/scene';
-import { validateAuthorNodes } from '@aether/runtime';
-import { changedJsonPaths, cloneDocument, sceneFingerprint, validateQuat, validateSpawnValue } from '@aether/runtime';
+import { migrateToLatest, needsMigration, type SceneDocument, type SceneNode } from '@aether/scene';
+import {
+  changedJsonPaths, cloneDocument, sceneFingerprint, validateAuthorNodes, validateQuat, validateSpawnValue,
+  worldMapDependencies, worldMapNodeOwners,
+} from '@aether/runtime';
 import type { JsonDiffEntry, SpawnEditStore } from '@aether/runtime';
 import { ENVIRONMENT_EDIT_PATHS, ATMOSPHERE_EDIT_PATHS, validEnvironmentValues } from '@aether/runtime';
 import { readProjectFile, writeProjectFile } from '../asset-util';
@@ -16,10 +18,17 @@ export function authorSaveViolations(base: SceneDocument, saved: SceneDocument, 
     for (const path of ENVIRONMENT_EDIT_PATHS) allowed.add(`environment.${path}`);
     for (const path of ATMOSPHERE_EDIT_PATHS) allowed.add(`environment.${path}`);
   }
+  if (nodesAuthorized) {
+    // 对照命令应产生的依赖。若被改回基准数组，单看磁盘差异会漏掉缺失的新模型。
+    const expected = { ...base, nodes: saved.nodes, dependencies: worldMapDependencies(base, saved) };
+    return changedJsonPaths(expected, saved).filter(change => !allowed.has(change.path));
+  }
+  // 旧字段白名单允许独立编辑普通节点。派生节点只能随通过完整校验的地图命令一起保存。
+  const generated = worldMapNodeOwners(base.nodes);
   for (let index = 0; index < base.nodes.length; index++) {
     const node = base.nodes[index]!;
     const next = saved.nodes[index];
-    if (next?.id !== node.id) continue;
+    if (next?.id !== node.id || generated.has(node.id)) continue;
     for (const [field, length] of [['position', 3], ['rotation', 4], ['scale', 3]] as const) {
       const before = node.transform[field]; const after = next.transform?.[field];
       if (!Array.isArray(after) || after.length !== length || before.length !== length) continue;
@@ -35,8 +44,7 @@ export function authorSaveViolations(base: SceneDocument, saved: SceneDocument, 
       }
     }
   }
-  return changedJsonPaths(base, saved).filter((change) => !allowed.has(change.path)
-    && !(nodesAuthorized && (change.path === 'nodes' || change.path.startsWith('nodes['))));
+  return changedJsonPaths(base, saved).filter(change => !allowed.has(change.path));
 }
 
 export interface AuthorSceneSavePort {
@@ -52,6 +60,7 @@ export interface AuthorSaveResult {
 
 export class AuthorSceneSaver {
   private inFlight = false;
+  get saving(): boolean { return this.inFlight; }
   constructor(private readonly port: AuthorSceneSavePort = { read: readProjectFile, write: writeProjectFile }) {}
 
   async save(store: SpawnEditStore, path: string): Promise<AuthorSaveResult> {
@@ -73,10 +82,16 @@ export class AuthorSceneSaver {
       const disk = await this.port.read(path);
       if (!disk.ok) return result('failed', `保存失败：读不到磁盘基准版本（${disk.error ?? `HTTP ${disk.status}`}）`, diffs.length);
       const diskHash = sceneFingerprint(disk.json);
-      if (diskHash !== baseHash) return result('conflict',
+      // 工作副本可能已在加载时迁移。比较同版本语义，写入仍以原始磁盘指纹做并发保护。
+      let matches = diskHash === baseHash;
+      if (!matches && needsMigration(disk.json)) {
+        const migrated = migrateToLatest(disk.json);
+        matches = !migrated.diagnostics.some(d => d.severity === 'error') && sceneFingerprint(migrated.doc) === baseHash;
+      }
+      if (!matches) return result('conflict',
         `拒绝保存：磁盘上的场景已被外部修改（基准 ${baseHash} → 磁盘 ${diskHash}）。本地编辑已保留，请重新装载或人工合并。`, diffs.length);
       const content = `${JSON.stringify(snapshot.doc, null, 2)}\n`;
-      const written = await this.port.write(path, { content, baseHash });
+      const written = await this.port.write(path, { content, baseHash: diskHash });
       if (!written.ok) return result(written.conflict ? 'conflict' : 'failed', written.conflict
         ? `拒绝保存：服务端确认磁盘已被外部修改（当前 ${written.currentHash ?? '?'}）。本地编辑已保留，请重新装载或人工合并。`
         : `保存失败：${written.error ?? `HTTP ${written.status}`}。本地编辑已保留。`, diffs.length);

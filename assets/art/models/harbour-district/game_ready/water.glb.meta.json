@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_districtwater",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "water.glb",
+    "provenance": "assets/art/models/harbour-district/harbour-district.blend"
+  },
+  "sourceHash": "sha256:74850414999de0b934605454fb5ff00ce862a84f41bbbc89d512244917354159",
+  "updatedAt": "2026-12-08T09:05:11.738Z",
+  "mapUnit": {
+    "id": "water",
+    "name": "港池水面",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [],
+    "colliders": [
+      {
+        "center": [
+          0,
+          0.5,
+          0
+        ],
+        "halfExtents": [
+          10,
+          0.5,
+          10
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ],
+    "manualByDefault": true
+  }
+}

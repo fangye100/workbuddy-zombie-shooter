@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_harbourblock",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "block.glb",
+    "provenance": "assets/art/models/harbour-units/harbour-units.blend"
+  },
+  "sourceHash": "sha256:a45b1a024e5654062019b1a0224fac6bd5e3e7cab52b2a83d59b5662516ce508",
+  "updatedAt": "2026-12-08T09:05:11.788Z",
+  "mapUnit": {
+    "id": "block",
+    "name": "港城封闭街块",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [],
+    "colliders": [
+      {
+        "center": [
+          0,
+          2.85,
+          0
+        ],
+        "halfExtents": [
+          10,
+          2.85,
+          10
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

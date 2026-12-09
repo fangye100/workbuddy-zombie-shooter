@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_k9y3a9vu",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "quay.glb",
+    "provenance": "assets/art/models/pier07/pier-07.blend"
+  },
+  "sourceHash": "sha256:190d94f2b70b13d818b2b005ca0876ada22d1c196a7f9716ac85fec0d63999c3",
+  "updatedAt": "2026-12-08T02:46:50.233Z"
+}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { SpawnEditStore, cloneDocument, findSpawnComponent, listSpawnPoints, sceneFingerprint } from '@aether/runtime';
-import type { SceneDocument } from '@aether/scene';
+import { applyWorldMap, SpawnEditStore, cloneDocument, findSpawnComponent, listSpawnPoints, sceneFingerprint } from '@aether/runtime';
+import { createEmptySceneDocument, migrateToLatest, SCHEMA_VERSION, type SceneDocument } from '@aether/scene';
 import { AuthorSceneSaver, authorSaveViolations, type AuthorSceneSavePort } from '../src/services/author-scene-save';
 
 const MODULES = import.meta.glob('../../../assets/scenes/act1/floor-1.scene.json', { eager: true });
@@ -8,9 +8,9 @@ const COVER = 'nd_f1r0_cv0';
 function fixture(): SceneDocument {
   return cloneDocument((Object.values(MODULES)[0] as { default: SceneDocument }).default);
 }
-function setup() {
-  const store = new SpawnEditStore(fixture());
-  let disk = cloneDocument(store.document);
+function setup(source = fixture()) {
+  let disk = cloneDocument(source);
+  const store = new SpawnEditStore(migrateToLatest(cloneDocument(source)).doc);
   let writes = 0;
   const port: AuthorSceneSavePort = {
     read: async () => ({ ok: true, status: 200, json: cloneDocument(disk), error: null }),
@@ -25,6 +25,59 @@ function setup() {
 }
 
 describe('author scene save authority and snapshot contract', () => {
+  it('旧场景首次保存使用磁盘原始指纹，并将迁移后的版本写回', async () => {
+    const s = setup({ ...fixture(), schemaVersion: 25 });
+    expect(s.store.setTransform(COVER, { posX: -4 }).ok).toBe(true);
+    expect((await s.saver.save(s.store, 'legacy.scene.json')).status).toBe('saved');
+    expect(s.disk().schemaVersion).toBe(SCHEMA_VERSION);
+    expect(s.disk()).toEqual(s.store.document);
+  });
+
+  it('迁移比较和实际落盘之间发生外部写入时保留旧文件及本地历史', async () => {
+    const s = setup({ ...fixture(), schemaVersion: 25 });
+    s.store.setTransform(COVER, { posX: -4 });
+    const write = s.port.write;
+    s.port.write = async (...args) => { s.external(); return write(...args); };
+    expect((await s.saver.save(s.store, 'legacy.scene.json')).status).toBe('conflict');
+    expect(s.disk()).toMatchObject({ name: 'external', schemaVersion: 25 });
+    expect(s.store.undoDepth).toBe(1);
+    expect(s.store.dirty).toBe(true);
+    expect((await s.saver.save(s.store, 'legacy.scene.json')).status).toBe('conflict');
+    expect(s.writes()).toBe(1);
+  });
+
+  it('地图与模型依赖可保存重开，派生节点的直接变换无法借普通字段权限写盘', async () => {
+    const s = setup(createEmptySceneDocument('地图'));
+    const port = { x: 0, z: 0, side: 'N' as const, socket: 'road' };
+    const model = { path: 'assets/street.glb', guid: 'as_street' };
+    const result = applyWorldMap(s.store, null, '街区', {
+      kind: 'WorldMap', enabled: true, worldId: 'world', cellSize: 20, links: [], generated: [],
+      grid: {
+        width: 1, height: 1, seed: 42, ports: [port],
+        units: [{ id: 'street', name: '街道', width: 1, height: 1, cellSize: 20,
+          rotations: [0], weight: 1, ports: [port], colliders: [], model }],
+        placements: [{ id: 'entry', unitId: 'street', x: 0, z: 0, rotation: 0, locked: true }],
+      },
+    });
+    expect(result.ok).toBe(true);
+    s.store.document.dependencies = [];
+    expect((await s.saver.save(s.store, 'map.scene.json')).message).toContain('dependencies');
+    expect(s.writes()).toBe(0);
+    s.store.document.dependencies = [model.path];
+    expect((await s.saver.save(s.store, 'map.scene.json')).status).toBe('saved');
+    expect(s.disk().dependencies).toEqual([model.path]);
+    const reopened = migrateToLatest(s.disk());
+    expect(reopened.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+    const store = new SpawnEditStore(reopened.doc);
+    const mesh = store.document.nodes.find(n => n.components.some(c => c.kind === 'MeshRenderer'))!;
+    mesh.transform.position[0] += 1;
+    const rejected = await s.saver.save(store, 'map.scene.json');
+    expect(rejected.status).toBe('rejected');
+    expect(rejected.message).toContain('transform.position');
+    expect(s.writes()).toBe(1);
+    expect(store.dirty).toBe(true);
+  });
+
   it('saves atmosphere edits and sky enable/disable while rejecting out-of-range values', async () => {
     const s = setup();
     const environment = cloneDocument(s.store.document).environment;

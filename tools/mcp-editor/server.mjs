@@ -19,7 +19,7 @@ function request(route,body) {
       headers:data?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(data)}:{}},res=>{
         let text='';res.on('data',chunk=>text+=chunk);res.on('end',()=>{try{resolve(JSON.parse(text));}catch{reject(new Error(`Invalid editor response: HTTP ${res.statusCode}`));}});
       });
-    req.setTimeout(50000,()=>req.destroy(new Error('Editor transport timeout; inspect state before retrying writes.')));
+    req.setTimeout(body?.name === 'world_map_generate' ? 110000 : 50000,()=>req.destroy(new Error('Editor transport timeout; inspect state before retrying writes.')));
     req.on('error',reject);req.end(data);
   });
 }

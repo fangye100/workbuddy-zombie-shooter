@@ -7,6 +7,11 @@ export function setGameLanguage(next: GameLanguage): void {
   try { localStorage.setItem('zombie.game.language', next); } catch { /* Continue in memory. */ }
 }
 const phrases: Record<string, string> = {
+  '装备': 'Gear', '菜单': 'Menu', '补给站': 'Supplies', '切换武器（1–7）': 'Switch weapon (1–7)',
+  '近战 · 无需弹药': 'Melee · No ammo', '近战': 'Melee', '换装中…': 'Equipping…',
+  '伤害': 'DMG', '次/秒': '/s', '射程': 'Range', '武器已满级': 'Weapon max level', '升级武器': 'Upgrade weapon',
+  '存活敌人': 'Enemies alive', '首波准备': 'Preparing first wave', '达到存活上限，击杀后继续补员': 'At capacity, new enemies arrive after kills',
+  ' 秒后补波': ' s until reinforcements', '生存第 ': 'Survival wave ', '目标': 'Objectives', '撤离成功': 'Extraction complete',
   '声音：关':'Sound: OFF','声音：开':'Sound: ON','声音：部分缺失':'Sound: partial','声音：加载中':'Sound: loading','声音：点击开启':'Sound: enable',
   '开启声音':'Enable sound','关闭声音':'Mute sound','音量':'Volume',
   '火场公路': 'Burning highway', '尸潮仓储区': 'Warehouse swarm', '暗巷撤离站': 'Alley extraction',
@@ -46,9 +51,9 @@ const phrases: Record<string, string> = {
   '开': 'ON', '关': 'OFF', '第': 'Wave ', '波': '',
 };
 const ordered = Object.keys(phrases).sort((a,b) => b.length-a.length);
+const pattern = new RegExp(ordered.map(s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
 /** Translate authored presentation without changing simulation strings or persisted scene data. */
 export function gameText(value: string): string {
   if (language === 'zh') return value;
-  const pattern = new RegExp(ordered.map(s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
   return value.replace(pattern, match => phrases[match]!);
 }

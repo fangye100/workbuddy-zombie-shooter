@@ -150,20 +150,20 @@ describe('Destructible 场景组件与 v24 迁移', () => {
     expect(validateSceneDocument(noMesh).some(d => d.code === 'E_DESTRUCTIBLE_MESH')).toBe(true);
   });
 
-  it('v23→当前 只补可破坏组件与 NPC 致死引用支持，不改作者数据且幂等', () => {
+  it('v23→当前 兼容未配置可选组件的场景，作者数据不变且迁移幂等', () => {
     const current = createEmptySceneDocument('migrate');
     const input = { ...structuredClone(current), schemaVersion: 23 };
     const result = migrateToLatest(input);
-    expect(result.applied).toEqual(['destructible-fracture-components','npc-death-fracture-reference']);
+    expect(result.applied).toEqual(['destructible-fracture-components','npc-death-fracture-reference','optional-world-map','district-constraints']);
     expect(result.doc).toEqual(current);
     expect(migrateToLatest(result.doc).applied).toEqual([]);
   });
 
-  it('FR-WU01-05 v24→v25 仅引入 NPC 致死碎裂引用，未配置/显式禁用均合法', () => {
+  it('FR-WU01-05 v24→当前 保留未配置 NPC 致死碎裂引用的场景', () => {
     const current = createEmptySceneDocument('migrate');
     const input = { ...structuredClone(current), schemaVersion: 24 };
     const result = migrateToLatest(input);
-    expect(result.applied).toEqual(['npc-death-fracture-reference']);
+    expect(result.applied).toEqual(['npc-death-fracture-reference','optional-world-map','district-constraints']);
     expect(result.doc).toEqual(current);
   });
 });

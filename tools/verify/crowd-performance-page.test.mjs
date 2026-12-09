@@ -19,6 +19,9 @@ it('registers query resources with Play and releases each handle once on Stop', 
     crowdPerformanceBootstrap();
     const perf = window.__crowdPerf; perf.active = perf.inMainDraw = true;
     const device = new Device(); device.createCommandEncoder();
+    assert.equal(releases.length, 0);
+    perf.current = {frameId:1};
+    device.createCommandEncoder();
     assert.equal(releases.length, 1); assert.equal(perf.pools.length, 1);
     releases[0](); releases[0]();
     assert.equal(destroyed, 3); assert.equal(perf.pools.length, 0);

@@ -70,6 +70,12 @@ import { RuntimeAnimationDebugSource } from './services/animation-debug/runtime-
 import { AnimationDebugPanel } from './services/animation-debug/panel';
 import { BindingPanel } from './services/binding/binding-panel';
 import { DecalWorkbench } from './services/decal-workbench';
+import { WorldMapWorkspace } from './services/world-map-workspace';
+import {
+  applyDistrict, assetDropPosition, changedDistricts, districtCamera, districtReach,
+  districtSurfaces, districtZoomLimit, projectWithRecovery,
+} from './services/world-map-authoring';
+import { verifyWorldMapUnits } from './services/world-map-library';
 import { ParticleWorkspace } from './services/particle-workspace';
 import { BindingPersistence } from './services/binding/binding-persistence';
 import { CharacterBindingBar, characterBindingChoices } from './services/binding/character-binding-bar';
@@ -363,9 +369,9 @@ async function boot(): Promise<void> {
   let playAuthorParams: LabParams | null = null;
   let stopFractureAuthor=()=>{};
   function startPlay(): boolean {
-    if (authorProjectionBusy) { editorMenu.message('场景正在更新，请稍后再播放'); return false; }
+    if (authorProjectionBusy || worldMapWorkspace.busy) { editorMenu.message('场景正在更新，请稍后再播放'); return false; }
     if (particleWorkspace.saving) { editorMenu.message('粒子资产正在保存，请稍后再播放'); return false; }
-    if (sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft) { editorMenu.message('请先应用或放弃表单修改'); return false; }
+    if (hasSceneDraft()) { editorMenu.message('请先应用或放弃表单修改'); return false; }
     if (renderer.pendingAssetCount > 0 || renderer.getSceneSource() === null) {
       editorMenu.message('场景或资产尚未加载完成，请稍后再播放'); return false;
     }
@@ -411,6 +417,7 @@ async function boot(): Promise<void> {
 
   /** 同种子重跑（**所有入口共用**）：runId 换代，去重集合同样要清空 */
   function resetPlay(): void {
+    flushExpedition();
     runTransfer.restart();
     playCtl.reset();
     const progress = playCtl.session.runtime?.progress;
@@ -684,7 +691,7 @@ async function boot(): Promise<void> {
       },
       state: () => ({ dirty: spawnStore?.dirty ?? false, undoDepth: spawnStore?.undoDepth ?? 0 }),
       undo: () => undoSpawnEdit(),
-      redo: () => reportAuthorTransform(authorTransform.history(true)),
+      redo: () => runAuthorHistory(true),
     },
     /**
      * Play 控制器（P5 C5 战斗探针用）：state / outcome / session（setFire /
@@ -741,6 +748,9 @@ async function boot(): Promise<void> {
   // 局部特写，会误以为"关卡没加载出来"。
   /** 飞行中到达的场景机位先暂存，退出自由相机时补应用（不丢） */
   let pendingSceneCamera: EditorCameraData | null = null;
+  let surfaces: ReturnType<typeof districtSurfaces> = [];
+  const viewportAspect = () => Math.max(1, canvas!.clientWidth) / Math.max(1, canvas!.clientHeight);
+  const zoomLimit = () => districtZoomLimit(surfaces, camera.target, camera.distance, viewportAspect());
   const applySceneCamera = (ec: EditorCameraData): void => {
     // 自由相机是当前机位的**归属者**（编辑态内部也有两套写者）：飞行途中异步
     // 落地的场景机位如果照写，用户刚飞到的地方会被整机瞬移走（独立审核 P1-2
@@ -773,6 +783,7 @@ async function boot(): Promise<void> {
     p.fillGroundIntensity = env.hemisphere.groundIntensity;
     p.fogColor = env.fog.color;
     p.fogDensity = env.fog.density;
+    p.fogEdgeStrength = env.fog.edgeStrength ?? 0;
     p.rimColor = env.rim.color;
     p.rimIntensity = env.rim.intensity;
     p.rimPower = env.rim.power;
@@ -875,9 +886,7 @@ async function boot(): Promise<void> {
   // 鼠标与触屏统一走 Pointer Events：单指=环绕，双指=捏合缩放+质心平移，
   // 右键/中键/Shift+左键=平移，滚轮=缩放，轻点（位移<阈值）=拾取。
   const CLICK_THRESHOLD = 6; // 像素：低于此位移视为「点击」而非「拖拽」
-  const PAN_LIMIT_XZ = 120; // 平移边界：target 的 X/Z 活动范围（米）。关卡跨度 ~76m（一层一关），20 会把用户困在第一个房间
   const ZOOM_MIN = 1.2;
-  const ZOOM_MAX = 120; // 全览一层的距离（关卡 editorCamera.distance=62，40 会一滚轮就被拽回来）
   const FOVY = (45 * Math.PI) / 180; // 与 renderer.render 的 perspective 保持一致
 
   // =====================================================================
@@ -948,12 +957,12 @@ async function boot(): Promise<void> {
   // 平移手感是「内容跟着手指走」。相机基与 orbitEye/lookAt 同约定：
   // right = (cos yaw, 0, -sin yaw)，up = (-sin yaw·sin el, cos el, -cos yaw·sin el)
   function panBy(dx: number, dy: number): void {
-    camera.target=panViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},dx,dy,canvas!.clientHeight).target;
+    camera.target=panViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},dx,dy,canvas!.clientHeight,surfaces.length > 0).target;
     hudDirty = true;
   }
 
   function zoomBy(factor: number): void {
-    camera.distance = zoomViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},factor).distance;
+    camera.distance = zoomViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},factor,zoomLimit()).distance;
   }
 
   // 把屏幕坐标转 NDC 并交给渲染器做射线拾取
@@ -967,8 +976,7 @@ async function boot(): Promise<void> {
     // 运行时实体优先：它们不在静态场景的拾取表里，GPU 拾取根本拿不到。
     // 命中则选中实体（并清掉静态选中），未命中才走原来的静态物体拾取。
     //
-    // 🔴 射线只有一条来源：`renderer.pointerRay()`（对 core.invViewProj 做反投影，
-    // 与画出这一帧的 viewProj 严格互逆，和静态拾取同一条）。
+    // 🔴 射线只有一条来源：`renderer.pointerRay()`，与静态拾取共用本帧 viewProj 求方向。
     // 这里曾经另有一份手算 lookAt 基向量的 screenRay()，与画面矩阵"看起来一样"，
     // 结果运行时实体的命中点整体偏开 —— 点在僵尸身上却选不中，且俯视角下才明显。
     // 两条射线实现 = 两份相机约定 = 迟早漂移，宁可删掉也不要"两份都对"。
@@ -1317,7 +1325,7 @@ async function boot(): Promise<void> {
       const b = overrideBounds ?? renderer.getObjectBounds(index!);
       if (b === null) return;
       toT = b.center;
-      toD = clamp((b.radius / Math.tan(FOVY / 2)) * 1.5, ZOOM_MIN, ZOOM_MAX);
+      toD = clamp((b.radius / Math.tan(FOVY / 2)) * 1.5, ZOOM_MIN, zoomLimit());
     }
     focusAnim = {
       t: 0,
@@ -1345,7 +1353,8 @@ async function boot(): Promise<void> {
   let authorLightBaseline = lightSnapshot(panel.params);
   const authorHost = document.createElement('div');
   document.querySelector('.insp-pane[data-pane="scene"]')!.prepend(authorHost);
-  const motionHost = document.createElement('div'); motionHost.id = 'runtime-motion-panel'; document.body.append(motionHost);
+  const editorTools = document.getElementById('editor-tools')!;
+  const motionHost = document.createElement('div'); motionHost.id = 'runtime-motion-panel'; editorTools.append(motionHost);
   const runtimeMotionPanel = new RuntimeMotionPanel(motionHost, sceneMotions, () => actorLib.diagnostics);
   const ikHost = document.createElement('div'); ikHost.id = 'runtime-body-ik-panel'; motionHost.after(ikHost);
   const bodyIkPanel = new BodyIkPanel(ikHost, bodyIk);
@@ -1354,13 +1363,13 @@ async function boot(): Promise<void> {
     preview:(guid,profiles)=>weaponModels.setHoldProfiles(guid,profiles),invalidate:path=>sharedMotionLibrary.invalidateMeta(path)});
   const holdSlotViewport=new ActorHoldSlotViewport(canvas,renderer,holdSlotSession,hitTestGizmo);
   renderer.helperGizmoSource=()=>{holdSlotViewport.sync();return renderer.helperGizmo;};
-  const holdSlotHost=document.createElement('div');document.getElementById('center')!.append(holdSlotHost);
+  const holdSlotHost = document.createElement('div'); editorTools.append(holdSlotHost);
   const holdSlotPanel=new ActorHoldSlotPanel(holdSlotHost,holdSlotSession,{
     calibrate:()=>{if(!playCtl.isPlaying&&!startPlay())return;if(!playCtl.isPaused)playCtl.pause();observationNavigation?.toggle(true);setGizmoModeUI('translate');},
     mode:setGizmoModeUI,equip:id=>{if(playCtl.session.runtime?.weapons.equippedId===id)return;holdSlotViewport.release(true);playCtl.resume();playCtl.session.runtime?.equipWeapon(id);}});
   (window as unknown as {__editor:Record<string,unknown>}).__editor.holdSlot={summary:()=>({...holdSlotSession.summary(),gizmo:renderer.getGizmoInfo()})};
   window.addEventListener('blur',()=>holdSlotViewport.release(true));
-  const animationDebugHost = document.createElement('div'); document.getElementById('center')!.append(animationDebugHost);
+  const animationDebugHost = document.createElement('div'); editorTools.append(animationDebugHost);
   const animationDebugPanel = new AnimationDebugPanel(animationDebugHost, new AnimationDebugCollector(new RuntimeAnimationDebugSource({
     runtime: () => playCtl.session.runtime,
     document: () => renderer.getDocument(),
@@ -1384,19 +1393,19 @@ async function boot(): Promise<void> {
   const fracturePanel=new FracturePanel(fractureHost,fracturePreview,{document:()=>spawnStore?.document??null,
     scenePath:()=>renderer.getSceneSource()?.url??'',selected:()=>{if(spawnSelActive)return selectedSpawnNode;const index=renderer.getSelected();return index===null?null:renderer.getObjectNodeId(index);},
     locked:()=>playCtl.isPlaying||authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,
-    redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits,focus:bounds=>focusOn(null,bounds)});
+    redo:()=>runAuthorHistory(true),save:saveSpawnEdits,focus:bounds=>focusOn(null,bounds)});
   stopFractureAuthor=()=>fracturePanel.stop();
   (window as unknown as {__editor:Record<string,unknown>}).__editor.fractureAuthor={snapshot:()=>fracturePanel.snapshot(),resources:()=>fracturePreview.resources,lastReleased:()=>fracturePreview.lastReleased};
   const vfxHost=document.createElement('div');atmosphereHost.before(vfxHost);
-  const vfxPanel=new VfxPanel(vfxHost,renderer.core,{receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot()});
+  const vfxPanel=new VfxPanel(vfxHost,renderer.core,{receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot()});
   const vfxGraphPanel=new VfxGraphPanel(vfxHost,renderer.core,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy});
   const particleWorkspace = new ParticleWorkspace(gpu, {playing: () => playCtl.isPlaying, message: text => editorMenu.message(text)});
   (window as unknown as {__editor:Record<string,unknown>}).__editor.vfx={snapshot:()=>({editor:vfxPanel.snapshot(),graph:vfxGraphPanel.snapshot(),play:playCtl.vfx.snapshot()})};
   const vfxBindingHost=document.createElement('div');vfxHost.before(vfxBindingHost);
-  const vfxBindingPanel=new VfxBindingPanel(vfxBindingHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits});
+  const vfxBindingPanel=new VfxBindingPanel(vfxBindingHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
   const vfxEmitterHost=document.createElement('div');vfxBindingHost.before(vfxEmitterHost);
-  const vfxEmitterPanel=new VfxEmitterPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits});
-  const vfxDecalPanel=new VfxDecalPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>reportAuthorTransform(authorTransform.history(true)),save:saveSpawnEdits});
+  const vfxEmitterPanel=new VfxEmitterPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
+  const vfxDecalPanel=new VfxDecalPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
   const atmospherePanel = new AtmospherePanel(atmosphereHost, {
     environment: () => spawnStore?.document.environment ?? null,
     diagnostic: () => renderer.skyTextureDiagnostic,
@@ -1432,12 +1441,22 @@ async function boot(): Promise<void> {
     if (!id) { editorMenu.message('该物体没有场景节点，无法持久化删除'); return; }
     editAuthorNodes('删除节点及子节点', nodes => removeNodeTree(nodes, id), true);
   }
-  async function rebuildAuthorScene(reportFailure = false): Promise<void> {
+  async function rebuildAuthorScene(reportFailure = false, districts?: Set<string>): Promise<void> {
+    const requireComplete = !!districts?.size;
     stopFractureAuthor();
     const store = spawnStore, source = renderer.getSceneSource();
-    if (!store || !source || authorProjectionBusy) return;
+    if (!store || !source || authorProjectionBusy) {
+      if (reportFailure) throw new Error('场景正在更新或尚未加载');
+      return;
+    }
     authorProjectionBusy = true;
+    worldMapWorkspace.refresh();
     try {
+      if (requireComplete) {
+        const units = store.document.nodes.filter(node => districts?.has(node.id)).flatMap(node => node.components.flatMap(component =>
+          component.kind === 'WorldMap' ? component.grid.units : []));
+        await verifyWorldMapUnits(units);
+      }
       const r = await renderer.loadScene(source.url, async () => ({ ok: true, status: 200, json: store.document }));
       if (!r.ok) throw new Error(r.reason);
       await renderer.loadSceneAssets(async rel => {
@@ -1445,14 +1464,21 @@ async function boot(): Promise<void> {
         if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.arrayBuffer();
       }, decodeTexture, async rel => { const h = await resolveModelHeightM(rel); return h.fromMeta ? h.meters : null; }, async rel => {
         const meta = await assetServer.loadMeta(rel); return meta.missing || meta.errors.length ? 'auto' : meta.meta.importer.upAxisFlip ? 'z' : 'y';
-      }).then(result => { if (result.failed.length) throw new Error(result.failed.map(f => `${f.name}: ${f.reason}`).join('; ')); });
+      }, requireComplete).then(result => { if (result.failed.length) throw new Error(result.failed.map(f => `${f.name}: ${f.reason}`).join('; ')); });
       applySceneLightParams(panel.params, r);
       applySceneEnvironment(store.document.environment);
       for (const warning of r.warnings ?? []) console.warn(`[scene] ${warning}`);
     } catch (e) { editorMenu.message(`场景视图更新失败，文档修改已保留：${String(e)}`); if (reportFailure) throw e; }
     finally {
       renderer.setDocument(store.document); authorMaterialBaseline = materialSnapshot(renderer); authorLightBaseline = lightSnapshot(panel.params);
-      authorProjectionBusy = false; panel.setSelection(null); panel.refreshHierarchy(); panel.syncAll(); refreshSpawnPanel(); editorMenu.refresh(); hudDirty = true;
+      authorProjectionBusy = false;
+      panel.setSelection(null);
+      panel.refreshHierarchy();
+      panel.syncAll();
+      // 严格投影的调用方在成功或恢复后刷新，避免提前释放重做分支中的资产。
+      if (!requireComplete) refreshSpawnPanel();
+      editorMenu.refresh();
+      hudDirty = true;
     }
   }
   const authorSaver = new AuthorSceneSaver();
@@ -1464,9 +1490,71 @@ async function boot(): Promise<void> {
     panel.syncSelectionFromRenderer(true);
     return error;
   });
+  function otherSceneDraft(): boolean {
+    return sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft;
+  }
+  function hasSceneDraft(): boolean { return otherSceneDraft() || worldMapWorkspace.hasDraft; }
+
+  const rebuildMap = (strict: boolean, districts: Set<string>): Promise<void> => rebuildAuthorScene(true, strict ? districts : undefined);
+  async function projectAuthorHistory(redo: boolean) { return projectHistoryStep(redo); }
+
+  // 普通字段的历史保持同步。节点历史需等待三维投影完成后才能继续下一步。
+  function projectHistoryStep(redo: boolean) {
+    const result = authorTransform.history(redo);
+    const finish = () => {
+      reportAuthorTransform(result, redo ? '已重做' : '已撤销');
+      return result;
+    };
+    if (result.edit?.kind === 'nodes') {
+      const edit = result.edit;
+      const districts = changedDistricts(edit.from, edit.to);
+      const projection = districts.size
+        ? projectWithRecovery(strict => rebuildMap(strict, districts), () => { authorTransform.history(!redo); })
+        : rebuildAuthorScene(true);
+      return projection.then(finish);
+    }
+    if (result.edit?.kind === 'environment' && spawnStore) {
+      applySceneEnvironment(spawnStore.document.environment);
+      panel.syncAll();
+    }
+    return finish();
+  }
+
+  const worldMapWorkspace = new WorldMapWorkspace({
+    store: () => spawnStore,
+    locked: () => playCtl.isPlaying || authorProjectionBusy || authorSaver.saving || otherSceneDraft()
+      || renderer.pendingAssetCount > 0 || !renderer.getSceneSource(),
+    apply: async (store, district) => {
+      try {
+        const id = await applyDistrict(store, district, rebuildMap);
+        refreshSpawnPanel();
+        return id;
+      } catch (error) {
+        editorMenu.message(String(error));
+        throw error;
+      }
+    },
+    history: async redo => {
+      const result = await projectAuthorHistory(redo);
+      if (!result.ok) throw new Error(result.error ?? '历史操作失败');
+    },
+    save: async () => {
+      await saveSpawnEdits();
+      return spawnMsg?.text ?? '';
+    },
+    focus: (nodeId, map) => {
+      if (!spawnStore) return;
+      const world = graphOfDoc(spawnStore.document).getNode(nodeId)?.world;
+      if (!world) return;
+      if (freeCamOn) setFreeCam(false);
+      focusAnim = null;
+      applySceneCamera(districtCamera(world, map, viewportAspect()));
+    },
+    changed: () => editorMenu.refresh(),
+  });
   editorMenu = new EditorMenu({
     document: () => spawnStore?.document ?? null,
-    dirty: () => (spawnStore?.dirty ?? false) || sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || vfxPanel.hasDraft || vfxGraphPanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasDraft,
+    dirty: () => (spawnStore?.dirty ?? false) || hasSceneDraft() || vfxPanel.hasDraft || vfxGraphPanel.hasDraft || fracturePanel.hasDraft,
     assetDraft: () => particleWorkspace.hasDraft,
     playing: () => playCtl.isPlaying,
     current: () => {
@@ -1475,11 +1563,12 @@ async function boot(): Promise<void> {
     },
     save: saveSpawnEdits,
     undo: () => undoSpawnEdit(),
-    redo: () => reportAuthorTransform(authorTransform.history(true)),
+    redo: () => runAuthorHistory(true),
     inspect: switchInspectorTab,
     resolution: native => { nativeResolution = native; resize(); editorMenu.message(native ? '已切换原生分辨率' : '已切换平衡分辨率'); },
     decals: () => decalWorkbench.open(renderer.getSelected() === null ? null : renderer.getObjectNodeId(renderer.getSelected()!)),
     particles: () => particleWorkspace.open(),
+    worldMap: () => worldMapWorkspace.open(),
   });
   panel.onChange = () => {
     hudDirty = true;
@@ -1501,14 +1590,12 @@ async function boot(): Promise<void> {
   };
   panel.onTransformEdit = (index, input) => reportAuthorTransform(authorTransform.inspector(index, input));
   panel.onAuthorUndo = () => undoSpawnEdit();
-  panel.onAuthorRedo = () => reportAuthorTransform(authorTransform.history(true));
+  panel.onAuthorRedo = () => runAuthorHistory(true);
   panel.onAuthorSave = () => void saveSpawnEdits();
 
-  function reportAuthorTransform(result: import('@aether/runtime').EditResult): void {
-    if (result.edit?.kind === 'nodes') void rebuildAuthorScene();
-    if (result.edit?.kind === 'environment' && spawnStore) { applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); }
+  function reportAuthorTransform(result: import('@aether/runtime').EditResult, action = '已写入场景文档'): void {
     editorMenu.refresh();
-    if (result.ok) spawnMsg = { text: `已写入场景文档：${formatAuthorEdit(result.edit!)}`, kind: 'ok' };
+    if (result.ok) spawnMsg = { text: `${action}：${formatAuthorEdit(result.edit!)}`, kind: 'ok' };
     else if (result.error !== '值没有变化') spawnMsg = { text: result.error ?? '变换被拒绝', kind: 'warn' };
     if (result.ok && spawnAb !== null && spawnStore !== null) {
       const after = captureInitialScatter(spawnStore.document, { seed: playCtl.session.seed });
@@ -1605,6 +1692,7 @@ async function boot(): Promise<void> {
     sceneAuthorPanel.resetDraft();
     atmospherePanel.resetDraft();
     decalWorkbench.resetDraft();
+    worldMapWorkspace.reset();
     authorAssets.clear();
     if (doc === null) {
       spawnStore = null;
@@ -1652,27 +1740,15 @@ async function boot(): Promise<void> {
     hudDirty = true;
   }
 
-  function undoSpawnEdit(): void {
-    const store = spawnStore;
-    if (store === null) return;
-    const undone = authorTransform.history().edit;
-    if (undone === null) return;
-    if (undone.kind === 'nodes') void rebuildAuthorScene();
-    if (undone.kind === 'environment') { applySceneEnvironment(store.document.environment); panel.syncAll(); }
-    panel.syncSelectionFromRenderer(true);
-    // 撤销后 A/B 的"改前"保持不变，只有 B 端点重抓 —— 撤销也要能证明它真的撤了
-    if (spawnAb !== null) {
-      const after = captureInitialScatter(store.document, { seed: playCtl.session.seed });
-      spawnAb = { before: spawnAb.before, after, cmp: compareScatter(spawnAb.before, after) };
-    }
-    spawnMsg = { text: `已撤销：${formatAuthorEdit(undone)}`, kind: 'ok' };
-    refreshSpawnPanel();
-    hudDirty = true;
+  function undoSpawnEdit(): void { runAuthorHistory(false); }
+
+  function runAuthorHistory(redo: boolean): void {
+    void projectAuthorHistory(redo).catch(error => editorMenu.message(String(error)));
   }
 
   /** UI assembly only: field authority, snapshots and concurrent saves belong to authorSaver. */
   async function saveSpawnEdits(): Promise<void> {
-    if (sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft || authorProjectionBusy) { editorMenu.message('请先应用或放弃表单修改，并等待场景更新完成'); return; }
+    if (hasSceneDraft() || authorProjectionBusy) { editorMenu.message('请先应用或放弃表单修改，并等待场景更新完成'); return; }
     if (playCtl.isPlaying) {
       spawnMsg = { text: 'Play 期间禁止作者场景保存，请先停止 Play', kind: 'warn' };
       refreshSpawnPanel();
@@ -1738,6 +1814,7 @@ async function boot(): Promise<void> {
    * 顺序：先取出来源 id（stop 会摘掉会话、清空实体选中），再 stop，最后定位。
    */
   function stopPlay(clearRun = true): void {
+    flushExpedition();
     clearPlayKeys();
     const src = bridge.selectedEntity?.sourceNodeId ?? null;
     playCtl.stop();
@@ -1754,10 +1831,13 @@ async function boot(): Promise<void> {
   }
 
   function refreshSpawnPanel(): void {
+    // 装载、应用、变换及撤销后重算。每帧只遍历城区，避免在渲染循环里重建场景图。
+    surfaces = districtSurfaces(spawnStore?.document ?? null);
     authorAssets.prune();
     sceneAuthorPanel.render(renderer.getSelected() === null ? null : renderer.getObjectNodeId(renderer.getSelected()!));
     atmospherePanel.render();
     decalWorkbench.refresh();
+    worldMapWorkspace.refresh();
     // 借用这个统一刷新点：选中变化 / 播放状态变化 / 场景装载都会走到这里，
     // 脚本面板跟着刷，不必在每个选中回调里各挂一次（容易漏）。
     refreshScriptPanel();
@@ -1867,10 +1947,16 @@ async function boot(): Promise<void> {
       },
       edit: (field: 'radius' | 'count', value: number) => editSpawnField(field, value),
       undo: () => undoSpawnEdit(),
-      redo: () => reportAuthorTransform(authorTransform.history(true)),
+      redo: () => runAuthorHistory(true),
       /** 全部撤回（不提交）。此前只有 API 没有任何入口 —— 探针/用户都到不了 */
-      revertAll: () => {
-        while (authorTransform.history().ok) { /* project each author inverse */ }
+      revertAll: async () => {
+        const store = spawnStore;
+        if (!store || hasSceneDraft() || worldMapWorkspace.busy || authorSaver.saving) return;
+        while (spawnStore === store && store.undoDepth > 0) {
+          const step = projectHistoryStep(false);
+          const result = step instanceof Promise ? await step : step;
+          if (!result.ok) break;
+        }
         panel.syncSelectionFromRenderer(true);
         refreshSpawnPanel();
         hudDirty = true;
@@ -2029,6 +2115,9 @@ async function boot(): Promise<void> {
     const t = e.target;
     if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return;
     const k = e.key.toLowerCase();
+    if (e.code === 'Space' && t instanceof HTMLElement && t.closest('.game-hud button, .game-hud summary')) return;
+    if (playCtl.isPlaying && gameHud.blocksCombatInput && !e.ctrlKey && !e.metaKey && !e.altKey
+        && (PLAY_WASD[k] || PLAY_KEYS.has(k) || ['j', 'e', 'r'].includes(k))) return;
     if (playCtl.isPlaying && !e.ctrlKey && !e.metaKey && PLAY_WASD[k]) {
       e.preventDefault(); playKeys.add(PLAY_WASD[k]!); return;
     }
@@ -2039,7 +2128,7 @@ async function boot(): Promise<void> {
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) {
       e.preventDefault();
       if(holdSlotSession.editable&&holdSlotSession.shown){holdSlotSession.history(k==='y'||e.shiftKey);return;}
-      reportAuthorTransform(authorTransform.history(k === 'y' || e.shiftKey));
+      runAuthorHistory(k === 'y' || e.shiftKey);
       return;
     }
     if ((e.ctrlKey || e.metaKey) && k === 's') {
@@ -3420,9 +3509,14 @@ async function boot(): Promise<void> {
    * 拖拽时的 max 只在拖动瞬间求值，救不了「先拖大再缩窗」——启动与每次窗口
    * resize 都重新钳制并回写持久化值。
    */
+  const mainRow = document.getElementById('mainrow')!;
+  // 展开调试工具也会缩短主行。临时上限随主行恢复，保留用户拖拽设置的 --dock-h。
+  new ResizeObserver(([entry]) => {
+    mainRow.style.setProperty('--dock-limit', `${maxAssetDockHeight(entry!.contentRect.height)}px`);
+  }).observe(mainRow);
   function clampDockHeight(): void {
     const cur = readCssVarPx('--dock-h', 260);
-    const max = maxAssetDockHeight(document.getElementById('mainrow')!.clientHeight);
+    const max = maxAssetDockHeight(mainRow.clientHeight);
     if (cur <= max) return;
     document.documentElement.style.setProperty('--dock-h', `${max}px`);
     try {
@@ -3875,7 +3969,7 @@ async function boot(): Promise<void> {
     // --dock-h（可能是上一轮窗口更大时的残留超大值），先钳后恢复等于没钳
     clampDockHeight();
 
-    // 画布接收资产拖放：落点 = 视线与地面 y=0 的交点（落不出地面就退回原点）
+    // 地图区优先落在实际城区底面。普通场景沿用 y=0 的落点与边界。
     canvas.addEventListener('dragover', (e) => {
       if (e.dataTransfer !== null && e.dataTransfer.types.includes(ASSET_MIME)) {
         e.preventDefault();
@@ -3891,15 +3985,11 @@ async function boot(): Promise<void> {
         hudDirty = true;
         return;
       }
-      let pos: [number, number, number] = [0, 0, 0];
-      const ray = renderer.pointerRay(e.clientX, e.clientY);
-      if (ray !== null && ray.d[1] < -1e-4) {
-        const t = -ray.o[1] / ray.d[1];
-        pos = [
-          clamp(ray.o[0] + ray.d[0] * t, -PAN_LIMIT_XZ, PAN_LIMIT_XZ),
-          0,
-          clamp(ray.o[2] + ray.d[2] * t, -PAN_LIMIT_XZ, PAN_LIMIT_XZ),
-        ];
+      const pos = assetDropPosition(surfaces, renderer.pointerRay(e.clientX, e.clientY));
+      if (!pos) {
+        panel.setModelInfo(t('请将模型拖到可见的城区或地面上'));
+        hudDirty = true;
+        return;
       }
       void spawnAssetAt(rel, pos);
     });
@@ -3952,11 +4042,16 @@ async function boot(): Promise<void> {
   // ---- HUD ----
   let lastWorkspaceUiTime = -1;
   const runSettlement = new RunSettlement(runProfile, () => runTransfer.runId);
+  function flushExpedition(): void {
+    const runtime = playCtl.session.runtime;
+    if (!runtime?.expedition?.mode) return;
+    gameHud.flushExpedition(runtime, runSettlement.update(runtime));
+  }
   gameControls = new GameControls(canvas,(x,y)=>renderer.pointerRay(x,y),()=>camera.yaw);
   observationNavigation=new PlayObservationNavigation(canvas,document.querySelector<HTMLButtonElement>('#btn-observation-camera')!,document.querySelector<HTMLElement>('#observation-camera-hint')!,{
     get:()=>({target:[...camera.target] as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation}),
     set:(s:ViewCameraState)=>{camera.target=[...s.target];camera.distance=s.distance;camera.yaw=s.yaw;panel.params.cameraElevation=s.elevationDeg;},
-  },{playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,setObservation:on=>playCtl.setObservation(on),releaseGameInput:()=>clearPlayKeys(),equip:index=>{const r=playCtl.session.runtime,w=r?.weapons.definitions[index];if(w)r!.equipWeapon(w.id);},claimPointer:event=>holdSlotViewport.claim(event),changed:()=>{hudDirty=true;viewNavigationControl?.sync();}});
+  },{mapView:()=>surfaces.length > 0,zoomLimit,playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,setObservation:on=>playCtl.setObservation(on),releaseGameInput:()=>clearPlayKeys(),equip:index=>{const r=playCtl.session.runtime,w=r?.weapons.definitions[index];if(w)r!.equipWeapon(w.id);},claimPointer:event=>holdSlotViewport.claim(event),changed:()=>{hudDirty=true;viewNavigationControl?.sync();}});
   viewNavigationControl=new ViewNavigationControl(document.querySelector<HTMLButtonElement>('#btn-freecam')!,{
     playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,freeCam:()=>freeCamOn,setFreeCam,
     setObservation:on=>observationNavigation!.toggle(on),
@@ -3964,7 +4059,9 @@ async function boot(): Promise<void> {
   const gameHud = new GameHud({
     weaponModels:()=>weaponModels.view(),
     audioControl: gameAudio.control,
-    pause: () => playCtl.togglePause(),
+    settlement: runSettlement.root,
+    usingTouch: () => gameControls!.touch,
+    pause: () => playCtl.pause(),
     toggleTouch: () => { gameControls!.clear();gameControls!.touch=!gameControls!.touch;return gameControls!.touch; },
     interact: () => { playCtl.session.interact(); },
     resume: () => playCtl.resume(),
@@ -4028,10 +4125,14 @@ async function boot(): Promise<void> {
     const selName = renderer.selectedName();
     const subName = renderer.selectedSubName();
     if (selName !== null) {
+      const selected = renderer.getSelected();
+      const hint = selected !== null && renderer.state.objects[selected]?.prototypeIndex !== undefined
+        ? '双击/F 聚焦 · 在场景 → 地图编辑器中修改单元'
+        : '拖 gizmo 手柄变换 · 双击/F 聚焦 · Delete 删除 · 顶部工具栏或 W/E/R 切换';
       rows.push(
         `<b>选中</b> <span style="color:#FFC531;font-weight:700">${selName}` +
           `${subName !== null ? ` › ${subName}` : ''}</span>` +
-          `　<span class="hint">拖 gizmo 手柄变换 · 双击/F 聚焦 · Delete 删除 · 顶部工具栏或 W/E/R 切换</span>`,
+          `　<span class="hint">${hint}</span>`,
       );
     } else {
       rows.push('<b>选中</b> 无（轻点选中 · Alt+点击穿透嵌套 · 双击/F 聚焦 · 拖拽/单指环绕 · 右键/双指平移 · 滚轮/捏合缩放）');
@@ -4109,6 +4210,7 @@ async function boot(): Promise<void> {
     import.meta.hot.dispose(() => {
       disposed = true;
       decalWorkbench.destroy();
+      worldMapWorkspace.destroy();
       particleWorkspace.destroy();
       actorPreloader.stop();
       animationDebugPanel.dispose();
@@ -4129,23 +4231,22 @@ async function boot(): Promise<void> {
   const editorAgent: EditorAgent = new EditorAgent({
     store: () => spawnStore,
     path: () => renderer.getSceneSource()?.url ?? null,
-    busy: () => authorProjectionBusy,
-    draft: () => sceneAuthorPanel.hasDraft || atmospherePanel.hasDraft || decalWorkbench.hasDraft || fracturePanel.hasSceneDraft,
+    busy: () => authorProjectionBusy || worldMapWorkspace.busy || authorSaver.saving,
+    draft: hasSceneDraft,
     playing: () => playCtl.isPlaying,
     pendingAssets: () => renderer.pendingAssetCount,
     open: async path => {
       authorProjectionBusy = true;
+      worldMapWorkspace.refresh();
       try { const result = await loadAuthorScene(path); const url = new URL(location.href); url.searchParams.set('scene', path); url.searchParams.delete('play'); history.replaceState(null, '', url); return result; }
       finally { authorProjectionBusy = false; refreshSpawnPanel(); }
     },
-    rebuild: () => rebuildAuthorScene(true),
-    environmentChanged: () => { if(spawnStore) applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); refreshSpawnPanel(); editorMenu.message('Agent 已修改场景环境，请保存'); },
-    history: async redo => {
-      const result = authorTransform.history(redo);
-      if(result.edit?.kind === 'nodes') await rebuildAuthorScene(true);
-      else if(result.edit?.kind === 'environment' && spawnStore) { applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); }
-      panel.syncSelectionFromRenderer(true); refreshSpawnPanel(); editorMenu.refresh(); return result;
+    rebuild: async (strict, districts) => {
+      await rebuildMap(strict, districts);
+      if (strict) refreshSpawnPanel();
     },
+    environmentChanged: () => { if(spawnStore) applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); refreshSpawnPanel(); editorMenu.message('Agent 已修改场景环境，请保存'); },
+    history: projectAuthorHistory,
     save: async () => {
       const store = spawnStore, source = renderer.getSceneSource();
       if(!store || !source) throw new Error('No author scene');
@@ -4281,7 +4382,7 @@ async function boot(): Promise<void> {
     if (playCtl.isPlaying) {
       const ix = (playKeys.has('arrowright') ? 1 : 0) - (playKeys.has('arrowleft') ? 1 : 0);
       const iz = (playKeys.has('arrowdown') ? 1 : 0) - (playKeys.has('arrowup') ? 1 : 0);
-      gameControls?.update(playCtl.session.runtime,playCtl.isPaused||playCtl.observing,ix,iz);
+      gameControls?.update(playCtl.session.runtime,playCtl.isPaused || playCtl.observing || gameHud.blocksCombatInput,ix,iz);
     }
     if (!playCtl.isPlaying) gameControls?.update(null,false,0,0);
     // P4 M4 降级：LOD 按**编辑器相机**眼位刷新（runtime 不持有相机）。
@@ -4297,9 +4398,10 @@ async function boot(): Promise<void> {
     gameAudio.update(playCtl.session,camera.yaw);
     if (elapsed - lastWorkspaceUiTime >= 0.1) {
       lastWorkspaceUiTime = elapsed;
-      gameHud.update(playCtl.session.runtime, playCtl.isPaused);
-      runSettlement.update(playCtl.session.runtime);
-      editorMenu.refresh();
+      const credited = runSettlement.update(playCtl.session.runtime);
+      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing);
+      // Play 使用快照且锁定作者编辑。保留显式刷新，避免每 100 ms 比对整张城区文档。
+      if (!playCtl.isPlaying) editorMenu.refresh();
     }
     // 角色批次（原动态路径）+ 碎片批次（WU-05 刚体模式）；两边各自打包，这里只合并。
     renderer.setDynamicBatches([...playCtl.npcPartBatches, ...(bridge.batches() ?? []), ...playCtl.fractureBatches, ...fracturePreview.batches]);
@@ -4314,7 +4416,10 @@ async function boot(): Promise<void> {
           refreshSpawnPanel();
           hudDirty = true;
         } else if (oc === 'floor-clear') {
-          spawnMsg = { text: '🏆 本层通关！全部房间已清空 —— 点 ⏹ Stop 退出', kind: 'ok' };
+          const message = playCtl.session.runtime?.expedition
+            ? '撤离成功，点 ⏹ Stop 返回编辑'
+            : '🏆 本层通关！全部房间已清空 —— 点 ⏹ Stop 退出';
+          spawnMsg = { text: message, kind: 'ok' };
           refreshSpawnPanel();
           hudDirty = true;
         }
@@ -4326,7 +4431,9 @@ async function boot(): Promise<void> {
     // 跟没产出这个信号没有区别（AGENTS.md §2.2：不静默）。
     drainRuntimeDiagnostics();
 
-    renderer.render(panel.params, camera, elapsed, dpr());
+    const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
+      ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
+    renderer.render(panel.params, camera, elapsed, dpr(), far, surfaces.length > 0);
     gameHud.updateFeedback(playCtl.session.runtime);
     animationDebugPanel.update(now);
     editorAgentConnection?.afterFrame(canvas!);

@@ -57,7 +57,9 @@ test('完整浏览器快照只使用实际公开的 motions.summary，作者态/
  const play=await runInNewContext(STRAFE_SNAPSHOT,context);
  assert.equal(play.actor.clip,'walk_l');assert.equal(play.actor.phase,.25);assert.equal(play.actor.layer,layer);assert.equal(play.tick,12);assert.equal(play.fixedStep,1/30);
  assert.deepEqual(Array.from(play.actor.feet,p=>p.name),['LeftFoot','RightFoot']);assert.equal(play.actor.feet[0].world[0],2+skinScratch[28]);assert.equal(play.actor.hands.length,2);assert.equal(reads,2);
- const dom={getElementById:()=>null,querySelector:()=>({getBoundingClientRect:()=>({left:0,right:1440,top:80,bottom:1000,width:1440,height:920})}),querySelectorAll:()=>[]};
+ const canvas={getBoundingClientRect:()=>({left:0,right:1440,top:80,bottom:1000,width:1440,height:920})};
+ const elements=new Map([['#gpu',canvas],['#center',{querySelector:()=>null}]]);
+ const dom={getElementById:()=>null,querySelector:selector=>elements.get(selector)??null,querySelectorAll:()=>[]};
  const projection=await runInNewContext(FRAMING_EXPRESSION,{...context,document:dom,innerWidth:1440,innerHeight:1000,getComputedStyle:()=>({display:'block'})});
  assert.equal(projection.points.length,5);assert.equal(projection.uiRects.length,0);assert.ok(projection.bounds.left<projection.bounds.right);assert.equal(reads,3);
 });

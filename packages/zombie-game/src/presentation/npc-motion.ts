@@ -1,42 +1,56 @@
 import type { CombatEvent, EntityView } from '../session';
 export interface NpcMotionCue { state: string; phase: number }
 const identity = (e: { runId: number; id: number; generation: number }) => `${e.runId}:${e.id}:${e.generation}`;
+type RecentHit = Pick<CombatEvent, 'tick' | 'slot' | 'generation'>;
 /** 游戏表现策略；死亡立即从模拟移除，仅保留有界渲染快照，不参与碰撞、伤害或选取。 */
 export class NpcMotionPresentation {
   private run = -1;
   private cursor = 0;
-  private previous = new Map<string, EntityView>();
-  private hits = new Map<string, { tick: number; variant: string }>();
-  private impacts = new Map<string, {tick:number}>();
+  private previous = new Map<number, EntityView>();
+  private current = new Map<number, EntityView>();
+  private hits = new Map<string, RecentHit & { variant: string }>();
+  private impacts = new Map<string, RecentHit>();
   private deaths = new Map<string, { tick: number; entity: EntityView }>();
-  clear(): void { this.run = -1; this.cursor = 0; this.previous.clear(); this.hits.clear(); this.impacts.clear(); this.deaths.clear(); }
+  clear(): void { this.run = -1; this.cursor = 0; this.previous.clear(); this.current.clear(); this.hits.clear(); this.impacts.clear(); this.deaths.clear(); }
   frames(live: readonly EntityView[], events: readonly CombatEvent[], tick: number, step: number, run: number): EntityView[] {
     if (run !== this.run || events.length < this.cursor) { this.clear(); this.run = run; }
-    const current = new Map(live.filter(e => e.kind === 'npc').map(e => [identity(e), e]));
+    const current = this.current;
+    current.clear();
+    for (const e of live) if (e.kind === 'npc') current.set(e.id, e);
     for (; this.cursor < events.length; this.cursor++) {
       const ev = events[this.cursor]!;
       if (ev.runId !== run) continue;
       const key = `${ev.runId}:${ev.slot}:${ev.generation}`;
-      const entity = ev.defeated ?? current.get(key) ?? this.previous.get(key);
+      const liveEntity = current.get(ev.slot);
+      const entity = ev.defeated ?? (liveEntity?.generation === ev.generation && liveEntity.runId === ev.runId
+        ? liveEntity : this.previous.get(ev.slot));
       // A player damage event or an unobserved target cannot create a corpse.
       if (!entity || entity.kind !== 'npc' || entity.runId !== ev.runId || entity.id !== ev.slot || entity.generation !== ev.generation) continue;
-      if(ev.damageKind!=='burn')this.impacts.set(key,{tick:ev.tick});
-      if (ev.type === 'damage') this.hits.set(key, { tick: ev.tick, variant: (ev.slot + ev.tick) % 2 ? 'hit_b' : 'hit' });
+      if(ev.damageKind!=='burn')this.impacts.set(key,ev);
+      if (ev.type === 'damage') this.hits.set(key, { tick: ev.tick, slot: ev.slot, generation: ev.generation, variant: (ev.slot + ev.tick) % 2 ? 'hit_b' : 'hit' });
       else {
         this.hits.delete(key);
         this.deaths.set(key, { tick: ev.tick, entity: { ...entity, x: ev.x ?? entity.x, z: ev.z ?? entity.z, alive: false, hp: 0, hitFlash: 0 } });
         if (this.deaths.size > 32) this.deaths.delete(this.deaths.keys().next().value!);
       }
     }
-    for (const [key, hit] of this.hits) if (!current.has(key) || (tick - hit.tick) * step >= .3) this.hits.delete(key);
+    for (const [key, hit] of this.hits) if ((tick - hit.tick) * step >= .3 || !this.isCurrent(hit)) this.hits.delete(key);
     for (const [key, dead] of this.deaths) if ((tick - dead.tick) * step >= 3.3) this.deaths.delete(key);
-    for (const [key, hit] of this.impacts) if ((!current.has(key) && !this.deaths.has(key)) || (tick-hit.tick)*step>=.18) this.impacts.delete(key);
+    for (const [key, hit] of this.impacts) if ((tick-hit.tick)*step>=.18 || (!this.isCurrent(hit) && !this.deaths.has(key))) this.impacts.delete(key);
+    this.current = this.previous;
     this.previous = current;
-    return [...live, ...[...this.deaths.values()].map(d => d.entity)];
+    const frames = live.slice();
+    for (const dead of this.deaths.values()) frames.push(dead.entity);
+    return frames;
+  }
+  private isCurrent(hit: RecentHit): boolean {
+    const entity = this.current.get(hit.slot);
+    return entity?.generation === hit.generation && entity.runId === this.run;
   }
   cue(entity: EntityView, tick: number, step: number): NpcMotionCue | null {
     if (entity.kind !== 'npc') return null;
-    const key = identity(entity), dead = this.deaths.get(key);
+    const key = this.deaths.size || this.hits.size ? identity(entity) : '';
+    const dead = this.deaths.get(key);
     if (dead) return { state: 'death', phase: Math.min(.999, Math.max(0, (tick - dead.tick) * step / 3.3)) };
     if (entity.motionCue) return { ...entity.motionCue, phase: Math.min(.999,Math.max(0,entity.motionCue.phase)) };
     // 攻击计时始终优先，受击姿态不把前摇/收势重置，不额外施加硬直。
@@ -46,6 +60,7 @@ export class NpcMotionPresentation {
   }
   /** Mesh flash includes the first corpse frame without interrupting its death clip. */
   impact(entity:EntityView,tick:number,step:number):number {
+    if (this.impacts.size === 0) return 0;
     const key=identity(entity),hit=this.impacts.get(key);
     return hit?Math.max(0,1-(tick-hit.tick)*step/.18):0;
   }

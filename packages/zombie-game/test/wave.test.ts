@@ -14,6 +14,90 @@ import type { SceneDocument } from '@aether/scene';
  */
 
 const MODULES = import.meta.glob('../../../assets/scenes/act1/floor-1.scene.json', { eager: true });
+const OPEN = import.meta.glob('../../../assets/scenes/sandbox/crowd-open-1000.scene.json', { eager: true, import: 'default' });
+
+describe('开阔尸潮的场景规则', () => {
+  const scene=()=>structuredClone(Object.values(OPEN)[0]) as SceneDocument;
+  const npcs=(s:RuntimeSession)=>s.view().filter(e=>e.kind==='npc');
+  const load=(doc=scene())=>{
+    const result=loadLevelRuntime(doc);
+    expect(result.diagnostics).toEqual([]);
+    return new RuntimeSession({desc:result.desc!,capacity:doc.playCapacity!,seed:1});
+  };
+  it('首波分散且立即锁定玩家；补波从四周按空位走，Reset 回到原首波',()=>{
+    const s=load(), opening=npcs(s), player=s.playerEntityId;
+    expect(opening).toHaveLength(1000);
+    expect(opening.every(e=>e.behavior===1&&e.targetId===player)).toBe(true);
+    let overlaps=0;
+    for(let i=0;i<opening.length;i++) for(let j=0;j<i;j++) {
+      const a=opening[i]!,b=opening[j]!;
+      if((a.x-b.x)**2+(a.z-b.z)**2<(s.table.radius[a.id]!+s.table.radius[b.id]!+.02)**2) overlaps++;
+    }
+    expect(overlaps).toBe(0);
+    s.run(30);
+    expect(s.countNpc()).toBe(1000);
+    for(const [tick,count,side] of [[31,1008,0],[61,1016,1],[91,1023,2]] as const){
+      s.run(tick-s.tick);
+      expect(s.countNpc()).toBe(count);
+      expect(npcs(s).some(e=>e.sourceNodeId?.startsWith('nd_co_entry_'+side+'_'))).toBe(true);
+    }
+    s.run(30);expect(s.countNpc()).toBe(1023);
+    const victim=npcs(s).find(e=>e.sourceNodeId?.startsWith('nd_co_wave_'))!;
+    s.applyDamage(victim.id,victim.hp);
+    s.run(30);
+    expect(s.countNpc()).toBe(1023);
+    expect(npcs(s).some(e=>e.sourceNodeId?.startsWith('nd_co_entry_3_'))).toBe(true);
+    expect(s.diagnostics()).toEqual([]);
+    s.reset();expect(s.countNpc()).toBe(1000);
+    expect(npcs(s).map(e=>[e.characterId,e.x,e.z])).toEqual(opening.map(e=>[e.characterId,e.x,e.z]));
+    expect(s.sessionEvents.map(e=>[e.type,e.tick,e.wave])).toEqual([['wave-start',0,1]]);
+    s.run(31);expect(s.countNpc()).toBe(1008);
+  });
+  it('出生网格重叠时整波不投并报告诊断',()=>{
+    const doc=scene();
+    const first=doc.nodes.find(n=>n.id==='nd_co_wave_00')!;
+    const spawn=first.components.find(c=>c.kind==='SpawnPoint')!;
+    spawn.formation!.spacingM=.5;
+    const s=load(doc);
+    expect(s.countNpc()).toBe(0);
+    expect(s.sessionEvents).toEqual([]);
+    expect(s.diagnostics()).toContainEqual(expect.objectContaining({code:'W_SPAWN_NAVIGATION',message:expect.stringContaining('nd_co_wave_00')}));
+  });
+  it('无门场景也拒绝无效编队、补波间隔、通关语义和越界入口',()=>{
+    for(const variant of ['formation','interval','clear','bounds','timer-wave']){
+      const doc=scene(), room=doc.nodes.find(n=>n.id==='nd_co_room')!.components.find(c=>c.kind==='RoomVolume')!;
+      const entry=doc.nodes.find(n=>n.id==='nd_co_entry_0_0')!;
+      if(variant==='formation')entry.components.find(c=>c.kind==='SpawnPoint')!.formation!.columns=0;
+      if(variant==='interval')room.reinforcements!.intervalSec=0;
+      if(variant==='clear')room.clearRule='interact';
+      if(variant==='bounds')entry.transform.position[0]=500;
+      if(variant==='timer-wave')entry.components.find(c=>c.kind==='SpawnPoint')!.wave=1.5;
+      const result=loadLevelRuntime(doc);
+      expect(result.desc).toBeNull();
+      expect(result.diagnostics).toContainEqual(expect.objectContaining({code:variant==='formation'?'E_SPAWN_FORMATION':variant==='timer-wave'?'E_SPAWN_WAVE':'E_ROOM_REINFORCEMENTS'}));
+    }
+  });
+  it('报告被静态碰撞完全封堵的补波入口',()=>{
+    const doc=scene(), base=doc.nodes.find(n=>n.id==='nd_co_support')!;
+    const wall=structuredClone(base);
+    wall.id='nd_test_blocked_entry';
+    wall.transform.position=[-36.6,0,-1];
+    const collider=wall.components.find(c=>c.kind==='Collider')!;
+    collider.shape={type:'box',halfExtents:[1.3,1,6]};
+    doc.nodes.push(wall);
+    const s=load(doc);
+    expect(s.diagnostics()).toContainEqual(expect.objectContaining({code:'W_REINFORCEMENT_ENTRY',nodeId:'nd_co_entry_0_0'}));
+    s.run(31);expect(s.countNpc()).toBe(1000);
+    s.run(30);expect(s.countNpc()).toBe(1008);
+  });
+  it('带视口的 Play 只从当前画框外允许的入口补波',()=>{
+    const s=load();
+    s.setReinforcementVisibility((x,_y,z)=>x>30 && z>0);
+    s.run(61);expect(s.countNpc()).toBe(1000);
+    s.run(30);expect(s.countNpc()).toBe(1008);
+    expect(npcs(s).filter(e=>e.sourceNodeId?.startsWith('nd_co_entry_')).every(e=>e.sourceNodeId!.startsWith('nd_co_entry_2_'))).toBe(true);
+  });
+});
 
 function make(): RuntimeSession {
   const key = Object.keys(MODULES)[0]!;

@@ -105,8 +105,7 @@ fn hueRgb(h : f32) -> vec3f {
   return clamp(vec3f(r, g, b), vec3f(0.0), vec3f(1.0));
 }
 
-@vertex
-fn vs_main(
+struct SceneVertex {
   @location(0) position : vec3f,
   @location(1) normal : vec3f,
   @location(2) smoothNormal : vec3f,
@@ -114,39 +113,49 @@ fn vs_main(
   @location(4) color : vec4f,
   @location(5) joints : vec4u,
   @location(6) weights : vec4f,
-) -> VSOut {
+}
+
+struct InstanceTransform {
+  @location(7) x : vec4f,
+  @location(8) y : vec4f,
+  @location(9) z : vec4f,
+  @location(10) w : vec4f,
+}
+
+fn project_main(v: SceneVertex, model: mat4x4f) -> VSOut {
   var out : VSOut;
-  let sm = skinMatrix(joints, weights);
-  let localPos = sm * vec4f(position, 1.0);
-  let worldPos = (transform.model * localPos).xyz;
+  let sm = skinMatrix(v.joints, v.weights);
+  let localPos = sm * vec4f(v.position, 1.0);
+  let worldPos = (model * localPos).xyz;
   out.worldPos = worldPos;
-  out.normal = normalize((transform.model * sm * vec4f(normal, 0.0)).xyz);
-  out.uv = uv;
-  out.vcolor = color;
-  out.skin = weights;
-  out.skinIdx = vec4f(f32(joints.x), f32(joints.y), f32(joints.z), f32(joints.w));
+  out.normal = normalize((model * sm * vec4f(v.normal, 0.0)).xyz);
+  out.uv = v.uv;
+  out.vcolor = v.color;
+  out.skin = v.weights;
+  out.skinIdx = vec4f(f32(v.joints.x), f32(v.joints.y), f32(v.joints.z), f32(v.joints.w));
   out.clip = frame.viewProj * vec4f(worldPos, 1.0);
   return out;
 }
 
 @vertex
-fn vs_outline(
-  @location(0) position : vec3f,
-  @location(1) normal : vec3f,
-  @location(2) smoothNormal : vec3f,
-  @location(3) uv : vec2f,
-  @location(4) color : vec4f,
-  @location(5) joints : vec4u,
-  @location(6) weights : vec4f,
-) -> VSOut {
-  var out : VSOut;
-  let sm = skinMatrix(joints, weights);
-  let localPos = sm * vec4f(position, 1.0);
-  let worldPos = (transform.model * localPos).xyz;
+fn vs_main(v: SceneVertex) -> VSOut {
+  return project_main(v, transform.model);
+}
 
-  // 外扩用 smoothNormal，不用着色法线：硬边几何的顶点法线在棱角处不连续，
+@vertex
+fn vs_main_instances(v: SceneVertex, m: InstanceTransform) -> VSOut {
+  return project_main(v, mat4x4f(m.x, m.y, m.z, m.w));
+}
+
+fn project_outline(v: SceneVertex, model: mat4x4f) -> VSOut {
+  var out : VSOut;
+  let sm = skinMatrix(v.joints, v.weights);
+  let localPos = sm * vec4f(v.position, 1.0);
+  let worldPos = (model * localPos).xyz;
+
+  // 外扩用 v.smoothNormal，不用着色法线：硬边几何的顶点法线在棱角处不连续，
   // 直接拿去外扩会让描边裂开（见文档 §4.3）
-  let n = normalize((transform.model * sm * vec4f(smoothNormal, 0.0)).xyz);
+  let n = normalize((model * sm * vec4f(v.smoothNormal, 0.0)).xyz);
 
   let dist = length(frame.cameraPos.xyz - worldPos);
   // 一像素在当前距离处的世界尺寸 = 2*d / (projScaleY * viewportHeight)
@@ -154,17 +163,27 @@ fn vs_outline(
   let pxRef = 2.0 * OUTLINE_REF_DIST / max(1.0, frame.screen.y * frame.screen.z);
   let unit = select(pxRef, pxHere, toon.outline.y > 0.5);
 
-  let widthMeters = toon.outline.x * unit * color.r * mat.flags.y;
+  let widthMeters = toon.outline.x * unit * v.color.r * mat.flags.y;
   let expanded = worldPos + n * widthMeters;
 
   out.worldPos = expanded;
   out.normal = n;
-  out.uv = uv;
-  out.vcolor = color;
-  out.skin = weights;
-  out.skinIdx = vec4f(f32(joints.x), f32(joints.y), f32(joints.z), f32(joints.w));
+  out.uv = v.uv;
+  out.vcolor = v.color;
+  out.skin = v.weights;
+  out.skinIdx = vec4f(f32(v.joints.x), f32(v.joints.y), f32(v.joints.z), f32(v.joints.w));
   out.clip = frame.viewProj * vec4f(expanded, 1.0);
   return out;
+}
+
+@vertex
+fn vs_outline(v: SceneVertex) -> VSOut {
+  return project_outline(v, transform.model);
+}
+
+@vertex
+fn vs_outline_instances(v: SceneVertex, m: InstanceTransform) -> VSOut {
+  return project_outline(v, mat4x4f(m.x, m.y, m.z, m.w));
 }
 
 fn applyFog(color : vec3f, worldPos : vec3f) -> vec3f {

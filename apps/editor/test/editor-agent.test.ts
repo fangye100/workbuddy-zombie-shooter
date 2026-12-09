@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createEmptySceneDocument } from '@aether/scene';
-import { SpawnEditStore, newAuthorNode, sceneFingerprint } from '@aether/runtime';
+import { SpawnEditStore, newAuthorNode, sceneFingerprint, solveWorldMap } from '@aether/runtime';
 import { EditorAgent, type EditorAgentPort } from '../src/services/editor-agent';
 
 function setup() {
@@ -10,10 +10,95 @@ function setup() {
     open:vi.fn(),rebuild:vi.fn(async()=>{}),environmentChanged:vi.fn(),capture:async()=> 'png',
     history:async redo=>{const edit=redo?store.redo():store.undo();return {ok:!!edit,edit,error:edit?null:'empty'};},
     save:async()=>({ok:false,status:'conflict',message:'disk changed',diffCount:1}),play:vi.fn(),runtime:()=>({state:'stopped'})};
-  const agent=new EditorAgent(port);
+  const agent=new EditorAgent(port, async (grid, options) => solveWorldMap(grid, options));
   const edit=(name:string,args:Record<string,unknown>={})=>agent.call(name,{expectedRevision:sceneFingerprint(store.document),...args});
   return {agent,port,store,edit};
 }
+function districtFixture() {
+  const s = setup();
+  const [sample] = Object.values(import.meta.glob<import('@aether/scene').SceneDocument>(
+    '../../../assets/scenes/sandbox/world-map.scene.json', { eager: true, import: 'default' }));
+  s.store.reload(structuredClone(sample!));
+  const owner = s.store.document.nodes.find(n => n.components.some(c => c.kind === 'WorldMap'))!;
+  const map = owner.components.find(c => c.kind === 'WorldMap')!;
+  return { ...s, owner, map, nodeId: owner.id };
+}
+describe('地图 MCP 与工作区共享作者事务', () => {
+  it('候选与预览只读，局部应用和预览一致，同布局重复应用不增加历史', async () => {
+    const s = districtFixture();
+    const args = { nodeId: s.nodeId, seed: 0, region: { x: 1, z: 1, width: 3, height: 3 } };
+    const before = structuredClone(s.store.document);
+    const choices = await s.edit('world_map_candidates', { nodeId: s.nodeId, x: 1, z: 1 });
+    expect(choices.candidates).toEqual(expect.arrayContaining([expect.objectContaining({ x: 1, z: 1 })]));
+    const preview = await s.edit('world_map_generate', args);
+    expect(preview).toMatchObject({ ok: true, applied: false, seed: 0 });
+    expect(s.store.document).toEqual(before);
+    expect(s.store.undoDepth).toBe(0);
+    const apply = () => s.edit('world_map_generate', { ...args, apply: true });
+    expect(await apply()).toMatchObject({ ok: true, applied: true, changed: true, placements: preview.placements });
+    expect(await apply()).toMatchObject({ ok: true, changed: false });
+    expect(s.port.rebuild).toHaveBeenCalledOnce();
+    expect(s.port.rebuild).toHaveBeenCalledWith(true, new Set([s.nodeId]));
+    expect(s.store.undoDepth).toBe(1);
+    await s.edit('scene_history', { action: 'undo' });
+    expect(s.store.document).toEqual(before);
+  });
+  it('新建使用项目单元默认手工建议，显式覆盖可生成并撤销', async () => {
+    const s = districtFixture();
+    const grid = structuredClone(s.map.grid);
+    grid.units.forEach(u => { u.manualByDefault = true; });
+    grid.placements = [];
+    delete grid.constraints;
+    const args = { nodeId: null, name: '测试新区', position: [240, 0, 0], grid, apply: true };
+    expect(await s.edit('world_map_generate', args)).toMatchObject({ ok: false, code: 'contradiction', applied: false });
+    expect(s.store.undoDepth).toBe(0);
+    grid.constraints = { manualOnly: [] };
+    const created = await s.edit('world_map_generate', args);
+    expect(created).toMatchObject({ ok: true, applied: true, position: args.position });
+    expect(s.store.document.nodes.find(n => n.id === created.nodeId)?.name).toBe(args.name);
+    expect(s.store.undoDepth).toBe(1);
+    await s.edit('scene_history', { action: 'undo' });
+    expect(s.store.document.nodes.some(n => n.id === created.nodeId)).toBe(false);
+  });
+  it('拒绝无效参数、局部替换原配方和 Play 中的生成', async () => {
+    const s = districtFixture();
+    const region = { x: 1, z: 1, width: 1, height: 1 };
+    for (const args of [{ region: null }, { region: { ...region, x: 100 } }, { seed: -1 }, { maxBacktracks: null },
+      { apply: 'true' }, { position: [0] }, { region, grid: { ...s.map.grid, placements: [] } }]) {
+      expect(await s.edit('world_map_generate', { nodeId: s.nodeId, ...args })).toMatchObject({ code: 'INVALID_ARGUMENTS' });
+    }
+    s.port.playing = () => true;
+    expect(await s.edit('world_map_generate', { nodeId: s.nodeId, apply: true })).toMatchObject({ code: 'PLAY_LOCKED' });
+    expect(s.store.undoDepth).toBe(0);
+  });
+  it.each(['UI_DRAFT', 'PLAY_LOCKED', 'NOT_READY', 'REVISION_CONFLICT'] as const)('Worker 返回后复核 %s', async code => {
+    const s = districtFixture();
+    const agent = new EditorAgent(s.port, async (grid, options) => {
+      if (code === 'UI_DRAFT') s.port.draft = () => true;
+      if (code === 'PLAY_LOCKED') s.port.playing = () => true;
+      if (code === 'NOT_READY') s.port.pendingAssets = () => 1;
+      if (code === 'REVISION_CONFLICT') s.port.store = () => new SpawnEditStore(s.store.document);
+      return solveWorldMap(grid, options);
+    });
+    const result = await agent.call('world_map_generate', {
+      expectedRevision: sceneFingerprint(s.store.document), nodeId: s.nodeId, seed: 38, apply: true,
+    });
+    expect(result).toMatchObject({ ok: false, code });
+    expect(s.port.rebuild).not.toHaveBeenCalled();
+    expect(s.store.undoDepth).toBe(0);
+  });
+  it('应用投影失败时恢复作者文档、历史和视口', async () => {
+    const s = districtFixture();
+    const before = structuredClone(s.store.document);
+    const passes: boolean[] = [];
+    s.port.rebuild = async strict => { passes.push(strict); if (strict) throw new Error('投影失败'); };
+    const result = await s.edit('world_map_generate', { nodeId: s.nodeId, seed: 38, apply: true });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('投影失败') });
+    expect(passes).toEqual([true, false]);
+    expect(s.store.document).toEqual(before);
+    expect(s.store.undoDepth).toBe(0);
+  });
+});
 describe('Game Editor agent commands',()=>{
   it('GPU采样只读，不需要revision、不推进Play；空读回和缺宿主明确报告',async()=>{
     const s=setup();expect((await s.agent.call('editor_decal_gpu',{})).code).toBe('UNSUPPORTED');
@@ -84,6 +169,25 @@ describe('Game Editor agent commands',()=>{
     const r=await s.edit('scene_edit_nodes',{operations:[{op:'add',nodeId:node.id,node}]});
     expect(r.ok).toBe(false);expect(r.message).toContain('asset unavailable');expect(s.store.dirty).toBe(true);
     expect((r.state as {revision:string}).revision).toBe(sceneFingerprint(s.store.document));
+  });
+  it('地图批编辑投影失败后恢复原文档、历史和视口', async () => {
+    const s = districtFixture();
+    const owner = structuredClone(s.owner);
+    owner.name = '修改后的城区';
+    const before = sceneFingerprint(s.store.document);
+    const passes: boolean[] = [];
+    s.port.rebuild = async (strict, districts) => {
+      expect([...districts]).toEqual([owner.id]);
+      passes.push(strict);
+      if (strict) throw new Error('模型读取失败');
+      expect(sceneFingerprint(s.store.document)).toBe(before);
+    };
+    const result = await s.edit('scene_edit_nodes', { operations: [{ op: 'replace', nodeId: owner.id, node: owner }] });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('模型读取失败');
+    expect(passes).toEqual([true, false]);
+    expect(s.store.dirty).toBe(false);
+    expect(s.store.undoDepth).toBe(0);
   });
   it('keeps capture and diagnostics read-only and rejects unsupported commands',async()=>{
     const s=setup();s.port.runtime=()=>({state:'stopped',weapons:null,audio:{state:'closed',voices:0,buffers:0}});

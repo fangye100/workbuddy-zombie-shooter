@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_harbourtee",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "tee.glb",
+    "provenance": "assets/art/models/harbour-units/harbour-units.blend"
+  },
+  "sourceHash": "sha256:3fafa97d80838269840064e372a93c6ffc309a4b9d7e695e4de619665d7a46b6",
+  "updatedAt": "2026-12-08T09:05:11.919Z",
+  "mapUnit": {
+    "id": "tee",
+    "name": "港城丁字路",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "N",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "E",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "S",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          -6.5,
+          2.215,
+          0
+        ],
+        "halfExtents": [
+          3.5,
+          2.215,
+          10
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          0.925,
+          -6.5
+        ],
+        "halfExtents": [
+          3.5,
+          0.925,
+          3.5
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          2.065,
+          6.5
+        ],
+        "halfExtents": [
+          3.5,
+          2.065,
+          3.5
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

@@ -97,12 +97,14 @@ export class HierarchyService {
   removeObject(index: number): void {
     const s = this.host.state;
     const o = s.objects[index];
-    if (o === undefined || o.removed) return;
+    if (o === undefined || o.removed || o.prototypeIndex !== undefined) return;
     if (s.selectedIndex === index) this.host.selectObject(null);
     if (s.hoveredIndex === index) this.host.setHovered(null);
     o.removed = true;
     o.vertexBuffer.destroy();
     o.indexBuffer.destroy();
+    o.skinBuffer?.destroy();
+    o.skinVb?.destroy();
     // 拖入资产的独占贴图一并还回去（共享 whiteTex / 角色 charTexture 不动）
     if (o.ownsTexture) {
       o.texture.destroy();

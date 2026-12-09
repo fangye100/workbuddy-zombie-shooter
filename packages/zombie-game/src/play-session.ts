@@ -184,7 +184,7 @@ export class PlaySession {
     this.releaseResources();
     this.session = createSession(loaded.desc, {
       seed: this.seed,
-      capacity: this.capacity,
+      capacity: doc.playCapacity ?? this.capacity,
       fixedStep: this.fixedStep,
       executor: this.executor,
     });
