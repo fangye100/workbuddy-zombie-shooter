@@ -43,7 +43,7 @@ export class ZombieCrowdNavigation {
     if (![nav.minX,nav.minZ,nav.maxX,nav.maxZ,nav.cellSize].every(Number.isFinite) || nav.cellSize <= 0
       || width < 1 || height < 1 || width * height > 262144) throw new RangeError('导航范围或网格容量非法');
     this.field = new FlowField({ width, height, cellSize: nav.cellSize, originX: nav.minX, originZ: nav.minZ });
-    this.world = new DiscCollisionWorld(nav, obstacles);
+    this.world = new DiscCollisionWorld(nav, obstacles, nav.cellSize * 2);
     const f = this.field, cs = f.cellSize;
     for (const o of obstacles) {
       if (!o.enabled) continue;
@@ -55,7 +55,7 @@ export class ZombieCrowdNavigation {
     }
     f.bakeClearance(); f.applyClearanceToCost();
     this.integrator = new FlowFieldIntegrator(f);
-    this.solver = new PredictiveCrowdSolver(nav.minX,nav.minZ,nav.maxX,nav.maxZ,Math.max(.5,cs*2),capacity);
+    this.solver = new PredictiveCrowdSolver(nav.minX,nav.minZ,nav.maxX,nav.maxZ,Math.max(.5,cs*2),capacity,{stableContactGeometry:true});
     this.buffers = createAvoidanceBuffers(capacity);
     this.yieldUntil = new Float64Array(capacity); this.generation = new Uint32Array(capacity);
     this.reset(startX,startZ);
@@ -154,8 +154,14 @@ export class ZombieCrowdNavigation {
       if(!this.world.move(x,z,targetX,targetZ,radius,this.point))return [x,z];
       targetX=this.point.x;targetZ=this.point.z;
       let fraction=1;
-      for(let j=0;j<t.capacity;j++)if(j!==slot && t.isAlive(j))
-        fraction=Math.min(fraction,discContactFraction(x,z,targetX,targetZ,radius,t.posX[j]!,t.posZ[j]!,t.radius[j]!+this.settings.skinM));
+      const left=Math.min(x,targetX),right=Math.max(x,targetX),front=Math.min(z,targetZ),back=Math.max(z,targetZ);
+      for(let j=0;j<t.capacity;j++)if(j!==slot && t.isAlive(j)) {
+        const ox=t.posX[j]!,oz=t.posZ[j]!,otherRadius=t.radius[j]!+this.settings.skinM,r=radius+otherRadius;
+        // A contact can only occur inside the swept AABB expanded by both radii.
+        // Keep the original exact root and iteration order for all possible hits.
+        if(ox<left-r||ox>right+r||oz<front-r||oz>back+r)continue;
+        fraction=Math.min(fraction,discContactFraction(x,z,targetX,targetZ,radius,ox,oz,otherRadius));
+      }
       if(fraction===1)return [targetX,targetZ];
       this.externalBlockedMoves++;
       targetX=x+(targetX-x)*fraction;targetZ=z+(targetZ-z)*fraction;

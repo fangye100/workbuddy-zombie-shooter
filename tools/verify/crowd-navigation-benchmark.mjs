@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks';
 import { execFileSync } from 'node:child_process';
 const root=resolve(import.meta.dirname,'../..'),out=resolve(root,'.workbuddy/tmp/crowd-navigation');
 mkdirSync(out,{recursive:true});
-await build({stdin:{contents:"export * from './packages/ai/src/index'; export * from './packages/runtime/src/disc-collision'; export {defaultNavigationSettings} from './packages/scene/src/document';",resolveDir:root},bundle:true,platform:'node',format:'esm',outfile:resolve(out,'kernel.mjs')});
+await build({stdin:{contents:"export * from './packages/ai/src/index'; export * from './packages/runtime/src/disc-collision'; export {defaultNavigationSettings} from './packages/scene/src/document';",resolveDir:root},tsconfig:resolve(root,'tsconfig.check.json'),bundle:true,platform:'node',format:'esm',outfile:resolve(out,'kernel.mjs')});
 const {FlowField,FlowFieldIntegrator,CrowdSolver,PredictiveCrowdSolver,createAvoidanceBuffers,DiscCollisionWorld,defaultNavigationSettings}=await import(pathToFileURL(resolve(out,'kernel.mjs')));
 const settings=defaultNavigationSettings(),dt=1/30,bounds={minX:0,minZ:-20,maxX:80,maxZ:20};
 const legacyParams={separationWeight:1.2,maxNeighbors:8,wallPush:.02,jitter:.05,acceleration:8,dt,stuckWindowSeconds:.5,stuckProgressRatio:.15};

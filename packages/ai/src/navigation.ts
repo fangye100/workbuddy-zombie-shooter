@@ -468,15 +468,13 @@ export class SpatialHash {
     this.items = new Int32Array(capacity);
   }
 
-  private cellOf(x: number, z: number): number {
-    let cx = ((x - this.minX) / this.cellSize) | 0;
-    let cz = ((z - this.minZ) / this.cellSize) | 0;
-    if (cx < 0) cx = 0;
-    else if (cx >= this.cols) cx = this.cols - 1;
-    if (cz < 0) cz = 0;
-    else if (cz >= this.rows) cz = this.rows - 1;
-    return cz * this.cols + cx;
+  /** Row-major, clamped bucket key. Used when restoring queryRange order. */
+  cellOf(x: number, z: number): number {
+    return this.rowOf(z) * this.cols + this.columnOf(x);
   }
+
+  private columnOf(x: number): number { return Math.max(0,Math.min(this.cols-1,Math.floor((x-this.minX)/this.cellSize))); }
+  private rowOf(z: number): number { return Math.max(0,Math.min(this.rows-1,Math.floor((z-this.minZ)/this.cellSize))); }
 
   build(posX: Float32Array, posZ: Float32Array, count: number): void {
     if (!Number.isInteger(count) || count<0 || count>this.items.length || count>posX.length || count>posZ.length) throw new RangeError('SpatialHash capacity exceeded');
@@ -503,15 +501,24 @@ export class SpatialHash {
     posX:Float32Array,posZ:Float32Array,ids:Int32Array,include:(index:number)=>boolean): number {
     if(max<1 || max>out.length || max>distances.length)throw new RangeError('Invalid nearest capacity');
     this.nearestCandidateChecks=0;
-    const cs=this.cellSize,cx=Math.max(0,Math.min(this.cols-1,Math.floor((x-this.minX)/cs))),
-      cz=Math.max(0,Math.min(this.rows-1,Math.floor((z-this.minZ)/cs))),rangeSq=range*range;
+    const cs=this.cellSize,cx=this.columnOf(x),cz=this.rowOf(z),rangeSq=range*range;
     let n=0;
-    for(let ring=0;ring<=Math.ceil(range/cs)+1;ring++) {
+    const limit=Math.ceil(range/cs)+1;
+    for(let ring=0;ring<=limit;ring++) {
+      const leftCol=cx-ring,rightCol=cx+ring;
+      const col0=Math.max(0,leftCol),col1=Math.min(this.cols-1,rightCol);
       for(let row=Math.max(0,cz-ring);row<=Math.min(this.rows-1,cz+ring);row++) {
-        for(let col=Math.max(0,cx-ring);col<=Math.min(this.cols-1,cx+ring);col++) {
-          if(ring>0 && Math.abs(row-cz)!==ring && Math.abs(col-cx)!==ring)continue;
-          const left=this.minX+col*cs,top=this.minZ+row*cs;
-          const dx=Math.max(left-x,0,x-left-cs),dz=Math.max(top-z,0,z-top-cs);
+        const top=this.minZ+row*cs;
+        const dz=Math.max(row===0?0:top-z,0,row===this.rows-1?0:z-top-cs);
+        // 中间行只访问仍在网格内的两个环端点，保留原有的行列遍历顺序。
+        const interior=row!==cz-ring && row!==cz+ring;
+        const first=interior && leftCol<0 ? rightCol : col0;
+        const last=interior && rightCol>=this.cols ? leftCol : col1;
+        const step=interior ? 2*ring : 1;
+        for(let col=first;col<=last;col+=step) {
+          const left=this.minX+col*cs;
+          // Edge buckets also contain all positions clipped into them by cellOf.
+          const dx=Math.max(col===0?0:left-x,0,col===this.cols-1?0:x-left-cs);
           const threshold=n===max?Math.min(rangeSq,distances[n-1]!):rangeSq;
           if(dx*dx+dz*dz>threshold)continue;
           const cell=row*this.cols+col;
@@ -538,8 +545,8 @@ export class SpatialHash {
 
   /** 查询 3×3 邻域内的候选索引，写入 out，返回数量 */
   query(x: number, z: number, out: Int32Array): number {
-    const cx = ((x - this.minX) / this.cellSize) | 0;
-    const cz = ((z - this.minZ) / this.cellSize) | 0;
+    const cx = this.columnOf(x);
+    const cz = this.rowOf(z);
     let n = 0;
     for (let dz = -1; dz <= 1; dz++) {
       const gz = cz + dz;
@@ -560,13 +567,24 @@ export class SpatialHash {
   }
 
   /** 有明确半径的完整候选集合；out 容量由调用方持有，不截断碰撞约束。 */
-  queryRange(x: number,z: number,radius: number,out: Int32Array): number {
-    const x0=Math.max(0,Math.floor((x-radius-this.minX)/this.cellSize)),x1=Math.min(this.cols-1,Math.floor((x+radius-this.minX)/this.cellSize));
-    const z0=Math.max(0,Math.floor((z-radius-this.minZ)/this.cellSize)),z1=Math.min(this.rows-1,Math.floor((z+radius-this.minZ)/this.cellSize));
+  queryRange(x: number,z: number,radius: number,out: Int32Array,after = -1): number {
+    const x0=this.columnOf(x-radius),x1=this.columnOf(x+radius);
+    const z0=this.rowOf(z-radius),z1=this.rowOf(z+radius);
     let n=0;
     for (let cz=z0;cz<=z1;cz++) for (let cx=x0;cx<=x1;cx++) {
       const cell=cz*this.cols+cx;
-      for (let k=this.start[cell]!;k<this.start[cell+1]!;k++) {
+      const end=this.start[cell+1]!;
+      // Buckets are packed in ascending input index. For pair queries, skip the
+      // half already visited without copying it into the caller's scratch buffer.
+      let start=this.start[cell]!;
+      if(after>=0 && start<end && this.items[start]!<=after){
+        if(this.items[end-1]!<=after)continue;
+        // 首尾分属阈值两侧，只在混合桶的剩余区间内找第一个较大下标。
+        start++;
+        let hi=end-1;
+        while(start<hi){const mid=(start+hi)>>>1;if(this.items[mid]!<=after)start=mid+1;else hi=mid;}
+      }
+      for (let k=start;k<end;k++) {
         if (n===out.length) throw new RangeError('SpatialHash query output is too small');
         out[n++]=this.items[k]!;
       }
