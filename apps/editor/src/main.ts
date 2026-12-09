@@ -1,6 +1,7 @@
 import {decalReceivers} from './services/vfx-decal-receivers';
 import {VfxDecalPanel} from './services/vfx-decal-panel';
 import { maxAssetDockHeight } from './services/dock-layout';
+import { ViewportFps } from './services/viewport-fps';
 import { GameControls } from "@aether/zombie-game/presentation/game-controls";
 import { GameAudio } from "@aether/zombie-game/presentation/game-audio";
 import { weaponDiagnostics } from './services/weapon-diagnostics';
@@ -15,7 +16,7 @@ import { parseGlb, SceneGraph, parseAssetManifest, formatLodStats } from '@aethe
 import type { EditorCameraData, EnvironmentData, GltfResult, SceneDocument, NodeId, LodFamily, ScriptComponent } from '@aether/scene';
 import { SpawnEditStore, listSpawnPoints, sceneFingerprint, formatAuthorEdit, findNode } from '@aether/runtime';
 import { PlaySession, captureInitialScatter, compareScatter, describeDelta } from '@aether/zombie-game';
-import type { ScatterComparison, ScatterFingerprint } from '@aether/zombie-game';
+import type { FlatFlowDiagnostics, ScatterComparison, ScatterFingerprint } from '@aether/zombie-game';
 import { AuthorTransformController, graphOfDoc } from './services/author-transform';
 import { AuthorAssetController, assetSceneNode } from './services/author-asset';
 import { AuthorSceneSaver } from './services/author-scene-save';
@@ -49,6 +50,8 @@ import { environmentFromParams } from './services/scene-environment';
 import { AtmospherePanel } from './services/atmosphere-panel';
 import { EditorAgent, connectEditorAgent } from './services/editor-agent';
 import { RuntimeBridge } from './services/runtime-bridge';
+import { FlowDebugOverlay } from './services/flow-debug-overlay';
+import { isInCameraDepthRange } from './services/picking';
 import { ActorLibrary } from './services/runtime-actors';
 import { PlayController } from './services/play-controller';
 import { usesMobileDebris } from './services/mobile-debris';
@@ -121,6 +124,7 @@ import {
 } from './services/binding/retarget-workbench';
 import { FREE_CAM_SPEED_MPS, stepFreeCamera } from './services/free-camera';
 import { PlayObservationNavigation,orbitViewCamera,panViewCamera,zoomViewCamera } from './services/play-observation-navigation';
+import { PlaySidebarLayout } from './services/play-sidebar-layout';
 import { ViewNavigationControl } from './services/view-navigation-control';
 import type { ViewCameraState } from './services/play-camera';
 
@@ -178,13 +182,11 @@ function frontNdotL(p: LabParams, camera: CameraState): number {
 
 async function boot(): Promise<void> {
   let nativeResolution = false;
+  const viewportFps = new ViewportFps(document.querySelector<HTMLOutputElement>('#play-fps')!);
   if (canvas === null || groups === null || hud === null) {
     showFatal('页面结构异常', '缺少 #gpu / #groups / #hud 节点。');
     return;
   }
-
-  const renderCanvas = canvas;
-  const dpr = (): number => renderPixelRatio(renderCanvas.clientWidth, renderCanvas.clientHeight, window.devicePixelRatio, nativeResolution);
 
   // 多语言：index.html 里写死的静态文案（顶栏按钮 / dock 标题 / 占位符）在面板
   // 构建前先翻一遍；面板与菜单文案在各自代码里走 t()。
@@ -219,10 +221,12 @@ async function boot(): Promise<void> {
     return;
   }
 
+  const inspectorRoot = document.getElementById('inspector')!;
+  const sidebars = new PlaySidebarLayout(document.getElementById('panel')!, inspectorRoot);
   const inspPanes = {
-    inspector: document.querySelector<HTMLElement>('#inspector .insp-pane[data-pane="inspector"]')!,
-    scene: document.querySelector<HTMLElement>('#inspector .insp-pane[data-pane="scene"]')!,
-    render: document.querySelector<HTMLElement>('#inspector .insp-pane[data-pane="render"]')!,
+    inspector: inspectorRoot.querySelector<HTMLElement>('.insp-pane[data-pane="inspector"]')!,
+    scene: inspectorRoot.querySelector<HTMLElement>('.insp-pane[data-pane="scene"]')!,
+    render: inspectorRoot.querySelector<HTMLElement>('.insp-pane[data-pane="render"]')!,
   };
   const panel = new Panel(groups, inspPanes, renderer);
   // 材质 API 要按 id 回查共享材质（params.materials），先把引用挂上
@@ -290,7 +294,9 @@ async function boot(): Promise<void> {
   /** 上次已提示过的会话终态（'running' 之外只提示一次；Stop 复位） */
   let lastOutcomeShown: string = 'running';
   const gameAudio = new GameAudio();
+  let gameHud: GameHud;
   let observationNavigation:PlayObservationNavigation|null=null;
+  let flowDebug: FlowDebugOverlay | null = null;
   let viewNavigationControl:ViewNavigationControl|null=null;
   const runtimeDecals=new RuntimeDecals(renderer);
   const playCtl = new PlayController(renderer, bridge, {
@@ -333,6 +339,8 @@ async function boot(): Promise<void> {
       return [n.world.position[0], n.world.position[1], n.world.position[2]] as [number, number, number];
     },
     onStateChange: () => {
+      if (!playCtl.isPlaying) gameHud?.update(null, false);
+      syncPlaySidebars();
       gameAudio.update(playCtl.session,camera.yaw);
       syncPlayButtons();
       refreshSpawnPanel(); // 面板里的实体区与「重跑」可用性都随播放状态变
@@ -342,6 +350,15 @@ async function boot(): Promise<void> {
     },
   });
 
+  function syncPlaySidebars(): void {
+    const pureGameView = document.body.classList.contains('game-view');
+    if (pureGameView) {
+      closeFlowDebug();
+      if (playCtl.observing) observationNavigation?.toggle(false);
+    }
+    sidebars.sync(playCtl.isPlaying, pureGameView || (!playCtl.isPaused && !playCtl.observing));
+  }
+
   const gatePanel = new GatePanel(playCtl,id=>renderer.getDocument()?.nodes.find(n=>n.id===id)?.name??id);
 
   // ---- Play 控制按钮（装配层：只负责按钮 → 控制器，无玩法逻辑）----
@@ -350,6 +367,26 @@ async function boot(): Promise<void> {
   const btnStep = document.querySelector<HTMLButtonElement>('#btn-step');
   const btnReset = document.querySelector<HTMLButtonElement>('#btn-reset');
   const btnStop = document.querySelector<HTMLButtonElement>('#btn-stop');
+  const btnFlowDebug = document.querySelector<HTMLButtonElement>('#btn-flow-debug')!;
+
+  function closeFlowDebug(): void {
+    if (!flowDebug) return;
+    flowDebug.dispose();
+    flowDebug = null;
+    observationNavigation?.release();
+    if (bridge.clearSelection() && playCtl.isPlaying && !disposed) refreshSpawnPanel();
+    btnFlowDebug.classList.remove('active');
+    btnFlowDebug.setAttribute('aria-pressed', 'false');
+    hudDirty = true;
+  }
+
+  btnFlowDebug.onclick = () => {
+    if (flowDebug) { closeFlowDebug(); return; }
+    if (!playCtl.session.runtime?.flowDiagnostics()) return;
+    flowDebug = new FlowDebugOverlay(canvas!, renderer, editorTools);
+    btnFlowDebug.classList.add('active');
+    btnFlowDebug.setAttribute('aria-pressed', 'true');
+  };
 
   /**
    * 启动一个新会话（**所有入口共用**）。
@@ -496,6 +533,11 @@ async function boot(): Promise<void> {
     if (btnStep !== null) btnStep.disabled = st !== 'paused' || playCtl.preparingMobileDebris || playCtl.preparingFractureVfx;
     if (btnReset !== null) btnReset.disabled = !playing;
     if (btnStop !== null) btnStop.disabled = !playing;
+    btnFlowDebug.hidden = !playing;
+    const nav = playCtl.session.runtime?.desc.nav;
+    btnFlowDebug.disabled = !nav || !!nav.surface;
+    btnFlowDebug.title = btnFlowDebug.disabled ? t('此视图适用于平面导航场景') : t('显示地面流向，单击僵尸对比流场方向和实际移动');
+    if (btnFlowDebug.disabled) closeFlowDebug();
   }
   syncPlayButtons();
 
@@ -506,15 +548,15 @@ async function boot(): Promise<void> {
 
   /** 右侧 Inspector Tab 切换：选中场景物体→检视，选中资产→资产 */
   const switchInspectorTab = (tab: 'inspector' | 'scene' | 'render' | 'asset'): void => {
-    for (const t of document.querySelectorAll<HTMLElement>('#inspector .insp-tab')) {
+    for (const t of inspectorRoot.querySelectorAll<HTMLElement>('.insp-tab')) {
       t.classList.toggle('active', t.dataset.tab === tab);
     }
-    for (const p of document.querySelectorAll<HTMLElement>('#inspector .insp-pane')) {
+    for (const p of inspectorRoot.querySelectorAll<HTMLElement>('.insp-pane')) {
       p.classList.toggle('active', p.dataset.pane === tab);
     }
   };
   // 标签页本身可点击切换：让「场景/光照」「渲染」页可达（默认只随选中物体/资产自动切）。
-  for (const t of document.querySelectorAll<HTMLButtonElement>('#inspector .insp-tab')) {
+  for (const t of inspectorRoot.querySelectorAll<HTMLButtonElement>('.insp-tab')) {
     t.addEventListener('click', () => {
       const tab = t.dataset.tab;
       if (tab === 'inspector' || tab === 'scene' || tab === 'render' || tab === 'asset') {
@@ -715,12 +757,8 @@ async function boot(): Promise<void> {
       ids: behaviorRegistry.list().map((m) => m.id),
       schemaIssues: behaviorRegistry.schemaDiagnostics.length,
     }),
-    /**
-     * 当前帧率读数（P4 M4 压测探针用）。
-     * 与 HUD 同源的**同一个变量**，探针不另算一份 —— 否则"HUD 显示 60、探针报 45"
-     * 这种分歧会让人分不清谁对。闭包延迟求值（fps 定义在本对象之后）。
-     */
-    fps: () => fps,
+    /** 编辑器诊断与基础 FPS 读数共用主画布实际提交样本。 */
+    fps: () => viewportFps.value,
     /** 烘焙档位（P4 M4 mobile 档的证据面：压测时能看到当前跑的是哪一档） */
     bakeProfile: () => actorLib.bakeProfile,
     /**
@@ -965,39 +1003,42 @@ async function boot(): Promise<void> {
     camera.distance = zoomViewCamera({target:camera.target as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation},factor,zoomLimit()).distance;
   }
 
-  // 把屏幕坐标转 NDC 并交给渲染器做射线拾取
-  // penetrate（Alt+点击）：穿透拾取——同一射线上的命中物体按深度循环切换，
-  // 解决「小物体包在大凹面外壳里选不中」：外壳 → 内部 → 再回外壳
+  /** 实体拾取与本帧画面共用一条射线。流场检查只接受可见 NPC。 */
+  function selectRuntimeAt(clientX: number, clientY: number, flow?: FlatFlowDiagnostics): boolean {
+    const ray = renderer.pointerRay(clientX, clientY);
+    const hit = ray && bridge.pickRay(ray.o, ray.d, flow ? distance => {
+      const [x, y, z] = ray.o, [dx, dy, dz] = ray.d;
+      return !isInCameraDepthRange(renderer.core.viewProj, x + dx * distance, y + dy * distance, z + dz * distance)
+        || flow.occluded(ray.o, ray.d, distance);
+    } : undefined);
+    if (!hit || (flow && hit.kind !== 'npc')) {
+      bridge.clearSelection();
+      refreshSpawnPanel();
+      hudDirty = true;
+      return false;
+    }
+    bridge.select(hit.id, hit.generation, hit.runId);
+    renderer.selectObject(null);
+    panel.setSelection(null);
+    if (hit.sourceNodeId !== null) selectedSpawnNode = hit.sourceNodeId;
+    spawnSelActive = true;
+    switchInspectorTab('inspector');
+    refreshSpawnPanel();
+    hudDirty = true;
+    return true;
+  }
+
+  function pickFlowNpc(clientX: number, clientY: number): void {
+    const flow = playCtl.session.runtime?.flowDiagnostics();
+    if (flowDebug && flow) selectRuntimeAt(clientX, clientY, flow);
+  }
+
+  // Alt+点击在同一射线的静态物体间按深度循环。
   function pickAtClient(clientX: number, clientY: number, penetrate = false): void {
+    if (bridge.active && selectRuntimeAt(clientX, clientY)) return;
     const rect = canvas!.getBoundingClientRect();
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2;
-
-    // 运行时实体优先：它们不在静态场景的拾取表里，GPU 拾取根本拿不到。
-    // 命中则选中实体（并清掉静态选中），未命中才走原来的静态物体拾取。
-    //
-    // 🔴 射线只有一条来源：`renderer.pointerRay()`，与静态拾取共用本帧 viewProj 求方向。
-    // 这里曾经另有一份手算 lookAt 基向量的 screenRay()，与画面矩阵"看起来一样"，
-    // 结果运行时实体的命中点整体偏开 —— 点在僵尸身上却选不中，且俯视角下才明显。
-    // 两条射线实现 = 两份相机约定 = 迟早漂移，宁可删掉也不要"两份都对"。
-    if (bridge.active) {
-      const ray = renderer.pointerRay(clientX, clientY);
-      const hit = ray === null ? null : bridge.pickRay(ray.o, ray.d);
-      if (hit !== null) {
-        bridge.select(hit.id, hit.generation, hit.runId);
-        renderer.selectObject(null);
-        panel.setSelection(null);
-        // 面板直接切到这只僵尸的来源刷怪点：「它是从哪冒出来的」就该一步到位
-        if (hit.sourceNodeId !== null) selectedSpawnNode = hit.sourceNodeId;
-        spawnSelActive = true;
-        switchInspectorTab('inspector');
-        refreshSpawnPanel();
-        hudDirty = true;
-        return;
-      }
-      bridge.clearSelection();
-      refreshSpawnPanel();
-    }
 
     let idx: number | null;
     if (penetrate) {
@@ -1347,12 +1388,13 @@ async function boot(): Promise<void> {
   // 「面板显示 8、场景里其实还是 3」这种只有刷新才复现的错位。
   // =====================================================================
   const spawnHost = document.getElementById('spawn-host');
+  const spawnGroup = document.getElementById('spawn-group');
   let spawnStore: SpawnEditStore | null = null;
   let authorProjectionBusy = false;
   let authorMaterialBaseline = materialSnapshot(renderer);
   let authorLightBaseline = lightSnapshot(panel.params);
   const authorHost = document.createElement('div');
-  document.querySelector('.insp-pane[data-pane="scene"]')!.prepend(authorHost);
+  inspPanes.scene.prepend(authorHost);
   const editorTools = document.getElementById('editor-tools')!;
   const motionHost = document.createElement('div'); motionHost.id = 'runtime-motion-panel'; editorTools.append(motionHost);
   const runtimeMotionPanel = new RuntimeMotionPanel(motionHost, sceneMotions, () => actorLib.diagnostics);
@@ -1642,6 +1684,7 @@ async function boot(): Promise<void> {
   // 待 spawn-edit 支持通用组件编辑后放开。
   // =====================================================================
   const scriptHost = document.getElementById('script-host');
+  const scriptGroup = document.getElementById('script-group');
   const scriptPanel =
     scriptHost === null
       ? null
@@ -1670,9 +1713,8 @@ async function boot(): Promise<void> {
   function refreshScriptPanel(): void {
     if (scriptPanel === null) return;
     const scripts = selectedScripts();
-    const group = document.getElementById('script-group');
     // 没挂脚本就整组隐藏：检视页不该出现一个永远空白的「脚本」分组
-    if (group !== null) group.hidden = scripts.length === 0;
+    if (scriptGroup !== null) scriptGroup.hidden = scripts.length === 0;
     scriptPanel.render(scripts);
   }
 
@@ -1821,11 +1863,8 @@ async function boot(): Promise<void> {
     if (playAuthorParams) { Object.assign(panel.params, playAuthorParams); playAuthorParams = null; }
     if (clearRun) runTransfer.restart();
     if (spawnStore) { applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); }
-    // Invalidate pending actor requests before releasing the Play GPU resources.
     actorPreloader.stop();
-    // 瞬时装配失败（网络抖动等）在会话边界解禁：下一轮 Play 允许重试
-    //（成功装配的缓存不动，见 ActorLibrary.resetFailures）
-    actorLib.resetFailures();
+    actorLib.endPlay();
     if (src !== null) focusNode(src);
     hudDirty = true;
   }
@@ -1850,7 +1889,6 @@ async function boot(): Promise<void> {
     // 分组显隐（2026-09-23 布局改造）：刷怪点不再是顶级 tab，而是检视页条件分组。
     // 编辑态 = 用户显式选中了刷怪点功能体（层级 ✦ 行 / 分组内列表）；运行态 = Play 中
     // 选中了僵尸实体。场景里有没有刷怪点只决定层级面板显不显 ✦ 行，不决定本分组。
-    const spawnGroup = document.getElementById('spawn-group');
     if (spawnGroup !== null) spawnGroup.hidden = !(spawnSelActive || ent !== null);
     // 功能体喂层级面板（通用模式：场景装载/编辑后同步 ✦ 行）
     panel.setFunctionalNodes(
@@ -1976,7 +2014,7 @@ async function boot(): Promise<void> {
         return { id: e.id, generation: e.generation, sourceNodeId: e.sourceNodeId, characterId: e.characterId };
       },
       /** 面板可见文本（验证 DOM 真的渲染出来了，而不只是内存状态对） */
-      panelText: () => document.getElementById('spawn-host')?.innerText ?? '',
+      panelText: () => spawnHost?.innerText ?? '',
     };
 
     // §8-5「在画面中对应到它」要用到的**原语**（不是验证逻辑本身）：
@@ -2139,7 +2177,7 @@ async function boot(): Promise<void> {
     }
 
     // 同一个 V 入口：Edit 飞行，Play/Pause 观察；重复键不反复切换。
-    if(k==='v'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(k==='v'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.body.classList.contains('game-view')){
       e.preventDefault();if(!e.repeat)viewNavigationControl?.toggle();return;
     }
     // ---- 编辑态自由飞行优先接管 ----
@@ -4029,14 +4067,21 @@ async function boot(): Promise<void> {
   }
 
   // ---- 尺寸 ----
-  const resize = (): void => {
+  let canvasPixelRatio = 1;
+  const combatViewport = { left: 0, top: 0, width: 0, height: 0 };
+  const resize = (bounds?: DOMRectReadOnly): void => {
+    combatViewport.width = bounds?.width ?? canvas.clientWidth;
+    combatViewport.height = bounds?.height ?? canvas.clientHeight;
+    const width = Math.round(combatViewport.width), height = Math.round(combatViewport.height);
+    canvasPixelRatio = renderPixelRatio(width, height, window.devicePixelRatio, nativeResolution);
     renderer.resize(
-      Math.max(1, Math.round(canvas.clientWidth * dpr())),
-      Math.max(1, Math.round(canvas.clientHeight * dpr())),
+      Math.max(1, Math.round(width * canvasPixelRatio)),
+      Math.max(1, Math.round(height * canvasPixelRatio)),
     );
     hudDirty = true;
   };
-  new ResizeObserver(resize).observe(canvas);
+  const canvasSizeObserver = new ResizeObserver(([entry]) => resize(entry!.contentRect));
+  canvasSizeObserver.observe(canvas, { box: 'device-pixel-content-box' });
   resize();
 
   // ---- HUD ----
@@ -4051,12 +4096,16 @@ async function boot(): Promise<void> {
   observationNavigation=new PlayObservationNavigation(canvas,document.querySelector<HTMLButtonElement>('#btn-observation-camera')!,document.querySelector<HTMLElement>('#observation-camera-hint')!,{
     get:()=>({target:[...camera.target] as [number,number,number],distance:camera.distance,yaw:camera.yaw,elevationDeg:panel.params.cameraElevation}),
     set:(s:ViewCameraState)=>{camera.target=[...s.target];camera.distance=s.distance;camera.yaw=s.yaw;panel.params.cameraElevation=s.elevationDeg;},
-  },{mapView:()=>surfaces.length > 0,zoomLimit,playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,setObservation:on=>playCtl.setObservation(on),releaseGameInput:()=>clearPlayKeys(),equip:index=>{const r=playCtl.session.runtime,w=r?.weapons.definitions[index];if(w)r!.equipWeapon(w.id);},claimPointer:event=>holdSlotViewport.claim(event),changed:()=>{hudDirty=true;viewNavigationControl?.sync();}});
+  },{mapView:()=>surfaces.length > 0,zoomLimit,playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,
+    setObservation:on=>(!on || !document.body.classList.contains('game-view')) && playCtl.setObservation(on),
+    releaseGameInput:()=>clearPlayKeys(),equip:index=>{const r=playCtl.session.runtime,w=r?.weapons.definitions[index];if(w)r!.equipWeapon(w.id);},
+    claimPointer:event=>holdSlotViewport.claim(event), tapAction:()=>flowDebug ? pickFlowNpc : null,
+    changed:()=>{hudDirty=true;viewNavigationControl?.sync();}});
   viewNavigationControl=new ViewNavigationControl(document.querySelector<HTMLButtonElement>('#btn-freecam')!,{
     playing:()=>playCtl.isPlaying,observing:()=>playCtl.observing,freeCam:()=>freeCamOn,setFreeCam,
     setObservation:on=>observationNavigation!.toggle(on),
   });
-  const gameHud = new GameHud({
+  gameHud = new GameHud({
     weaponModels:()=>weaponModels.view(),
     audioControl: gameAudio.control,
     settlement: runSettlement.root,
@@ -4092,15 +4141,14 @@ async function boot(): Promise<void> {
         return 'navigating';
       } catch (e) { editorMenu.message(`下一层读取失败：${String(e)}`); return 'blocked'; }
     },
-  }, p => renderer.worldToScreen(p));
-  const updateHud = (fps: number): void => {
+  }, (p, viewport) => renderer.worldToScreen(p, viewport));
+  const updateHud = (): void => {
     const p = panel.params;
     const s = renderer.stats;
     const gap = Math.abs(p.keyElevation - p.cameraElevation);
     const name = DEBUG_OPTIONS.find((o) => o.value === p.debugMode)?.label ?? '';
 
     const rows: string[] = [
-      `<b>FPS</b> ${fps.toFixed(0)}`,
       `<b>画布</b> ${s.width}×${s.height}`,
       `<b>Draw</b> ${s.drawCalls}　<b>Tri</b> ${(s.triangles / 1000).toFixed(1)}k`,
       `<b>顶面 NdotL</b> ${Math.sin((p.keyElevation * Math.PI) / 180).toFixed(2)}　` +
@@ -4197,9 +4245,6 @@ async function boot(): Promise<void> {
     }
 
     hud.innerHTML = rows.join('<br>');
-    runtimeMotionPanel.render(playCtl.isPlaying);
-    bodyIkPanel.render(playCtl.isPlaying);
-    void holdSlotSession.hydrate();holdSlotPanel.render();
   };
 
   // ---- 主循环 ----
@@ -4209,19 +4254,24 @@ async function boot(): Promise<void> {
   if (import.meta.hot !== undefined) {
     import.meta.hot.dispose(() => {
       disposed = true;
+      gameHud.update(null, false);
+      sidebars.sync(false, false);
+      canvasSizeObserver.disconnect();
       decalWorkbench.destroy();
       worldMapWorkspace.destroy();
       particleWorkspace.destroy();
       actorPreloader.stop();
+      actorLib.clear();
+      sceneMotions.stop();
+      sharedMotionLibrary.clear();
       animationDebugPanel.dispose();
+      closeFlowDebug();
       vfxPanel.stop();vfxGraphPanel.stop();fracturePanel.stop();
       gatePanel.dispose();
       renderer.destroy();
     });
   }
 
-  let fps = 60;
-  let frames = 0;
   let hudTimer = 0;
   let elapsed = 0;
   let last = performance.now();
@@ -4280,15 +4330,18 @@ async function boot(): Promise<void> {
     vfxPanel.frame(dt);vfxGraphPanel.frame(dt);fracturePanel.frame(dt);
     vfxBindingPanel.frame();
     vfxEmitterPanel.frame();vfxDecalPanel.frame();
-    frames++;
     hudTimer += wallDt;
 
     if (hudTimer > 0.4 || hudDirty) {
-      if (hudTimer > 0.001) fps = frames / hudTimer;
-      frames = 0;
       hudTimer = 0;
       hudDirty = false;
-      updateHud(fps);
+      void holdSlotSession.hydrate();
+      if (!document.body.classList.contains('game-view')) {
+        if (!hud.hidden) updateHud();
+        runtimeMotionPanel.render(playCtl.isPlaying);
+        bodyIkPanel.render(playCtl.isPlaying);
+        holdSlotPanel.render();
+      }
     }
 
     if (panel.params.autoOrbit && !playCtl.isPlaying) {
@@ -4399,7 +4452,9 @@ async function boot(): Promise<void> {
     if (elapsed - lastWorkspaceUiTime >= 0.1) {
       lastWorkspaceUiTime = elapsed;
       const credited = runSettlement.update(playCtl.session.runtime);
-      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing);
+      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing || (playCtl.isPaused && flowDebug !== null));
+      syncPlaySidebars();
+      if (flowDebug && bridge.clearExpiredSelection()) { refreshSpawnPanel(); hudDirty = true; }
       // Play 使用快照且锁定作者编辑。保留显式刷新，避免每 100 ms 比对整张城区文档。
       if (!playCtl.isPlaying) editorMenu.refresh();
     }
@@ -4433,11 +4488,13 @@ async function boot(): Promise<void> {
 
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
-    renderer.render(panel.params, camera, elapsed, dpr(), far, surfaces.length > 0);
-    gameHud.updateFeedback(playCtl.session.runtime);
+    renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0);
+    viewportFps.sample(now, renderer.core.submittedFrames);
+    if (flowDebug && playCtl.session.runtime) flowDebug.render(playCtl.session.runtime, now, bridge.selectedIdentity);
+    gameHud.updateFeedback(playCtl.session.runtime, combatViewport);
     animationDebugPanel.update(now);
     editorAgentConnection?.afterFrame(canvas!);
-    panel.tickAnimation();
+    if (!sidebars.suspended) panel.tickAnimation();
     assetPreview?.tick(dt, elapsed, panel.params);
     decalWorkbench.tick();
     particleWorkspace.frame(dt);

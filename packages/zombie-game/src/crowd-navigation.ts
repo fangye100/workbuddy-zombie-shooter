@@ -43,7 +43,7 @@ export class ZombieCrowdNavigation {
     if (![nav.minX,nav.minZ,nav.maxX,nav.maxZ,nav.cellSize].every(Number.isFinite) || nav.cellSize <= 0
       || width < 1 || height < 1 || width * height > 262144) throw new RangeError('导航范围或网格容量非法');
     this.field = new FlowField({ width, height, cellSize: nav.cellSize, originX: nav.minX, originZ: nav.minZ });
-    this.world = new DiscCollisionWorld(nav, obstacles);
+    this.world = new DiscCollisionWorld(nav, obstacles, nav.cellSize * 2);
     const f = this.field, cs = f.cellSize;
     for (const o of obstacles) {
       if (!o.enabled) continue;
@@ -55,7 +55,7 @@ export class ZombieCrowdNavigation {
     }
     f.bakeClearance(); f.applyClearanceToCost();
     this.integrator = new FlowFieldIntegrator(f);
-    this.solver = new PredictiveCrowdSolver(nav.minX,nav.minZ,nav.maxX,nav.maxZ,Math.max(.5,cs*2),capacity);
+    this.solver = new PredictiveCrowdSolver(nav.minX,nav.minZ,nav.maxX,nav.maxZ,Math.max(.5,cs*2),capacity,{stableContactGeometry:true});
     this.buffers = createAvoidanceBuffers(capacity);
     this.yieldUntil = new Float64Array(capacity); this.generation = new Uint32Array(capacity);
     this.reset(startX,startZ);
@@ -63,6 +63,7 @@ export class ZombieCrowdNavigation {
 
   /** 初始烘焙属于 Play 建立期；运行期全部按场景预算推进。 */
   reset(x: number,z: number,_y=0): void {
+    this.buffers.count=0;
     this.solver.reset();this.yieldUntil.fill(0);this.generation.fill(0);
     this.rejectedGoals=0;this.unreachableAgents=0;this.yieldingAgents=0;this.externalBlockedMoves=0;this.goalCell=-1;
     this.integrator.invalidate();
@@ -93,7 +94,7 @@ export class ZombieCrowdNavigation {
   }
 
   step(t: CharacterTable, player: number, dt: number, now: number, policy: ZombieNavigationPolicy): void {
-    if(player<0 || !t.isAlive(player))return;
+    if(player<0 || !t.isAlive(player)){this.buffers.count=0;return;}
     const px=t.posX[player]!,pz=t.posZ[player]!;
     this.requestGoal(px,pz);this.integrator.step(this.settings.flowCellBudget);
     const b=this.buffers;
@@ -154,8 +155,14 @@ export class ZombieCrowdNavigation {
       if(!this.world.move(x,z,targetX,targetZ,radius,this.point))return [x,z];
       targetX=this.point.x;targetZ=this.point.z;
       let fraction=1;
-      for(let j=0;j<t.capacity;j++)if(j!==slot && t.isAlive(j))
-        fraction=Math.min(fraction,discContactFraction(x,z,targetX,targetZ,radius,t.posX[j]!,t.posZ[j]!,t.radius[j]!+this.settings.skinM));
+      const left=Math.min(x,targetX),right=Math.max(x,targetX),front=Math.min(z,targetZ),back=Math.max(z,targetZ);
+      for(let j=0;j<t.capacity;j++)if(j!==slot && t.isAlive(j)) {
+        const ox=t.posX[j]!,oz=t.posZ[j]!,otherRadius=t.radius[j]!+this.settings.skinM,r=radius+otherRadius;
+        // A contact can only occur inside the swept AABB expanded by both radii.
+        // Keep the original exact root and iteration order for all possible hits.
+        if(ox<left-r||ox>right+r||oz<front-r||oz>back+r)continue;
+        fraction=Math.min(fraction,discContactFraction(x,z,targetX,targetZ,radius,ox,oz,otherRadius));
+      }
       if(fraction===1)return [targetX,targetZ];
       this.externalBlockedMoves++;
       targetX=x+(targetX-x)*fraction;targetZ=z+(targetZ-z)*fraction;
@@ -164,9 +171,30 @@ export class ZombieCrowdNavigation {
     return [x,z];
   }
 
+  /** 输入按槽号递增打包。求解写 nextX/Z，保留下来的 x/z 是本步移动和后续外力之前的位置。 */
+  lastStepVelocity(table: CharacterTable, id: number, dt: number): { vx: number; vz: number } {
+    const b = this.buffers;
+    let lo = 0, hi = b.count;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (b.ids[mid]! < id) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo === b.count || b.ids[lo] !== id || b.generation[lo] !== table.generation[id]) {
+      return { vx: 0, vz: 0 };
+    }
+    return {
+      vx: (table.posX[id]! - b.x[lo]!) / dt,
+      vz: (table.posZ[id]! - b.z[lo]!) / dt,
+    };
+  }
+
+  get pending(): boolean { return this.integrator.isPending; }
+  get publishedGoal(): number { return this.integrator.publishedGoal; }
+
   snapshot() {
-    return { settings:{...this.settings},flow:{version:this.field.version,pending:this.integrator.isPending,
-      publishedGoal:this.integrator.publishedGoal,requestedX:this.requestedX,requestedZ:this.requestedZ,
+    return { settings:{...this.settings},flow:{version:this.field.version,pending:this.pending,
+      publishedGoal:this.publishedGoal,requestedX:this.requestedX,requestedZ:this.requestedZ,
       workLastStep:this.integrator.workLastStep,cellCount:this.field.cellCount,rejectedGoals:this.rejectedGoals},
       crowd:{...this.solver.snapshot(),unreachableAgents:this.unreachableAgents,yieldingAgents:this.yieldingAgents,externalBlockedMoves:this.externalBlockedMoves} };
   }

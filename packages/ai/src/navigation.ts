@@ -5,6 +5,8 @@
  * 流场一次计算、全体共享，摊薄后单 NPC 的寻路成本 ≈ 一次双线性采样。
  */
 
+import { insertNearest } from './nearest-order';
+
 export const UNREACHABLE = 0xffff_ffff;
 
 /** 单格代价以 10 为基准单位，对角 14（≈ 10×√2），地表附加代价上限 15 */
@@ -468,15 +470,13 @@ export class SpatialHash {
     this.items = new Int32Array(capacity);
   }
 
-  private cellOf(x: number, z: number): number {
-    let cx = ((x - this.minX) / this.cellSize) | 0;
-    let cz = ((z - this.minZ) / this.cellSize) | 0;
-    if (cx < 0) cx = 0;
-    else if (cx >= this.cols) cx = this.cols - 1;
-    if (cz < 0) cz = 0;
-    else if (cz >= this.rows) cz = this.rows - 1;
-    return cz * this.cols + cx;
+  /** Row-major, clamped bucket key. Used when restoring queryRange order. */
+  cellOf(x: number, z: number): number {
+    return this.rowOf(z) * this.cols + this.columnOf(x);
   }
+
+  private columnOf(x: number): number { return Math.max(0,Math.min(this.cols-1,Math.floor((x-this.minX)/this.cellSize))); }
+  private rowOf(z: number): number { return Math.max(0,Math.min(this.rows-1,Math.floor((z-this.minZ)/this.cellSize))); }
 
   build(posX: Float32Array, posZ: Float32Array, count: number): void {
     if (!Number.isInteger(count) || count<0 || count>this.items.length || count>posX.length || count>posZ.length) throw new RangeError('SpatialHash capacity exceeded');
@@ -498,33 +498,41 @@ export class SpatialHash {
     }
   }
 
-  /** 从近桶向外扩展；已找到 k 个后按桶的距离下界剪枝，仍返回真正最近邻。 */
+  /** 逐环扩展，按下一环的距离下界停止。include 只对可能入选的候选做资格判断。
+   * 可从已按本次距离、ID 排序的有效前缀继续；调用方须在 include 中排除这些索引。
+   * 前缀只收紧上界。未扫描区域的下界严格大于最远入选距离时才可停止，等距仍参与比较。
+   */
   queryNearest(x:number,z:number,range:number,max:number,out:Int32Array,distances:Float64Array,
-    posX:Float32Array,posZ:Float32Array,ids:Int32Array,include:(index:number)=>boolean): number {
-    if(max<1 || max>out.length || max>distances.length)throw new RangeError('Invalid nearest capacity');
+    posX:Float32Array,posZ:Float32Array,ids:Int32Array,include:(index:number)=>boolean,initialCount=0): number {
+    if(max<1 || max>out.length || max>distances.length || !Number.isInteger(initialCount) || initialCount<0 || initialCount>max)throw new RangeError('Invalid nearest capacity');
     this.nearestCandidateChecks=0;
-    const cs=this.cellSize,cx=Math.max(0,Math.min(this.cols-1,Math.floor((x-this.minX)/cs))),
-      cz=Math.max(0,Math.min(this.rows-1,Math.floor((z-this.minZ)/cs))),rangeSq=range*range;
-    let n=0;
-    for(let ring=0;ring<=Math.ceil(range/cs)+1;ring++) {
+    const cs=this.cellSize,cx=this.columnOf(x),cz=this.rowOf(z),rangeSq=range*range;
+    let n=initialCount;
+    const limit=Math.ceil(range/cs)+1;
+    for(let ring=0;ring<=limit;ring++) {
+      const leftCol=cx-ring,rightCol=cx+ring;
+      const col0=Math.max(0,leftCol),col1=Math.min(this.cols-1,rightCol);
       for(let row=Math.max(0,cz-ring);row<=Math.min(this.rows-1,cz+ring);row++) {
-        for(let col=Math.max(0,cx-ring);col<=Math.min(this.cols-1,cx+ring);col++) {
-          if(ring>0 && Math.abs(row-cz)!==ring && Math.abs(col-cx)!==ring)continue;
-          const left=this.minX+col*cs,top=this.minZ+row*cs;
-          const dx=Math.max(left-x,0,x-left-cs),dz=Math.max(top-z,0,z-top-cs);
-          const threshold=n===max?Math.min(rangeSq,distances[n-1]!):rangeSq;
-          if(dx*dx+dz*dz>threshold)continue;
-          const cell=row*this.cols+col;
-          for(let k=this.start[cell]!;k<this.start[cell+1]!;k++) {
-            const j=this.items[k]!;this.nearestCandidateChecks++;
-            if(!include(j))continue;
-            const d=(posX[j]!-x)**2+(posZ[j]!-z)**2;
-            if(d>rangeSq || n===max && d>distances[n-1]!)continue;
-            let at=n;
-            while(at>0 && (d<distances[at-1]! || d===distances[at-1] && ids[j]!<ids[out[at-1]!]!))at--;
-            if(at>=max)continue;
-            for(let q=Math.min(n,max-1);q>at;q--){out[q]=out[q-1]!;distances[q]=distances[q-1]!;}
-            out[at]=j;distances[at]=d;n=Math.min(max,n+1);
+        // 计数排序使同一行的相邻桶连续。上下边各扫一段，中间行仅扫仍在网格内的两端。
+        const interior=row!==cz-ring && row!==cz+ring;
+        const first=interior && leftCol<0 ? rightCol : col0;
+        const last=interior && rightCol>=this.cols ? leftCol : col1;
+        const step=interior ? 2*ring : col1-col0+1;
+        for(let col=first;col<=last;col+=step) {
+          const start = this.start[row * this.cols + col]!;
+          const end = this.start[row * this.cols + (interior ? col : last) + 1]!;
+          this.nearestCandidateChecks += end - start;
+          for (let k = start; k < end; k++) {
+            const j = this.items[k]!;
+            const d = (posX[j]! - x) ** 2 + (posZ[j]! - z) ** 2;
+            if (d > rangeSq || n === max && d > distances[n - 1]! || !include(j)) continue;
+            // 满额时覆盖最末项。等距按稳定 ID 排，查找插入位置时同步后移。
+            let at = n;
+            if (n === max) {
+              at--;
+              if (d === distances[at] && ids[j]! >= ids[out[at]!]!) continue;
+            } else n++;
+            insertNearest(out, distances, ids, at, j, d);
           }
         }
       }
@@ -538,8 +546,8 @@ export class SpatialHash {
 
   /** 查询 3×3 邻域内的候选索引，写入 out，返回数量 */
   query(x: number, z: number, out: Int32Array): number {
-    const cx = ((x - this.minX) / this.cellSize) | 0;
-    const cz = ((z - this.minZ) / this.cellSize) | 0;
+    const cx = this.columnOf(x);
+    const cz = this.rowOf(z);
     let n = 0;
     for (let dz = -1; dz <= 1; dz++) {
       const gz = cz + dz;
@@ -560,13 +568,24 @@ export class SpatialHash {
   }
 
   /** 有明确半径的完整候选集合；out 容量由调用方持有，不截断碰撞约束。 */
-  queryRange(x: number,z: number,radius: number,out: Int32Array): number {
-    const x0=Math.max(0,Math.floor((x-radius-this.minX)/this.cellSize)),x1=Math.min(this.cols-1,Math.floor((x+radius-this.minX)/this.cellSize));
-    const z0=Math.max(0,Math.floor((z-radius-this.minZ)/this.cellSize)),z1=Math.min(this.rows-1,Math.floor((z+radius-this.minZ)/this.cellSize));
+  queryRange(x: number,z: number,radius: number,out: Int32Array,after = -1): number {
+    const x0=this.columnOf(x-radius),x1=this.columnOf(x+radius);
+    const z0=this.rowOf(z-radius),z1=this.rowOf(z+radius);
     let n=0;
     for (let cz=z0;cz<=z1;cz++) for (let cx=x0;cx<=x1;cx++) {
       const cell=cz*this.cols+cx;
-      for (let k=this.start[cell]!;k<this.start[cell+1]!;k++) {
+      const end=this.start[cell+1]!;
+      // Buckets are packed in ascending input index. For pair queries, skip the
+      // half already visited without copying it into the caller's scratch buffer.
+      let start=this.start[cell]!;
+      if(after>=0 && start<end && this.items[start]!<=after){
+        if(this.items[end-1]!<=after)continue;
+        // 首尾分属阈值两侧，只在混合桶的剩余区间内找第一个较大下标。
+        start++;
+        let hi=end-1;
+        while(start<hi){const mid=(start+hi)>>>1;if(this.items[mid]!<=after)start=mid+1;else hi=mid;}
+      }
+      for (let k=start;k<end;k++) {
         if (n===out.length) throw new RangeError('SpatialHash query output is too small');
         out[n++]=this.items[k]!;
       }

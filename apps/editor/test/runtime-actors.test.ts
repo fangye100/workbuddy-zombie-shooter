@@ -8,7 +8,7 @@ import {
 import { bakePosePalette, bindPoseIndex, type BakedPalette } from '@aether/render';
 import type { SkeletonData, AnimClip } from '@aether/scene';
 
-it('resource rename cache invalidation prevents late old fetch from repopulating entries or failure list', async () => {
+it.each(['clear', 'endPlay'] as const)('%s 后迟到的旧请求不能污染装配或失败缓存', async invalidate => {
   const manifest = { characters: [{ id: 'E-test', lods: [{ label: '+动画', file: 'old.glb' }] }] };
   let rejectOld!: (e: Error) => void; let calls = 0;
   const library = new ActorLibrary(manifest, async () => {
@@ -16,7 +16,7 @@ it('resource rename cache invalidation prevents late old fetch from repopulating
     if (calls === 1) return new Promise<ArrayBuffer>((_resolve, reject) => { rejectOld = reject; });
     throw new Error('new path fetch reached');
   });
-  const old = library.preload('E-test'); library.clear();
+  const old = library.preload('E-test'); library[invalidate]();
   library.setManifest({ characters: [{ id: 'E-test', lods: [{ label: '+动画', file: 'new.glb' }] }] });
   rejectOld(new Error('old path disappeared')); expect(await old).toBe(false); expect(library.size).toBe(0);
   await library.preload('E-test'); expect(calls).toBe(2);

@@ -32,7 +32,7 @@ import {
   type MeshData,
 } from '@aether/scene';
 import { fileUrl } from '../asset-util';
-import { decodeBoundedBitmap } from './bounded-bitmap';
+import { decodeActorBitmap } from './actor-bitmap-worker-client';
 import type { SharedMotionRuntime, ResolvedMotion } from './shared-motion-runtime';
 import {
   bakePosePalette,
@@ -110,12 +110,23 @@ export interface PaletteAssembly {
   readonly data: Float32Array<ArrayBuffer> | null;
 }
 
+/** 注册角色时只计算矩阵偏移，实际上传时才分配和复制整张调色板。 */
+function paletteLayout(palettes: readonly BakedPalette[]) {
+  const bases: number[] = [];
+  let totalFloats = 0;
+  for (const p of palettes) {
+    bases.push(totalFloats / 16);
+    totalFloats += p.data.length;
+  }
+  return { bases, totalFloats };
+}
+
 /**
  * 装配数学（纯函数）：按**输入序**给每个角色分配全局起始矩阵，并把各角色的
  * 烘焙帧拼成一块总调色板。输入序由调用方保证 —— ActorLibrary 传 manifest
  * 规范序（rankOrderEntries，PR #19 FR-B），测试直接传数组。
  *
- * ActorLibrary 的 `preload`（base 分配）与 `buildPalette`（拼接）都走这里 ——
+ * ActorLibrary 的 `preload`（base 分配）与 `buildPalette`（拼接）共用 paletteLayout ——
  * 单一实现，Node 单测（runtime-actors.test.ts）与浏览器探针
  *（dynamic-skin-probe.mjs）复算的是同一份不变量（第三道复审 C5 防线）。
  *
@@ -128,14 +139,7 @@ export interface PaletteAssembly {
  *   shader 越界读全零矩阵（PR #18 review 抓的 P1）。
  */
 export function assemblePalettes(palettes: readonly BakedPalette[]): PaletteAssembly {
-  const bases: number[] = [];
-  let next = 0;
-  let totalFloats = 0;
-  for (const p of palettes) {
-    bases.push(next);
-    next += p.data.length / 16;
-    totalFloats += p.data.length;
-  }
+  const { bases, totalFloats } = paletteLayout(palettes);
   if (palettes.length === 0) return { bases, data: null };
   const data = new Float32Array(new ArrayBuffer(totalFloats * 4));
   let off = 0;
@@ -195,7 +199,7 @@ export class ActorLibrary {
   private readonly failed = new Set<string>();
   private readonly errors = new Map<string, string>();
   get diagnostics(): string[] { return [...this.errors].map(([id, message]) => `${id}: ${message}`); }
-  private cacheGeneration = 0;
+  private loadLifetime = new AbortController();
   private readonly fetcher: (path: string) => Promise<ArrayBuffer>;
   /** 烘焙档位（P4 M4）：采样率与片段数上限，来自项目 render.targetTier */
   private bake: BakeProfile;
@@ -293,7 +297,7 @@ export class ActorLibrary {
    * 这是可重试状态，调用方等 manifest 到位后再来（见 main.ts 的 manifestReady）。
    */
   async preload(characterId: string): Promise<boolean> {
-    const generation = this.cacheGeneration;
+    const { signal } = this.loadLifetime;
     if (this.entries.has(characterId) || this.failed.has(characterId)) return false;
     if (this.manifestJson === null || this.manifestJson === undefined) return false;
 
@@ -311,12 +315,13 @@ export class ActorLibrary {
       // Rig-only assets with a configured library are authoritative. A broken binding
       // is reported rather than silently falling back to stale embedded animations.
       let meta = rigPath ? await this.sharedMotions!.assetMeta(rigPath) : null;
+      if (signal.aborted) return false;
       if (meta?.sharedMotion) path = rigPath;
       else meta = path && this.sharedMotions ? await this.sharedMotions.assetMeta(path) : null;
       if (!path) throw new Error('Rig-only GLB requires a shared motion binding');
-      if (generation !== this.cacheGeneration) return false;
+      if (signal.aborted) return false;
       const buf = await this.fetcher(path);
-      if (generation !== this.cacheGeneration) return false;
+      if (signal.aborted) return false;
       // targetHeight = null：不做身高规整。碰撞/选中的真源是 stats 的胶囊尺寸，
       // 网格保持资产原尺寸（1.895m 家族）；强行归一化会把两者基差焊死在渲染里
       const glb = parseGlb(buf, null);
@@ -339,7 +344,7 @@ export class ActorLibrary {
           animations = motion.clips;
         }
       }
-      if (generation !== this.cacheGeneration) return false;
+      if (signal.aborted) return false;
       if (animations.length === 0) throw new Error('GLB 无动画片段，且未配置共享动作库');
 
       // A declared shared-motion profile is a state contract. Trimming its first
@@ -362,14 +367,14 @@ export class ActorLibrary {
       // 引用，改字段即对 Bridge 生效）
       let albedo: ImageBitmap | null = null;
       if (glb.image) {
-        try { albedo = await decodeBoundedBitmap(glb.image, this.albedoLimit); }
+        try { albedo = await decodeActorBitmap(glb.image, this.albedoLimit, signal); }
         catch (error) {
-          if (generation !== this.cacheGeneration) return false;
+          if (signal.aborted) return false;
           console.warn(`[actors] ${characterId} 贴图解码失败，使用代理色`, error);
           this.errors.set(characterId, `贴图解码失败，使用代理色：${String(error)}`);
         }
       }
-      if (generation !== this.cacheGeneration) { albedo?.close(); return false; }
+      if (signal.aborted) { albedo?.close(); return false; }
       this.entries.set(characterId, {
         ...(motion ? { motion } : {}),
         albedo,
@@ -395,7 +400,7 @@ export class ActorLibrary {
       this.reassignBases();
       return true;
     } catch (e) {
-      if (generation !== this.cacheGeneration) return false;
+      if (signal.aborted) return false;
       console.warn(`[actors] ${characterId} 装配失败（${path}），退回胶囊：`, e);
       this.errors.set(characterId, String(e));
       this.failed.add(characterId);
@@ -404,12 +409,12 @@ export class ActorLibrary {
   }
 
   /**
-   * 按 manifest 规范序重排全部已装配角色的 paletteBase（数学归 assemblePalettes）。
+   * 按 manifest 规范序重排全部已装配角色的 paletteBase。
    * 调用时机：成功注册新角色 / setManifest。幂等。
    */
   private reassignBases(): void {
     const ordered = rankOrderEntries([...this.entries.values()], this.rank);
-    const { bases } = assemblePalettes(ordered.map((e) => e.palette));
+    const { bases } = paletteLayout(ordered.map((e) => e.palette));
     for (let i = 0; i < ordered.length; i++) {
       ordered[i]!.paletteBase = bases[i]!;
     }
@@ -437,6 +442,13 @@ export class ActorLibrary {
   /** New Play re-reads authored rig/binding data. Solved motion caches remain content-keyed. */
   beginPlay(): void { if (this.sharedMotions) this.clear(); else this.resetFailures(); }
 
+  /** Stop 后丢弃未完成的加载，保留成功装配的缓存供原有调用方使用。 */
+  endPlay(): void {
+    this.loadLifetime.abort();
+    this.loadLifetime = new AbortController();
+    this.resetFailures();
+  }
+
   /**
    * 单角色清除失败名单（PR #19 review FR-A）：main 的预载循环跨 Stop 边界后，
    * 在飞的 fetch 才 reject 会把 id 迟到地写回 failed，下一轮 Play 因此跳过它
@@ -450,11 +462,9 @@ export class ActorLibrary {
 
   /** 清空装配（编辑器卸载 / 换项目时；Play 间复用不要调） */
   clear(): void {
-    this.cacheGeneration++;
+    this.endPlay();
     for (const actor of this.entries.values()) actor.albedo?.close();
     this.entries.clear();
-    this.failed.clear();
-    this.errors.clear();
     this.orderedEntries = [];
   }
 }

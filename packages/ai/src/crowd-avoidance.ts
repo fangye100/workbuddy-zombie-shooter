@@ -1,4 +1,6 @@
 import { SpatialHash } from './navigation';
+import { insertNearest } from './nearest-order';
+import { CONTACT_INDEX_MASK, CrowdContactCandidates } from './crowd-contact-candidates';
 
 export interface AvoidanceOptions {
   maxNeighbors: number;
@@ -38,6 +40,12 @@ export interface CrowdMovementConstraint {
   move(x:number,z:number,toX:number,toZ:number,radius:number,out:{x:number;z:number},agentIndex?:number): boolean;
 }
 
+export interface CrowdSolverConfig {
+  /** Opt in when the movement callback cannot mutate the packed actors' radii,
+   * layers, height intervals or count while the solver is running. */
+  readonly stableContactGeometry?: boolean;
+}
+
 export interface AvoidanceStats {
   agents: number; moving: number; candidateChecks: number; velocityConstraints: number;
   infeasibleVelocities: number; contactPairs: number; blockedMoves: number;
@@ -45,6 +53,8 @@ export interface AvoidanceStats {
 }
 
 const EPS=1e-6,MAX_NEIGHBORS=32;
+// Inputs are finite float32; double precision has ample range for their squares.
+function len2(x: number, z: number): number { return Math.sqrt(x*x+z*z); }
 
 /** 稳定、互反的完全重合分离轴。没有墙钟、Math.random 或每帧重新随机。 */
 function pairAxis(id:number,generation:number,other:number,otherGeneration:number,out:{x:number;z:number}): void {
@@ -72,6 +82,7 @@ export class PredictiveCrowdSolver {
   private readonly correctionX: Float64Array;
   private readonly correctionZ: Float64Array;
   private readonly contacts: Uint32Array;
+  private contactCandidates: CrowdContactCandidates | undefined;
   private readonly historyGeneration: Uint32Array;
   private readonly identitySeen: Uint32Array;
   private identityEpoch = 0;
@@ -84,11 +95,19 @@ export class PredictiveCrowdSolver {
   private solutionZ=0;
   private currentBuffers: AvoidanceBuffers | null = null;
   private currentActor = 0;
-  private readonly includeNeighbor = (index: number): boolean => this.compatible(this.currentBuffers!,this.currentActor,index);
+  private readonly previousNeighbors: Int32Array;
+  private readonly previousCounts: Uint8Array;
+  private readonly seeded: Uint8Array;
+  private readonly includeNeighbor = (index: number): boolean =>
+    !this.seeded[index] && this.compatible(this.currentBuffers!,this.currentActor,index);
   private readonly metrics: AvoidanceStats={agents:0,moving:0,candidateChecks:0,velocityConstraints:0,infeasibleVelocities:0,contactPairs:0,blockedMoves:0,residualOverlapPairs:0,maxPenetrationM:0,stuckAgents:0};
 
-  constructor(minX:number,minZ:number,maxX:number,maxZ:number,cellSize:number,private readonly capacity:number) {
+  constructor(minX:number,minZ:number,maxX:number,maxZ:number,cellSize:number,private readonly capacity:number,
+    private readonly config: CrowdSolverConfig = {}) {
     this.hash=new SpatialHash(minX,minZ,maxX,maxZ,cellSize,capacity);
+    this.previousNeighbors = new Int32Array(capacity * MAX_NEIGHBORS);
+    this.previousCounts = new Uint8Array(capacity);
+    this.seeded = new Uint8Array(capacity);
     this.candidates=new Int32Array(capacity);this.correctionX=new Float64Array(capacity);this.correctionZ=new Float64Array(capacity);this.contacts=new Uint32Array(capacity);
     this.historyGeneration=new Uint32Array(capacity);this.historyAge=new Float64Array(capacity);this.historyX=new Float32Array(capacity);this.historyZ=new Float32Array(capacity);
     this.identitySeen=new Uint32Array(capacity);
@@ -96,7 +115,7 @@ export class PredictiveCrowdSolver {
 
   /** 只读副本；可由 MCP/诊断读取，不推进模拟。 */
   snapshot(): AvoidanceStats {return {...this.metrics};}
-  reset(): void {this.historyGeneration.fill(0);this.historyAge.fill(0);for(const key of Object.keys(this.metrics) as (keyof AvoidanceStats)[])this.metrics[key]=0;}
+  reset(): void {this.previousCounts.fill(0);this.historyGeneration.fill(0);this.historyAge.fill(0);for(const key of Object.keys(this.metrics) as (keyof AvoidanceStats)[])this.metrics[key]=0;}
 
   solve(b:AvoidanceBuffers,p:Readonly<AvoidanceOptions>,dt:number,world?:CrowdMovementConstraint): void {
     if (!Number.isFinite(dt) || dt<=0 || !Number.isInteger(b.count) || b.count<0 || b.count>this.capacity) throw new RangeError('Invalid crowd step');
@@ -117,7 +136,7 @@ export class PredictiveCrowdSolver {
       const id=b.ids[i]!;
       if(this.identitySeen[id]===this.identityEpoch)throw new RangeError('Duplicate crowd identity');
       this.identitySeen[id]=this.identityEpoch;
-      maxRadius=Math.max(maxRadius,b.radius[i]!);maxSpeed=Math.max(maxSpeed,b.maxSpeed[i]!,Math.hypot(b.vx[i]!,b.vz[i]!));
+      maxRadius=Math.max(maxRadius,b.radius[i]!);maxSpeed=Math.max(maxSpeed,b.maxSpeed[i]!,len2(b.vx[i]!,b.vz[i]!));
       b.nextX[i]=b.x[i]!;b.nextZ[i]=b.z[i]!;b.outX[i]=0;b.outZ[i]=0;b.stuck[i]=0;
     }
     this.hash.build(b.x,b.z,b.count);
@@ -127,22 +146,24 @@ export class PredictiveCrowdSolver {
       const speed=b.maxSpeed[i]!,x=b.x[i]!,z=b.z[i]!;
       // 加速度只平滑期望速度；紧急避碰不再在求解后裁剪到一个不满足约束的速度。
       let px=b.preferredX[i]!,pz=b.preferredZ[i]!;
-      const change=Math.hypot(px-b.vx[i]!,pz-b.vz[i]!),step=p.acceleration*dt;
+      const change=len2(px-b.vx[i]!,pz-b.vz[i]!),step=p.acceleration*dt;
       if(change>step && change>EPS) {px=b.vx[i]!+(px-b.vx[i]!)*step/change;pz=b.vz[i]!+(pz-b.vz[i]!)*step/change;}
       const range=b.radius[i]!+maxRadius+p.skinM+(speed+maxSpeed)*p.timeHorizonSec;
       const count=this.neighbors(b,i,range,p.maxNeighbors);
       for(let k=0;k<count;k++)this.constraint(b,i,this.nearest[k]!,k,p,dt);
       this.metrics.velocityConstraints+=count;
-      if(!this.projectVelocity(count,speed,px,pz,0)) {
+      const length=len2(px,pz),scale=length>speed?speed/Math.max(EPS,length):1;
+      const clampedX=px*scale,clampedZ=pz*scale;
+      if(!this.projectVelocity(count,speed,px,pz,clampedX,clampedZ,0)) {
         this.metrics.infeasibleVelocities++;
         // 无可行解时最小化最大半平面违约；有限迭代，不假装已经无碰撞。
         let low=0,high=0;
         for(let k=0;k<count;k++)high=Math.max(high,this.limit[k]!+speed);
         for(let iteration=0;iteration<8;iteration++) {
           const slack=(low+high)*.5;
-          if(this.projectVelocity(count,speed,px,pz,slack))high=slack;else low=slack;
+          if(this.projectVelocity(count,speed,px,pz,clampedX,clampedZ,slack))high=slack;else low=slack;
         }
-        this.projectVelocity(count,speed,px,pz,high+EPS);
+        this.projectVelocity(count,speed,px,pz,clampedX,clampedZ,high+EPS);
       }
       let nextX=x+this.solutionX*dt,nextZ=z+this.solutionZ*dt;
       if(world) {
@@ -174,7 +195,26 @@ export class PredictiveCrowdSolver {
 
   private neighbors(b:AvoidanceBuffers,i:number,range:number,max:number): number {
     this.currentBuffers=b;this.currentActor=i;
-    const n=this.hash.queryNearest(b.x[i]!,b.z[i]!,range,max,this.nearest,this.distances,b.x,b.z,b.ids,this.includeNeighbor);
+    // 上步的打包下标仅提示搜索顺序。即使重新打包、换代或跨层，也按本步重新验算。
+    // 先整理通常近乎有序的邻居，随后逐环补查。被新邻居挤出的项不会再次入选。
+    const start = i * MAX_NEIGHBORS;
+    const end = start + this.previousCounts[i]!;
+    const x = b.x[i]!, z = b.z[i]!, rangeSq = range * range;
+    let count = 0;
+    if (end - start === max) {
+      for (let k = start; k < end; k++) {
+        const j = this.previousNeighbors[k]!;
+        if (j >= b.count || !this.compatible(b, i, j)) continue;
+        const d = (b.x[j]! - x) ** 2 + (b.z[j]! - z) ** 2;
+        if (d > rangeSq) continue;
+        this.seeded[j] = 1;
+        insertNearest(this.nearest, this.distances, b.ids, count++, j, d);
+      }
+    }
+    const n=this.hash.queryNearest(x,z,range,max,this.nearest,this.distances,b.x,b.z,b.ids,this.includeNeighbor,count);
+    for (let k = start; k < end; k++) this.seeded[this.previousNeighbors[k]!] = 0;
+    this.previousCounts[i] = n;
+    for (let k = 0; k < n; k++) this.previousNeighbors[start + k] = this.nearest[k]!;
     this.metrics.candidateChecks+=this.hash.nearestCandidateChecks;
     return n;
   }
@@ -206,9 +246,8 @@ export class PredictiveCrowdSolver {
   }
 
   /** 二维圆盘与半平面交集的增量投影；所有暂存数组复用。 */
-  private projectVelocity(count:number,speed:number,desiredX:number,desiredZ:number,slack:number): boolean {
-    const length=Math.hypot(desiredX,desiredZ),scale=length>speed?speed/Math.max(EPS,length):1;
-    this.solutionX=desiredX*scale;this.solutionZ=desiredZ*scale;
+  private projectVelocity(count:number,speed:number,desiredX:number,desiredZ:number,clampedX:number,clampedZ:number,slack:number): boolean {
+    this.solutionX=clampedX;this.solutionZ=clampedZ;
     for(let i=0;i<count;i++) {
       const nx=this.nx[i]!,nz=this.nz[i]!,limit=this.limit[i]!-slack;
       if(nx*this.solutionX+nz*this.solutionZ>=limit-EPS)continue;
@@ -230,16 +269,33 @@ export class PredictiveCrowdSolver {
   }
 
   private resolveContacts(b:AvoidanceBuffers,p:Readonly<AvoidanceOptions>,maxRadius:number,world?:CrowdMovementConstraint): void {
+    let cache = this.config.stableContactGeometry && CrowdContactCandidates.supports(b.count, this.capacity, p.collisionIterations)
+      ? this.contactCandidates ??= new CrowdContactCandidates(this.capacity) : undefined;
+    let ready = false;
     for(let pass=0;pass<=p.collisionIterations;pass++) {
-      this.hash.build(b.nextX,b.nextZ,b.count);this.correctionX.fill(0,0,b.count);this.correctionZ.fill(0,0,b.count);this.contacts.fill(0,0,b.count);
+      if (ready && !cache!.withinMargin(b)) ready = false;
+      if (!ready) {
+        this.hash.build(b.nextX,b.nextZ,b.count);
+        if (cache) {
+          ready = cache.rebuild(b,p,maxRadius,this.hash,this.candidates);
+          if (!ready) cache = undefined;
+        }
+      }
+      if (ready) cache!.updateCells(b,this.hash);
+      const candidates = ready ? cache!.order : this.candidates;
+      this.correctionX.fill(0,0,b.count);this.correctionZ.fill(0,0,b.count);this.contacts.fill(0,0,b.count);
       let pairs=0,maxPenetration=0;
       for(let i=0;i<b.count;i++) {
-        const count=this.hash.queryRange(b.nextX[i]!,b.nextZ[i]!,b.radius[i]!+maxRadius+p.skinM,this.candidates);
+        const x=b.nextX[i]!,z=b.nextZ[i]!,radius=b.radius[i]!+p.skinM;
+        const count=ready?cache!.query(i):this.hash.queryRange(x,z,radius+maxRadius,this.candidates,i);
         for(let k=0;k<count;k++) {
-          const j=this.candidates[k]!;
-          if(j<=i || !this.compatible(b,i,j))continue;
-          const dx=b.nextX[i]!-b.nextX[j]!,dz=b.nextZ[i]!-b.nextZ[j]!,distance=Math.hypot(dx,dz);
-          const penetration=b.radius[i]!+b.radius[j]!+p.skinM-distance;
+          const j=ready?candidates[k]! & CONTACT_INDEX_MASK:candidates[k]!;
+          const dx=x-b.nextX[j]!,dz=z-b.nextZ[j]!,distanceSq=dx*dx+dz*dz;
+          const combined=radius+b.radius[j]!;
+          // Cheap squared-distance rejection before the height/layer check and
+          // square root. Positions/radii are finite float32, squared in float64.
+          if(distanceSq>=combined*combined || !this.compatible(b,i,j))continue;
+          const distance=Math.sqrt(distanceSq),penetration=combined-distance;
           if(penetration<=EPS)continue;
           pairs++;maxPenetration=Math.max(maxPenetration,penetration);
           const a=b.movable[i]?1:0,c=b.movable[j]?1:0,total=a+c;
@@ -256,8 +312,8 @@ export class PredictiveCrowdSolver {
       for(let i=0;i<b.count;i++) {
         if(!this.contacts[i])continue;
         let dx=this.correctionX[i]!/this.contacts[i]!,dz=this.correctionZ[i]!/this.contacts[i]!;
-        const length=Math.hypot(dx,dz),cap=Math.max(.02,b.radius[i]!*.5);
-        if(length>cap){dx*=cap/length;dz*=cap/length;}
+        const lengthSq=dx*dx+dz*dz,cap=Math.max(.02,b.radius[i]!*.5);
+        if(lengthSq>cap*cap){const scale=cap/Math.sqrt(lengthSq);dx*=scale;dz*=scale;}
         let x=b.nextX[i]!+dx,z=b.nextZ[i]!+dz;
         if(world) {
           if(world.move(b.nextX[i]!,b.nextZ[i]!,x,z,b.radius[i]!,this.constrained,i)){x=this.constrained.x;z=this.constrained.z;}
@@ -269,13 +325,13 @@ export class PredictiveCrowdSolver {
   }
 
   private updateHistory(b:AvoidanceBuffers,i:number,p:Readonly<AvoidanceOptions>,dt:number): void {
-    const id=b.ids[i]!,generation=b.generation[i]!,desired=Math.hypot(b.preferredX[i]!,b.preferredZ[i]!);
+    const id=b.ids[i]!,generation=b.generation[i]!,desired=len2(b.preferredX[i]!,b.preferredZ[i]!);
     if(this.historyGeneration[id]!==generation || desired<EPS) {
       this.historyGeneration[id]=generation;this.historyAge[id]=0;this.historyX[id]=b.nextX[i]!;this.historyZ[id]=b.nextZ[i]!;return;
     }
     this.historyAge[id]=this.historyAge[id]!+dt;
     if(this.historyAge[id]!+EPS<p.stuckWindowSec)return;
-    const progress=Math.hypot(b.nextX[i]!-this.historyX[id]!,b.nextZ[i]!-this.historyZ[id]!);
+    const progress=len2(b.nextX[i]!-this.historyX[id]!,b.nextZ[i]!-this.historyZ[id]!);
     if(progress<desired*this.historyAge[id]!*p.stuckProgressRatio){b.stuck[i]=1;this.metrics.stuckAgents++;}
     this.historyAge[id]=0;this.historyX[id]=b.nextX[i]!;this.historyZ[id]=b.nextZ[i]!;
   }

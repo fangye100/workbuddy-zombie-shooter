@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAvoidanceBuffers, PredictiveCrowdSolver, type AvoidanceOptions } from '../src/crowd-avoidance';
+import { CrowdContactCandidates } from '../src/crowd-contact-candidates';
 import { FlowField, FlowFieldIntegrator, SpatialHash, UNREACHABLE } from '../src/navigation';
 const options:AvoidanceOptions={maxNeighbors:12,timeHorizonSec:1,skinM:.02,acceleration:100,collisionIterations:6,stuckWindowSec:.2,stuckProgressRatio:.2};
-function setup(count=2) {
-  const b=createAvoidanceBuffers(count),s=new PredictiveCrowdSolver(-20,-20,20,20,1,count);b.count=count;
+function setup(count=2, stableContactGeometry=false, bufferLength=count) {
+  const b=createAvoidanceBuffers(bufferLength),s=new PredictiveCrowdSolver(-20,-20,20,20,1,count,{stableContactGeometry});b.count=count;
   for(let i=0;i<count;i++){b.ids[i]=i;b.generation[i]=1;b.radius[i]=.3;b.maxSpeed[i]=2;b.movable[i]=1;b.maxY[i]=2;}
   return {b,s};
 }
@@ -36,6 +37,14 @@ describe('预测避让与群体接触',()=>{
     s.solve(b,{...options,maxNeighbors:1},1/30);
     expect(b.outX[0]).toBeLessThanOrEqual(0);
   });
+  it('导航边界外的重叠仍参与避让和接触',()=>{
+    const {b,s}=setup();b.x[0]=-25;b.x[1]=-24.75;
+    s.solve(b,options,1/30);
+    expect(s.snapshot().velocityConstraints).toBe(2);
+    expect(Math.hypot(b.nextX[0]!-b.nextX[1]!,b.nextZ[0]!-b.nextZ[1]!)).toBeGreaterThan(.619);
+    const blocked={move:()=>false};s.solve(b,options,1/30,blocked);
+    expect(s.snapshot().residualOverlapPairs).toBe(1);
+  });
   it('稳定身份的停滞历史不随打包下标变化，槽位复用清空历史',()=>{
     const {b,s}=setup();b.x[0]=-2;b.x[1]=2;b.preferredX.fill(1);
     const blocked={move:()=>false};s.solve(b,options,.1,blocked);
@@ -54,7 +63,7 @@ describe('预测避让与群体接触',()=>{
   });
   it('环形桶剪枝与穷举最近邻一致，包括边界和等距稳定排序',()=>{
     const n=64,h=new SpatialHash(-8,-8,8,8,1,n),x=new Float32Array(n),z=new Float32Array(n),ids=new Int32Array(n);
-    for(let i=0;i<n;i++){x[i]=((i*37)%157)/10-7.8;z[i]=((i*53)%157)/10-7.8;ids[i]=n-i;}
+    for(let i=0;i<n;i++){x[i]=((i*37)%237)/10-11.8;z[i]=((i*53)%237)/10-11.8;ids[i]=n-i;}
     h.build(x,z,n);
     const out=new Int32Array(12),distances=new Float64Array(12);
     for(let i=0;i<n;i++) {
@@ -62,6 +71,88 @@ describe('预测避让与群体接触',()=>{
       const expected=Array.from({length:n},(_,j)=>j).filter(j=>j!==i&&(x[j]!-x[i]!)**2+(z[j]!-z[i]!)**2<=25)
         .sort((a,b)=>((x[a]!-x[i]!)**2+(z[a]!-z[i]!)**2)-((x[b]!-x[i]!)**2+(z[b]!-z[i]!)**2)||ids[a]!-ids[b]!).slice(0,12);
       expect(Array.from(out.slice(0,count))).toEqual(expected);
+    }
+  });
+  it('最近邻跨整行和两端取点，过滤后满额等距按 ID 替换，边缘桶不重复', () => {
+    const hash = new SpatialHash(0, 0, 5, 5, 1, 7);
+    const x = Float32Array.of(1, 0, 2, 1, 1, -1, 4);
+    const z = Float32Array.of(2, 2, 2, 1, 3, 2, 4);
+    const ids = Int32Array.of(0, 5, 4, 3, 2, 1, 6);
+    const out = new Int32Array(3), distances = new Float64Array(3);
+    hash.build(x, z, x.length);
+    const visited = new Set<number>();
+    const count = hash.queryNearest(1, 2, 2, 3, out, distances, x, z, ids, j => {
+      expect(visited.has(j)).toBe(false);
+      visited.add(j);
+      return j !== 0;
+    });
+    expect(count).toBe(3);
+    expect([...out]).toEqual([4, 3, 2]);
+    expect([...distances]).toEqual([1, 1, 1]);
+    expect(hash.queryNearest(-1, 2, 1, 1, out, distances, x, z, ids, j => j !== 5)).toBe(1);
+    expect(out[0]).toBe(1);
+    expect(distances[0]).toBe(1);
+  });
+  it('连续求解遇到换位、换层、等距和缩容时，与逐步重新查找逐位一致', () => {
+    const { b, s } = setup(12);
+    for (let round = 0; round < 8; round++) {
+      b.count = round === 4 ? 6 : 12;
+      const settings = { ...options, maxNeighbors: round === 6 ? 2 : 4, stuckWindowSec: 10 };
+      for (let i = 0; i < b.count; i++) {
+        b.ids[i] = (i + round) % 12;
+        b.generation[i] = round + 1;
+        b.x[i] = i % 3 + (round === 3 && i < 4 ? 30 : 0);
+        b.z[i] = Math.floor(i / 3);
+        b.layer[i] = (i + round) % 7 === 0 ? 1 : 0;
+        b.minY[i] = (i + round) % 5 === 0 ? 3 : 0;
+        b.maxY[i] = b.minY[i]! + 2;
+        b.preferredX[i] = i % 2 ? 1 : -1;
+      }
+      const fresh = setup(12).s;
+      const reference = structuredClone(b);
+      fresh.solve(reference, settings, 1 / 30);
+      s.solve(b, settings, 1 / 30);
+      for (const key of ['nextX', 'nextZ', 'outX', 'outZ', 'stuck'] as const)
+        expect(new Uint8Array(b[key].buffer)).toEqual(new Uint8Array(reference[key].buffer));
+      expect(s.snapshot()).toEqual(fresh.snapshot());
+    }
+  });
+  it('接触候选按桶序返回，包含混合桶中严格大于阈值的下标',()=>{
+    const hash=new SpatialHash(0,0,4,1,1,6),out=new Int32Array(6);
+    hash.build(Float32Array.of(.25,1.25,.25,3.25,.25,3.25),new Float32Array(6),6);
+    for(const [after,expected] of [[-1,[0,2,4,1,3,5]],[2,[4,3,5]],[4,[5]],[5,[]]] as const){
+      const n=hash.queryRange(1.5,0,2,out,after);
+      expect(Array.from(out.subarray(0,n))).toEqual(expected);
+    }
+  });
+  it('候选复用与逐轮查询完全一致：跨桶、超出余量、候选容量不足',()=>{
+    const count=256;
+    for(const scenario of ['cross-cells','over-margin','overflow','larger-buffers'] as const){
+      const length=scenario==='larger-buffers'?count*2:count;
+      const a=setup(count,true,length), b=setup(count,false,length);
+      for(const {b: data} of [a,b]) for(let i=0;i<count;i++){
+        const row=Math.floor(i/16), col=i%16;
+        data.x[i]=scenario==='overflow'?0:(col-8)*.51+.475;
+        data.z[i]=scenario==='overflow'?0:(row-8)*.49+.5;
+        data.radius[i]=.3+(i%3)*.02; data.preferredX[i]=((i%5)-2)*.7;
+        data.preferredZ[i]=((i%7)-3)*.3; data.movable[i]=i%9?1:0;
+        if(scenario==='cross-cells'&&i%8===0){data.minY[i]=3;data.maxY[i]=5;}
+      }
+      let moves=0;
+      const move={move(_x:number,_z:number,toX:number,toZ:number,_radius:number,out:{x:number;z:number}){
+        out.x=toX+(scenario==='over-margin'&&++moves>count? .25:0);out.z=toZ;return true;
+      }};
+      const rebuild=vi.spyOn(CrowdContactCandidates.prototype,'rebuild');
+      try {
+        a.s.solve(a.b,options,1/30,move);
+        if(scenario==='overflow')expect(rebuild.mock.results[0]?.value).toBe(false);
+        if(scenario==='over-margin')expect(rebuild.mock.calls.length).toBeGreaterThan(1);
+      } finally { rebuild.mockRestore(); }
+      moves=0;
+      b.s.solve(b.b,options,1/30,move);
+      for(const field of ['nextX','nextZ','outX','outZ','stuck'] as const)
+        expect(new Uint8Array(a.b[field].buffer)).toEqual(new Uint8Array(b.b[field].buffer));
+      expect(a.s.snapshot()).toEqual(b.s.snapshot());
     }
   });
 });

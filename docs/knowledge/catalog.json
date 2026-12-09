@@ -21,8 +21,8 @@
       "role": "validation",
       "authority": "evidence",
       "status": "historical",
-      "topics": ["world", "map", "wfc", "crowd", "performance", "visibility"],
-      "read": "广场、桥巷和球场的实际步行及遭遇，桌面两种镜头的逐角色可见像素与画布帧率。",
+      "topics": ["world", "map", "wfc", "crowd", "performance", "visibility", "collision", "navigation"],
+      "read": "广场、桥巷和球场的实际步行及遭遇，桌面逐角色可见像素、千人长局查墙、墙角连续补步、最近邻交叉复测、FPS 显示和近战回归。",
       "sourceRefs": ["project-rules", "scene-schema"]
     },
     {
@@ -1952,7 +1952,7 @@
         "headed",
         "acceptance"
       ],
-      "read": "严格headed路径、完整启动代次与真实GPU；四套件串行聚合、战斗/蒙皮oracle、503降级恢复和Stop基线",
+      "read": "有界面硬件 GPU 验收、基础 FPS 模板与测试启动变量、完整启动代次、四套件串行运行、战斗和蒙皮断言、503 降级恢复及 Stop 基线。",
       "sourceRefs": [
         "project-rules"
       ],
@@ -2968,7 +2968,7 @@
         "architecture",
         "mcp"
       ],
-      "read": "NavZone.crowd v16、分帧流场、预测避让、连续碰撞、游戏策略、MCP观察和CPU/GPU验收边界",
+      "read": "NavZone.crowd v16、分帧流场、预测避让、连续碰撞、游戏策略、MCP 观察、编辑器 Play 流场调试与港湾墙角千人验收",
       "sourceRefs": [
         "project-rules",
         "scene-schema",

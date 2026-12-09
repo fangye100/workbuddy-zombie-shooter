@@ -28,16 +28,51 @@ export interface ObservationPorts {
   releaseGameInput():void; equip(index:number):void; changed():void;
   /** Pause创作handle窄声明；空白仍归观察导航。 */
   claimPointer?(event:PointerEvent):boolean;
+  /** 编辑器叠层开启时，左键轻点交给拾取。拖动仍可操作观察相机。 */
+  tapAction?(): ((clientX: number, clientY: number) => void) | null;
 }
 /** 捕获阶段独占导航事件，阻止既有游戏/编辑输入接收它们。Digits仍走原equip端口。 */
 export class PlayObservationNavigation {
-  private drag:{id:number;x:number;y:number;pan:boolean}|null=null;
+  private drag: {
+    id: number; x: number; y: number; startX: number; startY: number; pan: boolean;
+    tap: ((x: number, y: number) => void) | null;
+  } | null = null;
   constructor(private canvas:HTMLCanvasElement,private button:HTMLButtonElement,private hint:HTMLElement,view:ViewCameraControl,private ports:ObservationPorts){
     button.onclick=()=>this.toggle(!ports.observing());
     const consume=(e:Event)=>{e.preventDefault();e.stopImmediatePropagation();};
-    canvas.addEventListener('pointerdown',e=>{if(!ports.observing())return;consume(e);if(ports.claimPointer?.(e)||this.drag)return;this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey};canvas.setPointerCapture(e.pointerId);},true);
-    canvas.addEventListener('pointermove',e=>{if(!ports.observing())return;consume(e);if(ports.claimPointer?.(e))return;const d=this.drag;if(!d||d.id!==e.pointerId)return;const s=view.get(),dx=e.clientX-d.x,dy=e.clientY-d.y;view.set(d.pan?panViewCamera(s,dx,dy,canvas.clientHeight,ports.mapView?.()):orbitViewCamera(s,dx,dy));d.x=e.clientX;d.y=e.clientY;ports.changed();},true);
-    for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(!ports.observing())return;consume(e);if(ports.claimPointer?.(e))return;if(this.drag?.id===e.pointerId)this.release();},true);
+    canvas.addEventListener('pointerdown', e => {
+      const observing = ports.observing();
+      const pan = e.button !== 0 || (observing && e.shiftKey);
+      const tap = !pan && ports.playing() ? ports.tapAction?.() ?? null : null;
+      if (!observing && !tap) return;
+      consume(e);
+      if (observing && ports.claimPointer?.(e)) return;
+      if (this.drag) { this.drag.tap = null; return; }
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, pan, tap };
+      canvas.setPointerCapture(e.pointerId);
+    }, true);
+    canvas.addEventListener('pointermove', e => {
+      const observing = ports.observing(), drag = this.drag;
+      if (!observing && drag?.id !== e.pointerId) return;
+      consume(e);
+      if (observing && ports.claimPointer?.(e)) return;
+      if (!drag || drag.id !== e.pointerId) return;
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) drag.tap = null;
+      if (!observing) return;
+      const state = view.get(), dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      view.set(drag.pan ? panViewCamera(state, dx, dy, canvas.clientHeight, ports.mapView?.()) : orbitViewCamera(state, dx, dy));
+      drag.x = e.clientX; drag.y = e.clientY;
+      ports.changed();
+    }, true);
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(name, e => {
+      const observing = ports.observing(), drag = this.drag;
+      if (!observing && drag?.id !== e.pointerId) return;
+      consume(e);
+      if (observing && ports.claimPointer?.(e)) return;
+      if (!drag || drag.id !== e.pointerId) return;
+      this.release();
+      if (name === 'pointerup' && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= 6) drag.tap?.(e.clientX, e.clientY);
+    }, true);
     canvas.addEventListener('wheel',e=>{if(!ports.observing())return;consume(e);view.set(zoomViewCamera(view.get(),Math.exp(e.deltaY*.0012),ports.zoomLimit?.()));ports.changed();},{capture:true,passive:false});
     for(const name of ['dblclick','contextmenu'] as const)canvas.addEventListener(name,e=>{if(ports.observing())consume(e);},true);
     window.addEventListener('keydown',e=>{if(!ports.observing()||e.ctrlKey||e.metaKey||e.altKey||e.target instanceof HTMLElement&&(e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)))return;

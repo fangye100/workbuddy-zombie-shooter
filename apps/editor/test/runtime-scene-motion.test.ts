@@ -152,6 +152,16 @@ describe('Play-owned shared scene motion', () => {
     expect(f.object.animations).toBe(f.oldClips); expect(f.object.skinState).toBe(oldSkin);
     expect(oldSkin.time).toBe(.25);
   });
+  it('Stop 期间迟到的元数据不能重新启动共享动作求解', async () => {
+    const f = fixture();
+    let complete!: () => void;
+    vi.spyOn(f.motion.library, 'assetMeta').mockImplementation(() => new Promise(resolve => { complete = () => resolve(null); }));
+    f.motion.start(f.doc);
+    f.motion.stop();
+    complete();
+    await Promise.resolve();
+    expect(f.resolve).not.toHaveBeenCalled();
+  });
   it('rejects late completion across Stop and supports explicit per-node disable', async () => {
     const f = fixture(); let complete!: (r: ResolvedMotion) => void;
     f.resolve.mockImplementation(() => new Promise(resolve => { complete = resolve; }));

@@ -15,6 +15,24 @@ import http from 'node:http';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** 探针启动测试场景时带上模式；同一服务也可以显式验收普通启动。 */
+export function testSceneUrl(value, origin) {
+  const url = new URL(value);
+  if (!['http:', 'https:'].includes(url.protocol) || (origin && url.origin !== origin)) return value;
+  const mode = url.searchParams.get('runMode');
+  if (mode === 'test' || mode === 'normal') return value;
+  url.searchParams.set('runMode', 'test');
+  return url.href;
+}
+
+/** 在页面内执行。一次读取比较同一个采样窗口中的画布计数和可见文字。 */
+export function visibleEditorFps() {
+  const output = document.getElementById('play-fps');
+  const value = window.__editor?.fps?.();
+  return Number.isFinite(value) && value > 0 && output?.checkVisibility({opacityProperty: true, visibilityProperty: true})
+    && output.textContent === value.toFixed(1) + ' FPS' ? value : 0;
+}
+
 /** 在被测页内执行，返回实际绘制的面板边界；透明的 HUD 布局容器不占画面。 */
 export function visibleGameHudRects() {
   const center = document.querySelector('#center');
@@ -24,7 +42,7 @@ export function visibleGameHudRects() {
     hud?.querySelector('.hud-status') ? '.hud-status' : '.hud-life,.hud-wave,.hud-objective,.hud-help',
     '.hud-radar,.game-toolbar > button,.game-toolbar > details,.run-hud,.weapon-notice,.hud-dialog',
     '.expedition-hud,.run-settlement,.game-touch-controls button',
-    '#hud,#runtime-body-ik-panel,#runtime-motion-panel,#actor-hold-slot-panel,.animation-debug,#observation-camera-hint',
+    '#hud,#play-fps,#runtime-body-ik-panel,#runtime-motion-panel,#actor-hold-slot-panel,.animation-debug,#observation-camera-hint',
   ];
   const elements = [...document.querySelectorAll(selectors.join(','))];
   if (hud && getComputedStyle(hud, '::before').content === '""' && getComputedStyle(hud, '::before').display !== 'none') elements.push(center);
@@ -185,12 +203,13 @@ export async function cdpTargets(cdpPort) {
 }
 
 export class Cdp {
-  constructor(ws, sessionId, {timeoutMs=30000}={}) {
+  constructor(ws, sessionId, {timeoutMs=30000, testAppUrl}={}) {
     this.ws = ws;
     this.sessionId = sessionId;
     this.id = 0;
     this.pending = new Map();
     this.timeoutMs = timeoutMs;
+    this.testAppOrigin = testAppUrl && new URL(testAppUrl).origin;
     this.consoleErrors = [];
     this.exceptions = [];
     ws.addEventListener('message', (ev) => {
@@ -226,6 +245,9 @@ export class Cdp {
   }
 
   send(method, params = {}) {
+    if (method === 'Page.navigate' && this.testAppOrigin) {
+      params = { ...params, url: testSceneUrl(params.url, this.testAppOrigin) };
+    }
     const id = ++this.id;
     return new Promise((resolve, reject) => {
       const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error(`CDP ${method} 超时（${this.timeoutMs}ms）`));},this.timeoutMs);
@@ -285,10 +307,11 @@ export function editorSessionFlags({cdpPort,headed,appUrl,windowSize='1280,800',
   return flags;
 }
 
-export async function launchEditorSession({ chromePath, cdpPort, headed, appUrl, windowSize = '1280,800', windowPosition = null, grantClipboard = false, userDataDir='.workbuddy/tmp/chrome-profile', ignoreCertificateErrors=appUrl.startsWith('https://'), setupTimeoutMs=0 }) {
-  console.log(`启动 ${headed ? 'headed' : 'headless'} Chrome（WebGPU）→ ${appUrl}`);
-  const flags=editorSessionFlags({cdpPort,headed,appUrl,windowSize,windowPosition,userDataDir,ignoreCertificateErrors});
-  const chrome = spawn(chromePath, [...flags, 'about:blank'], { stdio: 'ignore' });
+export async function launchEditorSession({ chromePath, cdpPort, headed, appUrl, windowSize = '1280,800', windowPosition = null, grantClipboard = false, userDataDir='.workbuddy/tmp/chrome-profile', ignoreCertificateErrors=appUrl.startsWith('https://'), setupTimeoutMs=0, reuseBrowser=false }) {
+  if (reuseBrowser && !headed) throw Error('复用项目测试 Chrome 时须带 --headed');
+  console.log(`${reuseBrowser ? '复用' : '启动'} ${headed ? 'headed' : 'headless'} Chrome（WebGPU）→ ${appUrl}`);
+  const flags=reuseBrowser ? [] : editorSessionFlags({cdpPort,headed,appUrl,windowSize,windowPosition,userDataDir,ignoreCertificateErrors});
+  const chrome = reuseBrowser ? null : spawn(chromePath, [...flags, 'about:blank'], { stdio: 'ignore' });
   let setupWs,setupTimer;
   try {
   const connect=async()=>{
@@ -298,38 +321,30 @@ export async function launchEditorSession({ chromePath, cdpPort, headed, appUrl,
     ws.addEventListener('open', res, { once: true });
     ws.addEventListener('error', rej, { once: true });
   });
-  // 浏览器级 WS 只认 Target.*：先建 target 再 attach
-  const { targetId } = await new Promise((resolve, reject) => {
-    const id = 1;
-    ws.addEventListener('message', (ev) => {
-      const m = JSON.parse(ev.data);
-      if (m.id === id) m.error ? reject(new Error(JSON.stringify(m.error))) : resolve(m.result);
-    }, { once: false });
-    ws.send(JSON.stringify({ id, method: 'Target.createTarget', params: { url: 'about:blank' } }));
-  });
-  const { sessionId } = await new Promise((resolve, reject) => {
-    const id = 2;
-    ws.addEventListener('message', (ev) => {
-      const m = JSON.parse(ev.data);
-      if (m.id === id) m.error ? reject(new Error(JSON.stringify(m.error))) : resolve(m.result);
-    });
-    ws.send(JSON.stringify({ id, method: 'Target.attachToTarget', params: { targetId, flatten: true } }));
-  });
-  const cdp = new Cdp(ws, sessionId);
+  const cdp = new Cdp(ws, undefined, { testAppUrl: appUrl });
+  const target = { url: 'about:blank' };
+  if (reuseBrowser) {
+    const { browserContextId } = await cdp.send('Target.createBrowserContext', { disposeOnDetach: true });
+    const [left, top] = (windowPosition ?? DEFAULT_HEADED_WINDOW_POSITION).split(',').map(Number);
+    const [width, height] = windowSize.split(',').map(Number);
+    Object.assign(target, { browserContextId, newWindow: true, left, top, width, height });
+  }
+  const { targetId } = await cdp.send('Target.createTarget', target);
   if (grantClipboard) {
     // 复制验收必须具备明确的读写授权；授权失败直接使本套件失败，不能静默跳过。
-    const bcdp = new Cdp(ws, undefined);
-    await bcdp.send('Browser.grantPermissions', {
+    await cdp.send('Browser.grantPermissions', {
       permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'],
       origin: new URL(appUrl).origin,
+      browserContextId: target.browserContextId,
     });
   }
+  cdp.sessionId = (await cdp.send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
   return { chrome, cdp, ws, targetId, flags };
   };
   return await (setupTimeoutMs>0?Promise.race([connect(),new Promise((_,reject)=>{setupTimer=setTimeout(()=>reject(new Error('Chrome/CDP setup timeout')),setupTimeoutMs);})]):connect());
-  } catch(error) { setupWs?.close();chrome.kill();throw error; }
+  } catch(error) { setupWs?.close();chrome?.kill();throw error; }
   finally { clearTimeout(setupTimer); }
 }
 
@@ -347,14 +362,16 @@ export async function waitForEditorReady(cdp, {timeout=60000,interval=200,afterT
       const fatal=f&&getComputedStyle(f).display!=='none'?f.innerText:null;
       const source=e?.renderer.getSceneSource();
       let frames=0;try{frames=e?.fps?.()??0;}catch{/* 早期hook存在，主循环闭包尚未初始化 */}
-      return {timeOrigin:performance.timeOrigin,url:location.href,fatal,source,
+      const requiresFps = new URLSearchParams(location.search).get('runMode') === 'test';
+      const fpsReady = !requiresFps || frames > 0 && (${visibleEditorFps})();
+      return {timeOrigin:performance.timeOrigin,url:location.href,fatal,source,fpsReady:!!fpsReady,
         pending:e?.renderer.pendingAssetCount,frames,
         assets:typeof e?.assets?.getState==='function',preview:typeof e?.preview?.getState==='function',
         width:c?.clientWidth??0,height:c?.clientHeight??0};
     })()`);
     if(afterTimeOrigin!==null&&last.timeOrigin===afterTimeOrigin)return false;
     if(expectedScene!==null&&!last.source?.url.endsWith(expectedScene)&&!last.fatal)return false;
-    return last.fatal||last.source&&last.pending===0&&last.frames>0&&last.assets&&last.preview&&last.width>0&&last.height>0;
+    return last.fatal||last.source&&last.pending===0&&last.frames>0&&last.fpsReady&&last.assets&&last.preview&&last.width>0&&last.height>0;
   },{timeout,interval,label:'完整编辑器与场景首帧'}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(`编辑器未就绪（超时 ${timeout}ms）：${JSON.stringify(last)}`)),timeout);})]);
   if(!ready||last?.fatal)throw new Error(`编辑器未就绪：${JSON.stringify(last)}`);
   return last;

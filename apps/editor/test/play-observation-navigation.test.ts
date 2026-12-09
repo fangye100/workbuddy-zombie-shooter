@@ -10,6 +10,38 @@ class Surface {
 }
 afterEach(()=>vi.unstubAllGlobals());
 describe('Play观察导航与输入边界',()=>{
+  it('流场轻点只拾取，拖动和取消均不选；退出调试后恢复射击输入', () => {
+    const win = new Surface(), doc = new Surface(), canvas = new Surface();
+    vi.stubGlobal('window', win); vi.stubGlobal('document', doc); vi.stubGlobal('HTMLElement', Surface);
+    let inspecting = true, observing = false;
+    let camera: ViewCameraState = { target: [0,1,0], distance: 8, yaw: 0, elevationDeg: 55 };
+    const pick = vi.fn(), fire = vi.fn();
+    canvas.addEventListener('pointerdown', fire);
+    const nav = new PlayObservationNavigation(canvas as never, new Surface() as never, new Surface() as never,
+      { get: () => camera, set: state => { camera = state; } }, {
+        playing: () => true, observing: () => observing, setObservation: () => true,
+        releaseGameInput: vi.fn(), equip: vi.fn(), changed: vi.fn(), tapAction: () => inspecting ? pick : null,
+      });
+    const pointer = (name: string, x: number, shiftKey = false) => canvas.emit(name, { pointerId: 1, button: 0, clientX: x, clientY: 20, shiftKey });
+    for (const mode of [false, true]) {
+      observing = mode;
+      pointer('pointerdown', 10); pointer('pointerup', 11);
+      expect(pick).toHaveBeenCalledWith(11, 20);
+      pick.mockClear();
+      pointer('pointerdown', 12, true); pointer('pointerup', 12, true);
+      expect(pick).toHaveBeenCalledTimes(observing ? 0 : 1);
+      pick.mockClear();
+      pointer('pointerdown', 10); pointer('pointermove', 40); pointer('pointermove', 10); pointer('pointerup', 10);
+      pointer('pointerdown', 10); pointer('pointercancel', 10);
+      pointer('pointerdown', 10); nav.release(); pointer('pointerup', 10);
+      expect(pick).not.toHaveBeenCalled();
+      expect(fire).not.toHaveBeenCalled();
+      expect(canvas.captures.size).toBe(0);
+    }
+    inspecting = observing = false;
+    pointer('pointerdown', 10);
+    expect(fire).toHaveBeenCalledOnce();
+  });
   it('窄claim手柄不转相机；未命中空白保留真实观察导航',()=>{
     const win=new Surface(),doc=new Surface(),canvas=new Surface(),button=new Surface(),hint=new Surface();vi.stubGlobal('window',win);vi.stubGlobal('document',doc);vi.stubGlobal('HTMLElement',Surface);
     let s:ViewCameraState={target:[0,1,0],distance:8,yaw:0,elevationDeg:55};const claim=vi.fn((e:PointerEvent)=>e.pointerId===7);

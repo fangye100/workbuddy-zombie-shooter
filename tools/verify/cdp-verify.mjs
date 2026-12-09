@@ -11,9 +11,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { testSceneUrl, visibleEditorFps } from './editor-smoke-lib.mjs';
 
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const URL_APP = 'http://localhost:5100/';
+const URL_APP = testSceneUrl('https://fangye-win11-office.tail6b29a2.ts.net:5100/');
 const PORT = 9222;
 const USER_DIR = path.resolve('.workbuddy/tmp/chrome-profile');
 const GLB = path.resolve('assets/characters/models/E-04/E04_20260901_010134.glb');
@@ -218,8 +219,7 @@ try {
       const f = document.getElementById('fatal');
       if (f && getComputedStyle(f).display !== 'none') return 'FATAL';
       const inp = document.querySelector('input[type=file]');
-      const hud = document.getElementById('hud');
-      return (inp && hud && hud.innerText.includes('FPS')) ? 'READY' : 'BOOTING';
+      return (inp && (${visibleEditorFps})()) ? 'READY' : 'BOOTING';
     })()`);
     if (st === 'READY') { ready = true; break; }
     if (st === 'FATAL') {

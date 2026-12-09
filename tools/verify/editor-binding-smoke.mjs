@@ -56,6 +56,8 @@ async function main() {
     chromePath: CHROME,
     cdpPort: CDP_PORT,
     headed: HEADED,
+    reuseBrowser: has('reuse-browser'),
+    windowPosition: arg('window-position', null),
     appUrl: APP_URL,
     ignoreCertificateErrors:false,
     windowSize:arg('window-size','1600,1000'),
@@ -1143,9 +1145,12 @@ async function main() {
         const seg = b.wrappers.axis('LeftUpLeg', 'front');
         const cx = document.querySelector('[data-bd="front"]');
         const ctx2 = cx.getContext('2d');
-        // 3×3 采样规避三角面抗锯齿发丝缝；+8px 避开骨线与 joint 圆点
-        const px = Math.round((seg.a[0] + seg.b[0]) / 2 + 8);
-        const py = Math.round((seg.a[1] + seg.b[1]) / 2);
+        // 骨段使用 CSS 坐标，getImageData 使用画布像素。向右偏移 8 CSS px 避开骨线。
+        const point = ctx2.getTransform().transformPoint({
+          x: (seg.a[0] + seg.b[0]) / 2 + 8,
+          y: (seg.a[1] + seg.b[1]) / 2,
+        });
+        const px = Math.round(point.x), py = Math.round(point.y);
         const probe = () => {
           const d = ctx2.getImageData(px - 1, py - 1, 3, 3).data;
           let r = 0, g = 0, bl = 0, a = 0;

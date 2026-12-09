@@ -11,7 +11,8 @@ export class GatePanel {
   }
   update():void {
     const rt=this.play.session.runtime,gates=rt?.gateSnapshot()??[];
-    this.root.hidden=!gates.length;if(!gates.length){this.key='';return;}
+    if (this.root.hidden !== (gates.length === 0)) this.root.hidden = gates.length === 0;
+    if(!gates.length){this.key='';return;}
     const key=JSON.stringify([rt?.player()?.runId,rt?.outcome,gates.map(g=>[g.nodeId,g.state,Math.round(g.progress*100),g.targetOpen])]);if(key===this.key)return;this.key=key;
     this.root.replaceChildren();const title=document.createElement('strong');title.textContent='动态导航门 · Play 控制';this.root.append(title);
     const labels:Record<string,string>={closed:'已关闭',open:'已打开',opening:'打开中',closing:'关闭中',waiting:'等待角色离开'};

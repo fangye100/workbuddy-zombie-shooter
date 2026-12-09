@@ -262,7 +262,7 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 
 .weapon-notice {
   position: absolute;
-  bottom: var(--bottom-space);
+  bottom: max(24px, var(--bottom-space));
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -323,7 +323,7 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 
 /* 暂停也用于定格观察，保留中心画面。 */
 .game-hud[data-overlay="pause"] .hud-dialog {
-  top: 0;
+  top: max(0px, calc(var(--viewport-top-clearance, 0px) - var(--north)));
   transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
@@ -434,6 +434,12 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
   .hud-radar { width: clamp(76px, 20cqmin, 104px); }
 }
 
+@container game-pane (max-width: 900px) {
+  .game-hud, .game-touch-controls {
+    --north: max(var(--gutter), env(safe-area-inset-top), var(--viewport-top-clearance, 0px));
+  }
+}
+
 @container game-pane (max-width: 520px) {
   .game-hud { grid-template-columns: 55% minmax(0, 1fr); }
   .hud-tools { max-width: 100%; }
@@ -445,7 +451,7 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 
 @container game-pane (max-height: 480px) and (min-width: 521px) {
   .hud-tools { flex-direction: row-reverse; align-items: start; }
-  .weapon-notice { bottom: 0; max-width: min(26cqw, 260px); }
+  .weapon-notice { bottom: 24px; max-width: min(26cqw, 260px); }
 }
 
 @container game-pane (max-height: 420px) {

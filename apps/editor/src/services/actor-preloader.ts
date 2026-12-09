@@ -40,7 +40,11 @@ export class ActorPreloader {
       while (this.active && generation === this.generation && this.pending.size) {
         const id = this.pending.values().next().value!; this.pending.delete(id);
         const changed = await this.library.preload(id);
-        if (generation !== this.generation || !this.active) { this.library.resetFailure(id); return; }
+        if (generation !== this.generation || !this.active) {
+          // 同角色可能已在新一轮失败，旧请求不能清除新一轮的诊断。
+          if (!this.requested.has(id)) this.library.resetFailure(id);
+          return;
+        }
         if (changed) this.changed();
       }
     } catch (error) { if (this.active && generation === this.generation) this.failed(error); }

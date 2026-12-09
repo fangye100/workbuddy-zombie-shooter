@@ -5,9 +5,11 @@
 
 import { GfxDevice } from '../../../packages/gfx/src/device';
 import type { Capabilities } from '../../../packages/gfx/src/device';
+import { ViewportFps } from '../../editor/src/services/viewport-fps';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#gpu')!;
 const hud = document.querySelector<HTMLPreElement>('#hud')!;
+const viewportFps = new ViewportFps(document.querySelector<HTMLOutputElement>('#play-fps')!);
 
 function fail(msg: string): never {
   document.querySelector('#app')!.innerHTML = `<pre id="err">${msg}</pre>`;
@@ -39,10 +41,7 @@ function resize(canvasEl: HTMLCanvasElement): void {
 // ---------------------------------------------------------------- 主循环
 
 let gfx: GfxDevice;
-let frames = 0;
-let fpsAccum = 0;
-let fps = 0;
-let last = performance.now();
+let submittedFrames = 0;
 
 async function main(): Promise<void> {
   gfx = await GfxDevice.create({
@@ -59,18 +58,6 @@ async function main(): Promise<void> {
 }
 
 function tick(now: number): void {
-  const dt = (now - last) / 1000;
-  last = now;
-
-  // FPS 滑窗
-  fpsAccum += dt;
-  frames++;
-  if (fpsAccum >= 0.5) {
-    fps = Math.round(frames / fpsAccum);
-    frames = 0;
-    fpsAccum = 0;
-  }
-
   gfx.beginFrame();
 
   const encoder = gfx.device.createCommandEncoder({ label: 'clear' });
@@ -93,17 +80,19 @@ function tick(now: number): void {
   pass.end();
 
   gfx.device.queue.submit([encoder.finish()]);
+  submittedFrames++;
   gfx.endFrame();
 
-  if (gfx.frame % 10 === 0) hud.textContent = renderHud(gfx.capabilities, fps);
+  viewportFps.sample(now, submittedFrames);
+  if (gfx.frame % 10 === 0) hud.textContent = renderHud(gfx.capabilities);
   requestAnimationFrame(tick);
 }
 
-function renderHud(caps: Capabilities, currentFps: number): string {
+function renderHud(caps: Capabilities): string {
   const feats = [...caps.features].filter(f => !f.startsWith('texture-compression'));
   return [
     `aether  M0  device-init`,
-    `fps ${currentFps}   ${renderWidth}×${renderHeight}`,
+    `${renderWidth}×${renderHeight}`,
     `tier ${caps.tier}   format ${caps.preferredFormat}`,
     `bindGroups ${caps.maxBindGroups}   timestamp ${caps.supportsTimestamp}   subgroups ${caps.supportsSubgroups}`,
     `features: ${feats.join(', ') || '(baseline)'}`,

@@ -1,0 +1,24 @@
+#play-fps {
+  position: absolute;
+  z-index: 100;
+  top: max(6px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  padding: 2px 8px;
+  border: 1px solid #506574;
+  border-radius: 5px;
+  background: #101923;
+  color: #f2f9ff;
+  font: 700 16px/21px ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+#play-fps[hidden] { display: none; }
+
+#center:has(> #play-fps:not([hidden])) {
+  --viewport-top-clearance: calc(max(6px, env(safe-area-inset-top)) + 33px);
+}

@@ -1,0 +1,1690 @@
+{
+  "title": "港湾广场与墙角千人长局，桌面真实 GPU",
+  "environment": {
+    "secure": true,
+    "info": {
+      "vendor": "nvidia",
+      "architecture": "lovelace"
+    },
+    "fallback": false,
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "display": "DISPLAY1",
+    "viewport": [
+      1906,
+      1026
+    ],
+    "dpr": 1.25,
+    "raster": [
+      1379,
+      742
+    ],
+    "camera": {
+      "yaw": 0,
+      "elevation": 70,
+      "distance": 26
+    },
+    "scene": "assets/scenes/act1/harbour-district.scene.json"
+  },
+  "sources": {
+    "head": "945c5c4b6da9bbd44f6743a136939e9f03824ae7",
+    "sha256": {
+      "packages/runtime/src/disc-collision.ts": {
+        "base": "d70980c1382b72bde3bddda28e0f2b3a110012b4f7039e9d9268fbb4059ff83d",
+        "candidate": "6969eaf342fa2a21eba24e7eeb4c25201f617f9090c78d0706ffeb0fb3c9f3ed"
+      },
+      "packages/runtime/src/solid-ray.ts": {
+        "base": "3a5920f47a5ed4b673baa0fbe44952d30ce79f0fbe00be0f838f73394638112d",
+        "candidate": "3a5920f47a5ed4b673baa0fbe44952d30ce79f0fbe00be0f838f73394638112d"
+      },
+      "apps/editor/src/main.ts": {
+        "base": "85b1a3d4f058345d0a8ddf2ec9c414dc4015f3ed951b1dde067b45b64a6e9283",
+        "candidate": "85b1a3d4f058345d0a8ddf2ec9c414dc4015f3ed951b1dde067b45b64a6e9283"
+      },
+      "packages/render/src/renderer-core.ts": {
+        "base": "ef34ce7297dd59d8aeeabbbbcc68c9a46d458c5a5cf49186e51f55653c7da958",
+        "candidate": "ef34ce7297dd59d8aeeabbbbcc68c9a46d458c5a5cf49186e51f55653c7da958"
+      },
+      "assets/scenes/act1/harbour-district.scene.json": {
+        "base": "bec3a503686a43a1da48b160a37339a1c2d1f3a3b1a8bd3ba4a6815499f59a70",
+        "candidate": "bec3a503686a43a1da48b160a37339a1c2d1f3a3b1a8bd3ba4a6815499f59a70"
+      },
+      "tools/verify/harbour-wall-route.mjs": {
+        "base": "9c5772fc3338a8c4e4a7050e42c533ca564165ff124e577e786b6100f513871c",
+        "candidate": "0dca40efd317f881d1b1a7d83751e0ce8ba88ec872af8a876f3efa94f6f14a6e"
+      }
+    }
+  },
+  "method": [
+    "两版均含相同的常驻 FPS 显示。以碰撞文件工作树 SHA-256 区分版本。工具在候选阶段补记源码哈希和对齐汇总，原始计时路径相同。",
+    "每版依次广场、墙角，各重复两次。每局独立可见 Chrome 上下文、正式 Play 生存入口。种子 1，固定 30 步/秒。仅在独立长局把玩家生命与上限设为 100000，按步提供移动输入，全程不主动攻击。正常生命验证另列。",
+    "五批各 200 人。统计时 1000 人存活，四款原角色模型齐备。截图中可见人数受默认视锥和遮挡限制。计时未启用查墙计数、CPU 采样或 GPU 时间戳。",
+    "完整稳态窗从步后 tick≥390 起，覆盖至少 62 秒。对齐窗取同份原始帧中步后 390..2250。cadence.fps 按主画布 GPU 命令的实际提交间隔，slowestWindowFps 为最慢连续 5 秒提交率。面板显示约半秒滚动读数。",
+    "raf 是浏览器回调时间戳间隔，cpu 是主循环回调耗时，单位毫秒。simulationAndPresentationMsPerTick 为对齐窗从第二帧起每帧模拟与表现累计耗时除以实际 tick 增量，含未推进固定步的表现开销。",
+    "首图在稳态窗前，中图计入主成绩，末图在结束与回传帧数据后，末图读数可能受回传影响。clean 与 withoutScreenshot 剔除和截图开始至结束后 250ms 重叠的提交间隔。截图旁读数取抓图前一刻，画面可能已刷新。",
+    "各路线四局逐个采样步核对玩家位置、生命、NPC 数和全槽 X/Z 的 FNV-1a 32 位摘要。面板显示检查按约 0.5 秒轮询。所有正式局保持前台且每帧各一次有效提交，Stop 后资源账目清零。",
+    "screenshots 每项依次记录画面阶段、步后 tick、读取值和抓图用时（毫秒）。models 每项依次为模型 ID、实例数和每实例三角形数。matchedCheckpoints 为同一路线四局一致的检查点。两张长局图片取候选首轮中图。"
+  ],
+  "routes": {
+    "plaza": {
+      "input": "全程静止在出生点 (-60,0)",
+      "models": [
+        [
+          "actor:E-04",
+          242,
+          4800
+        ],
+        [
+          "actor:E-01",
+          95,
+          3000
+        ],
+        [
+          "actor:E-02",
+          356,
+          3300
+        ],
+        [
+          "actor:E-03",
+          307,
+          3600
+        ]
+      ],
+      "matchedCheckpoints": [
+        {
+          "tick": 1,
+          "x": -60,
+          "z": 0,
+          "hp": 100000,
+          "npc": 0,
+          "hash": 3801721519
+        },
+        {
+          "tick": 37,
+          "x": -60,
+          "z": 0,
+          "hp": 100000,
+          "npc": 200,
+          "hash": 1886165022
+        },
+        {
+          "tick": 73,
+          "x": -60,
+          "z": 0,
+          "hp": 100000,
+          "npc": 400,
+          "hash": 3390303242
+        },
+        {
+          "tick": 109,
+          "x": -60,
+          "z": 0,
+          "hp": 100000,
+          "npc": 600,
+          "hash": 4241537422
+        },
+        {
+          "tick": 145,
+          "x": -60,
+          "z": 0,
+          "hp": 100000,
+          "npc": 800,
+          "hash": 1617796490
+        },
+        {
+          "tick": 181,
+          "x": -60,
+          "z": 0,
+          "hp": 100000,
+          "npc": 1000,
+          "hash": 591140696
+        },
+        {
+          "tick": 390,
+          "x": -60,
+          "z": 0,
+          "hp": 99928,
+          "npc": 1000,
+          "hash": 1336181578
+        },
+        {
+          "tick": 600,
+          "x": -60,
+          "z": 0,
+          "hp": 99880,
+          "npc": 1000,
+          "hash": 3921957273
+        },
+        {
+          "tick": 1200,
+          "x": -60,
+          "z": 0,
+          "hp": 99663.125,
+          "npc": 1000,
+          "hash": 3090522997
+        },
+        {
+          "tick": 1800,
+          "x": -60,
+          "z": 0,
+          "hp": 99439.75,
+          "npc": 1000,
+          "hash": 158068605
+        },
+        {
+          "tick": 2191,
+          "x": -60,
+          "z": 0,
+          "hp": 99300.421875,
+          "npc": 1000,
+          "hash": 1500223294
+        },
+        {
+          "tick": 2250,
+          "x": -60,
+          "z": 0,
+          "hp": 99250.4375,
+          "npc": 1000,
+          "hash": 959273686
+        }
+      ],
+      "normalHealth": {
+        "initialHp": 100,
+        "firstDamage": {
+          "type": "damage",
+          "tick": 214,
+          "slot": 0,
+          "generation": 1,
+          "runId": 1,
+          "characterId": "P-01",
+          "x": -60,
+          "y": 0,
+          "z": 0,
+          "amount": 18,
+          "hpAfter": 82,
+          "sourceSlot": 29,
+          "sourceGeneration": 1
+        },
+        "afterStep": 215,
+        "player": [
+          -60,
+          0
+        ],
+        "near": {
+          "i": 29,
+          "x": -59.410843,
+          "z": 0.495808,
+          "distance": 0.770021,
+          "behavior": 4
+        },
+        "hpAt450": 28,
+        "fps": {
+          "samples": 117,
+          "allVisible": true,
+          "min": 3.5,
+          "max": 60,
+          "distinct": 8
+        }
+      },
+      "runs": [
+        {
+          "name": "base1-plaza",
+          "date": "2026-12-08T16:01:58.148Z",
+          "collisionSha256": "d70980c1382b72bde3bddda28e0f2b3a110012b4f7039e9d9268fbb4059ff83d",
+          "raw": {
+            "ticks": [
+              390,
+              2270
+            ],
+            "cadence": {
+              "callbacks": 3744,
+              "submissions": 3744,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62679.5,
+              "fps": 59.716494,
+              "slowestWindowFps": 57.4
+            },
+            "raf": {
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.9,
+              "max": 33.4,
+              "gt33": 6,
+              "gt50": 0,
+              "gt100": 0
+            },
+            "withoutScreenshot": {
+              "spanMs": 61317,
+              "intervals": 3662,
+              "fps": 59.722426,
+              "raf": {
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 16.9,
+                "max": 33.4,
+                "gt33": 6,
+                "gt50": 0,
+                "gt100": 0
+              }
+            }
+          },
+          "aligned": {
+            "ticks": [
+              390,
+              2250
+            ],
+            "cadence": {
+              "callbacks": 3705,
+              "submissions": 3705,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62007.5,
+              "fps": 59.73471,
+              "slowestWindowFps": 57.4
+            },
+            "raf": {
+              "n": 3704,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.9,
+              "max": 33.4,
+              "gt50": 0,
+              "gt100": 0
+            },
+            "cpu": {
+              "n": 3705,
+              "p50": 8.4,
+              "p95": 18.9,
+              "p99": 25.2,
+              "max": 36,
+              "gt50": 0,
+              "gt100": 0
+            },
+            "clean": {
+              "spanMs": 60645,
+              "fps": 59.741116,
+              "raf": {
+                "n": 3623,
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 16.9,
+                "max": 33.4,
+                "gt50": 0,
+                "gt100": 0
+              }
+            },
+            "simulationAndPresentationMsPerTick": 12.381398
+          },
+          "fps": {
+            "samples": 120,
+            "allVisible": true,
+            "min": 46.5,
+            "max": 60,
+            "distinct": 4
+          },
+          "fpsFromStart": {
+            "samples": 146,
+            "allVisible": true,
+            "min": 17.1,
+            "max": 60,
+            "distinct": 6
+          },
+          "screenshots": [
+            [
+              "start",
+              291,
+              "60.0 FPS",
+              738.9
+            ],
+            [
+              "middle",
+              1312,
+              "60.0 FPS",
+              1094.5
+            ],
+            [
+              "play",
+              2275,
+              "52.3 FPS",
+              1287.9
+            ]
+          ],
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          }
+        },
+        {
+          "name": "base2-plaza",
+          "date": "2026-12-08T16:04:49.162Z",
+          "collisionSha256": "d70980c1382b72bde3bddda28e0f2b3a110012b4f7039e9d9268fbb4059ff83d",
+          "raw": {
+            "ticks": [
+              390,
+              2259
+            ],
+            "cadence": {
+              "callbacks": 3437,
+              "submissions": 3437,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62416.5,
+              "fps": 55.049546,
+              "slowestWindowFps": 32.6
+            },
+            "raf": {
+              "p50": 16.7,
+              "p95": 33.3,
+              "p99": 50,
+              "max": 133.4,
+              "gt33": 118,
+              "gt50": 28,
+              "gt100": 4
+            },
+            "withoutScreenshot": {
+              "spanMs": 60632.4,
+              "intervals": 3330,
+              "fps": 54.921131,
+              "raf": {
+                "p50": 16.7,
+                "p95": 33.3,
+                "p99": 50,
+                "max": 133.4,
+                "gt33": 118,
+                "gt50": 28,
+                "gt100": 4
+              }
+            }
+          },
+          "aligned": {
+            "ticks": [
+              390,
+              2250
+            ],
+            "cadence": {
+              "callbacks": 3428,
+              "submissions": 3428,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62094.9,
+              "fps": 55.189718,
+              "slowestWindowFps": 32.6
+            },
+            "raf": {
+              "n": 3427,
+              "p50": 16.7,
+              "p95": 33.3,
+              "p99": 50,
+              "max": 133.4,
+              "gt50": 27,
+              "gt100": 4
+            },
+            "cpu": {
+              "n": 3428,
+              "p50": 11.3,
+              "p95": 29.4,
+              "p99": 46.4,
+              "max": 127.3,
+              "gt50": 31,
+              "gt100": 4
+            },
+            "clean": {
+              "spanMs": 60310.8,
+              "fps": 55.064765,
+              "raf": {
+                "n": 3321,
+                "p50": 16.7,
+                "p95": 33.3,
+                "p99": 50,
+                "max": 133.4,
+                "gt50": 27,
+                "gt100": 4
+              }
+            },
+            "simulationAndPresentationMsPerTick": 17.466667
+          },
+          "fps": {
+            "samples": 119,
+            "allVisible": true,
+            "min": 11.6,
+            "max": 60,
+            "distinct": 27
+          },
+          "fpsFromStart": {
+            "samples": 143,
+            "allVisible": true,
+            "min": 11.6,
+            "max": 60,
+            "distinct": 29
+          },
+          "screenshots": [
+            [
+              "start",
+              291,
+              "60.0 FPS",
+              881.1
+            ],
+            [
+              "middle",
+              1305,
+              "60.0 FPS",
+              1531.9
+            ],
+            [
+              "play",
+              2263,
+              "44.5 FPS",
+              1822.9
+            ]
+          ],
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          }
+        },
+        {
+          "name": "candidate1-plaza",
+          "date": "2026-12-08T16:11:08.419Z",
+          "collisionSha256": "6969eaf342fa2a21eba24e7eeb4c25201f617f9090c78d0706ffeb0fb3c9f3ed",
+          "raw": {
+            "ticks": [
+              390,
+              2260
+            ],
+            "cadence": {
+              "callbacks": 3738,
+              "submissions": 3738,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62336.9,
+              "fps": 59.948441,
+              "slowestWindowFps": 59
+            },
+            "raf": {
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.9,
+              "max": 33.4,
+              "gt33": 1,
+              "gt50": 0,
+              "gt100": 0
+            },
+            "withoutScreenshot": {
+              "spanMs": 60843.2,
+              "intervals": 3648,
+              "fps": 59.957399,
+              "raf": {
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 16.9,
+                "max": 33.4,
+                "gt33": 1,
+                "gt50": 0,
+                "gt100": 0
+              }
+            }
+          },
+          "aligned": {
+            "ticks": [
+              390,
+              2250
+            ],
+            "cadence": {
+              "callbacks": 3719,
+              "submissions": 3719,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62014.9,
+              "fps": 59.953334,
+              "slowestWindowFps": 59
+            },
+            "raf": {
+              "n": 3718,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.9,
+              "max": 33.4,
+              "gt50": 0,
+              "gt100": 0
+            },
+            "cpu": {
+              "n": 3719,
+              "p50": 7.2,
+              "p95": 16.1,
+              "p99": 22.9,
+              "max": 29.5,
+              "gt50": 0,
+              "gt100": 0
+            },
+            "clean": {
+              "spanMs": 60521.2,
+              "fps": 59.962459,
+              "raf": {
+                "n": 3629,
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 16.9,
+                "max": 33.4,
+                "gt50": 0,
+                "gt100": 0
+              }
+            },
+            "simulationAndPresentationMsPerTick": 9.440806
+          },
+          "fps": {
+            "samples": 121,
+            "allVisible": true,
+            "min": 60,
+            "max": 60,
+            "distinct": 1
+          },
+          "fpsFromStart": {
+            "samples": 145,
+            "allVisible": true,
+            "min": 17.9,
+            "max": 60,
+            "distinct": 4
+          },
+          "screenshots": [
+            [
+              "start",
+              289,
+              "60.0 FPS",
+              857.1
+            ],
+            [
+              "middle",
+              1313,
+              "60.0 FPS",
+              1224.3
+            ],
+            [
+              "play",
+              2265,
+              "48.4 FPS",
+              1439.5
+            ]
+          ],
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          }
+        },
+        {
+          "name": "candidate2-plaza",
+          "date": "2026-12-08T16:13:56.041Z",
+          "collisionSha256": "6969eaf342fa2a21eba24e7eeb4c25201f617f9090c78d0706ffeb0fb3c9f3ed",
+          "raw": {
+            "ticks": [
+              390,
+              2269
+            ],
+            "cadence": {
+              "callbacks": 3669,
+              "submissions": 3669,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62635,
+              "fps": 58.561507,
+              "slowestWindowFps": 47.8
+            },
+            "raf": {
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 33.4,
+              "max": 100,
+              "gt33": 38,
+              "gt50": 7,
+              "gt100": 0
+            },
+            "withoutScreenshot": {
+              "spanMs": 60744.3,
+              "intervals": 3567,
+              "fps": 58.721559,
+              "raf": {
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 33.3,
+                "max": 100,
+                "gt33": 32,
+                "gt50": 7,
+                "gt100": 0
+              }
+            }
+          },
+          "aligned": {
+            "ticks": [
+              390,
+              2250
+            ],
+            "cadence": {
+              "callbacks": 3632,
+              "submissions": 3632,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62009.4,
+              "fps": 58.555638,
+              "slowestWindowFps": 47.8
+            },
+            "raf": {
+              "n": 3631,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 33.4,
+              "max": 100,
+              "gt50": 7,
+              "gt100": 0
+            },
+            "cpu": {
+              "n": 3632,
+              "p50": 8.9,
+              "p95": 21.7,
+              "p99": 30.6,
+              "max": 76,
+              "gt50": 8,
+              "gt100": 0
+            },
+            "clean": {
+              "spanMs": 60118.7,
+              "fps": 58.717171,
+              "raf": {
+                "n": 3530,
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 33.3,
+                "max": 100,
+                "gt50": 7,
+                "gt100": 0
+              }
+            },
+            "simulationAndPresentationMsPerTick": 12.028011
+          },
+          "fps": {
+            "samples": 119,
+            "allVisible": true,
+            "min": 30,
+            "max": 60,
+            "distinct": 13
+          },
+          "fpsFromStart": {
+            "samples": 144,
+            "allVisible": true,
+            "min": 8.4,
+            "max": 60,
+            "distinct": 15
+          },
+          "screenshots": [
+            [
+              "start",
+              289,
+              "60.0 FPS",
+              989.6
+            ],
+            [
+              "middle",
+              1304,
+              "60.0 FPS",
+              1622.6
+            ],
+            [
+              "play",
+              2274,
+              "60.0 FPS",
+              1814.4
+            ]
+          ],
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          }
+        }
+      ],
+      "image": "wall-plaza.png",
+      "imageSample": "candidate1-plaza/middle.png"
+    },
+    "corner": {
+      "input": "东北斜移，步前 tick 0..169 输入 (1,-1)，之后静止。玩家半径 0.35 米，停在 (-43.350014,-16.649981)，紧贴 x=-43、z=-17 两面墙。",
+      "walls": [
+        {
+          "nodeId": "nd_map_19_nd_harbour_district_5_p_2_5_box_1",
+          "name": "市政潮汐广场 · 碰撞 2",
+          "x": -43.5,
+          "z": -18.5,
+          "halfX": 3.5,
+          "halfZ": 1.5,
+          "radius": 3.5,
+          "minY": 0,
+          "maxY": 4,
+          "shape": "box",
+          "enabled": true
+        },
+        {
+          "nodeId": "nd_map_19_nd_harbour_district_5_p_2_5_box_6",
+          "name": "市政潮汐广场 · 碰撞 7",
+          "x": -41.5,
+          "z": -5,
+          "halfX": 1.5,
+          "halfZ": 12,
+          "radius": 12,
+          "minY": 0,
+          "maxY": 4,
+          "shape": "box",
+          "enabled": true
+        }
+      ],
+      "models": [
+        [
+          "actor:E-02",
+          312,
+          3300
+        ],
+        [
+          "actor:E-01",
+          197,
+          3000
+        ],
+        [
+          "actor:E-04",
+          277,
+          4800
+        ],
+        [
+          "actor:E-03",
+          214,
+          3600
+        ]
+      ],
+      "matchedCheckpoints": [
+        {
+          "tick": 1,
+          "x": -59.893932,
+          "z": -0.106066,
+          "hp": 100000,
+          "npc": 0,
+          "hash": 2935961423
+        },
+        {
+          "tick": 37,
+          "x": -56.075497,
+          "z": -3.924442,
+          "hp": 100000,
+          "npc": 200,
+          "hash": 1774261468
+        },
+        {
+          "tick": 73,
+          "x": -52.257061,
+          "z": -7.742826,
+          "hp": 100000,
+          "npc": 400,
+          "hash": 3061845305
+        },
+        {
+          "tick": 109,
+          "x": -48.438625,
+          "z": -11.561194,
+          "hp": 100000,
+          "npc": 600,
+          "hash": 3305168266
+        },
+        {
+          "tick": 145,
+          "x": -44.62019,
+          "z": -15.379561,
+          "hp": 100000,
+          "npc": 800,
+          "hash": 509897181
+        },
+        {
+          "tick": 181,
+          "x": -43.350014,
+          "z": -16.649981,
+          "hp": 100000,
+          "npc": 1000,
+          "hash": 391795148
+        },
+        {
+          "tick": 390,
+          "x": -43.350014,
+          "z": -16.649981,
+          "hp": 99952,
+          "npc": 1000,
+          "hash": 573607726
+        },
+        {
+          "tick": 600,
+          "x": -43.350014,
+          "z": -16.649981,
+          "hp": 99904,
+          "npc": 1000,
+          "hash": 1752423780
+        },
+        {
+          "tick": 1200,
+          "x": -43.350014,
+          "z": -16.649981,
+          "hp": 99808,
+          "npc": 1000,
+          "hash": 1974970329
+        },
+        {
+          "tick": 1800,
+          "x": -43.350014,
+          "z": -16.649981,
+          "hp": 99700,
+          "npc": 1000,
+          "hash": 888954492
+        },
+        {
+          "tick": 2191,
+          "x": -43.350014,
+          "z": -16.649981,
+          "hp": 99586,
+          "npc": 1000,
+          "hash": 4282422908
+        },
+        {
+          "tick": 2250,
+          "x": -43.350014,
+          "z": -16.649981,
+          "hp": 99574,
+          "npc": 1000,
+          "hash": 1107065586
+        }
+      ],
+      "normalHealth": {
+        "initialHp": 100,
+        "firstDamage": {
+          "type": "damage",
+          "tick": 363,
+          "slot": 0,
+          "generation": 1,
+          "runId": 2,
+          "characterId": "P-01",
+          "x": -43.350014,
+          "y": 0,
+          "z": -16.649981,
+          "amount": 18,
+          "hpAfter": 82,
+          "sourceSlot": 601,
+          "sourceGeneration": 1
+        },
+        "afterStep": 364,
+        "player": [
+          -43.350014,
+          -16.649981
+        ],
+        "near": {
+          "i": 601,
+          "x": -43.730751,
+          "z": -15.980675,
+          "distance": 0.77002,
+          "behavior": 4
+        },
+        "hpAt450": 52,
+        "fps": {
+          "samples": 115,
+          "allVisible": true,
+          "min": 31,
+          "max": 60,
+          "distinct": 4
+        }
+      },
+      "runs": [
+        {
+          "name": "base1-corner",
+          "date": "2026-12-08T16:03:20.857Z",
+          "collisionSha256": "d70980c1382b72bde3bddda28e0f2b3a110012b4f7039e9d9268fbb4059ff83d",
+          "raw": {
+            "ticks": [
+              390,
+              2257
+            ],
+            "cadence": {
+              "callbacks": 3661,
+              "submissions": 3661,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62240.1,
+              "fps": 58.804533,
+              "slowestWindowFps": 52.8
+            },
+            "raf": {
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 33.4,
+              "max": 66.7,
+              "gt33": 37,
+              "gt50": 1,
+              "gt100": 0
+            },
+            "withoutScreenshot": {
+              "spanMs": 60643.9,
+              "intervals": 3566,
+              "fps": 58.802287,
+              "raf": {
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 33.4,
+                "max": 66.7,
+                "gt33": 36,
+                "gt50": 1,
+                "gt100": 0
+              }
+            }
+          },
+          "aligned": {
+            "ticks": [
+              390,
+              2250
+            ],
+            "cadence": {
+              "callbacks": 3647,
+              "submissions": 3647,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62008,
+              "fps": 58.798865,
+              "slowestWindowFps": 52.8
+            },
+            "raf": {
+              "n": 3646,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 33.4,
+              "max": 66.7,
+              "gt50": 1,
+              "gt100": 0
+            },
+            "cpu": {
+              "n": 3647,
+              "p50": 11.3,
+              "p95": 24,
+              "p99": 31.1,
+              "max": 62.9,
+              "gt50": 2,
+              "gt100": 0
+            },
+            "clean": {
+              "spanMs": 60411.8,
+              "fps": 58.79646,
+              "raf": {
+                "n": 3552,
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 33.4,
+                "max": 66.7,
+                "gt50": 1,
+                "gt100": 0
+              }
+            },
+            "simulationAndPresentationMsPerTick": 14.658978
+          },
+          "fps": {
+            "samples": 120,
+            "allVisible": true,
+            "min": 27.1,
+            "max": 60.1,
+            "distinct": 14
+          },
+          "fpsFromStart": {
+            "samples": 144,
+            "allVisible": true,
+            "min": 16,
+            "max": 60.1,
+            "distinct": 17
+          },
+          "screenshots": [
+            [
+              "start",
+              288,
+              "60.0 FPS",
+              928.8
+            ],
+            [
+              "middle",
+              1302,
+              "60.0 FPS",
+              1321.5
+            ],
+            [
+              "play",
+              2262,
+              "60.0 FPS",
+              1318.5
+            ]
+          ],
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          }
+        },
+        {
+          "name": "base2-corner",
+          "date": "2026-12-08T16:06:13.479Z",
+          "collisionSha256": "d70980c1382b72bde3bddda28e0f2b3a110012b4f7039e9d9268fbb4059ff83d",
+          "raw": {
+            "ticks": [
+              390,
+              2267
+            ],
+            "cadence": {
+              "callbacks": 3538,
+              "submissions": 3538,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62595.2,
+              "fps": 56.50593,
+              "slowestWindowFps": 47
+            },
+            "raf": {
+              "p50": 16.7,
+              "p95": 18.1,
+              "p99": 33.5,
+              "max": 116.7,
+              "gt33": 98,
+              "gt50": 19,
+              "gt100": 1
+            },
+            "withoutScreenshot": {
+              "spanMs": 60554.6,
+              "intervals": 3441,
+              "fps": 56.82475,
+              "raf": {
+                "p50": 16.7,
+                "p95": 17.3,
+                "p99": 33.5,
+                "max": 116.7,
+                "gt33": 87,
+                "gt50": 15,
+                "gt100": 1
+              }
+            }
+          },
+          "aligned": {
+            "ticks": [
+              390,
+              2250
+            ],
+            "cadence": {
+              "callbacks": 3504,
+              "submissions": 3504,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62033.6,
+              "fps": 56.469397,
+              "slowestWindowFps": 47
+            },
+            "raf": {
+              "n": 3503,
+              "p50": 16.7,
+              "p95": 18.1,
+              "p99": 33.5,
+              "max": 116.7,
+              "gt50": 19,
+              "gt100": 1
+            },
+            "cpu": {
+              "n": 3504,
+              "p50": 12.9,
+              "p95": 28.3,
+              "p99": 39.6,
+              "max": 98.2,
+              "gt50": 17,
+              "gt100": 0
+            },
+            "clean": {
+              "spanMs": 59993,
+              "fps": 56.789959,
+              "raf": {
+                "n": 3407,
+                "p50": 16.7,
+                "p95": 17.4,
+                "p99": 33.5,
+                "max": 116.7,
+                "gt50": 15,
+                "gt100": 1
+              }
+            },
+            "simulationAndPresentationMsPerTick": 17.148548
+          },
+          "fps": {
+            "samples": 118,
+            "allVisible": true,
+            "min": 30,
+            "max": 60,
+            "distinct": 24
+          },
+          "fpsFromStart": {
+            "samples": 143,
+            "allVisible": true,
+            "min": 19.4,
+            "max": 60,
+            "distinct": 26
+          },
+          "screenshots": [
+            [
+              "start",
+              290,
+              "60.0 FPS",
+              1056.8
+            ],
+            [
+              "middle",
+              1309,
+              "60.0 FPS",
+              1758
+            ],
+            [
+              "play",
+              2273,
+              "44.5 FPS",
+              1403.6
+            ]
+          ],
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          }
+        },
+        {
+          "name": "candidate1-corner",
+          "date": "2026-12-08T16:12:31.500Z",
+          "collisionSha256": "6969eaf342fa2a21eba24e7eeb4c25201f617f9090c78d0706ffeb0fb3c9f3ed",
+          "raw": {
+            "ticks": [
+              390,
+              2261
+            ],
+            "cadence": {
+              "callbacks": 3671,
+              "submissions": 3671,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62375.9,
+              "fps": 58.836826,
+              "slowestWindowFps": 52.6
+            },
+            "raf": {
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 33.3,
+              "max": 99.8,
+              "gt33": 27,
+              "gt50": 7,
+              "gt100": 0
+            },
+            "withoutScreenshot": {
+              "spanMs": 60618.1,
+              "intervals": 3565,
+              "fps": 58.810817,
+              "raf": {
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 33.3,
+                "max": 99.8,
+                "gt33": 27,
+                "gt50": 7,
+                "gt100": 0
+              }
+            }
+          },
+          "aligned": {
+            "ticks": [
+              390,
+              2250
+            ],
+            "cadence": {
+              "callbacks": 3649,
+              "submissions": 3649,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62009.3,
+              "fps": 58.829885,
+              "slowestWindowFps": 52.6
+            },
+            "raf": {
+              "n": 3648,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 33.3,
+              "max": 99.8,
+              "gt50": 7,
+              "gt100": 0
+            },
+            "cpu": {
+              "n": 3649,
+              "p50": 8.5,
+              "p95": 20,
+              "p99": 29.9,
+              "max": 97.5,
+              "gt50": 6,
+              "gt100": 0
+            },
+            "clean": {
+              "spanMs": 60251.5,
+              "fps": 58.803515,
+              "raf": {
+                "n": 3543,
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 33.3,
+                "max": 99.8,
+                "gt50": 7,
+                "gt100": 0
+              }
+            },
+            "simulationAndPresentationMsPerTick": 11.162043
+          },
+          "fps": {
+            "samples": 120,
+            "allVisible": true,
+            "min": 32,
+            "max": 60,
+            "distinct": 10
+          },
+          "fpsFromStart": {
+            "samples": 144,
+            "allVisible": true,
+            "min": 14.6,
+            "max": 60,
+            "distinct": 13
+          },
+          "screenshots": [
+            [
+              "start",
+              291,
+              "60.0 FPS",
+              965.4
+            ],
+            [
+              "middle",
+              1306,
+              "60.0 FPS",
+              1491.4
+            ],
+            [
+              "play",
+              2266,
+              "60.0 FPS",
+              1429.8
+            ]
+          ],
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          }
+        },
+        {
+          "name": "candidate2-corner",
+          "date": "2026-12-08T16:15:20.541Z",
+          "collisionSha256": "6969eaf342fa2a21eba24e7eeb4c25201f617f9090c78d0706ffeb0fb3c9f3ed",
+          "raw": {
+            "ticks": [
+              390,
+              2268
+            ],
+            "cadence": {
+              "callbacks": 3657,
+              "submissions": 3657,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62607.3,
+              "fps": 58.395746,
+              "slowestWindowFps": 49
+            },
+            "raf": {
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 33.4,
+              "max": 66.8,
+              "gt33": 45,
+              "gt50": 11,
+              "gt100": 0
+            },
+            "withoutScreenshot": {
+              "spanMs": 60647,
+              "intervals": 3539,
+              "fps": 58.354082,
+              "raf": {
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 33.4,
+                "max": 66.8,
+                "gt33": 45,
+                "gt50": 11,
+                "gt100": 0
+              }
+            }
+          },
+          "aligned": {
+            "ticks": [
+              390,
+              2250
+            ],
+            "cadence": {
+              "callbacks": 3621,
+              "submissions": 3621,
+              "missing": 0,
+              "duplicate": 0,
+              "invalid": false,
+              "spanMs": 62006.7,
+              "fps": 58.380788,
+              "slowestWindowFps": 49
+            },
+            "raf": {
+              "n": 3620,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 33.4,
+              "max": 66.8,
+              "gt50": 11,
+              "gt100": 0
+            },
+            "cpu": {
+              "n": 3621,
+              "p50": 9.4,
+              "p95": 22.6,
+              "p99": 31.3,
+              "max": 68.8,
+              "gt50": 8,
+              "gt100": 0
+            },
+            "clean": {
+              "spanMs": 60046.4,
+              "fps": 58.338218,
+              "raf": {
+                "n": 3503,
+                "p50": 16.7,
+                "p95": 16.8,
+                "p99": 33.4,
+                "max": 66.8,
+                "gt50": 11,
+                "gt100": 0
+              }
+            },
+            "simulationAndPresentationMsPerTick": 12.309892
+          },
+          "fps": {
+            "samples": 119,
+            "allVisible": true,
+            "min": 17.4,
+            "max": 60.2,
+            "distinct": 19
+          },
+          "fpsFromStart": {
+            "samples": 144,
+            "allVisible": true,
+            "min": 7.1,
+            "max": 60.2,
+            "distinct": 23
+          },
+          "screenshots": [
+            [
+              "start",
+              287,
+              "60.0 FPS",
+              1101
+            ],
+            [
+              "middle",
+              1303,
+              "60.0 FPS",
+              1692.6
+            ],
+            [
+              "play",
+              2273,
+              "60.0 FPS",
+              1654.8
+            ]
+          ],
+          "stop": {
+            "registered": 99,
+            "disposed": 99,
+            "pending": 0
+          }
+        }
+      ],
+      "image": "wall-corner.png",
+      "imageSample": "candidate1-corner/middle.png"
+    }
+  },
+  "detour": {
+    "setup": "独立 Play 内存副本仅将 nd_district_start 移至 (-50,0.04,-60)，使用正式相机和刷入可见性，玩家原始生命、静止。画面记录首次受到近身伤害后的状态。轨迹来自同代同槽 NPC 每步坐标。",
+    "image": "wall-melee.png",
+    "seed": 1,
+    "player": [
+      -50,
+      -60
+    ],
+    "wall": {
+      "nodeId": "nd_map_19_nd_harbour_district_5_p_3_2_box_10",
+      "name": "海关金融街巷 · 碰撞 11",
+      "x": -40,
+      "z": -60,
+      "halfX": 6,
+      "halfZ": 6,
+      "radius": 6,
+      "minY": 0,
+      "maxY": 39,
+      "shape": "box",
+      "enabled": true
+    },
+    "directSegmentBlocked": true,
+    "pathSegments": 325,
+    "clearanceCheck": "按 NPC 半径扩展楼体 XZ 矩形，留 1 毫米浮点容差，逐段检验无穿入。",
+    "radius": 0.5,
+    "generation": 1,
+    "firstDamage": {
+      "type": "damage",
+      "tick": 361,
+      "slot": 0,
+      "generation": 1,
+      "runId": 1,
+      "characterId": "P-01",
+      "x": -50,
+      "y": 0,
+      "z": -60,
+      "amount": 12,
+      "hpAfter": 88,
+      "sourceSlot": 5,
+      "sourceGeneration": 1
+    },
+    "hpBefore": 100,
+    "hitDistance": 1.01655,
+    "tickXZ": [
+      [
+        37,
+        -32.406288,
+        -48.806286
+      ],
+      [
+        60,
+        -33.295708,
+        -49.695705
+      ],
+      [
+        90,
+        -34.633633,
+        -50.893894
+      ],
+      [
+        120,
+        -36.2276,
+        -51.721397
+      ],
+      [
+        150,
+        -37.979511,
+        -52.241093
+      ],
+      [
+        180,
+        -39.799873,
+        -52.434856
+      ],
+      [
+        210,
+        -41.594757,
+        -52.625328
+      ],
+      [
+        240,
+        -43.356789,
+        -52.762329
+      ],
+      [
+        270,
+        -45.125328,
+        -52.902626
+      ],
+      [
+        300,
+        -46.457943,
+        -53.257175
+      ],
+      [
+        330,
+        -46.550953,
+        -53.434231
+      ],
+      [
+        360,
+        -49.341236,
+        -58.745949
+      ],
+      [
+        362,
+        -49.527256,
+        -59.100063
+      ]
+    ],
+    "fpsAlwaysShown": true,
+    "readings": [
+      [
+        51,
+        "52.0 FPS"
+      ],
+      [
+        295,
+        "60.0 FPS"
+      ],
+      [
+        362,
+        "60.0 FPS"
+      ]
+    ]
+  },
+  "fpsLayout": {
+    "method": "桌面 Chrome 实测。窄屏使用同一桌面浏览器的视口尺寸模拟，提示通过装备下拉框 change 事件触发。rect 与间距单位为 CSS 像素。",
+    "views": [
+      {
+        "name": "embedded",
+        "state": "playing",
+        "viewport": [
+          1906,
+          1026
+        ],
+        "fps": "60.0 FPS",
+        "visible": true,
+        "rect": [
+          918.400024,
+          1002.400024,
+          69.599998,
+          20
+        ],
+        "pointerEvents": "none",
+        "hit": "gpu",
+        "notice": true,
+        "gap": 21.750023,
+        "overlap": false
+      },
+      {
+        "name": "paused",
+        "state": "paused",
+        "viewport": [
+          1906,
+          1026
+        ],
+        "fps": "40.0 FPS",
+        "visible": true,
+        "rect": [
+          918.400024,
+          1002.400024,
+          69.599998,
+          20
+        ],
+        "pointerEvents": "none",
+        "hit": "gpu",
+        "notice": false,
+        "gap": null,
+        "overlap": false
+      },
+      {
+        "name": "narrow-667",
+        "state": "playing",
+        "viewport": [
+          667,
+          375
+        ],
+        "fps": "60.0 FPS",
+        "visible": true,
+        "rect": [
+          298.800018,
+          351.200012,
+          69.599998,
+          20
+        ],
+        "pointerEvents": "none",
+        "hit": "gpu",
+        "notice": true,
+        "gap": 8.999992,
+        "overlap": false
+      },
+      {
+        "name": "narrow-390",
+        "state": "playing",
+        "viewport": [
+          390,
+          844
+        ],
+        "fps": "60.0 FPS",
+        "visible": true,
+        "rect": [
+          160.400009,
+          820,
+          69.599998,
+          20
+        ],
+        "pointerEvents": "none",
+        "hit": "gpu",
+        "notice": true,
+        "gap": 9.362511,
+        "overlap": false
+      }
+    ]
+  }
+}

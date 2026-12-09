@@ -1,7 +1,7 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import type {RuntimeSession} from '@aether/zombie-game';
 import type {WeaponModelView} from '../../src/presentation/weapon-model';
-import {CombatOverlay} from '../../src/presentation/combat-overlay';
+import {CombatOverlay, type CombatViewport} from '../../src/presentation/combat-overlay';
 import {drawHeldWeapon,drawWeaponEffect} from '../../src/presentation/weapon-ink';
 vi.mock('../../src/presentation/weapon-ink',()=>({drawHeldWeapon:vi.fn(),drawWeaponEffect:vi.fn()}));
 afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks();});
@@ -18,5 +18,20 @@ describe('真实模型门控与同tick视觉起点',()=>{
   overlay.update(runtime);expect(vi.mocked(drawWeaponEffect).mock.lastCall![2].from).toEqual([1,2,3]);expect(effect.from).toEqual([4,5,6]);
   Object.assign(runtime,{tick:2});view.muzzle!.position=[10,20,30];overlay.update(runtime);expect(vi.mocked(drawWeaponEffect).mock.lastCall![2].from).toEqual([1,2,3]);
   overlay.update(null);overlay.update(runtime);expect(vi.mocked(drawWeaponEffect).mock.lastCall![2].from).toEqual([4,5,6]);
+ });
+ it('使用主画布视口投影，移动和缩放后仍以叠层左上角为原点',()=>{
+  const context = { setTransform: vi.fn(), clearRect: vi.fn() };
+  const canvas = { hidden: true, width: 0, height: 0, setAttribute() {}, getContext: () => context };
+  vi.stubGlobal('document', { createElement: () => canvas, getElementById: () => ({ append() {} }) });
+  vi.stubGlobal('window', { devicePixelRatio: 1.25 });
+  const runtime = { runId: 1, outcome: 'running', weaponCombat: { effects: [], burning: [] }, table: { capacity: 0 },
+    enemyAttacks: { effects: [] }, combatEvents: [] } as unknown as RuntimeSession;
+  const overlay = new CombatOverlay((_p, rect) => ({ x: rect!.left + rect!.width / 2, y: rect!.top + rect!.height / 2, behind: false }));
+  for (const viewport of [{ left: 60, top: 20, width: 400, height: 240 }, { left: 0, top: 0, width: 800, height: 600 }] satisfies CombatViewport[]) {
+    overlay.update(runtime, viewport);
+    const point = vi.mocked(drawHeldWeapon).mock.lastCall![1];
+    expect(point([0, 0, 0])).toEqual({ x: viewport.width / 2, y: viewport.height / 2, behind: false });
+    expect([canvas.width, canvas.height]).toEqual([viewport.width * 1.25, viewport.height * 1.25]);
+  }
  });
 });

@@ -37,6 +37,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { testSceneUrl } from './editor-smoke-lib.mjs';
 
 const arg = (k, d) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -44,7 +45,7 @@ const arg = (k, d) => {
 };
 
 const OUT_DIR = '.workbuddy/tmp';
-const APP_URL = arg('url', 'https://100.124.237.93:5100/');
+const APP_URL = testSceneUrl(arg('url', 'https://100.124.237.93:5100/'));
 const CDP_PORT = Number(arg('cdp', 9334)); // 与 smoke 的 9333 错开，避免并行打架
 const SHOT = arg('shot', path.join(OUT_DIR, 'dock-probe.png'));
 const SIZES = arg('sizes', '1280x800,1366x768,1920x1080,1024x600,800x480').split(',');

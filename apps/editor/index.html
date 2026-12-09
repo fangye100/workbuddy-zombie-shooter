@@ -572,7 +572,8 @@
   #gizmo-bar .gz-btn.active[data-play="pause"] { background: var(--warn); }
   /* 自由相机：用橙色。gizmo 模式已占用红/绿/青，Play 占用绿/黄，撞色就分不清在哪种模式 */
   #gizmo-bar .gz-btn.active[data-freecam] { background: var(--gold); color: var(--ink); }
-  #gizmo-bar #btn-observation-camera.active { background: var(--gold); color: #171327; }
+  #gizmo-bar :is(#btn-observation-camera, #btn-flow-debug).active { background: var(--gold); color: #171327; }
+  #btn-flow-debug[hidden] { display: none; }
   #gizmo-bar .gz-btn:disabled { opacity: .35; cursor: not-allowed; }
   #gizmo-bar .gz-btn:disabled:hover { background: var(--panel); color: var(--paper); }
   #gizmo-bar .gz-btn:disabled:active { transform: none; }
@@ -1350,6 +1351,7 @@
 <div class="split-handle" id="split-left" title="拖拽调整左侧面板宽度" data-page-node-id="BwyYiG8ZrAcq7N1LF0XRms"></div>
 <div id="center" data-page-node-id="tnfONArFpWjeHhBxYM6zyz">
   <canvas id="gpu" data-page-node-id="ivFEi1oS94rS9xuDyqOhkd"></canvas>
+  <output id="play-fps" aria-label="实时帧率" aria-live="off" hidden>— FPS</output>
   <!-- 绑定面板（进绑定后盖住 3D 视图，内部 DOM 由 BindingPanel 全量构建） -->
   <div id="binding-dock" data-page-node-id="pDTPu4XOCe9JtvhJd81DtY"></div>
   <!-- 重定向工作台（MR-06：两入口汇入的统一会话 UI，内部 DOM 由 RetargetWorkbench 全量构建） -->
@@ -1407,6 +1409,7 @@
       <button class="gz-btn" data-play="reset" id="btn-reset" title="同种子重跑（, 逗号）">↻ 重跑</button>
       <button class="gz-btn" data-play="stop" id="btn-stop" title="退出 Play 并恢复作者状态（Esc）">■ 停止</button>
       <button class="gz-btn" id="btn-observation-camera" title="Play / Pause 观察：左拖环绕，右/中键或Shift拖平移，滚轮缩放，Esc回游戏相机">观察视角</button>
+      <button type="button" class="gz-btn" id="btn-flow-debug" aria-pressed="false" hidden>流场调试</button>
     </div>
     <div class="gz-sep" data-page-node-id="PLayCtlSep00000000001"></div>
     <div class="gz-group" data-page-node-id="PDY03c5Yt6Xh2UtCUcaMXR">
