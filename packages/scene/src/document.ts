@@ -18,6 +18,9 @@
  */
 
 import { validateSharedMotionBinding, type SharedMotionBinding } from './shared-motion';
+import { validateWorldMapComponent, validateWorldMapLinks, type WorldMapComponent } from './world-map';
+import { worldMapProjectionError } from './world-map-projection';
+import { validateMaterialBindings } from './material-bindings';
 import { validWeaponArsenal, type WeaponArsenal } from './weapons';
 import { validGameplayAudio, type GameplayAudioConfig } from './audio';
 import { validateBodyIkBinding, type BodyIkBinding } from './body-ik';
@@ -29,7 +32,7 @@ import { validateDecalMark, validateDecalEmitter, MAX_AUTHORED_DECALS, type Deca
 // ---------------------------------------------------------------- 基础标量
 
 /** 场景文件格式版本。每次结构性变更 +1，并必须在 MIGRATIONS 里补一条升级函数 */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 27;
 
 export const SCENE_FILE_EXT = '.scene.json';
 /** 预制体：可复用的节点子树（僵尸 / 房间 / 门 / 掉落物） */
@@ -160,6 +163,7 @@ export function identityTransform(): TransformData {
 // ---------------------------------------------------------------- 组件
 
 export const ComponentKind = {
+  WorldMap: 'WorldMap',
   MeshRenderer: 'MeshRenderer',
   Light: 'Light',
   Camera: 'Camera',
@@ -343,6 +347,8 @@ export interface SpawnPointComponent extends ComponentBase {
   delaySec: number;
   /** 生成散布半径（米），避免重叠穿模 */
   radius: number;
+  /** Optional deterministic centered formation; uses X columns and Z rows instead of radius. */
+  formation?: { columns: number; spacingM: number };
   /** 显式指定 prefab；null = 按 characterId 查默认角色 prefab */
   prefab: AssetRef | null;
   /**
@@ -373,6 +379,8 @@ export interface RoomVolumeComponent extends ComponentBase {
   clearRule: 'kill-all' | 'elite-dead' | 'interact' | 'none';
   /** SpawnPoint NodeId whose full cohort must die for elite-dead. null means unconfigured. */
   clearTarget?: NodeId | null;
+  /** Cycle this room's timer groups while below the scene-authored living NPC cap. */
+  reinforcements?: { intervalSec: number; maxAlive: number };
   /** 楼层深度 1..3（GDD §4.1 固定 3 层） */
   depth: number;
 }
@@ -513,6 +521,8 @@ export interface RunRulesComponent extends ComponentBase {
   /** Concurrent ordinary attackers. Elites/bosses keep their authored encounter slot. */
   attackTokenCount: number;
   npcTiming: { decisionMinSec: number; decisionMaxSec: number; recoveryMinSec: number; recoveryMaxSec: number; windupJitterFrac: number; cooldownJitterFrac: number };
+  /** Omitted/sight retains normal acquisition and disengagement (per roster). */
+  npcAggro?: 'sight' | 'global';
   campaign: string;
   scrapPerKill: number;
   firstChoiceKills: number;
@@ -537,6 +547,7 @@ export function validRunRules(value: unknown): value is RunRulesComponent {
   if (!validWeaponArsenal(r.arsenal)) return false;
   if (r.audio != null && !validGameplayAudio(r.audio)) return false;
   if (r.kind !== 'RunRules' || typeof r.enabled !== 'boolean' || typeof r.campaign !== 'string' || !r.campaign.trim() || typeof r.aimAssist !== 'boolean') return false;
+  if (r.npcAggro !== undefined && r.npcAggro !== 'sight' && r.npcAggro !== 'global') return false;
   if (!Number.isSafeInteger(r.attackTokenCount) || r.attackTokenCount < 1 || r.attackTokenCount > 32) return false;
   const timing=r.npcTiming;
   if (!timing || ![timing.decisionMinSec,timing.decisionMaxSec,timing.recoveryMinSec,timing.recoveryMaxSec].every(n=>Number.isFinite(n)&&n>=0&&n<=5) || timing.decisionMaxSec < timing.decisionMinSec || timing.recoveryMaxSec < timing.recoveryMinSec || ![timing.windupJitterFrac,timing.cooldownJitterFrac].every(n=>Number.isFinite(n)&&n>=0&&n<=1)) return false;
@@ -563,6 +574,7 @@ export function validRunRules(value: unknown): value is RunRulesComponent {
 }
 
 export type ComponentData =
+  | WorldMapComponent
   | DestructibleComponent
   | VfxBindingsComponent
   | VfxDecalComponent
@@ -688,7 +700,13 @@ export interface EnvironmentData {
     groundIntensity: number;
   };
   /** `heightFalloff`：高度雾衰减（越高越淡）。原属 LabParams，随场景落盘 */
-  fog: { color: ColorHex; density: number; heightFalloff: number };
+  fog: {
+    color: ColorHex;
+    density: number;
+    heightFalloff: number;
+    /** 屏幕外围混入雾色的强度，缺省为 0。 */
+    edgeStrength?: number;
+  };
   rim: { color: ColorHex; intensity: number; power: number; topBias: number };
   /** 曝光。原属 LabParams（UI 可调的渲染调试参数），成为场景内容后每个场景可不同 */
   exposure: number;
@@ -736,6 +754,10 @@ export interface SceneDocument {
   act: string | null;
   environment: EnvironmentData;
   editorCamera: EditorCameraData;
+  /** Play 动态实体容量（包括玩家）；留空沿用宿主默认容量。 */
+  playCapacity?: number;
+  /** Dedicated Play fixtures may pin the original models at every distance. */
+  playNpcMeshes?: 'original';
   /** Play mode 启动相机；null = 取场景里第一个启用的 Camera 组件，再没有就回落 EditorCamera */
   entryCamera: NodeId | null;
   /**
@@ -764,6 +786,10 @@ export interface SceneDocument {
   dependencies: AssetPath[];
   nodes: SceneNode[];
   meta: SceneMeta;
+}
+
+export function validPlayCapacity(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 2 && value <= 2048;
 }
 
 export interface SceneMeta {
@@ -909,6 +935,10 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
 
   if (typeof d.id !== 'string' || d.id.length === 0) err('/id', 'E_ID', 'id 必须是非空字符串');
   if (typeof d.name !== 'string' || d.name.length === 0) err('/name', 'E_NAME', 'name 必须是非空字符串');
+  if (d.playCapacity !== undefined && !validPlayCapacity(d.playCapacity))
+    err('/playCapacity', 'E_PLAY_CAPACITY', 'Play 动态实体容量必须为 2–2048 的整数');
+  if (d.playNpcMeshes !== undefined && d.playNpcMeshes !== 'original')
+    err('/playNpcMeshes', 'E_PLAY_NPC_MESHES', 'playNpcMeshes 仅支持 original 或省略');
 
   if (!Array.isArray(d.nodes)) {
     err('/nodes', 'E_NODES', 'nodes 必须是数组（扁平节点表）');
@@ -973,6 +1003,7 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
   });
 
   // ---- 组件 ----
+  const maps = new Map<NodeId, WorldMapComponent>();
   d.nodes.forEach((n, i) => {
     const comps = n?.components;
     if (!Array.isArray(comps)) {
@@ -997,6 +1028,11 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         seen.set(c.kind, ci);
       }
 
+      if (c.kind === ComponentKind.WorldMap) {
+        const errors = validateWorldMapComponent(c);
+        for (const message of errors) err(at, 'E_WORLD_MAP', message);
+        if (!errors.length) maps.set(n.id, c);
+      }
       if (c.kind === ComponentKind.NavZone) {
         const nav = c as NavZoneComponent;
         if(nav.surface!==undefined&&!validSurfaceNavigationSettings(nav.surface))err(`${at}/surface`,'E_NAV_SURFACE_SETTINGS','三维导航配置非法');
@@ -1061,7 +1097,7 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         if(c.enabled && d.nodes!.some((other,ni)=>ni<i && other?.components?.some(x=>x.kind==='VfxBindings' && x.enabled)))err(at,'E_VFX_BINDINGS_DUP','场景只能启用一份 VfxBindings');
       }
       if(c.kind===ComponentKind.Destructible){
-        if(!validDestructible(c))err(at,'E_DESTRUCTIBLE','可破坏组件的 profile 引用、耐久或触发/碰撞/导航策略非法');
+        if(!validDestructible(c))err(at,'E_DESTRUCTIBLE','可破坏组件的 profile 引用、耐久、破坏策略或范围伤害非法');
         else if(!comps.some(x=>x.kind==='MeshRenderer' && x.enabled) || n.id===d.playerStart)err(at,'E_DESTRUCTIBLE_MESH','可破坏组件必须挂在启用 MeshRenderer 的非玩家物体节点');
       }
       if (c.kind === ComponentKind.Light) {
@@ -1080,11 +1116,17 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         if (!Number.isInteger(s.count) || s.count < 0) {
           err(`${at}/count`, 'E_SPAWN_COUNT', 'count 必须是非负整数');
         }
+        if (s.formation !== undefined && (!s.formation || !Number.isSafeInteger(s.formation.columns) || s.formation.columns < 1
+          || s.formation.columns > 128 || !Number.isFinite(s.formation.spacingM) || s.formation.spacingM <= 0 || s.formation.spacingM > 20)) {
+          err(at, 'E_SPAWN_FORMATION', 'formation 需要 1–128 列和大于 0、最多 20m 的间距');
+        }
         // wave 语义（P5 C4）：≤0 = 旧数据（装载时归 1，触发即全量），**正值必须是整数**。
         // 小数（如 1.5）是致命的：调度器按整数 nextWave 推进，1.5 会参与 lastWave 的
         // max 计算却永远匹配不上任何 nextWave —— 这个刷怪点被**静默跳过**，
         // 作者看到的只是"怪怎么少了一批"。宁可校验期报错，也不让它在运行时消失。
-        if (typeof s.wave === 'number' && s.wave > 0 && !Number.isInteger(s.wave)) {
+        if (s.trigger === 'timer' && s.enabled && (!Number.isSafeInteger(s.wave) || s.wave < 1)) {
+          err(`${at}/wave`, 'E_SPAWN_WAVE', '定时补波的波号必须为正整数');
+        } else if (typeof s.wave === 'number' && s.wave > 0 && !Number.isInteger(s.wave)) {
           err(`${at}/wave`, 'E_SPAWN_WAVE', `wave=${s.wave} 不是整数：正值波号必须是整数（≤0 才按旧数据归 1）`);
         }
         if (s.deathFracture !== undefined && s.deathFracture !== null && !validFractureProfileRef(s.deathFracture.profile)) {
@@ -1097,6 +1139,12 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
       }
       if (c.kind === ComponentKind.RoomVolume) {
         const r = c as RoomVolumeComponent;
+        if (r.reinforcements !== undefined && (!r.reinforcements || !Number.isFinite(r.reinforcements.intervalSec)
+          || r.reinforcements.intervalSec < .25 || r.reinforcements.intervalSec > 3600
+          || !Number.isSafeInteger(r.reinforcements.maxAlive) || r.reinforcements.maxAlive < 1
+          || r.reinforcements.maxAlive >= (d.playCapacity ?? 512))) {
+          err(at, 'E_ROOM_REINFORCEMENTS', '持续补波需要 0.25–3600 秒间隔，活体上限需为正整数并给玩家留一个席位');
+        }
         if ((d.schemaVersion ?? 0) >= 6 && r.clearTarget === undefined) err(`${at}/clearTarget`, 'E_CLEAR_TARGET', 'v6 房间必须声明 clearTarget（无目标用 null）');
         if (r.clearTarget != null && !d.nodes!.some(n => n?.id === r.clearTarget && Array.isArray(n.components) && n.components.some(c => c?.kind === ComponentKind.SpawnPoint))) {
           err(`${at}/clearTarget`, 'E_CLEAR_TARGET', 'clearTarget 必须指向有效的 SpawnPoint 节点');
@@ -1175,6 +1223,10 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
     group('ambient', ['color'], ['intensity']);
     group('hemisphere', ['sky', 'ground'], ['skyIntensity', 'groundIntensity']);
     group('fog', ['color'], ['density', 'heightFalloff']);
+    const edgeStrength = env.fog?.edgeStrength;
+    if (edgeStrength !== undefined && (!Number.isFinite(edgeStrength) || edgeStrength < 0 || edgeStrength > 1)) {
+      err('/environment/fog/edgeStrength', 'E_ENV_NUM', '边缘雾强度必须在 0–1 范围内');
+    }
     group('rim', ['color'], ['intensity', 'power', 'topBias']);
     const artRef = (ref: unknown, at: string) => {
       if (ref === undefined || ref === null) return;
@@ -1300,61 +1352,7 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         err(`${at}/source/type`, 'E_MESH_SOURCE_TYPE', `source.type 必须是 'builtin' 或 'asset'`);
       }
 
-      if (!Array.isArray(m.materials)) {
-        err(`${at}/materials`, 'E_MESH_MATERIALS', 'materials 必须是数组');
-        return;
-      }
-      m.materials.forEach((b, bi) => {
-        const bt = `${at}/materials/${bi}`;
-        const match = b?.match;
-        if (typeof match !== 'object' || match === null) {
-          err(`${bt}/match`, 'E_BIND_MATCH', '材质绑定缺少 match');
-          return;
-        }
-        // 取成 unknown 再判：直接用 match.by 判别式窄化会让 else 分支塌成 never，
-        // 那里还要读它拼错误信息（TS2339）。文件是外部输入，本来就不能信类型。
-        const by: unknown = match.by;
-        if (by === 'index') {
-          if (typeof match.value !== 'number' || !Number.isInteger(match.value)) {
-            err(`${bt}/match/value`, 'E_BIND_MATCH_INDEX', 'match.by=index 时 value 必须是整数');
-          }
-        } else if (by === 'primitiveKey' || by === 'nodePath' || by === 'nodeName') {
-          if (typeof match.value !== 'string') {
-            err(`${bt}/match/value`, 'E_BIND_MATCH_STR', `match.by=${String(by)} 时 value 必须是字符串`);
-          }
-        } else {
-          err(`${bt}/match/by`, 'E_BIND_MATCH_BY', `未知的匹配方式：${String(by)}`);
-        }
-        // binding 递归判定（override 嵌套，深度上限防环）
-        const checkRef = (r: unknown, path: string, depth: number): void => {
-          if (depth > 8) {
-            err(path, 'E_BIND_DEEP', '材质绑定嵌套超过 8 层，疑似环');
-            return;
-          }
-          if (typeof r !== 'object' || r === null) {
-            err(path, 'E_BIND_REF', 'binding 缺失或不是对象');
-            return;
-          }
-          const b = r as { type?: string; id?: unknown; base?: unknown };
-          if (b.type === 'shared') {
-            if (typeof b.id !== 'string' || b.id.length === 0) {
-              err(`${path}/id`, 'E_BIND_ID', 'shared 绑定必须有非空 id');
-            }
-          } else if (b.type === 'instance') {
-            if (typeof b.id !== 'string' || b.id.length === 0) {
-              err(`${path}/id`, 'E_BIND_ID', 'instance 绑定必须有非空 id');
-            }
-            if (typeof b.base !== 'string' || b.base.length === 0) {
-              err(`${path}/base`, 'E_BIND_BASE', 'instance 绑定必须有非空 base');
-            }
-          } else if (b.type === 'override') {
-            checkRef(b.base, `${path}/base`, depth + 1);
-          } else {
-            err(`${path}/type`, 'E_BIND_TYPE', `未知的绑定类型：${String(b.type)}`);
-          }
-        };
-        checkRef(b?.material, `${bt}/material`, 0);
-      });
+      validateMaterialBindings(m.materials, at, err);
     });
   });
 
@@ -1380,6 +1378,14 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
 
   const decalCount=d.nodes.reduce((sum,n)=>sum+(Array.isArray(n?.components)?n.components:[]).reduce((count,c)=>count+(c?.kind==='Decal'&&Array.isArray(c.marks)?c.marks.length:0),0),0);
   if(decalCount>MAX_AUTHORED_DECALS)err('/nodes','E_DECAL_CAPACITY',`作者贴花超过 ${MAX_AUTHORED_DECALS} 个实例`);
+  for (const message of validateWorldMapLinks(maps)) err('/nodes', 'E_WORLD_MAP_LINK', message);
+  if (maps.size) {
+    const nodes = new Map(d.nodes.filter(Boolean).map(n => [n.id, n]));
+    for (const [id, map] of maps) {
+      const message = worldMapProjectionError(id, map, nodes);
+      if (message) err('/nodes/' + byId.get(id), 'E_WORLD_MAP_PROJECTION', message);
+    }
+  }
   return out;
 }
 

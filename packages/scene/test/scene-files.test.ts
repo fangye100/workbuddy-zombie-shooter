@@ -261,6 +261,25 @@ describe('场景文件', () => {
     expect(failures).toEqual([]);
   });
 
+  it('WorldMap 单元库中的每个模型和规格快照都与项目资产一致', () => {
+    const assets = new Set(allAssetPaths);
+    for (const [path, data] of Object.entries(sceneModules)) {
+      for (const node of (data as SceneDocument).nodes) {
+        for (const component of node.components) {
+          if (component.kind !== 'WorldMap') continue;
+          // 未落位的候选也会参与下次生成。权重由城区作者配置，其余规格来自模型。
+          for (const { model, weight: _weight, ...spec } of component.grid.units) {
+            const owner = `${path} · ${node.id} · ${spec.id} · ${model.path}`;
+            const meta = metaModules[`/${model.path}${META_FILE_SUFFIX}`] as AssetMeta | undefined;
+            const errors = validateModelAssetIdentity(model, meta, assets.has(`/${model.path}`));
+            expect.soft(errors, owner).toEqual([]);
+            expect.soft(meta?.mapUnit, `${owner} 的 mapUnit 规格已变，请核对并重读单元库`).toEqual(spec);
+          }
+        }
+      }
+    }
+  });
+
   it('场景文件的 id 全局唯一（跨场景引用靠它）', () => {
     const seen = new Map<string, string>();
     const dups: string[] = [];

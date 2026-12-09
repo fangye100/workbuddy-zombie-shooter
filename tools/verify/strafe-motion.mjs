@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { Cdp, launchEditorSession, waitFor, sleep } from './editor-smoke-lib.mjs';
+import { Cdp, launchEditorSession, waitFor, sleep, visibleGameHudRects } from './editor-smoke-lib.mjs';
 import { probeOptions, profileOwners, freePort, ProbeInput, visiblePoint, collapseIkPanel, sceneReadinessExpression,
   aimPoint, posedJointPosition, actorPoint } from './weapon-assembly.mjs';
 
@@ -105,7 +105,7 @@ export const STRAFE_SNAPSHOT = `(async()=>{const e=window.__editor,c=e?.playCtl,
  actor:s?{clip:clip?.name??null,time:s.time,duration:clip?.duration??null,phase:clip?.duration>0?s.time/clip.duration:null,normalization:Array.from(o.skeleton.normalization),feet:['LeftFoot','RightFoot'].map(name=>points.find(p=>p.name===name)),hips:points.find(p=>p.name==='Hips'),hands:points.filter(p=>/Hand$/.test(p.name)),joints:points,ik:s.bodyIk?{binding:structuredClone(s.bodyIk.binding),diagnostics:structuredClone(s.bodyIk.diagnostics),attachment:structuredClone(s.bodyIk.attachment??null)}:null,layer:motions?.nodes.find(n=>n.nodeId===d.playerStart)?.layer??null}:null};})()`;
 
 export const FRAMING_EXPRESSION=`(async()=>{const s=await ${STRAFE_SNAPSHOT},e=window.__editor,canvas=document.querySelector('#gpu'),r=canvas.getBoundingClientRect(),points=(s.actor?.joints??[]).filter(p=>p.world).map(p=>({name:p.name,...e.renderer.worldToScreen(p.world)})),pad=26,bounds=points.length?{left:Math.min(...points.map(p=>p.x))-pad,right:Math.max(...points.map(p=>p.x))+pad,top:Math.min(...points.map(p=>p.y))-pad,bottom:Math.max(...points.map(p=>p.y))+pad}:null;
- const selectors='.hud-life,.hud-wave,.hud-objective,.hud-radar,.hud-help,.run-hud,.game-toolbar,#hud,#runtime-body-ik-panel,#runtime-motion-panel,#observation-camera-hint',uiRects=[...document.querySelectorAll(selectors)].filter(el=>!el.hidden&&getComputedStyle(el).display!=='none').map(el=>{const v=el.getBoundingClientRect();return {className:el.className,id:el.id,left:v.left,right:v.right,top:v.top,bottom:v.bottom};}).filter(v=>v.right>v.left&&v.bottom>v.top);
+ const uiRects=(${visibleGameHudRects.toString()})();
  const forward=(${actorPoint.toString()})([0,0,1],{quat:s.authorPlayer.quat,scale:1,pos:[0,0,0]}),frontDot=forward[0]*Math.sin(s.camera.yaw)+forward[2]*Math.cos(s.camera.yaw);
  return {sample:s,canvas:{left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height},viewport:[innerWidth,innerHeight],points,bounds,uiRects,frontDot};})()`;
 

@@ -58,6 +58,7 @@
  */
 
 import type { AssetPath, Vec3 } from './document';
+import { validateWorldMapUnitSpec, type WorldMapUnitSpec } from './world-map';
 import type { MaterialBindingRef } from './document';
 import { validateRetargetAssetBlock, type RetargetAssetMeta } from './retarget-meta';
 import { validateSharedMotionBinding, type SharedMotionBinding } from './shared-motion';
@@ -320,6 +321,8 @@ export type AssetKind = 'gltf' | 'texture' | 'prefab' | 'scene' | 'material-libr
  * 例：`assets/characters/models/E-04/rigged/E04_rigged.glb.meta.json`
  */
 export interface AssetMeta {
+  /** 可复用的布局接口，项目采用时将规格快照写入地图组件。 */
+  mapUnit?: WorldMapUnitSpec;
   /** 可复用资产默认；旧 sidecar 缺省继承为空，不提升 meta v1。 */
   boneSockets?: BoneSockets | null;
   modelSockets?: ModelSockets | null;
@@ -413,6 +416,10 @@ export function validateAssetMeta(meta: unknown): MetaDiagnostic[] {
     return out;
   }
   const m = meta as Partial<AssetMeta>;
+  if (m.mapUnit !== undefined) {
+    if (m.kind !== 'gltf') err('/mapUnit', 'E_MAP_UNIT', '地图单元必须关联 glTF 模型');
+    for (const message of validateWorldMapUnitSpec(m.mapUnit)) err('/mapUnit', 'E_MAP_UNIT', message);
+  }
 
   if (typeof m.schemaVersion !== 'number') err('/schemaVersion', 'E_META_VERSION', 'schemaVersion 缺失');
   else if (m.schemaVersion > META_SCHEMA_VERSION) {

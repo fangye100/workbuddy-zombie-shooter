@@ -17,22 +17,23 @@ export class PickingService {
     return [this.host.core.eyeVec[0], this.host.core.eyeVec[1], this.host.core.eyeVec[2]];
   }
 
-  /** 指针屏幕坐标 → 世界射线（near=o，远点用于求方向）。client 取 canvas 实时矩形换算 NDC */
+  /** NDC 固定 x、y 分别对应两个世界平面，交线即射线。
+   * 直接用画面矩阵的行求方向，避免大坐标下 Float32 逆矩阵在远平面相消。 */
+  private direction(x: number, y: number): [number, number, number] {
+    const m = this.host.core.viewProj;
+    const horizontal: m4.Vec3 = [m[0]! - x * m[3]!, m[4]! - x * m[7]!, m[8]! - x * m[11]!];
+    const vertical: m4.Vec3 = [m[1]! - y * m[3]!, m[5]! - y * m[7]!, m[9]! - y * m[11]!];
+    return [...m4.v3norm(m4.v3cross(vertical, horizontal))];
+  }
+
+  /** 指针屏幕坐标 → 世界射线，以近裁剪面为起点。client 取 canvas 实时矩形换算 NDC */
   pointerRay(clientX: number, clientY: number): { o: [number, number, number]; d: [number, number, number] } | null {
     const rect = this.host.canvasRect();
     if (rect.width < 1 || rect.height < 1) return null;
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2;
     const near = this.host.unproject(this.host.core.invViewProj, ndcX, ndcY, 0);
-    const far = this.host.unproject(this.host.core.invViewProj, ndcX, ndcY, 1);
-    let dx = far[0] - near[0];
-    let dy = far[1] - near[1];
-    let dz = far[2] - near[2];
-    const dl = Math.hypot(dx, dy, dz) || 1;
-    dx /= dl;
-    dy /= dl;
-    dz /= dl;
-    return { o: near, d: [dx, dy, dz] };
+    return { o: near, d: this.direction(ndcX, ndcY) };
   }
 
   /** 世界坐标 → 屏幕像素（clientX/clientY 同一坐标系）。behind=true 表示在相机背后（投影翻转，不可用于命中） */
@@ -57,18 +58,10 @@ export class PickingService {
    * 返回命中列表（每物体取最小 t），按距离近→远排序。穿透拾取（Alt+点击循环）用。
    */
   pickAtAll(ndcX: number, ndcY: number): { index: number; t: number }[] {
-    const near = this.host.unproject(this.host.core.invViewProj, ndcX, ndcY, 0);
-    const far = this.host.unproject(this.host.core.invViewProj, ndcX, ndcY, 1);
     const ox = this.host.core.eyeVec[0];
     const oy = this.host.core.eyeVec[1];
     const oz = this.host.core.eyeVec[2];
-    let dx = far[0] - near[0];
-    let dy = far[1] - near[1];
-    let dz = far[2] - near[2];
-    const dl = Math.hypot(dx, dy, dz) || 1;
-    dx /= dl;
-    dy /= dl;
-    dz /= dl;
+    const [dx, dy, dz] = this.direction(ndcX, ndcY);
 
     const best = new Map<number, number>(); // 物体索引 → 该物体最小命中 t
     const objects = this.host.state.objects;

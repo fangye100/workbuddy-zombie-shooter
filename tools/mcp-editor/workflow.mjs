@@ -17,14 +17,16 @@ export function editorWorkflow() {
       weapons: 'packages/scene/src/weapons.ts', audio: 'packages/scene/src/audio.ts',
       assetMetadata: 'packages/scene/src/asset-meta.ts',
       decals: 'packages/scene/src/decals.ts',
+      worldMap: 'packages/scene/src/world-map.ts',
     },
     stages: [
       { id:'discover', tools:['editor_workflow','editor_instances','scene_list','scene_get'], rule:'Workflow discovery needs no browser instance. Business calls target an exact live instance UUID.' },
-      { id:'author', tools:['scene_create','scene_open','scene_edit_nodes','scene_set_environment','scene_history'], rule:'Use stable NodeId and AssetRef path/GUID. Node/environment replacement takes the full current value. Preserve unrelated fields, human drafts and Play locks.' },
+      { id:'author', tools:['scene_create','scene_open','scene_edit_nodes','scene_set_environment','scene_history','world_map_units','world_map_candidates','world_map_generate'], rule:'Use stable NodeId and AssetRef path/GUID. Node/environment replacement takes the full current value. Preserve unrelated fields, human drafts and Play locks.' },
       { id:'persist', tools:['scene_validate','scene_save','scene_open','scene_get'], rule:'Validate, save, reopen the registered scene and compare the fields you changed. Creation registers a scene but does not switch to it.' },
       { id:'verify', tools:['editor_play','editor_runtime','editor_capture'], rule:'Start enters paused Play; step is deterministic simulation coverage. Audio requires a trusted Ready/Resume gesture. Stop restores author data. Canvas capture excludes DOM HUD and does not establish listening or phone acceptance.' },
     ],
     topics: [
+      {id:'world-map',guide:'docs/architecture/world-map-editor.md',schema:'packages/scene/src/world-map.ts',component:'WorldMap',control:'world_map_generate',sampleScene:'assets/scenes/act1/harbour-district.scene.json',rule:'先预览落位，再用相同参数和 revision 加 apply:true。局部重排传 region。保存前检查场景与玩法可达性。'},
       {id:'procedural-decals',guide:'docs/render/procedural-decals.md',schema:'packages/scene/src/decals.ts',component:'Decal',parameters:'DecalMark.style',workbench:'渲染 → 程序贴花工作区',control:'editor_decal',backendControl:'editor_decal_backend',gpuObservation:'editor_decal_gpu',performanceGuide:'docs/render/decal-performance.md',benchmark:'decal-benchmark.html',observation:'editor_runtime.runtime.decals',sampleScene:'assets/scenes/sandbox/procedural-decal-whitebox.scene.json'},
       {id:'dynamic-navigation',guide:'docs/architecture/dynamic-navigation.md',schema:'packages/scene/src/document.ts',component:'NavigationGate',control:'editor_gate',observation:'editor_runtime.runtime.gates / navigation.surface',sampleScene:'assets/scenes/sandbox/dynamic-navigation-whitebox.scene.json'},
       { id:'visuals-and-lod', guide:'docs/36-StreetQualityAndArchitecturalLOD.md', reusable:'docs/art/visual-quality-playbook.md' },

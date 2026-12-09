@@ -6,8 +6,8 @@ export class GatePanel {
   private key='';
   constructor(private readonly play:PlayController,private readonly nameOf:(id:string)=>string=id=>id){
     this.root.setAttribute('aria-label','动态导航门');
-    this.root.style.cssText='position:fixed;left:16px;bottom:86px;z-index:45;background:#18232ded;color:#eee;padding:10px;border:1px solid #65798a;border-radius:6px;font:12px sans-serif;max-width:340px';
-    document.body.append(this.root);this.update();
+    this.root.className='gate-panel';
+    document.getElementById('editor-tools')!.append(this.root);this.update();
   }
   update():void {
     const rt=this.play.session.runtime,gates=rt?.gateSnapshot()??[];

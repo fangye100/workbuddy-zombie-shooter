@@ -12,6 +12,7 @@
  */
 
 import { hexToLinear, hexToRgb, sphericalToDir } from '@aether/core';
+import { STATIC_MATERIAL_SLOTS, STATIC_TRANSFORM_SLOTS } from '@aether/scene';
 import type { MaterialState } from './materials';
 
 // ===================== uniform 布局（原在 renderer-core.ts） =====================
@@ -19,8 +20,8 @@ import type { MaterialState } from './materials';
 export const SLOT_BYTES = 256; // minUniformBufferOffsetAlignment
 export const SLOT_FLOATS = SLOT_BYTES / 4;
 
-export const MAX_MATERIAL_SLOTS = 256;
-export const MAX_OBJECTS = 64;
+export const MAX_MATERIAL_SLOTS = STATIC_MATERIAL_SLOTS;
+export const MAX_OBJECTS = STATIC_TRANSFORM_SLOTS;
 
 export const FRAME_FLOATS = 24; // 96 B
 export const LIGHTS_FLOATS = 40; // 160 B
@@ -87,6 +88,8 @@ export interface ToonPackParams {
 
 /** packPost 读到的字段 */
 export interface PostPackParams {
+  fogColor?: string;
+  fogEdgeStrength?: number;
   gradeEnabled: boolean;
   gradeShadowRange: number;
   gradeMidRange: number;
@@ -293,7 +296,7 @@ export function packPost(
   dst[24] = ink[0];
   dst[25] = ink[1];
   dst[26] = ink[2];
-  dst[27] = 0;
+  dst[27] = p.fogColor ? p.fogEdgeStrength ?? 0 : 0;
 
   dst[28] = p.halftoneEnabled ? 1 : 0;
   dst[29] = p.halftoneSize;
@@ -311,9 +314,8 @@ export function packPost(
   dst[39] = height;
 
   dst[40] = p.debugMode;
-  dst[41] = 0;
-  dst[42] = 0;
-  dst[43] = 0;
+  if (dst[27] > 0 && p.fogColor) dst.set(hexToRgb(p.fogColor), 41);
+  else dst.fill(0, 41, 44);
 }
 
 /**

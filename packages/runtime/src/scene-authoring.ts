@@ -1,11 +1,12 @@
 /** Authoring transactions validate references and capacity before changing the working document. */
-import { legacyWeaponArsenal, validateSceneDocument, type SceneDocument, type SceneNode, type RunRulesComponent } from '@aether/scene';
+import { legacyWeaponArsenal, sceneMeshBudgetError, validateSceneDocument, type SceneDocument, type SceneNode, type RunRulesComponent } from '@aether/scene';
 
 export function validateAuthorNodes(doc: SceneDocument): string | null {
   try {
     const error = validateSceneDocument(doc).find(d => d.severity === 'error');
     if (error) return `${error.path} ${error.code}: ${error.message}`;
-    if (doc.nodes.filter(n => n.components.some(c => c.kind === 'MeshRenderer')).length > 64) return '场景静态物件不能超过 64 个';
+    const capacity = sceneMeshBudgetError(doc.nodes);
+    if (capacity) return capacity;
     for (const node of doc.nodes) {
       if (!node.name.trim() || typeof node.visible !== 'boolean' || typeof node.pickable !== 'boolean') return `节点 ${node.id} 的名称或显隐无效`;
       if (Math.abs(Math.hypot(...node.transform.rotation) - 1) > 1e-3) return `节点 ${node.id} 的四元数未归一`;

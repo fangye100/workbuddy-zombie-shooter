@@ -1,4 +1,5 @@
 import {SceneDepth} from './scene-depth';
+import { INSTANCE_MATRIX_LAYOUT, StaticInstanceStream, type StaticInstance } from './static-instances';
 /**
  * RendererCore —— Game Editor 的引擎帧绘制核心（packages/render）。
  *
@@ -110,6 +111,20 @@ export interface RenderFrameParams {
    * 「包裹器有没有穿出模型」根本目测不准。
    */
   orthoHalfHeight: number | null;
+  /** 透视视口可按观察范围扩大远裁剪距离。 */
+  perspectiveFar?: number;
+  /** 镜头到最近几何包围盒的保守距离。提供时，远景可收紧深度范围。 */
+  perspectiveClearance?: number;
+}
+
+const PERSPECTIVE_FOV_Y = Math.PI / 4;
+
+export function perspectiveNear(distance: number, aspect: number, far: number, clearance = 0): number {
+  if (clearance <= 0) return 0.1;
+  // 近裁面四角也要落在镜头周围的净空球内。保留一半余量给轮廓、动画和运行期物件。
+  const halfHeight = Math.tan(PERSPECTIVE_FOV_Y / 2);
+  const cornerDistance = Math.hypot(1, halfHeight, halfHeight * aspect);
+  return Math.max(0.1, Math.min(distance / 4, far / 4, clearance / (2 * cornerDistance)));
 }
 
 /** 单个子网格的绘制描述（bind group 已由调用方解析好） */
@@ -125,6 +140,8 @@ export interface CoreSubMeshDraw {
 
 /** 单个物体的绘制描述 */
 export interface CoreObjectDraw {
+  /** 共享同一只读子网格绑定组的物件可按矩阵实例化。 */
+  instance?: StaticInstance;
   vertexBuffer: GPUBuffer;
   /** 蒙皮顶点缓冲；非蒙皮物体为 null（调用方已与原始语义一致传 !） */
   skinVb: GPUBuffer | null;
@@ -249,6 +266,8 @@ export interface CoreDynamicBatch {
   skin: { joints: Uint16Array; weights: Float32Array } | null;
   /** 实例数组，长度 ≥ count × DYNAMIC_INSTANCE_FLOATS */
   instances: Float32Array<ArrayBuffer>;
+  /** Optional producer revision: increment on every write to this array. Omit for late mutations. */
+  instanceRevision?: number;
   /** 实际实例数（≤ instances.length / DYNAMIC_INSTANCE_FLOATS） */
   count: number;
   /**
@@ -382,6 +401,11 @@ export class RendererCore {
   readonly gizmoLayout: GPUBindGroupLayout;
   readonly mainPipeline: GPURenderPipeline;
   readonly outlinePipeline: GPURenderPipeline;
+  private readonly instanceMain: GPURenderPipeline;
+  private readonly instanceOutline: GPURenderPipeline;
+  private readonly staticStream = new StaticInstanceStream();
+  get staticInstanceStats() { return this.staticStream.stats; }
+  releaseStaticInstances(): void { this.staticStream.destroy(); }
   readonly postPipeline: GPURenderPipeline;
   readonly gizmoPipeline: GPURenderPipeline | null = null;
 
@@ -435,6 +459,7 @@ export class RendererCore {
    */
   private dynamicInstSlots: { buf: GPUBuffer; bg: GPUBindGroup; cap: number; poseBuf: GPUBuffer; rigidBuf: GPUBuffer; rigidCap: number;
     paletteIndependent?: boolean; snapshotArgs?: GPUBuffer;
+    instanceData?: Float32Array<ArrayBuffer> | undefined; instanceRevision?: number; instanceCount?: number;
     poseData?: Float32Array<ArrayBuffer>; poseRevision?: number }[] = [];
   /**
    * 烘焙姿态调色板 storage buffer（binding 4，docs/20 §3.2）：所有角色的
@@ -538,24 +563,23 @@ export class RendererCore {
     });
     const targets: GPUColorTargetState[] = [{ format: HDR_FORMAT }, { format: HDR_FORMAT }];
 
-    this.mainPipeline = this.device.createRenderPipeline({
-      label: 'scene-main',
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.sceneLayout] }),
-      vertex: { module: sceneModule, entryPoint: 'vs_main', buffers: [VERTEX_LAYOUT, SKIN_LAYOUT] },
-      fragment: { module: sceneModule, entryPoint: 'fs_main', targets },
-      primitive: { topology: 'triangle-list', cullMode: 'none', frontFace: 'ccw' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
-    });
-
-    this.outlinePipeline = this.device.createRenderPipeline({
-      label: 'scene-outline',
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.sceneLayout] }),
-      vertex: { module: sceneModule, entryPoint: 'vs_outline', buffers: [VERTEX_LAYOUT, SKIN_LAYOUT] },
-      fragment: { module: sceneModule, entryPoint: 'fs_outline', targets },
-      // inverted hull：只画背面，让外扩的壳只在轮廓外圈露出一条边
-      primitive: { topology: 'triangle-list', cullMode: 'front', frontFace: 'ccw' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less' },
-    });
+    const sceneLayout = this.device.createPipelineLayout({ bindGroupLayouts: [this.sceneLayout] });
+    const scenePipeline = (pass: 'main' | 'outline', instanced: boolean) => {
+      const suffix = instanced ? '_instances' : '';
+      const buffers = [VERTEX_LAYOUT, SKIN_LAYOUT];
+      if (instanced) buffers.push(INSTANCE_MATRIX_LAYOUT);
+      return this.device.createRenderPipeline({
+        label: 'scene-' + pass + suffix, layout: sceneLayout,
+        vertex: { module: sceneModule, entryPoint: 'vs_' + pass + suffix, buffers },
+        fragment: { module: sceneModule, entryPoint: 'fs_' + pass, targets },
+        primitive: { topology: 'triangle-list', cullMode: pass === 'outline' ? 'front' : 'none', frontFace: 'ccw' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: pass === 'main', depthCompare: 'less' },
+      });
+    };
+    this.mainPipeline = scenePipeline('main', false);
+    this.outlinePipeline = scenePipeline('outline', false);
+    this.instanceMain = scenePipeline('main', true);
+    this.instanceOutline = scenePipeline('outline', true);
 
     // 后处理与 albedo 贴图共用一个线性采样器。必须在 bind group 创建之前就位
     this.sampler = this.device.createSampler({
@@ -1297,7 +1321,17 @@ export class RendererCore {
 
   private uploadDynamicInstances(b: CoreDynamicBatch, slot: RendererCore['dynamicInstSlots'][number], n: number): void {
     b.syncPartFlags?.();
-    this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
+    const revision = b.syncPartFlags ? undefined : b.instanceRevision;
+    if (revision === undefined || slot.instanceData !== b.instances || slot.instanceRevision !== revision || slot.instanceCount !== n) {
+      // An unversioned upload invalidates any prior receipt in this slot.
+      slot.instanceData = undefined;
+      this.device.queue.writeBuffer(slot.buf, 0, b.instances, 0, n * DYNAMIC_INSTANCE_FLOATS);
+      if (revision !== undefined) {
+        slot.instanceData = b.instances;
+        slot.instanceRevision = revision;
+        slot.instanceCount = n;
+      }
+    }
     if (b.rigid && b.rigid.length > 0) {
       const nRigid = Math.min(n, Math.floor(b.rigid.length / RIGID_INSTANCE_FLOATS));
       this.device.queue.writeBuffer(slot.rigidBuf, 0, b.rigid, 0, nRigid * RIGID_INSTANCE_FLOATS);
@@ -1500,7 +1534,9 @@ export class RendererCore {
       const far = camera.distance + ORTHO_DEPTH;
       projScaleY = m4.ortho(this.proj, oh, aspect, near, far);
     } else {
-      projScaleY = m4.perspective(this.proj, (45 * Math.PI) / 180, aspect, 0.1, 200);
+      const far = p.perspectiveFar ?? 200;
+      const near = perspectiveNear(camera.distance, aspect, far, p.perspectiveClearance);
+      projScaleY = m4.perspective(this.proj, PERSPECTIVE_FOV_Y, aspect, near, far);
     }
     m4.lookAt(this.view, eye, camera.target, [0, 1, 0]);
     m4.multiply(this.viewProj, this.proj, this.view);
@@ -1563,9 +1599,11 @@ export class RendererCore {
     const wantOutline = p.outlineEnabled && (p.debugMode === 0 || p.debugMode === 6);
     let draws = 0;
 
+    let hasInstances = false;
     for (let i = 0; i < input.objects.length; i++) {
       const o = input.objects[i]!;
-      if (!o.visible) continue; // 隐藏 / 已删除：整条跳过
+      if (o.instance) { hasInstances = true; continue; }
+      if (!o.visible) continue;
       pass.setVertexBuffer(0, o.vertexBuffer);
       pass.setVertexBuffer(1, o.skinVb!);
       pass.setIndexBuffer(o.indexBuffer, 'uint32');
@@ -1607,6 +1645,11 @@ export class RendererCore {
           draws++;
         }
       }
+    }
+
+    if (hasInstances) {
+      draws += this.staticStream.draw(device, pass, this.instanceMain, this.instanceOutline,
+        input.objects, this.viewProj, input.highlight, wantOutline);
     }
 
     // ---- Pass 1b：动态实例（运行时热实体，instancing，不占 transformBuf 静态槽位）----
@@ -1773,6 +1816,7 @@ export class RendererCore {
     this.hdrTex?.destroy();
     this.auxTex?.destroy();
     this.sceneDepth.destroy();
+    this.staticStream.destroy();
     this.frameBuf.destroy();
     this.lightsBuf.destroy();
     this.toonBuf.destroy();

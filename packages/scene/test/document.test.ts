@@ -67,6 +67,16 @@ describe('identityTransform', () => {
 });
 
 describe('validateSceneDocument · 根节点', () => {
+  it('可选的边缘雾接受零到一，越界或非有限数返回环境诊断', () => {
+    const doc = createEmptySceneDocument('港湾');
+    for (const edgeStrength of [undefined, 0, 0.45, 1, -0.1, 1.1, NaN]) {
+      if (edgeStrength === undefined) delete doc.environment.fog.edgeStrength;
+      else doc.environment.fog.edgeStrength = edgeStrength;
+      const invalid = validateSceneDocument(doc).some(d => d.path === '/environment/fog/edgeStrength');
+      expect(invalid).toBe(edgeStrength !== undefined && !(edgeStrength >= 0 && edgeStrength <= 1));
+    }
+  });
+
   it('非对象根节点 → E_NOT_OBJECT', () => {
     expect(codes(validateSceneDocument(null))).toContain('E_NOT_OBJECT');
     expect(codes(validateSceneDocument('scene'))).toContain('E_NOT_OBJECT');

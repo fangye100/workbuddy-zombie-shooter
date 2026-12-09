@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_districthomes",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "homes.glb",
+    "provenance": "assets/art/models/harbour-district/harbour-district.blend"
+  },
+  "sourceHash": "sha256:e2a11401bbfc215d482ea0e4dd062f1176aa2de1cc829831864099be7177bc0f",
+  "updatedAt": "2026-12-08T09:05:11.510Z",
+  "mapUnit": {
+    "id": "homes",
+    "name": "红瓦住宅街",
+    "width": 1,
+    "height": 1,
+    "cellSize": 20,
+    "rotations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "ports": [
+      {
+        "x": 0,
+        "z": 0,
+        "side": "N",
+        "socket": "road"
+      },
+      {
+        "x": 0,
+        "z": 0,
+        "side": "S",
+        "socket": "road"
+      }
+    ],
+    "colliders": [
+      {
+        "center": [
+          -6.5,
+          4,
+          0
+        ],
+        "halfExtents": [
+          3.5,
+          4,
+          10
+        ]
+      },
+      {
+        "center": [
+          6.5,
+          4,
+          0
+        ],
+        "halfExtents": [
+          3.5,
+          4,
+          10
+        ]
+      }
+    ],
+    "materials": [
+      {
+        "match": {
+          "by": "index",
+          "value": 0
+        },
+        "material": {
+          "type": "override",
+          "base": {
+            "type": "shared",
+            "id": "s1"
+          },
+          "patch": {
+            "albedo": "#ffffff",
+            "roughness": 0.9,
+            "metallic": 0,
+            "specMix": 0,
+            "outlineScale": 0.2,
+            "halftoneScale": 0.1
+          }
+        }
+      }
+    ]
+  }
+}

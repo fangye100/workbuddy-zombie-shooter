@@ -1,7 +1,16 @@
-import { createEmptySceneDocument, validateSceneDocument, type EnvironmentData, type SceneNode } from '@aether/scene';
-import { removeNodeTree, sceneFingerprint, validateAuthorNodes, type EditResult, type SpawnEditStore } from '@aether/runtime';
+import {
+  canonicalJson, createEmptySceneDocument, validateSceneDocument, validateWorldMapGrid,
+  type EnvironmentData, type SceneNode, type Vec3, type WorldMapComponent, type WorldMapGrid, type WorldMapRegion,
+} from '@aether/scene';
+import {
+  removeNodeTree, sceneFingerprint, suggestDistrictOrigin, validateAuthorNodes, worldMapCandidates,
+  type EditResult, type SpawnEditStore,
+} from '@aether/runtime';
 import type { AuthorSaveResult } from './author-scene-save';
 import { readSceneChoices, checkScene } from './scene-workspace';
+import { applyDistrict, changedDistricts, projectWithRecovery } from './world-map-authoring';
+import { loadWorldMapUnits } from './world-map-library';
+import { solveInWorker } from './world-map-worker-client';
 import type {RuntimeDecal,DecalBackend} from '@aether/render';
 
 export interface EditorAgentPort {
@@ -12,7 +21,7 @@ export interface EditorAgentPort {
   playing(): boolean;
   pendingAssets(): number;
   open(path: string): Promise<unknown>;
-  rebuild(): Promise<void>;
+  rebuild(requireComplete: boolean, districts: Set<string>): Promise<void>;
   environmentChanged(): void;
   history(redo: boolean): Promise<EditResult>;
   save(): Promise<AuthorSaveResult>;
@@ -30,17 +39,89 @@ const record = (value:unknown): value is Record<string,unknown> => !!value && ty
 
 /** Commands share the live editor's store. This class owns neither a scene copy nor another undo stack. */
 export class EditorAgent {
-  constructor(private readonly port: EditorAgentPort) {}
+  constructor(private readonly port: EditorAgentPort, private readonly solve = solveInWorker) {}
   state() {
     const store=this.port.store();
     return {path:this.port.path(),name:store?.document.name??null,revision:store?sceneFingerprint(store.document):null,
       dirty:store?.dirty??false,hasDraft:this.port.draft(),busy:this.port.busy(),pendingAssets:this.port.pendingAssets(),playing:this.port.playing()};
+  }
+  private async worldMap(store: SpawnEditStore, args: Record<string, unknown>, candidates: boolean) {
+    const { nodeId, seed, maxBacktracks, apply, position, cellSize, worldId } = args;
+    if (nodeId !== null && typeof nodeId !== 'string') fail('INVALID_ARGUMENTS', '提供城区节点 ID，新建时传 null');
+    const owner = store.document.nodes.find(n => n.id === nodeId);
+    const existing = owner?.components.find(c => c.kind === 'WorldMap');
+    if (nodeId !== null && !existing) fail('NODE_NOT_FOUND', '未找到指定城区');
+    const source = args.grid === undefined ? existing?.grid : args.grid;
+    const errors = validateWorldMapGrid(source);
+    if (errors.length) fail('INVALID_ARGUMENTS', errors.join('；'));
+    const grid = structuredClone(source as WorldMapGrid);
+    if (!existing && grid.constraints?.manualOnly === undefined) {
+      const manualOnly = grid.units.filter(u => u.manualByDefault).map(u => u.id);
+      if (manualOnly.length) grid.constraints = { ...grid.constraints, manualOnly };
+    }
+    const region = args.region as WorldMapRegion | undefined;
+    if (region !== undefined) {
+      if (!region || ![region.x, region.z, region.width, region.height].every(Number.isInteger)
+        || region.x < 0 || region.z < 0 || region.width < 1 || region.height < 1
+        || region.x + region.width > grid.width || region.z + region.height > grid.height) {
+        fail('INVALID_ARGUMENTS', '重排范围须为地图内的非空整数矩形');
+      }
+      if (!candidates && existing && args.grid !== undefined && canonicalJson(existing.grid) !== canonicalJson(grid)) {
+        fail('INVALID_ARGUMENTS', '局部重排以当前城区为准，通过 seed 换种。替换完整配方请单独执行全区生成');
+      }
+    }
+    if (candidates) {
+      const { x, z } = args;
+      if (typeof x !== 'number' || typeof z !== 'number' || !Number.isInteger(x) || !Number.isInteger(z)
+        || x < 0 || z < 0 || x >= grid.width || z >= grid.height) fail('INVALID_ARGUMENTS', '锚点须为城区内整数坐标');
+      return { ok: true, candidates: worldMapCandidates(grid, x, z, region), state: this.state() };
+    }
+    if (seed !== undefined) {
+      if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) fail('INVALID_ARGUMENTS', '种子须为 uint32');
+      grid.seed = seed;
+    }
+    if (maxBacktracks !== undefined && (typeof maxBacktracks !== 'number' || !Number.isSafeInteger(maxBacktracks) || maxBacktracks < 0)) {
+      fail('INVALID_ARGUMENTS', '回溯上限须为非负整数');
+    }
+    if (apply !== undefined && typeof apply !== 'boolean') fail('INVALID_ARGUMENTS', 'apply 须为布尔值');
+    const name = args.name === undefined ? owner?.name : args.name;
+    if (typeof name !== 'string' || !name.trim()) fail('INVALID_ARGUMENTS', '请提供城区名称');
+    if (existing && (worldId !== undefined || cellSize !== undefined)) fail('INVALID_ARGUMENTS', 'worldId 和 cellSize 仅在新建时指定');
+    if (worldId !== undefined && (typeof worldId !== 'string' || !worldId.trim())) fail('INVALID_ARGUMENTS', '世界 ID 不能为空');
+    if (cellSize !== undefined && (typeof cellSize !== 'number' || !Number.isFinite(cellSize) || cellSize <= 0)) fail('INVALID_ARGUMENTS', '格宽必须为正数');
+    if (position !== undefined && (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite))) {
+      fail('INVALID_ARGUMENTS', '首格坐标须为三个有限数值');
+    }
+    const result = await this.solve(grid, {
+      ...(region && { region }),
+      ...(maxBacktracks !== undefined && { maxBacktracks }),
+    });
+    // Worker 运行时编辑器仍可交互。提交前重新确认同一份文档和人工作业状态。
+    if (this.port.store() !== store || sceneFingerprint(store.document) !== args.expectedRevision) fail('REVISION_CONFLICT', '求解期间场景已改变，请重新读取');
+    if (this.port.draft()) fail('UI_DRAFT', '请先处理编辑草稿');
+    if (this.port.playing()) fail('PLAY_LOCKED', '请先停止 Play');
+    if (this.port.busy() || this.port.pendingAssets()) fail('NOT_READY', '请等待场景投影完成');
+    if (!result.ok) return { ...result, applied: false, state: this.state() };
+    grid.placements = result.placements;
+    const map: WorldMapComponent = existing ? { ...existing, grid } : {
+      kind: 'WorldMap', enabled: true, worldId: worldId ?? 'world', cellSize: cellSize ?? grid.units[0]!.cellSize,
+      grid, generated: [], links: [],
+    };
+    const origin = (position as Vec3 | undefined) ?? owner?.transform.position ?? suggestDistrictOrigin(store.document, map);
+    const unchanged = existing && name === owner?.name && canonicalJson(origin) === canonicalJson(owner.transform.position)
+      && canonicalJson(existing.grid) === canonicalJson(grid);
+    let id = nodeId;
+    if (apply && !unchanged) {
+      id = await applyDistrict(store, { nodeId, name, map, position: origin }, (strict, ids) => this.port.rebuild(strict, ids));
+    }
+    return { ...result, nodeId: id, seed: grid.seed, position: origin, applied: !!apply, changed: !!apply && !unchanged, state: this.state() };
   }
   async call(name:string,args:Record<string,unknown>):Promise<Record<string,unknown>> {
     try {
       if(name==='scene_list')return {ok:true,scenes:await readSceneChoices(),state:this.state()};
       const store=this.port.store(); if(!store)fail('NOT_READY','No author scene is loaded.');
       if(name==='scene_get')return {ok:true,document:structuredClone(store.document),state:this.state()};
+      if(name==='world_map_units')return {ok:true,units:await loadWorldMapUnits(),state:this.state()};
       if(name==='editor_decal_gpu'){if(!this.port.decalGpu)fail('UNSUPPORTED','宿主未提供GPU计数读回');return {ok:true,gpu:await this.port.decalGpu(),state:this.state()};}
       if(name==='editor_runtime')return {ok:true,runtime:this.port.runtime(),state:this.state()};
       if(name==='scene_validate') {
@@ -76,12 +157,16 @@ export class EditorAgent {
         this.port.decalBackend(args.backend);return {ok:true,runtime:this.port.runtime(),state:this.state()};
       }
       if(this.port.playing())fail('PLAY_LOCKED','Stop Play before changing author content.');
+      if(name==='world_map_generate'||name==='world_map_candidates')return await this.worldMap(store,args,name==='world_map_candidates');
       if(name==='scene_open') {
+        const hadDraft = this.port.draft();
         if(typeof args.path!=='string')fail('INVALID_ARGUMENTS','path is required');
         if(store.dirty&&!args.discardUnsaved)fail('UNSAVED_CHANGES','Save first or explicitly set discardUnsaved=true.');
         const choices=await readSceneChoices(); if(!choices.some(c=>c.path===args.path))fail('UNREGISTERED_SCENE','Scene must be registered in aether.project.json.');
         await checkScene(args.path);
         // Recheck after I/O: a human may have edited while preflight was running.
+        if (!hadDraft && this.port.draft()) fail('UI_DRAFT', '预检期间新增了编辑草稿，请先处理');
+        if (this.port.busy() || this.port.pendingAssets()) fail('NOT_READY', '场景仍在更新，请稍后重试');
         if(this.port.store()!==store||sceneFingerprint(store.document)!==args.expectedRevision||this.port.playing())fail('REVISION_CONFLICT','Editor changed during scene preflight.');
         const loaded=await this.port.open(args.path);return {ok:true,loaded,state:this.state()};
       }
@@ -97,6 +182,7 @@ export class EditorAgent {
       if(name==='scene_edit_nodes') {
         const operations=args.operations;
         if(!Array.isArray(operations)||!operations.length||operations.length>128)fail('INVALID_ARGUMENTS','operations must contain 1 to 128 node commands');
+        const restore = store.checkpointNodes();
         const result=store.editNodes(typeof args.label==='string'?args.label:'Agent scene edit',nodes=>{
           for(const op of operations) {
             if(!record(op)||typeof op.nodeId!=='string')fail('INVALID_ARGUMENTS','Each operation needs a stable nodeId');
@@ -114,7 +200,11 @@ export class EditorAgent {
           }
         });
         if(!result.ok)fail('VALIDATION_FAILED',result.error??'Node edit rejected');
-        await this.port.rebuild();return {ok:true,edit:result.edit,state:this.state()};
+        const districts = result.edit?.kind === 'nodes' ? changedDistricts(result.edit.from, result.edit.to) : new Set<string>();
+        if (districts.size) {
+          await projectWithRecovery(strict => this.port.rebuild(strict, districts), restore);
+        } else await this.port.rebuild(false, districts);
+        return {ok:true,edit:result.edit,state:this.state()};
       }
       if(name==='scene_set_environment') {
         if(!record(args.environment))fail('INVALID_ARGUMENTS','environment must be an object');

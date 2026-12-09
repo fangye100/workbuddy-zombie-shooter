@@ -1,0 +1,1133 @@
+{
+  "baseline": "afa71790caccbead95963abd3de05aab684956a6",
+  "viewport": [
+    1906,
+    1026
+  ],
+  "devicePixelRatio": 1.25,
+  "gpu": "NVIDIA Lovelace",
+  "projection": {
+    "fovYDegrees": 45,
+    "grid": [
+      256,
+      256
+    ],
+    "samplePlaneY": 0,
+    "areasXZCenterAndHalfSize": {
+      "plaza": [
+        -60,
+        0,
+        13,
+        8
+      ],
+      "basket": [
+        60,
+        -40,
+        12,
+        9
+      ],
+      "futsal": [
+        50,
+        40,
+        18,
+        10
+      ],
+      "road": [
+        -30,
+        -30,
+        7,
+        2.5
+      ],
+      "bridge": [
+        20,
+        -10,
+        13,
+        2.5
+      ]
+    },
+    "thresholdMaxAbsRgbExclusive": 32,
+    "deltaTargetXZ": [
+      0.08,
+      0.03
+    ],
+    "deltaYawRadians": 0.001
+  },
+  "samples": {
+    "before-plaza@plaza": {
+      "samples": 65536,
+      "changed": 6469,
+      "percent": 9.871,
+      "p95": 123
+    },
+    "before-low@plaza": {
+      "samples": 65536,
+      "changed": 41821,
+      "percent": 63.814,
+      "p95": 212
+    },
+    "before-district@plaza": {
+      "samples": 65536,
+      "changed": 36036,
+      "percent": 54.987,
+      "p95": 194
+    },
+    "before-basket@basket": {
+      "samples": 65536,
+      "changed": 13623,
+      "percent": 20.787,
+      "p95": 206
+    },
+    "before-low@basket": {
+      "samples": 65536,
+      "changed": 47085,
+      "percent": 71.846,
+      "p95": 121
+    },
+    "before-district@basket": {
+      "samples": 65536,
+      "changed": 42637,
+      "percent": 65.059,
+      "p95": 109
+    },
+    "before-futsal@futsal": {
+      "samples": 65536,
+      "changed": 17559,
+      "percent": 26.793,
+      "p95": 112
+    },
+    "before-low@futsal": {
+      "samples": 65536,
+      "changed": 45428,
+      "percent": 69.318,
+      "p95": 115
+    },
+    "before-district@futsal": {
+      "samples": 65536,
+      "changed": 51848,
+      "percent": 79.114,
+      "p95": 80
+    },
+    "before-road@road": {
+      "samples": 65536,
+      "changed": 226,
+      "percent": 0.345,
+      "p95": 1
+    },
+    "before-bridge@bridge": {
+      "samples": 65536,
+      "changed": 155,
+      "percent": 0.237,
+      "p95": 1
+    },
+    "after-plaza@plaza": {
+      "samples": 65536,
+      "changed": 395,
+      "percent": 0.603,
+      "p95": 1
+    },
+    "after-low@plaza": {
+      "samples": 65536,
+      "changed": 3501,
+      "percent": 5.342,
+      "p95": 57
+    },
+    "after-district@plaza": {
+      "samples": 65536,
+      "changed": 6709,
+      "percent": 10.237,
+      "p95": 74
+    },
+    "after-basket@basket": {
+      "samples": 65536,
+      "changed": 677,
+      "percent": 1.033,
+      "p95": 1
+    },
+    "after-low@basket": {
+      "samples": 65536,
+      "changed": 3256,
+      "percent": 4.968,
+      "p95": 32
+    },
+    "after-district@basket": {
+      "samples": 65536,
+      "changed": 1749,
+      "percent": 2.669,
+      "p95": 1
+    },
+    "after-futsal@futsal": {
+      "samples": 65536,
+      "changed": 112,
+      "percent": 0.171,
+      "p95": 1
+    },
+    "after-low@futsal": {
+      "samples": 65536,
+      "changed": 1439,
+      "percent": 2.196,
+      "p95": 2
+    },
+    "after-district@futsal": {
+      "samples": 65536,
+      "changed": 2333,
+      "percent": 3.56,
+      "p95": 3
+    },
+    "after-road@road": {
+      "samples": 65536,
+      "changed": 244,
+      "percent": 0.372,
+      "p95": 1
+    },
+    "after-bridge@bridge": {
+      "samples": 65536,
+      "changed": 135,
+      "percent": 0.206,
+      "p95": 1
+    }
+  },
+  "tinyRotationRadians": 0.000001,
+  "tinyRotationPixels": {
+    "district": {
+      "total": 3057389,
+      "changed": 345
+    },
+    "low": {
+      "total": 3057389,
+      "changed": 852
+    },
+    "facade": {
+      "total": 3057389,
+      "changed": 321
+    }
+  },
+  "edgeStrength": [
+    0.45,
+    0
+  ],
+  "maxAbsRgbMean": {
+    "follow": {
+      "center": 0.243922410096332,
+      "border": 21.652271435347277
+    },
+    "low": {
+      "center": 0.32918748088490163,
+      "border": 28.72097570159781
+    }
+  },
+  "poses": {
+    "after-basket-shift": {
+      "date": "2026-12-08T09:10:12.705Z",
+      "camera": {
+        "yaw": -0.179,
+        "distance": 43,
+        "target": [
+          60.08,
+          0,
+          -39.97
+        ]
+      },
+      "elevation": 54,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-basket": {
+      "date": "2026-12-08T09:10:11.730Z",
+      "camera": {
+        "yaw": -0.18,
+        "distance": 43,
+        "target": [
+          60,
+          0,
+          -40
+        ]
+      },
+      "elevation": 54,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-bridge-shift": {
+      "date": "2026-12-08T09:10:07.728Z",
+      "camera": {
+        "yaw": 0.001,
+        "distance": 26,
+        "target": [
+          20.08,
+          0,
+          -9.97
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-bridge": {
+      "date": "2026-12-08T09:10:06.573Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          20,
+          0,
+          -10
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-district-shift": {
+      "date": "2026-12-08T09:11:59.231Z",
+      "camera": {
+        "yaw": -0.219,
+        "distance": 327,
+        "target": [
+          0.08,
+          0,
+          27.03
+        ]
+      },
+      "elevation": 42,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-district-tiny": {
+      "date": "2026-12-08T09:12:05.722Z",
+      "camera": {
+        "yaw": -0.219999,
+        "distance": 327,
+        "target": [
+          0,
+          0,
+          27
+        ]
+      },
+      "elevation": 42,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-district": {
+      "date": "2026-12-08T09:11:57.575Z",
+      "camera": {
+        "yaw": -0.22,
+        "distance": 327,
+        "target": [
+          0,
+          0,
+          27
+        ]
+      },
+      "elevation": 42,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-facade-tiny": {
+      "date": "2026-12-08T09:12:11.439Z",
+      "camera": {
+        "yaw": -0.249999,
+        "distance": 85,
+        "target": [
+          -40,
+          17,
+          -60
+        ]
+      },
+      "elevation": 16,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-facade": {
+      "date": "2026-12-08T09:12:09.654Z",
+      "camera": {
+        "yaw": -0.25,
+        "distance": 85,
+        "target": [
+          -40,
+          17,
+          -60
+        ]
+      },
+      "elevation": 16,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-futsal-shift": {
+      "date": "2026-12-08T09:10:16.044Z",
+      "camera": {
+        "yaw": 0.161,
+        "distance": 59,
+        "target": [
+          50.08,
+          0,
+          40.03
+        ]
+      },
+      "elevation": 52,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-futsal": {
+      "date": "2026-12-08T09:10:14.170Z",
+      "camera": {
+        "yaw": 0.16,
+        "distance": 59,
+        "target": [
+          50,
+          0,
+          40
+        ]
+      },
+      "elevation": 52,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-low-shift": {
+      "date": "2026-12-08T09:10:02.044Z",
+      "camera": {
+        "yaw": -0.349,
+        "distance": 176,
+        "target": [
+          0.08,
+          0,
+          -11.97
+        ]
+      },
+      "elevation": 27,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-low-tiny": {
+      "date": "2026-12-08T09:12:07.827Z",
+      "camera": {
+        "yaw": -0.349999,
+        "distance": 176,
+        "target": [
+          0,
+          0,
+          -12
+        ]
+      },
+      "elevation": 27,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-low": {
+      "date": "2026-12-08T09:09:59.964Z",
+      "camera": {
+        "yaw": -0.35,
+        "distance": 176,
+        "target": [
+          0,
+          0,
+          -12
+        ]
+      },
+      "elevation": 27,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-plaza-shift": {
+      "date": "2026-12-08T09:10:05.076Z",
+      "camera": {
+        "yaw": 0.001,
+        "distance": 26,
+        "target": [
+          -59.92,
+          0,
+          0.03
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-plaza": {
+      "date": "2026-12-08T09:10:03.780Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -60,
+          0,
+          0
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-road-shift": {
+      "date": "2026-12-08T09:10:19.037Z",
+      "camera": {
+        "yaw": 0.001,
+        "distance": 26,
+        "target": [
+          -29.92,
+          0,
+          -29.97
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "after-road": {
+      "date": "2026-12-08T09:10:17.855Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -30,
+          0,
+          -30
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-basket-shift": {
+      "date": "2026-12-08T08:56:05.860Z",
+      "camera": {
+        "yaw": -0.179,
+        "distance": 43,
+        "target": [
+          60.08,
+          0,
+          -39.97
+        ]
+      },
+      "elevation": 54,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-basket": {
+      "date": "2026-12-08T08:56:04.865Z",
+      "camera": {
+        "yaw": -0.18,
+        "distance": 43,
+        "target": [
+          60,
+          0,
+          -40
+        ]
+      },
+      "elevation": 54,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-bridge-shift": {
+      "date": "2026-12-08T08:56:02.095Z",
+      "camera": {
+        "yaw": 0.001,
+        "distance": 26,
+        "target": [
+          20.08,
+          0,
+          -9.97
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-bridge": {
+      "date": "2026-12-08T08:56:01.357Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          20,
+          0,
+          -10
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-district-shift": {
+      "date": "2026-12-08T08:58:09.554Z",
+      "camera": {
+        "yaw": -0.219,
+        "distance": 327,
+        "target": [
+          0.08,
+          0,
+          27.03
+        ]
+      },
+      "elevation": 42,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-district": {
+      "date": "2026-12-08T08:58:08.455Z",
+      "camera": {
+        "yaw": -0.22,
+        "distance": 327,
+        "target": [
+          0,
+          0,
+          27
+        ]
+      },
+      "elevation": 42,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-futsal-shift": {
+      "date": "2026-12-08T08:56:08.636Z",
+      "camera": {
+        "yaw": 0.161,
+        "distance": 59,
+        "target": [
+          50.08,
+          0,
+          40.03
+        ]
+      },
+      "elevation": 52,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-futsal": {
+      "date": "2026-12-08T08:56:07.337Z",
+      "camera": {
+        "yaw": 0.16,
+        "distance": 59,
+        "target": [
+          50,
+          0,
+          40
+        ]
+      },
+      "elevation": 52,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-low-shift": {
+      "date": "2026-12-08T08:55:58.476Z",
+      "camera": {
+        "yaw": -0.349,
+        "distance": 176,
+        "target": [
+          0.08,
+          0,
+          -11.97
+        ]
+      },
+      "elevation": 27,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-low": {
+      "date": "2026-12-08T08:55:57.135Z",
+      "camera": {
+        "yaw": -0.35,
+        "distance": 176,
+        "target": [
+          0,
+          0,
+          -12
+        ]
+      },
+      "elevation": 27,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-play-bridge": {
+      "date": "2026-12-08T08:57:11.179Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          19.950199127197266,
+          0,
+          -10.199997901916504
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "playing",
+      "pos": [
+        19.950199127197266,
+        0,
+        -10.199997901916504
+      ],
+      "mode": "free",
+      "npc": 0
+    },
+    "before-play-plaza": {
+      "date": "2026-12-08T08:56:14.881Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -60,
+          0,
+          0
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "playing",
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "mode": "free",
+      "npc": 0
+    },
+    "before-plaza-shift": {
+      "date": "2026-12-08T08:56:00.474Z",
+      "camera": {
+        "yaw": 0.001,
+        "distance": 26,
+        "target": [
+          -59.92,
+          0,
+          0.03
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-plaza": {
+      "date": "2026-12-08T08:55:59.440Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -60,
+          0,
+          0
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-road-shift": {
+      "date": "2026-12-08T08:56:11.302Z",
+      "camera": {
+        "yaw": 0.001,
+        "distance": 26,
+        "target": [
+          -29.92,
+          0,
+          -29.97
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "before-road": {
+      "date": "2026-12-08T08:56:10.113Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -30,
+          0,
+          -30
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "stopped"
+    },
+    "explore-play-bridge": {
+      "date": "2026-12-08T09:21:32.750Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          19.950199127197266,
+          0,
+          -9.899998664855957
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "playing",
+      "pos": [
+        19.950199127197266,
+        0,
+        -9.899998664855957
+      ],
+      "mode": "free",
+      "npc": 0
+    },
+    "explore-play-plaza": {
+      "date": "2026-12-08T09:22:53.997Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -60,
+          0,
+          0
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "playing",
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "mode": "free",
+      "npc": 0
+    },
+    "fog-follow-off": {
+      "date": "2026-12-08T09:06:14.697Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -60,
+          0,
+          0
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "playing",
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "mode": "free",
+      "npc": 0
+    },
+    "fog-follow-on": {
+      "date": "2026-12-08T09:06:13.227Z",
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -60,
+          0,
+          0
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "playing",
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "mode": "free",
+      "npc": 0
+    },
+    "fog-low-off": {
+      "date": "2026-12-08T09:06:19.677Z",
+      "camera": {
+        "yaw": -0.24,
+        "distance": 16,
+        "target": [
+          -56.78533004420947,
+          1.1970485593563063,
+          -7.24657960480406
+        ]
+      },
+      "elevation": 9,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "playing",
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "mode": "free",
+      "npc": 0
+    },
+    "fog-low-on": {
+      "date": "2026-12-08T09:06:17.831Z",
+      "camera": {
+        "yaw": -0.24,
+        "distance": 16,
+        "target": [
+          -56.78533004420947,
+          1.1970485593563063,
+          -7.24657960480406
+        ]
+      },
+      "elevation": 9,
+      "raster": [
+        2383,
+        1283
+      ],
+      "state": "playing",
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "mode": "free",
+      "npc": 0
+    },
+    "bridge-skyline": {
+      "name": "bridge-skyline",
+      "date": "2026-12-08T09:23:31.911Z",
+      "state": "playing",
+      "tick": 963,
+      "mode": "free",
+      "pos": [
+        38.85023880004883,
+        0,
+        -10.04999828338623
+      ],
+      "visited": 6,
+      "npc": 0,
+      "events": [],
+      "camera": {
+        "yaw": 1.18,
+        "distance": 16,
+        "target": [
+          34.3607935385434,
+          4.076769615361047,
+          -14.495287512080884
+        ]
+      },
+      "elevation": -8,
+      "raster": [
+        2383,
+        1283
+      ],
+      "pending": 0,
+      "focused": true,
+      "error": null
+    },
+    "bridge-high": {
+      "name": "bridge-high",
+      "date": "2026-12-08T09:23:33.371Z",
+      "state": "playing",
+      "tick": 985,
+      "mode": "free",
+      "pos": [
+        38.85023880004883,
+        0,
+        -10.04999828338623
+      ],
+      "visited": 6,
+      "npc": 0,
+      "events": [],
+      "camera": {
+        "yaw": 1.13,
+        "distance": 16,
+        "target": [
+          46.209080074095944,
+          5.794491883962531,
+          -11.443475958971446
+        ]
+      },
+      "elevation": -5,
+      "raster": [
+        2383,
+        1283
+      ],
+      "pending": 0,
+      "focused": true,
+      "error": null
+    },
+    "survival-skyline": {
+      "name": "survival-skyline",
+      "date": "2026-12-08T09:31:41.252Z",
+      "state": "paused",
+      "tick": 170,
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "npc": 800,
+      "events": [
+        {
+          "type": "wave-start",
+          "tick": 108,
+          "roomNodeId": "nd_harbour_survival",
+          "wave": 3
+        },
+        {
+          "type": "wave-start",
+          "tick": 144,
+          "roomNodeId": "nd_harbour_survival",
+          "wave": 4
+        }
+      ],
+      "camera": {
+        "yaw": -0.29,
+        "distance": 16,
+        "target": [
+          -57.77530650428733,
+          5.51576840787436,
+          1.987048999643505
+        ]
+      },
+      "elevation": -10.5,
+      "raster": [
+        2383,
+        1283
+      ],
+      "pending": 0,
+      "focused": true,
+      "error": null
+    },
+    "survival-spawn": {
+      "name": "survival-spawn",
+      "date": "2026-12-08T09:30:43.142Z",
+      "state": "playing",
+      "tick": 33,
+      "pos": [
+        -60,
+        0,
+        0
+      ],
+      "npc": 0,
+      "events": [],
+      "camera": {
+        "yaw": 0,
+        "distance": 26,
+        "target": [
+          -60,
+          0,
+          0
+        ]
+      },
+      "elevation": 70,
+      "raster": [
+        2383,
+        1283
+      ],
+      "pending": 0,
+      "focused": true,
+      "error": null
+    }
+  }
+}

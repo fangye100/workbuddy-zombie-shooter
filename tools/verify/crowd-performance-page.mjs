@@ -3,25 +3,97 @@
  * Never import this in the product. GPU timings are timestamp-query pass durations,
  * not queue completion latency. CPU samples exclude profiling serialization.
  */
-export function crowdPerformanceBootstrap() {
-  const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0 };
+export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, recordCanvasSubmissions = false) {
+  const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0, trace };
+  // Available before any hooks are installed, including when editor boot fails.
+  perf.dispose = async () => {
+    perf.active = false;
+    const errors = [];
+    try { await perf.waitForIdle?.(); } catch (error) { errors.push(error); }
+    for (const pool of [...perf.pools]) try { pool.release(); } catch (error) { errors.push(error); }
+    for (const restore of perf.restores.reverse()) try { restore(); } catch (error) { errors.push(error); }
+    try { perf.restoreSession?.(); } catch (error) { errors.push(error); }
+    delete window.__crowdPerf;
+    if (errors.length === 1) throw errors[0];
+    if (errors.length) throw new AggregateError(errors, 'Crowd probe cleanup failed');
+  };
   const raf = window.requestAnimationFrame, clocks = new WeakMap();
+  let nextFrameId = 0;
   window.requestAnimationFrame = function (callback) {
     if (!callback.toString().includes('renderer.render(')) return raf.call(window, callback);
     return raf.call(window, now => {
       const last = clocks.get(callback); clocks.set(callback, now);
-      const start = performance.now(); perf.current = {};
+      const start = performance.now(), frameId = ++nextFrameId;
+      perf.current = { frameId };
       callback(now);
-      if (perf.active) perf.frames.push({ intervalMs: last === undefined ? null : now - last, cpuMs: performance.now() - start, ...perf.current,
-        visible: document.visibilityState === 'visible', focused: document.hasFocus(), tick: window.__editor?.playCtl.tick });
+      if (perf.active) {
+        const cpuMs = performance.now() - start, intervalMs = last === undefined ? null : now - last;
+        perf.frames.push({ now, intervalMs, cpuMs, ...perf.current,
+          visible: document.visibilityState === 'visible', focused: document.hasFocus(), tick: window.__editor?.playCtl.tick });
+        if (trace && intervalMs >= 49.95) performance.mark('crowd:frame:' + frameId, { startTime: start });
+      }
     });
   };
   perf.restores.push(() => { window.requestAnimationFrame = raf; });
+  if (recordCanvasSubmissions) {
+    const textures = new WeakMap(), views = new WeakMap(), commands = new WeakMap();
+    const get = GPUCanvasContext.prototype.getCurrentTexture, view = GPUTexture.prototype.createView;
+    const create = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit;
+    const activeCore = () => perf.active && perf.inMainDraw && perf.current ? window.__editor?.renderer.core : undefined;
+    GPUCanvasContext.prototype.getCurrentTexture = function () {
+      const texture = get.call(this);
+      if (activeCore()?.ctx === this) textures.set(texture, perf.current);
+      return texture;
+    };
+    GPUTexture.prototype.createView = function (...args) {
+      const result = view.apply(this, args);
+      if (perf.current && textures.get(this) === perf.current) views.set(result, perf.current);
+      return result;
+    };
+    GPUDevice.prototype.createCommandEncoder = function (desc) {
+      const encoder = create.call(this, desc), core = activeCore();
+      if (core?.device !== this || desc?.label !== 'frame') return encoder;
+      const frame = perf.current, begin = encoder.beginRenderPass.bind(encoder), finish = encoder.finish.bind(encoder);
+      let scene = false, post = false;
+      encoder.beginRenderPass = desc => {
+        const pass = begin(desc);
+        if (desc.label === 'scene' && desc.depthStencilAttachment?.view === core.sceneDepth.view) scene = true;
+        if (scene && desc.label === 'post' && views.get(desc.colorAttachments[0]?.view) === frame) {
+          const draw = pass.draw.bind(pass), end = pass.end.bind(pass);
+          let drew = false;
+          pass.draw = (...args) => { draw(...args); if (args[0] >= 3 && (args[1] ?? 1) > 0) drew = true; };
+          pass.end = () => { end(); post = drew; };
+        }
+        return pass;
+      };
+      encoder.finish = desc => {
+        const command = finish(desc);
+        if (post) commands.set(command, frame);
+        return command;
+      };
+      return encoder;
+    };
+    GPUQueue.prototype.submit = function (buffers) {
+      if (activeCore()?.device.queue !== this) return submit.call(this, buffers);
+      const list = [...buffers];
+      const result = submit.call(this, list);
+      for (const command of list) if (commands.get(command) === perf.current) {
+        perf.current.canvasGpuSubmissions = (perf.current.canvasGpuSubmissions ?? 0) + 1;
+        perf.current.canvasSubmittedAt = performance.now();
+      }
+      return result;
+    };
+    perf.restores.push(() => {
+      GPUCanvasContext.prototype.getCurrentTexture = get; GPUTexture.prototype.createView = view;
+      GPUDevice.prototype.createCommandEncoder = create; GPUQueue.prototype.submit = submit;
+    });
+  }
+  if (!gpuTimestamps) return;
   const encoders = new WeakMap(), commands = new WeakMap();
   const create = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit;
   GPUDevice.prototype.createCommandEncoder = function (descriptor) {
     const encoder = create.call(this, descriptor);
-    if (!perf.active || !perf.inMainDraw || !this.features.has('timestamp-query')) return encoder;
+    if (!perf.active || !perf.inMainDraw || !perf.current?.frameId || !this.features.has('timestamp-query')) return encoder;
     let pool = perf.pools.find(p => p.device === this && !p.busy);
     if (!pool && perf.pools.length < 4) {
       pool = { device: this, busy: false, queries: this.createQuerySet({ type: 'timestamp', count: 32 }),
@@ -40,7 +112,7 @@ export function crowdPerformanceBootstrap() {
     }
     if (!pool) { perf.droppedGpu++; return encoder; }
     pool.busy = true;
-    const capture = { pool, labels: [], generation: perf.generation };
+    const capture = { pool, labels: [], generation: perf.generation, frameId: perf.current.frameId };
     encoders.set(encoder, capture);
     const begin = encoder.beginRenderPass.bind(encoder), finish = encoder.finish.bind(encoder);
     encoder.beginRenderPass = desc => {
@@ -61,13 +133,13 @@ export function crowdPerformanceBootstrap() {
     const list = [...buffers]; submit.call(this, list);
     for (const command of list) {
       const capture = commands.get(command); if (!capture) continue;
-      const { pool, labels, generation } = capture;
+      const { pool, labels, generation, frameId } = capture;
       void pool.read.mapAsync(GPUMapMode.READ).then(() => {
         const ns = new BigUint64Array(pool.read.getMappedRange()), passes = {};
         for (let i = 0; i < labels.length; i++) passes[labels[i]] = (passes[labels[i]] ?? 0) + Number(ns[i * 2 + 1] - ns[i * 2]) / 1e6;
         pool.read.unmap();
-        if (generation === perf.generation) perf.gpu.push({ passes, totalMs: Object.values(passes).reduce((a, b) => a + b, 0) });
-      }).catch(error => { if (!pool.released) perf.errors.push(String(error)); }).finally(() => { pool.busy = false; });
+        if (generation === perf.generation) perf.gpu.push({ frameId, passes, totalMs: Object.values(passes).reduce((a, b) => a + b, 0) });
+      }).catch(error => { if (!pool.released && generation === perf.generation) perf.errors.push(String(error)); }).finally(() => { pool.busy = false; });
     }
   };
   perf.restores.push(() => { GPUDevice.prototype.createCommandEncoder = create; GPUQueue.prototype.submit = submit; });
@@ -78,6 +150,12 @@ export function installCrowdPerformance() {
   if (!perf || !editor) throw new Error('Bootstrap/editor unavailable');
   if (perf.installed) return;
   perf.installed = true;
+  perf.waitForIdle = () => editor.renderer.device.queue.onSubmittedWorkDone();
+  perf.restoreSession = () => {
+    if (!perf.originalPlaySession) return;
+    if (editor.playCtl.state !== 'stopped') throw new Error('Stop Play before restoring the test session');
+    editor.playCtl.session = perf.originalPlaySession;
+  };
   const wrap = (owner, method, name, mainDraw = false) => {
     const original = owner[method];
     owner[method] = function (...args) {
@@ -98,8 +176,9 @@ export function installCrowdPerformance() {
     perf.generation++; perf.frames = []; perf.gpu = []; perf.errors = []; perf.droppedGpu = 0; perf.start = performance.now(); perf.active = true;
     perf.startNpc = editor.playCtl.session.runtime?.countNpc(); perf.startTick = editor.playCtl.tick;
     perf.gameplay?.reset();
+    if (perf.trace) performance.mark('crowd:begin');
   };
-  perf.end = () => { perf.active = false; perf.elapsedMs = performance.now() - perf.start; };
+  perf.end = () => { perf.active = false; perf.elapsedMs = performance.now() - perf.start; if (perf.trace) performance.mark('crowd:end'); };
   perf.snapshot = () => {
     const runtime = editor.playCtl.session.runtime, batches = editor.bridge.batches() ?? [];
     return { elapsedMs: perf.elapsedMs, frames: perf.frames, gpu: perf.gpu, errors: perf.errors, droppedGpu: perf.droppedGpu,
@@ -113,15 +192,6 @@ export function installCrowdPerformance() {
         transitionCount: Array.from({ length: b.count }, (_, i) => b.instances[i * editor.bridge.instanceStride + 16]).filter(w => w < 1).length,
         snapshotBytes: b.poseTransitions?.data.byteLength ?? 0 })),
       heap: performance.memory ? { used: performance.memory.usedJSHeapSize, total: performance.memory.totalJSHeapSize } : null };
-  };
-  perf.dispose = async () => {
-    perf.active = false;
-    if (perf.originalPlaySession && editor.playCtl.state !== 'stopped') throw new Error('Stop Play before restoring the test session');
-    await editor.renderer.device.queue.onSubmittedWorkDone();
-    for (const pool of [...perf.pools]) pool.release();
-    for (const restore of perf.restores.reverse()) restore();
-    if (perf.originalPlaySession) editor.playCtl.session = perf.originalPlaySession;
-    delete window.__crowdPerf;
   };
 }
 

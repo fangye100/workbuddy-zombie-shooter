@@ -13,6 +13,8 @@ const labels: Record<string, string> = {
   name: '名称', parent: '父节点', visible: '可见', pickable: '可拾取', category: '分类', transform: '局部变换',
   position: '位置', rotation: '旋转四元数', scale: '缩放', enabled: '启用', campaign: '战役标识',
   npcTiming: 'NPC 节奏', decisionMinSec: '最短决策间隔', decisionMaxSec: '最长决策间隔', recoveryMinSec: '最短恢复时间', recoveryMaxSec: '最长恢复时间', windupJitterFrac: '前摇随机比例', cooldownJitterFrac: '冷却随机比例',
+  npcAggro: 'NPC 追击范围', formation: '出生编队', columns: '列数', spacingM: '出生间距（米）',
+  reinforcements: '持续补波', intervalSec: '补波间隔（秒）', maxAlive: '同时存活上限',
   attackTokenCount: '普通敌人并发攻击数', scrapPerKill: '击杀废料', firstChoiceKills: '首次强化击杀数', choiceEveryKills: '强化间隔击杀数',
   eventScrap: '事件废料', healCost: '治疗费用', healAmount: '治疗量', talentCost: '强化费用', floorEssence: '通关精华',
   aimAssist: '辅助瞄准', weapon: '武器与弹药', magazineSize: '弹匣容量', reserveRounds: '备用弹药', reloadSec: '换弹秒数',
@@ -21,7 +23,7 @@ const labels: Record<string, string> = {
   talents: '强化选项', id: '标识', description: '说明', effect: '效果', value: '数值', maxStacks: '叠加上限', unlockCost: '解锁费用',
   color: '灯光颜色', intensity: '灯光强度', range: '照明范围', castShadow: '投射阴影', priority: '灯光优先级', spotAngle: '聚光角度',
 };
-const enums: Record<string, string[]> = { bus:['weapon','impact','enemy','ambience'], behavior: ['hitscan','pellets','piercing','projectile','melee','flame'], reloadMode:['magazine','shell','none'], effector:['right-hand','left-hand','none'], placeholder:['pistol','shotgun','smg','sniper','chainsaw','flame','launcher'], effect: ['damage', 'haste', 'leech', 'blast', 'speed'] };
+const enums: Record<string, string[]> = { npcAggro:['sight','global'], bus:['weapon','impact','enemy','ambience'], behavior: ['hitscan','pellets','piercing','projectile','melee','flame'], reloadMode:['magazine','shell','none'], effector:['right-hand','left-hand','none'], placeholder:['pistol','shotgun','smg','sniper','chainsaw','flame','launcher'], effect: ['damage', 'haste', 'leech', 'blast', 'speed'] };
 
 export class SceneAuthorPanel {
   get hasDraft(): boolean { return this.draftDirty; }
@@ -236,6 +238,10 @@ export class SceneAuthorPanel {
       parents.onchange = () => { draft.parent = parents.value || null; dirty(); }; parentLabel.append(parents); form.append(parentLabel);
       const decalEmitter=draft.components.find(c=>c.kind==='DecalEmitter');
       if(decalEmitter)fields(form,decalEmitter as unknown as Record<string,unknown>,Object.keys(decalEmitter),'DecalEmitter');
+      const spawn = draft.components.find(c => c.kind === 'SpawnPoint');
+      if (spawn?.formation) fields(form, { formation: spawn.formation }, ['formation'], 'SpawnPoint');
+      const room = draft.components.find(c => c.kind === 'RoomVolume');
+      if (room?.reinforcements) fields(form, { reinforcements: room.reinforcements }, ['reinforcements'], 'RoomVolume');
       const rules = draft.components.find(c => c.kind === 'RunRules') as RunRulesComponent | undefined;
       if (rules) {
         appendWeaponHoldSlotFields(form,rules.arsenal.definitions,dirty);

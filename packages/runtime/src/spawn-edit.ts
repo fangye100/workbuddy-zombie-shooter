@@ -32,6 +32,7 @@ import { applyAssetNodeEdit, type AssetNodeEdit } from './asset-node-edit';
 import type { EnvironmentData } from '@aether/scene';
 import { validEnvironmentValues } from './environment-edit';
 import { validateAuthorNodes } from './scene-authoring';
+import { worldMapDependencies } from './world-map-edit';
 import type { NodeId, SceneDocument, SceneNode, SpawnPointComponent } from '@aether/scene';
 import { changedJsonPaths, type JsonDiffEntry } from './doc-diff';
 
@@ -365,6 +366,9 @@ export function validateTransformValue(field: TransformField, value: number): st
  * `scale` 写三分量——gizmo 的缩放手柄是等比的，写单一分量只会造出隐藏的非等比。
  */
 export function applyTransformEdit(doc: SceneDocument, edit: TransformEdit): EditResult {
+  if (worldMapNodeOwners(doc.nodes).has(edit.nodeId)) {
+    return { ok: false, error: '请在地图工作区修改派生单元，或移动所属城区', edit: null };
+  }
   const n = findNode(doc, edit.nodeId);
   if (n === null) return { ok: false, error: `场景里找不到节点 ${edit.nodeId}`, edit: null };
   const nums = numericOf(edit.to);
@@ -435,6 +439,25 @@ export function formatAuthorEdit(edit: AuthorEdit): string {
   return `节点 ${edit.nodeId} 变换：${parts.join('、')}`;
 }
 
+/** 作者命令和保存白名单共用同一份派生节点归属。 */
+export function worldMapNodeOwners(nodes: readonly SceneNode[]): Map<NodeId, NodeId> {
+  const owners = new Map<NodeId, NodeId>();
+  for (const node of nodes) {
+    const map = node.components.find(c => c.kind === 'WorldMap');
+    if (map) for (const id of map.generated) owners.set(id, node.id);
+  }
+  return owners;
+}
+
+/** 同一 ID 跨命令存续时，不能通过移除城区组件遗留派生物，也不能冒领普通节点。 */
+function mapOwnershipConflict(before: SceneNode[], after: SceneNode[]): string | null {
+  const previous = worldMapNodeOwners(before);
+  const next = worldMapNodeOwners(after);
+  const conflict = after.find(n => previous.has(n.id) && previous.get(n.id) !== next.get(n.id))
+    ?? before.find(n => next.has(n.id) && !previous.has(n.id));
+  return conflict ? `节点 ${conflict.id} 的地图归属发生冲突，请一并移除旧投影或使用新的节点 ID` : null;
+}
+
 /**
  * 作者文档的**唯一所有者**（编辑态）。
  *
@@ -477,17 +500,32 @@ export class SpawnEditStore {
   get authorizedNodes(): SceneNode[] { return structuredClone(this.approvedNodes); }
   private get hasUntrackedNodes(): boolean { return JSON.stringify(this.working.nodes) !== JSON.stringify(this.approvedNodes); }
 
+  /** 宿主独占投影期间使用。失败恢复原历史，包括被新命令清空的重做分支。 */
+  checkpointNodes(): () => void {
+    const before = cloneDocument(this.working);
+    const approved = structuredClone(this.approvedNodes);
+    const undo = [...this.undoStack], redo = [...this.redoStack];
+    return () => {
+      this.working.nodes = before.nodes;
+      this.working.dependencies = before.dependencies;
+      this.approvedNodes = approved;
+      this.undoStack.splice(0, this.undoStack.length, ...undo);
+      this.redoStack.splice(0, this.redoStack.length, ...redo);
+    };
+  }
+
   editNodes(label: string, mutate: (nodes: SceneNode[]) => void): EditResult {
     if (JSON.stringify(this.working.nodes) !== JSON.stringify(this.approvedNodes)) {
       return { ok: false, error: '场景存在未经作者命令写入的节点修改，请重载后重试', edit: null };
     }
     const nodes = structuredClone(this.working.nodes);
     try { mutate(nodes); } catch (e) { return { ok: false, error: String(e), edit: null }; }
-    const error = validateAuthorNodes({ ...this.working, nodes });
+    const error = validateAuthorNodes({ ...this.working, nodes }) ?? mapOwnershipConflict(this.working.nodes, nodes);
     if (error) return { ok: false, error, edit: null };
     if (JSON.stringify(nodes) === JSON.stringify(this.working.nodes)) return { ok: false, error: '值没有变化', edit: null };
     const edit: NodesEdit = { kind: 'nodes', id: this.nextEditId++, label, from: structuredClone(this.working.nodes), to: nodes };
     applyAuthorEdit(this.working, edit);
+    this.working.dependencies = worldMapDependencies(this.committed, this.working);
     this.approvedNodes = structuredClone(this.working.nodes);
     this.undoStack.push(edit); this.redoStack.length = 0;
     return { ok: true, error: null, edit };
@@ -628,6 +666,7 @@ export class SpawnEditStore {
     if (e === undefined) return null;
     const result = applyAuthorEdit(this.working, invertAuthorEdit(e));
     if (!result.ok) { this.undoStack.push(e); return null; }
+    if (e.kind === 'nodes') this.working.dependencies = worldMapDependencies(this.committed, this.working);
     this.approvedNodes = structuredClone(this.working.nodes);
     this.redoStack.push(e);
     return e;
@@ -641,6 +680,7 @@ export class SpawnEditStore {
     const edit = { ...previous, id: this.nextEditId++ };
     const result = applyAuthorEdit(this.working, edit);
     if (!result.ok) { this.redoStack.push(previous); return null; }
+    if (edit.kind === 'nodes') this.working.dependencies = worldMapDependencies(this.committed, this.working);
     this.undoStack.push(edit);
     this.approvedNodes = structuredClone(this.working.nodes);
     return edit;
@@ -677,6 +717,11 @@ export class SpawnEditStore {
    * 快照之后（或"撤销后重做"）的编辑原样保留（仍为未保存修改，可继续撤销）。
    */
   confirmSave(saved: SceneDocument, lastEditId: number): void {
+    // 写盘期间可能换库或撤销。新基准决定共享路径的保留顺序，只重算仍由命令维护的依赖。
+    const expected = worldMapDependencies(this.committed, this.working);
+    if (JSON.stringify(expected) === JSON.stringify(this.working.dependencies)) {
+      this.working.dependencies = worldMapDependencies(saved, this.working);
+    }
     this.committed = cloneDocument(saved);
     for (let i = this.undoStack.length - 1; i >= 0; i--) {
       if (this.undoStack[i]!.id <= lastEditId) this.undoStack.splice(i, 1);

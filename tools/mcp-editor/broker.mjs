@@ -44,7 +44,9 @@ export function editorAgentPlugin() {
         if(!entry) return respond(409,{ok:false,code:'EDITOR_DISCONNECTED',message:'Choose a connected instance from editor_instances.'});
         const requestId=randomUUID();
         const result=await new Promise(resolve=>{
-          const timer=setTimeout(()=>{pending.delete(requestId);resolve({ok:false,code:'TIMEOUT',message:'No editor reply. The command may have run; inspect revision/state before retrying.',requestId});},45000);
+          // WFC 最长求解 60 秒，应用后还需要重建视口。
+          const timeout = name === 'world_map_generate' ? 105000 : 45000;
+          const timer=setTimeout(()=>{pending.delete(requestId);resolve({ok:false,code:'TIMEOUT',message:'No editor reply. The command may have run; inspect revision/state before retrying.',requestId});},timeout);
           pending.set(requestId,{resolve,timer,client:entry.client});
           entry.client.send('aether:request',{requestId,name,args});
         });

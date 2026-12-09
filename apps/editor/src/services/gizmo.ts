@@ -98,7 +98,8 @@ export class GizmoService {
       }
     | null {
     const s = this.host.state;
-    if (s.selectedIndex === null&&!this.host.helperGizmo) return null;
+    // 派生单元通过城区命令整体编辑，隐藏的手柄也不能拦截相邻单元的拾取。
+    if (!this.host.helperGizmo && (s.selectedIndex === null || s.objects[s.selectedIndex]?.prototypeIndex !== undefined)) return null;
     return {
       model: this.host.core.gizmoModel,
       k: this.host.core.gizmoK,

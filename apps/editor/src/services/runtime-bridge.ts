@@ -37,6 +37,10 @@ export interface PresentedNpcPose {
   tick: number;
 }
 
+interface PresentedNpcPoseRow extends PresentedNpcPose {
+  snapshot?: PresentedNpcPose | undefined;
+}
+
 /**
  * Bridge 对装配库的全部依赖（窄接口）：只问「这个角色有没有真模型」。
  * ActorLibrary 是正式实现；测试用手搓桩，不需要真 GLB / fetch。
@@ -101,6 +105,11 @@ const PROXY_COLORS: Record<string, [number, number, number]> = {
 
 /** 未登记角色的兜底色（尸绿，与编辑器高亮色系一致） */
 const FALLBACK_COLOR: [number, number, number] = [0.56, 0.72, 0.38];
+const TEXTURED_COLOR = [1, 1, 1] as const;
+
+function capsuleMeshId(radius: number, height: number): string {
+  return `capsule:r${radius.toFixed(3)}:h${height.toFixed(3)}`;
+}
 
 /**
  * LodTier.Proxy 的数值（= 2）。
@@ -123,9 +132,13 @@ interface BatchSlot {
   /** 蒙皮顶点数据；胶囊代理为 null（core 上传全零 skin slot 占位） */
   skin: { joints: Uint16Array; weights: Float32Array } | null;
   instances: Float32Array<ArrayBuffer>;
+  instanceRevision: number;
   count: number;
   /** 该槽已装配的真模型（null = 胶囊槽）；实例打包要用 paletteBase / flags */
   actor: ActorMesh | null;
+  /** Actors have one character per slot; a proxy can group several characters. */
+  anchored?: boolean;
+  behaviorClips?: readonly number[];
   /** 与 instances 行号一一对应的实体视图，选中反查用 */
   entities: EntityView[];
 }
@@ -135,7 +148,7 @@ export class RuntimeBridge {
   private readonly poseTransitions = new PalettePoseTransitions();
   private readonly npcMotion = new NpcMotionPresentation();
   /** WU-07：每个 NPC 身份最近一次呈现的姿态行（杀死瞬间读取 = 最后可见姿态）。 */
-  private readonly lastPoses = new Map<string, PresentedNpcPose>();
+  private readonly lastPoses = new Map<string, PresentedNpcPoseRow>();
   private partGeometry: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null = null;
 
   bindNpcPartGeometry(parts: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null): void { this.partGeometry = parts; }
@@ -188,7 +201,7 @@ export class RuntimeBridge {
       transition: tr?.active ? { from: actor?.clips[tr.fromClip]?.name ?? 'bind pose', to: clip?.name ?? 'bind pose', elapsed: tr.elapsed,
         duration: tr.duration, weight: slot.instances[o + 16]!, source: 'palette-matrix-snapshot' } : null,
       ik: noIk('unsupported'), diagnostics: actor ? ['GPU 实例管线不执行身体 IK；调色板为加载时烘焙，未读取 GPU'] : [
-        this.lodEnabled && e.lodTier >= LOD_TIER_PROXY ? 'LOD Proxy：未执行骨架动画' : '模型未装配：可能加载中、无 rig 或加载失败；显示胶囊代理',
+        !this.keepOriginalMeshes && this.lodEnabled && e.lodTier >= LOD_TIER_PROXY ? 'LOD Proxy：未执行骨架动画' : '模型未装配：可能加载中、无 rig 或加载失败；显示胶囊代理',
       ] };
   }
 
@@ -204,6 +217,7 @@ export class RuntimeBridge {
   private readonly slots = new Map<string, BatchSlot>();
   /** LOD 降级是否启用（宿主调过 refreshLod 才算启用，见 refreshLod 注释） */
   private lodEnabled = false;
+  private keepOriginalMeshes = false;
 
   /** 当前选中的实体（runId + id + generation 才是操作引用，跨代次必然失效） */
   private selected: { id: number; generation: number; runId: number } | null = null;
@@ -223,6 +237,7 @@ export class RuntimeBridge {
     // 「按 characterId 分组」的旧行为：CharacterTable.alloc 把 lodTier 初始化成
     // Proxy(2)（语义 = 尚未定档），若不看这个开关就分流，所有实体会一上来就退胶囊，
     // 真模型批次的断言全废（2026-10-02 M4 接线时实测踩到）。
+    if (this.keepOriginalMeshes) return 0;
     this.lodEnabled = true;
     return this.session?.refreshLod(cameraX, cameraZ) ?? 0;
   }
@@ -246,9 +261,10 @@ export class RuntimeBridge {
    * 这里只认「给我一个世界，我把它翻译成批次」（docs/18 §1.5：每类状态只能有一个 owner）。
    * 传 null 即摘下：批次立刻变空，渲染侧自动跳过 pass 1b。
    */
-  attach(session: RuntimeSession | null): void {
+  attach(session: RuntimeSession | null, keepOriginalMeshes = false): void {
     this.debugLast = null; deliver(this.debugSink, null);
     this.session = session;
+    this.keepOriginalMeshes = keepOriginalMeshes;
     this.gait.clear();
     this.poseTransitions.clear();
     this.npcMotion.clear();
@@ -283,7 +299,7 @@ export class RuntimeBridge {
     for (const s of this.slots.values()) {
       if (s.count <= 0) continue;
       const part = s.actor && this.partGeometry?.body(s.actor);
-      const syncPartFlags = () => {
+      const syncPartFlags = part ? () => {
         for (let i = 0; i < s.count; i++) {
           const e = s.entities[i]!;
           const rt = this.session;
@@ -292,20 +308,21 @@ export class RuntimeBridge {
             : e.detachedPart);
           s.instances[i * F + 14] = FLAG_SKINNED | DYNAMIC_PART_MASK | (detached ? DYNAMIC_PART_DETACHED : 0);
         }
-      };
-      if (part) syncPartFlags();
+      } : undefined;
+      syncPartFlags?.();
       out.push({
         meshId: s.meshId,
         vertices: s.vertices,
         indices: s.indices,
         skin: s.skin,
+        ...(s.actor ? { opaqueSkin: true } : {}),
         albedo: s.actor?.albedo ?? null,
         instances: s.instances,
         count: s.count,
         outline: true,
         ...(s.poseTransitions ? { poseTransitions: s.poseTransitions } : {}),
         ...part,
-        ...(part ? { syncPartFlags } : {}),
+        ...(syncPartFlags ? { syncPartFlags } : { instanceRevision: s.instanceRevision }),
       });
     }
     return out.length > 0 ? out : null;
@@ -329,7 +346,13 @@ export class RuntimeBridge {
    * 实体最后的可见姿态，而非死亡尾部/下一代实体的姿态。
    */
   presentedNpcPose({ runId, id, generation }: NpcPartIdentity): PresentedNpcPose | null {
-    return this.lastPoses.get(`${runId}:${id}:${generation}`) ?? null;
+    const pose = this.lastPoses.get(`${runId}:${id}:${generation}`);
+    // Loose parts retain this snapshot while the living body continues to move.
+    if (!pose) return null;
+    return pose.snapshot ??= {
+      characterId: pose.characterId, actor: pose.actor, poseIndex: pose.poseIndex, from: pose.from,
+      weight: pose.weight, position: [...pose.position], yaw: pose.yaw, tick: pose.tick,
+    };
   }
 
   deathPoseSnapshot(identity: NpcPartIdentity):
@@ -425,20 +448,16 @@ export class RuntimeBridge {
     const fixedStep = this.session.fixedStep;
     const gaitKeys = new Set<string>();
     const poseKeys = new Set<string>();
-    const lastPoseKeys = new Set<string>();
     let debugSeen = false;
 
     for (const e of view) {
       if (e.kind === 'player' && this.presentedPlayerSource !== null && e.sourceNodeId === this.presentedPlayerSource) continue;
-      const stats = lookupCharacterStats(e.characterId);
-      const radius = stats?.capsuleRadius ?? 0.35;
-      const height = stats?.capsuleHeight ?? 1.8;
       // P4 M4 降级：远处（Proxy）实体一律退胶囊 —— 真模型批次的实例数与顶点量
       // 是 200 只压测能不能跑的决定项，而 60m 外的僵尸玩家根本分辨不出模型。
       // 胶囊 key 按**体型**（不是 characterId）：同体型的落同一批，draw call 不涨。
-      const capsuleKey = `capsule:r${radius.toFixed(3)}:h${height.toFixed(3)}`;
-      const proxy = this.lodEnabled && e.lodTier >= LOD_TIER_PROXY && !e.detachedPart;
-      const key = proxy ? capsuleKey : e.characterId;
+      const proxy = !this.keepOriginalMeshes && this.lodEnabled && e.lodTier >= LOD_TIER_PROXY && !e.detachedPart;
+      const shape = proxy ? lookupCharacterStats(e.characterId) : undefined;
+      const key = proxy ? capsuleMeshId(shape?.capsuleRadius ?? 0.35, shape?.capsuleHeight ?? 1.8) : e.characterId;
       let slot = this.slots.get(key);
       if (slot === undefined) {
         const actor = proxy ? null : (this.actors?.get(e.characterId) ?? null);
@@ -451,13 +470,19 @@ export class RuntimeBridge {
             indices: actor.indices,
             skin: { joints: actor.joints, weights: actor.weights },
             instances: new Float32Array(0),
+            instanceRevision: 0,
             count: 0,
             actor,
+            anchored: lookupCharacterStats(e.characterId)?.moveSpeed === 0,
+            behaviorClips: [0, 1, 2, 4].map(behavior => behaviorClipIndex(actor.clips, behavior)),
             entities: [],
           };
         } else {
           // 胶囊代理：中心在原点，总高 = cylinderHeight + 2*radius
-          const meshId = `capsule:r${radius.toFixed(3)}:h${height.toFixed(3)}`;
+          const stats = shape ?? lookupCharacterStats(e.characterId);
+          const radius = stats?.capsuleRadius ?? 0.35;
+          const height = stats?.capsuleHeight ?? 1.8;
+          const meshId = proxy ? key : capsuleMeshId(radius, height);
           const mesh = createCapsule(radius, Math.max(0.01, height - 2 * radius), 16, 6);
           slot = {
             meshId,
@@ -465,6 +490,7 @@ export class RuntimeBridge {
             indices: mesh.indices,
             skin: null,
             instances: new Float32Array(0),
+            instanceRevision: 0,
             count: 0,
             actor: null,
             entities: [],
@@ -476,23 +502,22 @@ export class RuntimeBridge {
     }
 
     const burning=new Set((this.session.weaponCombat?.burning??[]).map(s=>`${s.id}:${s.generation}`));
+    const time = tick * fixedStep;
     for (const slot of this.slots.values()) {
       const n = slot.entities.length;
       if (slot.instances.length < n * F) slot.instances = new Float32Array(n * F);
       const inst = slot.instances;
       const sel = this.selected;
+      const actor = slot.actor;
       for (let i = 0; i < n; i++) {
         const e = slot.entities[i]!;
-        const stats = lookupCharacterStats(e.characterId);
-        const height = stats?.capsuleHeight ?? 1.8;
-        const actor = slot.actor;
         const observing = !!this.debugSink && this.debugIdentity?.id === e.id && this.debugIdentity.generation === e.generation && this.debugIdentity.runId === e.runId;
         if (observing) debugSeen = true;
         const o = i * F;
         // 真模型网格贴脚底（feetOffset 把 mesh 最低点抬到 y=0）；胶囊中心在
         // 原点 → 抬到脚底之上半高。实体 (x, z) 才是它站的位置
         inst[o] = e.x;
-        inst[o + 1] = (e.y??0)+(actor !== null ? actor.feetOffset : height / 2);
+        inst[o + 1] = (e.y??0)+(actor !== null ? actor.feetOffset : (lookupCharacterStats(e.characterId)?.capsuleHeight ?? 1.8) / 2);
         inst[o + 2] = e.z;
         inst[o + 3] = characterYaw(e.yaw);
         // 网格已按真尺寸生成（胶囊按体型、真模型按资产），缩放恒为 1
@@ -501,7 +526,7 @@ export class RuntimeBridge {
         inst[o + 6] = 1;
         // [7] paletteBase: global matrix offset; [11] is a local pose, [15] its joint stride.
         inst[o + 7] = actor !== null ? actor.paletteBase : 0;
-        const base: readonly [number, number, number] = slot.actor?.albedo ? [1, 1, 1] : (PROXY_COLORS[e.characterId] ?? FALLBACK_COLOR);
+        const base = actor?.albedo ? TEXTURED_COLOR : (PROXY_COLORS[e.characterId] ?? FALLBACK_COLOR);
         // 选中 = 提亮。没有第二套高亮管线，成本最低且不会误伤静态关卡的高亮层。
         // 🔴 必须三代同检：reset() 后 runId 变了，但槽位 id 与 generation 会被复用，
         // 只比后两者的话「旧引用已失效」的实体仍会被画成选中态（视口与 Inspector 打架）。
@@ -520,40 +545,50 @@ export class RuntimeBridge {
         let frameCount = 0;
         let phase01 = 0;
         inst[o + 16] = 1; inst[o + 17] = 0; inst[o + 18] = e.kind==='npc'?pulse:flash;
-        inst[o + 19] = e.alive && burning.has(`${e.id}:${e.generation}`) ? tick*fixedStep+1 : 0;
+        inst[o + 19] = burning.size !== 0 && e.alive && burning.has(`${e.id}:${e.generation}`) ? time+1 : 0;
         if (actor !== null) {
           // Anchored actors can acquire a chase target while their authored speed
           // remains zero. Their idle motion uses time, not a frozen walking gait.
-          const behavior = e.behavior === 1 && stats?.moveSpeed === 0 ? 0 : e.behavior;
+          const behavior = e.behavior === 1 && slot.anchored ? 0 : e.behavior;
           const weapon=e.kind==='player'?this.session.weapons.animation:null;
           if (e.kind === 'player') slot.playerWeapon = weapon;
           const cue = this.npcMotion.cue(e, tick, fixedStep);
           let cueIndex = cue ? actor.clips.findIndex(c => c.name === cue.state) : -1;
           if (cueIndex < 0 && cue?.state === 'hit_b') cueIndex = actor.clips.findIndex(c => c.name === 'hit');
-          const clipIdx = cueIndex >= 0 ? cueIndex : paletteChoice(actor.clips, behavior, weapon).index;
+          const clipIdx = cueIndex >= 0 ? cueIndex : weapon && weapon.action !== 'idle'
+            ? paletteChoice(actor.clips, behavior, weapon).index
+            : slot.behaviorClips![behavior === 1 ? 1 : behavior === 2 ? 2 : behavior === 4 ? 3 : 0]!;
           const clip = clipIdx >= 0 ? actor.clips[clipIdx]! : null;
           phase01 = clip !== null ? animPhase(tick, fixedStep, e.id, clip.durationSec) : 0;
           if (behavior===2 || behavior===4 && clip?.name==='recover') phase01=Math.min(.999,Math.max(0,e.behaviorPhase??0));
           if(weapon && weapon.action!=='idle')phase01=Math.min(.999,weapon.phase);
           if(cueIndex >= 0)phase01=cue!.phase;
           const nominal = clip ? actor.motion?.states[clip.name]?.nominalSpeedMps : undefined;
+          const poseKey = `${e.runId}:${e.id}:${e.generation}`;
           if (clip && nominal && clip.durationSec > 0 && (!weapon || weapon.action==='idle')) {
-            const key = `${e.runId}:${e.id}:${e.generation}`; gaitKeys.add(key);
-            const previous = this.gait.get(key);
+            gaitKeys.add(poseKey);
+            const previous = this.gait.get(poseKey);
             const cycles = previous?.clip === clip.name ? previous.cycles + Math.hypot(e.x - previous.x, e.z - previous.z) / (nominal * clip.durationSec) : phase01;
-            this.gait.set(key, { x: e.x, z: e.z, clip: clip.name, cycles });
+            if (previous) { previous.x = e.x; previous.z = e.z; previous.clip = clip.name; previous.cycles = cycles; }
+            else this.gait.set(poseKey, { x: e.x, z: e.z, clip: clip.name, cycles });
             phase01 = cycles % 1;
           }
           poseIdx = clip !== null ? poseIndexAt(actor.palette, clipIdx, phase01) : actor.restPose;
           frameCount = clip !== null ? clip.frameCount : 0;
-          const poseKey = `${e.runId}:${e.id}:${e.generation}`; poseKeys.add(poseKey);
+          poseKeys.add(poseKey);
           const transition = this.poseTransitions.sample(poseKey, actor.palette, clipIdx, poseIdx,
-            tick * fixedStep, actor.motion?.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC);
+            time, actor.motion?.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC);
           // WU-07：记录该身份本帧呈现的姿态行（快照在 kill 消费时按需混合读取）。
-          lastPoseKeys.add(poseKey);
           if (e.kind === 'npc') {
-            this.lastPoses.set(poseKey, { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: Math.fround(transition.weight),
-              position: [inst[o]!,inst[o+1]!,inst[o+2]!], yaw: inst[o+3]!, tick });
+            const pose = this.lastPoses.get(poseKey);
+            if (pose) {
+              pose.characterId = e.characterId; pose.actor = actor; pose.poseIndex = poseIdx; pose.from = transition.from;
+              pose.weight = Math.fround(transition.weight); pose.position[0] = inst[o]!; pose.position[1] = inst[o+1]!;
+              pose.position[2] = inst[o+2]!; pose.yaw = inst[o+3]!; pose.tick = tick; pose.snapshot = undefined;
+            } else {
+              this.lastPoses.set(poseKey, { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: Math.fround(transition.weight),
+                position: [inst[o]!,inst[o+1]!,inst[o+2]!], yaw: inst[o+3]!, tick });
+            }
           }
           inst[o + 16] = transition.weight;
           if (transition.from) {
@@ -583,11 +618,12 @@ export class RuntimeBridge {
         }
       }
       slot.count = n;
+      if (n > 0) slot.instanceRevision++;
     }
     this.presentedTick = tick;
     for (const key of this.gait.keys()) if (!gaitKeys.has(key)) this.gait.delete(key);
     this.poseTransitions.prune(poseKeys);
-    for (const key of this.lastPoses.keys()) if (!lastPoseKeys.has(key)) this.lastPoses.delete(key);
+    for (const key of this.lastPoses.keys()) if (!poseKeys.has(key)) this.lastPoses.delete(key);
     if (this.debugSink && !debugSeen) { this.debugLast = null; deliver(this.debugSink, null); }
   }
 }

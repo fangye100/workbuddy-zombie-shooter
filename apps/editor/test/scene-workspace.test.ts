@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { sceneChoices, sceneUrl } from '../src/services/scene-workspace';
+import { describe, expect, it, vi } from 'vitest';
+import { nextPlayableScene, readSceneChoices, sceneChoices, sceneUrl } from '../src/services/scene-workspace';
 import { createEmptySceneDocument, migrateToLatest } from '@aether/scene';
 import { findSceneBinding, resolveSceneMaterial } from '../src/services/scene-material';
 import { lightAngles } from '../src/services/scene-light';
@@ -17,6 +17,30 @@ describe('scene workspace', () => {
     expect(list.some(s => s.path === 'assets/scenes/sandbox/environment-lod-validation.scene.json')).toBe(true);
     expect(list.find(s => s.start)?.path).toBe('assets/scenes/act1/floor-1.scene.json');
     expect(() => sceneChoices({ scenes: [] })).toThrow();
+  });
+  it('主线按三层推进，独立码头可单独选择，重试时留在码头', async () => {
+    const scenes = import.meta.glob('/assets/scenes/**/*.scene.json', { eager: true, import: 'default' });
+    const projectFiles: Record<string, unknown> = { ...files, ...scenes };
+    const fetchFile = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const path = new URL(String(url), 'https://local.test').searchParams.get('path');
+      const data = projectFiles[`/${path}`];
+      return data === undefined ? new Response(null, { status: 404 }) : Response.json(data);
+    });
+    try {
+      const floor = (n: number) => `assets/scenes/act1/floor-${n}.scene.json`;
+      const pier = 'assets/scenes/act1/pier-07.scene.json';
+      const act = (path: string) => migrateToLatest(scenes[`/${path}`]).doc.act;
+      const choices = await readSceneChoices();
+      expect(choices.find((scene) => scene.path === pier)?.enabled).toBe(true);
+      expect((await nextPlayableScene(null, act(floor(3))))?.path).toBe(floor(1));
+      expect((await nextPlayableScene(floor(1), act(floor(1))))?.path).toBe(floor(2));
+      expect((await nextPlayableScene(floor(2), act(floor(2))))?.path).toBe(floor(3));
+      expect(await nextPlayableScene(floor(3), act(floor(3)))).toBeNull();
+      expect(await nextPlayableScene(pier, act(pier))).toBeNull();
+      expect(await nextPlayableScene(null, act(pier))).toBeNull();
+    } finally {
+      fetchFile.mockRestore();
+    }
   });
   it('opening a scene exits auto-play while preserving unrelated URL state', () => {
     const url = new URL(sceneUrl('https://local.test/?debug=1&play=1', '/assets/scenes/a.scene.json'));
