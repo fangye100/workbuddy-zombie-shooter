@@ -2,6 +2,7 @@
 // 独立运行 --diagnose 会额外记录 CPU 采样、长任务、阶段和 GPU 时间。按 frameId 关联阶段与 GPU，
 // profile 的 (startTime + 累计 timeDeltas - clockStart.navigationStartUs) / 1000 对齐 callbackStart/End。
 // --baseline-ai 在独立页重放 eb790fbb 的两个 AI 模块。aiSha256 为工作树版本，实际重放见 overrides.json。
+// --navigation 在固定墙角路线验证导航叠层和点选交互，单独记录开关前后的实际画布提交。
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,11 +18,15 @@ const { values } = parseArgs({
     top: { type: 'string' },
     route: { type: 'string' },
     diagnose: { type: 'boolean', default: false },
+    navigation: { type: 'boolean', default: false },
     'baseline-ai': { type: 'boolean', default: false },
     out: { type: 'string' },
   },
 });
 const { route, out, diagnose } = values;
+if (values.navigation && (route !== 'corner' || diagnose || values['baseline-ai'])) {
+  throw Error('--navigation 使用独立的 --route corner 正式场景');
+}
 const port = Number(values.port),
   left = Number(values.left),
   top = Number(values.top);
@@ -29,14 +34,18 @@ if (!['plaza', 'corner'].includes(route) || !out || ![port, left, top].every(Num
   throw Error('请指定 --port --left --top --route plaza|corner --out');
 }
 const scene = 'assets/scenes/act1/harbour-district.scene.json';
-const url =
-  'https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&runMode=test&scene=' + encodeURIComponent(scene);
+const query = new URLSearchParams();
+if (!values.navigation) query.set('game', '1');
+query.set('runMode', 'test');
+query.set('scene', scene);
+const url = 'https://fangye-win11-office.tail6b29a2.ts.net:5100/?' + query;
 mkdirSync(out, { recursive: true });
 const save = (name, value) => writeFileSync(out + '/' + name + '.json', JSON.stringify(value, null, 2) + '\n');
 const fileSha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const report = {
   route,
   diagnose,
+  navigation: values.navigation,
   baselineAi: values['baseline-ai'],
   url,
   date: new Date().toISOString(),
@@ -59,6 +68,23 @@ const report = {
     ].map((path) => [path, fileSha256(path)]),
   ),
 };
+
+if (values.navigation) {
+  const sources = [
+    'apps/editor/src/i18n.ts',
+    'apps/editor/src/services/flow-debug-overlay.css',
+    'apps/editor/src/services/flow-debug-overlay.ts',
+    'apps/editor/src/services/picking.ts',
+    'apps/editor/src/services/play-observation-navigation.ts',
+    'apps/editor/src/services/runtime-bridge.ts',
+    'packages/zombie-game/src/crowd-navigation.ts',
+    'packages/zombie-game/src/flow-diagnostics.ts',
+    'packages/zombie-game/src/session.ts',
+    'tools/verify/harbour-navigation-overlay.mjs',
+    'tools/verify/harbour-wall-route.mjs',
+  ];
+  report.navigationSha256 = Object.fromEntries(sources.map((path) => [path, fileSha256(path)]));
+}
 
 // 限独立诊断局。rAF 参数是浏览器的帧时间，回调实际进入/返回另记页面单调时钟。
 function observeCallbacks() {
@@ -291,8 +317,51 @@ try {
     `(()=>{const settings=(${begin})(${JSON.stringify(route)});${installStages}return settings})()`,
   );
   console.log(report.settings);
-  const deadline = Date.now() + 180000;
   report.screenshots = [];
+  if (values.navigation) {
+    const { verifyNavigation } = await import('./harbour-navigation-overlay.mjs');
+    await verifyNavigation(c, report, screenshot, summarizeWindow);
+  } else {
+    await measureRoute();
+  }
+} catch (error) {
+  report.failure = String(error);
+  process.exitCode = 1;
+  console.error(error);
+} finally {
+  try {
+    if (c.sessionId) {
+      await c.eval("if(__editor.playCtl.isPlaying)document.querySelector('#btn-stop').click();true");
+      await sleep(450);
+      report.stop = await c.eval('({state:__editor.playCtl.state,ledger:__editor.playCtl.ledger})');
+      await c.eval('__crowdPerf?.dispose()');
+      if (
+        report.stop.state !== 'stopped' ||
+        report.stop.ledger.pending ||
+        report.stop.ledger.registered !== report.stop.ledger.disposed
+      )
+        throw Error('Stop 未完整释放');
+    }
+  } catch (error) {
+    report.cleanup = String(error);
+    process.exitCode = 1;
+  } finally {
+    c.sessionId = undefined;
+    if (context)
+      await c.send('Target.disposeBrowserContext', { browserContextId: context }).catch((error) => {
+        report.cleanup = String(error);
+        process.exitCode = 1;
+      });
+    ws.close();
+    report.errors = [...c.exceptions, ...c.consoleErrors];
+    if (report.errors.length) process.exitCode = 1;
+    report.passed = !process.exitCode;
+    save('report', report);
+  }
+}
+
+async function measureRoute() {
+  const deadline = Date.now() + 180000;
   report.readings = [];
   while (Date.now() < deadline) {
     await sleep(500);
@@ -427,39 +496,5 @@ try {
     cadence.missing
   ) {
     throw Error('长局状态、路线或有效画布提交不满足要求');
-  }
-} catch (error) {
-  report.failure = String(error);
-  process.exitCode = 1;
-  console.error(error);
-} finally {
-  try {
-    if (c.sessionId) {
-      await c.eval("if(__editor.playCtl.isPlaying)document.querySelector('#btn-stop').click();true");
-      await sleep(450);
-      report.stop = await c.eval('({state:__editor.playCtl.state,ledger:__editor.playCtl.ledger})');
-      await c.eval('__crowdPerf?.dispose()');
-      if (
-        report.stop.state !== 'stopped' ||
-        report.stop.ledger.pending ||
-        report.stop.ledger.registered !== report.stop.ledger.disposed
-      )
-        throw Error('Stop 未完整释放');
-    }
-  } catch (error) {
-    report.cleanup = String(error);
-    process.exitCode = 1;
-  } finally {
-    c.sessionId = undefined;
-    if (context)
-      await c.send('Target.disposeBrowserContext', { browserContextId: context }).catch((error) => {
-        report.cleanup = String(error);
-        process.exitCode = 1;
-      });
-    ws.close();
-    report.errors = [...c.exceptions, ...c.consoleErrors];
-    if (report.errors.length) process.exitCode = 1;
-    report.passed = !process.exitCode;
-    save('report', report);
   }
 }

@@ -1,0 +1,23 @@
+#flow-debug-overlay {
+  position: absolute;
+  z-index: 16;
+  pointer-events: none;
+}
+
+#flow-debug-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 13px;
+  padding: 4px 9px;
+  border: 1px solid #465950;
+  border-radius: 5px;
+  background: #101a1e;
+  color: #e3edf0;
+  font: 12px/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#flow-debug-legend span { white-space: nowrap; }
+#flow-debug-legend b { font: 700 16px/1 system-ui, sans-serif; vertical-align: -1px; }
+#flow-debug-legend .flow-reading { color: #c1d2da; white-space: normal; }
+#flow-debug-overlay[hidden], #flow-debug-legend[hidden] { display: none; }

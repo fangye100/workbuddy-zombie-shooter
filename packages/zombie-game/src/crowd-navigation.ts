@@ -63,6 +63,7 @@ export class ZombieCrowdNavigation {
 
   /** 初始烘焙属于 Play 建立期；运行期全部按场景预算推进。 */
   reset(x: number,z: number,_y=0): void {
+    this.buffers.count=0;
     this.solver.reset();this.yieldUntil.fill(0);this.generation.fill(0);
     this.rejectedGoals=0;this.unreachableAgents=0;this.yieldingAgents=0;this.externalBlockedMoves=0;this.goalCell=-1;
     this.integrator.invalidate();
@@ -93,7 +94,7 @@ export class ZombieCrowdNavigation {
   }
 
   step(t: CharacterTable, player: number, dt: number, now: number, policy: ZombieNavigationPolicy): void {
-    if(player<0 || !t.isAlive(player))return;
+    if(player<0 || !t.isAlive(player)){this.buffers.count=0;return;}
     const px=t.posX[player]!,pz=t.posZ[player]!;
     this.requestGoal(px,pz);this.integrator.step(this.settings.flowCellBudget);
     const b=this.buffers;
@@ -170,9 +171,30 @@ export class ZombieCrowdNavigation {
     return [x,z];
   }
 
+  /** 输入按槽号递增打包。求解写 nextX/Z，保留下来的 x/z 是本步移动和后续外力之前的位置。 */
+  lastStepVelocity(table: CharacterTable, id: number, dt: number): { vx: number; vz: number } {
+    const b = this.buffers;
+    let lo = 0, hi = b.count;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (b.ids[mid]! < id) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo === b.count || b.ids[lo] !== id || b.generation[lo] !== table.generation[id]) {
+      return { vx: 0, vz: 0 };
+    }
+    return {
+      vx: (table.posX[id]! - b.x[lo]!) / dt,
+      vz: (table.posZ[id]! - b.z[lo]!) / dt,
+    };
+  }
+
+  get pending(): boolean { return this.integrator.isPending; }
+  get publishedGoal(): number { return this.integrator.publishedGoal; }
+
   snapshot() {
-    return { settings:{...this.settings},flow:{version:this.field.version,pending:this.integrator.isPending,
-      publishedGoal:this.integrator.publishedGoal,requestedX:this.requestedX,requestedZ:this.requestedZ,
+    return { settings:{...this.settings},flow:{version:this.field.version,pending:this.pending,
+      publishedGoal:this.publishedGoal,requestedX:this.requestedX,requestedZ:this.requestedZ,
       workLastStep:this.integrator.workLastStep,cellCount:this.field.cellCount,rejectedGoals:this.rejectedGoals},
       crowd:{...this.solver.snapshot(),unreachableAgents:this.unreachableAgents,yieldingAgents:this.yieldingAgents,externalBlockedMoves:this.externalBlockedMoves} };
   }

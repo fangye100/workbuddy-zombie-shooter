@@ -11,6 +11,13 @@ import { pointInAabb } from '../renderer';
 
 export type ProjectionRect = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>;
 
+/** 用当前帧的 WebGPU 裁剪空间判断深度。斜射线的有效长度随屏幕位置变化。 */
+export function isInCameraDepthRange(matrix: ArrayLike<number>, x: number, y: number, z: number): boolean {
+  const depth = matrix[2]! * x + matrix[6]! * y + matrix[10]! * z + matrix[14]!;
+  const w = matrix[3]! * x + matrix[7]! * y + matrix[11]! * z + matrix[15]!;
+  return w > 1e-8 && depth >= 0 && depth <= w;
+}
+
 export class PickingService {
   constructor(private readonly host: LabRenderer) {}
 

@@ -388,10 +388,15 @@ export class RuntimeBridge {
     return true;
   }
 
-  clearSelection(): void {
-    if (this.selected === null) return;
+  clearSelection(): boolean {
+    if (this.selected === null) return false;
     this.selected = null;
     this.rebuildSlots();
+    return true;
+  }
+
+  clearExpiredSelection(): boolean {
+    return this.selected !== null && this.selectedIdentity === null && this.clearSelection();
   }
 
   /**
@@ -403,6 +408,7 @@ export class RuntimeBridge {
   pickRay(
     origin: readonly [number, number, number],
     dir: readonly [number, number, number],
+    occluded?: (hitDistance: number) => boolean,
   ): EntityView | null {
     if (this.session === null) return null;
     let best: EntityView | null = null;
@@ -417,16 +423,19 @@ export class RuntimeBridge {
         best = e;
       }
     }
-    return best;
+    return best && occluded?.(bestT) ? null : best;
+  }
+
+  /** 高频绘制只读身份与代次，避免为取一个选中角色构造全员视图。 */
+  get selectedIdentity(): Readonly<Pick<EntityView, 'id' | 'generation' | 'runId'>> | null {
+    const s = this.session, key = this.selected;
+    if (!key || !s || s.runId !== key.runId || !s.table.isAlive(key.id) || s.table.generation[key.id] !== key.generation) return null;
+    return key;
   }
 
   get selectedEntity(): EntityView | null {
-    if (this.selected === null) return null;
-    // 三代同检：runId 变了（重跑 / 换会话），这条引用已经指向旧世界，不能返回
-    if (this.session === null || this.session.runId !== this.selected.runId) return null;
-    const v = this.session.view().find((e) => e.id === this.selected!.id);
-    if (v === undefined || v.generation !== this.selected.generation) return null;
-    return v;
+    const key = this.selectedIdentity;
+    return key ? this.session!.view().find(e => e.id === key.id) ?? null : null;
   }
 
   /**

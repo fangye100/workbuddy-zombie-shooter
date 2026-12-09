@@ -183,6 +183,9 @@ describe('RuntimeBridge —— 选中与射线拾取（最小选择入口）', (
     const hit = b.pickRay([e.x, 30, e.z], [0, -1, 0]);
     expect(hit).not.toBeNull();
     expect(hit!.id).toBe(e.id);
+    const occluded = vi.fn((distance: number) => distance > 0);
+    expect(b.pickRay([e.x, 30, e.z], [0, -1, 0], occluded)).toBeNull();
+    expect(occluded).toHaveBeenCalledOnce();
   });
 
   it('从实体头顶之上继续往上打不命中（射线起点在实体内部则必中，不能那样测）', () => {
@@ -197,7 +200,8 @@ describe('RuntimeBridge —— 选中与射线拾取（最小选择入口）', (
     expect(b.select(e.id, e.generation, e.runId)).toBe(true);
     expect(b.selectedEntity?.id).toBe(e.id);
     expect(b.select(e.id, e.generation + 7, e.runId)).toBe(false);
-    b.clearSelection();
+    expect(b.clearExpiredSelection()).toBe(false);
+    expect(b.clearSelection()).toBe(true);
     expect(b.selectedEntity).toBeNull();
   });
 
@@ -227,6 +231,8 @@ describe('RuntimeBridge —— 选中与射线拾取（最小选择入口）', (
     expect(b.selectedEntity).toBeNull();
     // 同 id+generation 但旧 runId 的 select 也必须被拒
     expect(b.select(e.id, e.generation, e.runId)).toBe(false);
+    expect(b.clearExpiredSelection()).toBe(true);
+    expect(b.clearExpiredSelection()).toBe(false);
   });
 });
 describe('RuntimeBridge —— 换世界', () => {
