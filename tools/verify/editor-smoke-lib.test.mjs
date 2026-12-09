@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {waitForEditorReady,reloadEditor,readSceneExpectation,readLodSmokeFixture,isHardwareGpu,Cdp,editorSessionFlags} from './editor-smoke-lib.mjs';
+import {waitForEditorReady,reloadEditor,readSceneExpectation,readLodSmokeFixture,isHardwareGpu,Cdp,editorSessionFlags,testSceneUrl} from './editor-smoke-lib.mjs';
 import path from 'node:path';
 
 test('合并后保留专属profile与严格TLS选项，headed不启用软件GPU',()=>{
@@ -22,12 +22,39 @@ test('headed 默认锁定 DISPLAY1 且显式坐标优先，headless 不加窗口
   assert.ok(!headlessOverride.some(f=>f.startsWith('--window-position=')));
 });
 
-const state=()=>({timeOrigin:2,url:'https://test/?scene=fixture',fatal:null,source:{url:'/fixture.scene.json'},pending:0,frames:60,assets:true,preview:true,width:600,height:300});
+const state=()=>({timeOrigin:2,url:'https://test/?scene=fixture',fatal:null,source:{url:'/fixture.scene.json'},pending:0,frames:60,fpsReady:true,assets:true,preview:true,width:600,height:300});
 test('就绪须经过新文档、正确场景、资产完成、服务绑定及出帧，早期hook不足以通过',async()=>{
-  const ready=state(),states=[{...ready,timeOrigin:1},{...ready,source:{url:'/old.scene.json'}},{...ready,pending:2},{...ready,frames:0},{...ready,assets:false},{...ready,preview:false},ready];let calls=0;
+  const ready=state(),states=[{...ready,timeOrigin:1},{...ready,source:{url:'/old.scene.json'}},{...ready,pending:2},{...ready,frames:0},{...ready,fpsReady:false},{...ready,assets:false},{...ready,preview:false},ready];let calls=0;
   const cdp={eval:async()=>states[Math.min(calls++,states.length-1)]};
   assert.equal(await waitForEditorReady(cdp,{afterTimeOrigin:1,expectedScene:'fixture.scene.json',interval:0}),ready);
-  assert.equal(calls,7);
+  assert.equal(calls,8);
+});
+
+test('测试导航保留场景、锚点和显式模式，只改被测应用的地址',async()=>{
+  const origin='https://localhost:5100';
+  const scene=origin+'/?scene=act1%2Fharbour&game=1#play';
+  const marked=new URL(testSceneUrl(scene));
+  assert.equal(marked.searchParams.get('scene'),'act1/harbour');
+  assert.equal(marked.searchParams.get('game'),'1');
+  assert.equal(marked.searchParams.get('runMode'),'test');
+  assert.equal(marked.hash,'#play');
+  assert.equal(new URL(testSceneUrl(origin+'/?runMode=typo')).searchParams.get('runMode'),'test');
+  for(const value of [origin+'/?runMode=normal','about:blank','https://other.example/']) {
+    assert.equal(testSceneUrl(value,origin),value);
+  }
+  const listeners=new Map();
+  const messages=[];
+  const ws={addEventListener:(name,fn)=>listeners.set(name,fn),send:raw=>{
+    const message=JSON.parse(raw);messages.push(message);
+    listeners.get('message')({data:JSON.stringify({id:message.id,result:{}})});
+  }};
+  const cdp=new Cdp(ws,'scene',{testAppUrl:origin});
+  const params={url:scene,transitionType:'typed'};
+  await cdp.send('Page.navigate',params);
+  assert.deepEqual(messages[0].params,{...params,url:marked.href});
+  assert.equal(params.url,scene);
+  await cdp.send('Target.createTarget',{url:'about:blank'});
+  assert.equal(messages[1].params.url,'about:blank');
 });
 test('超时抛错并保留最后pending/fps/source诊断；fatal不等待超时也不报成功',async()=>{
   const stalled={...state(),pending:5};

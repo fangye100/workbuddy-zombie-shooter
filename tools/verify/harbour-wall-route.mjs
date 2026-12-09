@@ -1,4 +1,7 @@
 // 正式港湾长局。例：node tools/verify/harbour-wall-route.mjs --port 9473 --left 3848 --top 0 --route corner --out .workbuddy/tmp/harbour-corner
+// 独立运行 --diagnose 会额外记录 CPU 采样、长任务、阶段和 GPU 时间。按 frameId 关联阶段与 GPU，
+// profile 的 (startTime + 累计 timeDeltas - clockStart.navigationStartUs) / 1000 对齐 callbackStart/End。
+// --baseline-ai 在独立页重放 eb790fbb 的两个 AI 模块。aiSha256 为工作树版本，实际重放见 overrides.json。
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,10 +16,12 @@ const { values } = parseArgs({
     left: { type: 'string' },
     top: { type: 'string' },
     route: { type: 'string' },
+    diagnose: { type: 'boolean', default: false },
+    'baseline-ai': { type: 'boolean', default: false },
     out: { type: 'string' },
   },
 });
-const { route, out } = values;
+const { route, out, diagnose } = values;
 const port = Number(values.port),
   left = Number(values.left),
   top = Number(values.top);
@@ -24,19 +29,71 @@ if (!['plaza', 'corner'].includes(route) || !out || ![port, left, top].every(Num
   throw Error('请指定 --port --left --top --route plaza|corner --out');
 }
 const scene = 'assets/scenes/act1/harbour-district.scene.json';
-const url = 'https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&scene=' + encodeURIComponent(scene);
+const url =
+  'https://fangye-win11-office.tail6b29a2.ts.net:5100/?game=1&runMode=test&scene=' + encodeURIComponent(scene);
 mkdirSync(out, { recursive: true });
 const save = (name, value) => writeFileSync(out + '/' + name + '.json', JSON.stringify(value, null, 2) + '\n');
+const fileSha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const report = {
   route,
+  diagnose,
+  baselineAi: values['baseline-ai'],
   url,
   date: new Date().toISOString(),
   revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-  collisionSha256: createHash('sha256')
-    .update(readFileSync('packages/runtime/src/disc-collision.ts'))
-    .digest('hex'),
-  sceneSha256: createHash('sha256').update(readFileSync(scene)).digest('hex'),
+  collisionSha256: fileSha256('packages/runtime/src/disc-collision.ts'),
+  sceneSha256: fileSha256(scene),
+  fpsSha256: Object.fromEntries(
+    [
+      'apps/editor/index.html',
+      'apps/editor/src/main.ts',
+      'apps/editor/src/services/viewport-fps.ts',
+      'apps/editor/src/services/viewport-fps.css',
+    ].map((path) => [path, fileSha256(path)]),
+  ),
+  aiSha256: Object.fromEntries(
+    [
+      'packages/ai/src/navigation.ts',
+      'packages/ai/src/crowd-avoidance.ts',
+      'packages/ai/src/nearest-order.ts',
+    ].map((path) => [path, fileSha256(path)]),
+  ),
 };
+
+// 限独立诊断局。rAF 参数是浏览器的帧时间，回调实际进入/返回另记页面单调时钟。
+function observeCallbacks() {
+  const raf = window.requestAnimationFrame;
+  window.requestAnimationFrame = (callback) =>
+    raf.call(window, (now) => {
+      const perf = window.__crowdPerf;
+      if (!perf?.active) return callback(now);
+      const count = perf.frames.length;
+      const start = performance.now();
+      callback(now);
+      const end = performance.now();
+      if (perf.frames.length > count) {
+        const frame = perf.frames[count];
+        frame.callbackStart = start;
+        frame.callbackEnd = end;
+      }
+    });
+  const tasks = (window.__wallTasks = []);
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) tasks.push(entry.toJSON());
+  });
+  observer.observe({ entryTypes: ['longtask', 'long-animation-frame'] });
+}
+
+async function profileClock() {
+  const before = await c.eval('performance.now()');
+  const { metrics } = await c.send('Performance.getMetrics');
+  const after = await c.eval('performance.now()');
+  const seconds = (name) => metrics.find((m) => m.name === name).value;
+  const navigationStartUs = seconds('NavigationStart') * 1e6;
+  const pageMs = seconds('Timestamp') * 1000 - navigationStartUs / 1000;
+  if (!(pageMs >= before - 1 && pageMs <= after + 1)) throw Error('CPU profile 与页面时钟未对齐');
+  return { navigationStartUs, before, pageMs, after };
+}
 
 // 仅在独立测试页提高生命，保留正式刷入、镜头、碰撞、伤害和固定步进。
 function begin(route) {
@@ -124,27 +181,31 @@ function summarizeWindow(frames) {
   const gaps = frames.slice(1).map((f) => f.intervalMs);
   const cadence = crowdCanvasCadence(frames);
   // 主成绩包含截图。另按真实提交区间，剔除与截图及紧随其后的 250ms 重叠的间隔。
-  let cleanMs = 0,
-    intervals = 0;
+  let cleanMs = 0;
+  const submissionGaps = [];
+  const cleanSubmissionGaps = [];
   const cleanGaps = [];
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1].canvasSubmittedAt,
       b = frames[i].canvasSubmittedAt;
+    submissionGaps.push(b - a);
     if (report.screenshots.some((s) => a <= s.end + 250 && b >= s.begin)) continue;
     cleanMs += b - a;
-    intervals++;
+    cleanSubmissionGaps.push(b - a);
     cleanGaps.push(frames[i].intervalMs);
   }
   const withoutScreenshot = {
     spanMs: cleanMs,
-    intervals,
-    fps: (1000 * intervals) / cleanMs,
+    intervals: cleanSubmissionGaps.length,
+    fps: (1000 * cleanSubmissionGaps.length) / cleanMs,
+    submissionMs: quantify(cleanSubmissionGaps),
     raf: quantify(cleanGaps),
   };
   return {
     withoutScreenshot,
     ticks: [frames[0].tick, frames.at(-1).tick],
     cadence,
+    submissionMs: quantify(submissionGaps),
     raf: quantify(gaps),
     cpu: quantify(frames.map((f) => f.cpuMs)),
     // 主循环即使本帧没有固定步也会更新表现，按整段实际步数摊销。
@@ -167,7 +228,10 @@ async function screenshot(name) {
     if(!el?.checkVisibility({visibilityProperty:true,opacityProperty:true}) || !box.width || !box.height ||
        box.left<0 || box.top<0 || box.right>innerWidth || box.bottom>innerHeight ||
        !/^\\d+(?:\\.\\d+)?\\s*FPS$/i.test(el.textContent.trim())) throw Error('实时 FPS 读数不可见')
-    return {fps:el.textContent,begin:performance.now(),tick:__editor.playCtl.tick,rect:box.toJSON()}
+    const {fontSize, color, backgroundColor, pointerEvents} = getComputedStyle(el)
+    return {fps:el.textContent,begin:performance.now(),tick:__editor.playCtl.tick,rect:box.toJSON(),
+      canvas:document.querySelector('#gpu').getBoundingClientRect().toJSON(),
+      screen:{x:screenX,y:screenY,width:screen.width,height:screen.height},fontSize,color,backgroundColor,pointerEvents}
   })()`);
   const { data } = await c.send('Page.captureScreenshot', { format: 'png' });
   const end = await c.eval('performance.now()');
@@ -195,16 +259,37 @@ try {
   await c.send('Page.enable');
   await c.send('Page.bringToFront');
   await c.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: '(' + crowdPerformanceBootstrap + ')(false,false,true)',
+    source:
+      (diagnose ? `(${observeCallbacks})();` : '') + `(${crowdPerformanceBootstrap})(${diagnose},false,true)`,
   });
-  await c.send('Page.navigate', { url });
-  await waitForEditorReady(c, { expectedScene: scene, timeout: 90000 });
+  async function loadPage() {
+    await c.send('Page.navigate', { url });
+    await waitForEditorReady(c, { expectedScene: scene, timeout: 90000 });
+  }
+  if (report.baselineAi) {
+    const { loadBaselineAi } = await import('./harbour-wall-route-cross.mjs');
+    save('overrides', await loadBaselineAi(c, new URL(url).origin, loadPage));
+  } else {
+    await loadPage();
+  }
   report.gpu = await c.eval(
     `(()=>{const a=__editor.renderer.device.adapterInfo;return {secure:isSecureContext,info:{vendor:a.vendor,architecture:a.architecture},fallback:a.isFallbackAdapter,browser:navigator.userAgent}})()`,
   );
   if (!isHardwareGpu(report.gpu) || !report.gpu.info.vendor) throw Error('需要硬件 GPU');
   await c.eval('(' + installCrowdPerformance + ')()');
-  report.settings = await c.eval('(' + begin + ')(' + JSON.stringify(route) + ')');
+  let installStages = '';
+  if (diagnose) {
+    const { install } = await import('./harbour-corner-stages.mjs');
+    installStages = `(${install})();`;
+    await c.send('Performance.enable');
+    await c.send('Profiler.enable');
+    await c.send('Profiler.setSamplingInterval', { interval: 1000 });
+    report.clockStart = await profileClock();
+    await c.send('Profiler.start');
+  }
+  report.settings = await c.eval(
+    `(()=>{const settings=(${begin})(${JSON.stringify(route)});${installStages}return settings})()`,
+  );
   console.log(report.settings);
   const deadline = Date.now() + 180000;
   report.screenshots = [];
@@ -241,16 +326,59 @@ try {
     if (progress.tick >= 1300 && report.screenshots.length === 1) await screenshot('middle');
     if (ready) break;
   }
-  const capture = await c.eval('(' + finish + ')()');
+  if (diagnose) {
+    await c.eval(`window.__wallCapture = (${finish})(); window.__stageCapture = __harbourStages.finish(); true`);
+    const { profile } = await c.send('Profiler.stop');
+    writeFileSync(out + '/main.cpuprofile', JSON.stringify(profile));
+    report.clockEnd = await profileClock();
+    save('tasks', await c.eval('__wallTasks'));
+    const stages = await c.eval('__stageCapture');
+    save('stages', stages);
+    if (!stages.complete) throw Error('诊断步窗口不完整');
+  }
+  const capture = await c.eval(diagnose ? '__wallCapture' : `(${finish})()`);
   await screenshot('play');
   save('frames', capture);
   const frames = capture.frames.filter((f) => f.tick >= 390);
   if (!frames.length) throw Error('未进入稳态');
   const aligned = frames.filter((frame) => frame.tick <= 2250);
   if (aligned.length < 2) throw Error('缺少固定步窗口');
+  if (diagnose) {
+    const ids = new Set(aligned.map((frame) => frame.frameId));
+    const gpu = capture.gpu.filter((sample) => ids.has(sample.frameId));
+    if (
+      !gpu.length ||
+      aligned.some(
+        (frame) =>
+          !(frame.callbackStart <= frame.canvasSubmittedAt && frame.canvasSubmittedAt <= frame.callbackEnd),
+      )
+    )
+      throw Error('缺少 GPU 时间或回调时钟');
+    report.diagnosticGpu = {
+      samples: gpu.length,
+      dropped: capture.droppedGpu,
+      passMs: quantify(gpu.map((sample) => sample.totalMs)),
+    };
+  }
   Object.assign(report, {
     ...summarizeWindow(frames),
     aligned: summarizeWindow(aligned),
+    longSubmissions: frames.slice(1).flatMap((frame, i) => {
+      const previous = frames[i];
+      const gap = frame.canvasSubmittedAt - previous.canvasSubmittedAt;
+      if (gap <= 50) return [];
+      return [
+        {
+          frameId: frame.frameId,
+          tick: frame.tick,
+          steps: frame.tick - previous.tick,
+          gap,
+          rafMs: frame.intervalMs,
+          previousCpuMs: previous.cpuMs,
+          cpuMs: frame.cpuMs,
+        },
+      ];
+    }),
     longFrames: frames
       .slice(1)
       .filter((f) => f.intervalMs > 50)

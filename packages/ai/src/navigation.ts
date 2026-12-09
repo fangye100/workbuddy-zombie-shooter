@@ -5,6 +5,8 @@
  * 流场一次计算、全体共享，摊薄后单 NPC 的寻路成本 ≈ 一次双线性采样。
  */
 
+import { insertNearest } from './nearest-order';
+
 export const UNREACHABLE = 0xffff_ffff;
 
 /** 单格代价以 10 为基准单位，对角 14（≈ 10×√2），地表附加代价上限 15 */
@@ -496,13 +498,16 @@ export class SpatialHash {
     }
   }
 
-  /** 逐环扩展，按下一环的距离下界停止。include 只对可能入选的候选做资格判断。 */
+  /** 逐环扩展，按下一环的距离下界停止。include 只对可能入选的候选做资格判断。
+   * 可从已按本次距离、ID 排序的有效前缀继续；调用方须在 include 中排除这些索引。
+   * 前缀只收紧上界。未扫描区域的下界严格大于最远入选距离时才可停止，等距仍参与比较。
+   */
   queryNearest(x:number,z:number,range:number,max:number,out:Int32Array,distances:Float64Array,
-    posX:Float32Array,posZ:Float32Array,ids:Int32Array,include:(index:number)=>boolean): number {
-    if(max<1 || max>out.length || max>distances.length)throw new RangeError('Invalid nearest capacity');
+    posX:Float32Array,posZ:Float32Array,ids:Int32Array,include:(index:number)=>boolean,initialCount=0): number {
+    if(max<1 || max>out.length || max>distances.length || !Number.isInteger(initialCount) || initialCount<0 || initialCount>max)throw new RangeError('Invalid nearest capacity');
     this.nearestCandidateChecks=0;
     const cs=this.cellSize,cx=this.columnOf(x),cz=this.rowOf(z),rangeSq=range*range;
-    let n=0;
+    let n=initialCount;
     const limit=Math.ceil(range/cs)+1;
     for(let ring=0;ring<=limit;ring++) {
       const leftCol=cx-ring,rightCol=cx+ring;
@@ -527,16 +532,7 @@ export class SpatialHash {
               at--;
               if (d === distances[at] && ids[j]! >= ids[out[at]!]!) continue;
             } else n++;
-            while (at > 0) {
-              const previous = at - 1;
-              const distance = distances[previous]!;
-              if (d > distance || d === distance && ids[j]! >= ids[out[previous]!]!) break;
-              out[at] = out[previous]!;
-              distances[at] = distance;
-              at--;
-            }
-            out[at] = j;
-            distances[at] = d;
+            insertNearest(out, distances, ids, at, j, d);
           }
         }
       }

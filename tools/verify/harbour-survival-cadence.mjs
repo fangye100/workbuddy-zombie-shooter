@@ -142,7 +142,7 @@ const chrome = await cdpTargets(port);
 if (/headless/i.test(chrome.Browser)) throw Error('需要有界面 Chrome');
 const socket = new WebSocket(chrome.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-const cdp = new Cdp(socket, undefined, { timeoutMs: 75000 });
+const cdp = new Cdp(socket, undefined, { timeoutMs: 75000, testAppUrl: url.href });
 const call = (fn, ...args) => cdp.eval('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')');
 
 async function measure(label) {

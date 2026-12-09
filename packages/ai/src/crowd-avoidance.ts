@@ -1,4 +1,5 @@
 import { SpatialHash } from './navigation';
+import { insertNearest } from './nearest-order';
 import { CONTACT_INDEX_MASK, CrowdContactCandidates } from './crowd-contact-candidates';
 
 export interface AvoidanceOptions {
@@ -94,12 +95,19 @@ export class PredictiveCrowdSolver {
   private solutionZ=0;
   private currentBuffers: AvoidanceBuffers | null = null;
   private currentActor = 0;
-  private readonly includeNeighbor = (index: number): boolean => this.compatible(this.currentBuffers!,this.currentActor,index);
+  private readonly previousNeighbors: Int32Array;
+  private readonly previousCounts: Uint8Array;
+  private readonly seeded: Uint8Array;
+  private readonly includeNeighbor = (index: number): boolean =>
+    !this.seeded[index] && this.compatible(this.currentBuffers!,this.currentActor,index);
   private readonly metrics: AvoidanceStats={agents:0,moving:0,candidateChecks:0,velocityConstraints:0,infeasibleVelocities:0,contactPairs:0,blockedMoves:0,residualOverlapPairs:0,maxPenetrationM:0,stuckAgents:0};
 
   constructor(minX:number,minZ:number,maxX:number,maxZ:number,cellSize:number,private readonly capacity:number,
     private readonly config: CrowdSolverConfig = {}) {
     this.hash=new SpatialHash(minX,minZ,maxX,maxZ,cellSize,capacity);
+    this.previousNeighbors = new Int32Array(capacity * MAX_NEIGHBORS);
+    this.previousCounts = new Uint8Array(capacity);
+    this.seeded = new Uint8Array(capacity);
     this.candidates=new Int32Array(capacity);this.correctionX=new Float64Array(capacity);this.correctionZ=new Float64Array(capacity);this.contacts=new Uint32Array(capacity);
     this.historyGeneration=new Uint32Array(capacity);this.historyAge=new Float64Array(capacity);this.historyX=new Float32Array(capacity);this.historyZ=new Float32Array(capacity);
     this.identitySeen=new Uint32Array(capacity);
@@ -107,7 +115,7 @@ export class PredictiveCrowdSolver {
 
   /** 只读副本；可由 MCP/诊断读取，不推进模拟。 */
   snapshot(): AvoidanceStats {return {...this.metrics};}
-  reset(): void {this.historyGeneration.fill(0);this.historyAge.fill(0);for(const key of Object.keys(this.metrics) as (keyof AvoidanceStats)[])this.metrics[key]=0;}
+  reset(): void {this.previousCounts.fill(0);this.historyGeneration.fill(0);this.historyAge.fill(0);for(const key of Object.keys(this.metrics) as (keyof AvoidanceStats)[])this.metrics[key]=0;}
 
   solve(b:AvoidanceBuffers,p:Readonly<AvoidanceOptions>,dt:number,world?:CrowdMovementConstraint): void {
     if (!Number.isFinite(dt) || dt<=0 || !Number.isInteger(b.count) || b.count<0 || b.count>this.capacity) throw new RangeError('Invalid crowd step');
@@ -187,7 +195,26 @@ export class PredictiveCrowdSolver {
 
   private neighbors(b:AvoidanceBuffers,i:number,range:number,max:number): number {
     this.currentBuffers=b;this.currentActor=i;
-    const n=this.hash.queryNearest(b.x[i]!,b.z[i]!,range,max,this.nearest,this.distances,b.x,b.z,b.ids,this.includeNeighbor);
+    // 上步的打包下标仅提示搜索顺序。即使重新打包、换代或跨层，也按本步重新验算。
+    // 先整理通常近乎有序的邻居，随后逐环补查。被新邻居挤出的项不会再次入选。
+    const start = i * MAX_NEIGHBORS;
+    const end = start + this.previousCounts[i]!;
+    const x = b.x[i]!, z = b.z[i]!, rangeSq = range * range;
+    let count = 0;
+    if (end - start === max) {
+      for (let k = start; k < end; k++) {
+        const j = this.previousNeighbors[k]!;
+        if (j >= b.count || !this.compatible(b, i, j)) continue;
+        const d = (b.x[j]! - x) ** 2 + (b.z[j]! - z) ** 2;
+        if (d > rangeSq) continue;
+        this.seeded[j] = 1;
+        insertNearest(this.nearest, this.distances, b.ids, count++, j, d);
+      }
+    }
+    const n=this.hash.queryNearest(x,z,range,max,this.nearest,this.distances,b.x,b.z,b.ids,this.includeNeighbor,count);
+    for (let k = start; k < end; k++) this.seeded[this.previousNeighbors[k]!] = 0;
+    this.previousCounts[i] = n;
+    for (let k = 0; k < n; k++) this.previousNeighbors[start + k] = this.nearest[k]!;
     this.metrics.candidateChecks+=this.hash.nearestCandidateChecks;
     return n;
   }

@@ -1,6 +1,7 @@
 import {decalReceivers} from './services/vfx-decal-receivers';
 import {VfxDecalPanel} from './services/vfx-decal-panel';
 import { maxAssetDockHeight } from './services/dock-layout';
+import { ViewportFps } from './services/viewport-fps';
 import { GameControls } from "@aether/zombie-game/presentation/game-controls";
 import { GameAudio } from "@aether/zombie-game/presentation/game-audio";
 import { weaponDiagnostics } from './services/weapon-diagnostics';
@@ -179,6 +180,7 @@ function frontNdotL(p: LabParams, camera: CameraState): number {
 
 async function boot(): Promise<void> {
   let nativeResolution = false;
+  const viewportFps = new ViewportFps(document.querySelector<HTMLOutputElement>('#play-fps')!);
   if (canvas === null || groups === null || hud === null) {
     showFatal('页面结构异常', '缺少 #gpu / #groups / #hud 节点。');
     return;
@@ -723,12 +725,8 @@ async function boot(): Promise<void> {
       ids: behaviorRegistry.list().map((m) => m.id),
       schemaIssues: behaviorRegistry.schemaDiagnostics.length,
     }),
-    /**
-     * 当前帧率读数（P4 M4 压测探针用）。
-     * 与 HUD 同源的**同一个变量**，探针不另算一份 —— 否则"HUD 显示 60、探针报 45"
-     * 这种分歧会让人分不清谁对。闭包延迟求值（fps 定义在本对象之后）。
-     */
-    fps: () => fps,
+    /** 编辑器诊断与基础 FPS 读数共用主画布实际提交样本。 */
+    fps: () => viewportFps.value,
     /** 烘焙档位（P4 M4 mobile 档的证据面：压测时能看到当前跑的是哪一档） */
     bakeProfile: () => actorLib.bakeProfile,
     /**
@@ -4105,14 +4103,13 @@ async function boot(): Promise<void> {
       } catch (e) { editorMenu.message(`下一层读取失败：${String(e)}`); return 'blocked'; }
     },
   }, (p, viewport) => renderer.worldToScreen(p, viewport));
-  const updateHud = (fps: number): void => {
+  const updateHud = (): void => {
     const p = panel.params;
     const s = renderer.stats;
     const gap = Math.abs(p.keyElevation - p.cameraElevation);
     const name = DEBUG_OPTIONS.find((o) => o.value === p.debugMode)?.label ?? '';
 
     const rows: string[] = [
-      `<b>FPS</b> ${Number.isFinite(fps) ? fps.toFixed(1) : '—'}`,
       `<b>画布</b> ${s.width}×${s.height}`,
       `<b>Draw</b> ${s.drawCalls}　<b>Tri</b> ${(s.triangles / 1000).toFixed(1)}k`,
       `<b>顶面 NdotL</b> ${Math.sin((p.keyElevation * Math.PI) / 180).toFixed(2)}　` +
@@ -4235,13 +4232,9 @@ async function boot(): Promise<void> {
     });
   }
 
-  const fpsDisplay = document.getElementById('play-fps')!;
-  let fps = Number.NaN;
   let hudTimer = 0;
   let elapsed = 0;
   let last = performance.now();
-  let fpsSampleStart = last;
-  let sampledSubmissions = renderer.core.submittedFrames;
 
   (window as unknown as { __editor: Record<string, unknown> }).__editor.decalWorkbench = { snapshot: () => decalWorkbench.snapshot() };
   (window as unknown as { __editor: Record<string, unknown> }).__editor.particleWorkspace = { snapshot: () => particleWorkspace.snapshot() };
@@ -4304,7 +4297,7 @@ async function boot(): Promise<void> {
       hudDirty = false;
       void holdSlotSession.hydrate();
       if (!document.body.classList.contains('game-view')) {
-        if (!hud.hidden) updateHud(fps);
+        if (!hud.hidden) updateHud();
         runtimeMotionPanel.render(playCtl.isPlaying);
         bodyIkPanel.render(playCtl.isPlaying);
         holdSlotPanel.render();
@@ -4455,14 +4448,7 @@ async function boot(): Promise<void> {
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
     renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0);
-    if (now - fpsSampleStart >= 500) {
-      const submitted = renderer.core.submittedFrames;
-      fps = (submitted - sampledSubmissions) * 1000 / (now - fpsSampleStart);
-      sampledSubmissions = submitted;
-      fpsSampleStart = now;
-      const reading = `${fps.toFixed(1)} FPS`;
-      if (fpsDisplay.textContent !== reading) fpsDisplay.textContent = reading;
-    }
+    viewportFps.sample(now, renderer.core.submittedFrames);
     gameHud.updateFeedback(playCtl.session.runtime, combatViewport);
     animationDebugPanel.update(now);
     editorAgentConnection?.afterFrame(canvas!);

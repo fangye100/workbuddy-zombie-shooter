@@ -323,7 +323,7 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 
 /* 暂停也用于定格观察，保留中心画面。 */
 .game-hud[data-overlay="pause"] .hud-dialog {
-  top: 0;
+  top: max(0px, calc(var(--viewport-top-clearance, 0px) - var(--north)));
   transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
@@ -432,6 +432,12 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
   .hud-life progress { height: 6px; }
   .hud-status { border-radius: 10px; }
   .hud-radar { width: clamp(76px, 20cqmin, 104px); }
+}
+
+@container game-pane (max-width: 900px) {
+  .game-hud, .game-touch-controls {
+    --north: max(var(--gutter), env(safe-area-inset-top), var(--viewport-top-clearance, 0px));
+  }
 }
 
 @container game-pane (max-width: 520px) {

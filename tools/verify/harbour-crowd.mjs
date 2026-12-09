@@ -89,7 +89,7 @@ const version = await cdpTargets(Number(options.port));
 if (/headless/i.test(version.Browser)) throw Error('必须使用有界面 Chrome');
 const socket = new WebSocket(version.webSocketDebuggerUrl);
 await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = fail; });
-const c = new Cdp(socket, undefined, { timeoutMs: 75000 });
+const c = new Cdp(socket, undefined, { timeoutMs: 75000, testAppUrl: options.url });
 const call = (fn, ...args) => c.eval('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')');
 const shot = async name => writeFileSync(resolve(output, name + '.png'),
   Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));

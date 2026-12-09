@@ -9,9 +9,10 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { testSceneUrl } from './editor-smoke-lib.mjs';
 
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const URL_APP = process.env.WU05_URL ?? 'https://localhost:5100/';
+const URL_APP = testSceneUrl(process.env.WU05_URL ?? 'https://localhost:5100/');
 const PORT = Number(process.env.WU05_CDP ?? 9444);
 const OUT = path.resolve('.workbuddy/tmp/wu05-gpu');
 const USER_DIR = path.join(OUT, 'profile');

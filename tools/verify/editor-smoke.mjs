@@ -37,6 +37,7 @@ import {
   waitForEditorReady,
   reloadEditor,
   isHardwareGpu,
+  visibleEditorFps,
 } from './editor-smoke-lib.mjs';
 
 // ---------------------------------------------------------------- 参数
@@ -73,6 +74,7 @@ async function main() {
     chromePath: CHROME,
     cdpPort: CDP_PORT,
     headed: HEADED,
+    reuseBrowser: has('reuse-browser'),
     appUrl: APP_URL,
     grantClipboard: true,
     windowSize: arg('window-size','1600,1000'),
@@ -135,8 +137,16 @@ async function main() {
 
     hardware=await cdp.eval(`(()=>{const info=window.__editor.renderer.core.device.adapterInfo;return {secure:isSecureContext,fallback:info?.isFallbackAdapter,info:info?{vendor:info.vendor,architecture:info.architecture,description:info.description}:null};})()`);
     check('secure context 与实际编辑器硬件GPU',HEADED?isHardwareGpu(hardware):hardware.secure===true,JSON.stringify(hardware));
-    const gpuName = await cdp.eval(`(document.getElementById('hud')||{}).innerText||''`);
-    check('HUD 拿到 GPU adapter 名', /GPU/.test(gpuName) && !/GPU\s*\?/.test(gpuName), (gpuName.match(/GPU.*/) || [''])[0].slice(0, 80));
+    const diagnosticsHidden = await cdp.eval("document.getElementById('hud').hidden");
+    const toggleDiagnostics = `(() => {
+      const entry = [...document.querySelectorAll('.editor-menu-items button')].find(b => b.textContent === '性能与诊断信息');
+      entry.closest('details').querySelector('summary').click();
+      entry.click();
+    })()`;
+    if (diagnosticsHidden) await cdp.eval(toggleDiagnostics);
+    const gpuName = await waitFor(() => cdp.eval(`document.getElementById('hud').innerText.match(/GPU[^\\n]*/)?.[0] ?? ''`));
+    check('视图菜单的性能与诊断信息显示 GPU adapter 名', !!gpuName && !/GPU\s*\?/.test(gpuName), gpuName || '无读数');
+    if (diagnosticsHidden) await cdp.eval(toggleDiagnostics);
 
     // ---- B. 渲染 ----
     console.log('\nB. 帧循环与绘制统计');
@@ -145,8 +155,8 @@ async function main() {
     );
     check('drawCalls > 0（管线真的在画）', stats.draws > 0, `draws=${stats.draws}`);
     check('triangles > 0', stats.tris > 0, `tris=${stats.tris}`);
-    const hudFps = (gpuName.match(/FPS\s*(\d+)/) || [])[1];
-    check('FPS 有读数（SwiftShader 下 10 左右属正常）', Number(hudFps) > 0, `fps=${hudFps}`);
+    const hudFps = await cdp.eval(`(${visibleEditorFps})()`);
+    check('基础视口显示的 FPS 与主画布实时读数一致', hudFps > 0, `fps=${hudFps}`);
 
     // 出帧稳定性（原独立 I 段并入：B 与 I 本在测同一件事，docs/21 §2.3）。
     // ⚠️ stats.drawCalls 是**每帧**绘制数（稳态恒定 ~29），不是累计值——原 I 段
