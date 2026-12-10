@@ -27,7 +27,7 @@
  *    生产部署时需在托管产物的 Node server 复刻同一套写路由。
  */
 
-import { createReadStream, existsSync, promises as fsp, statSync } from 'node:fs';
+import { createReadStream, existsSync, promises as fsp, statSync, type BigIntStats } from 'node:fs';
 import { realpathSync, writeFileSync as writeFileSyncCase, existsSync as existsSyncCase, rmSync as rmSyncCase } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -45,6 +45,10 @@ import { renameProject } from '../../tools/fs/rename-project.mjs';
 import { SCHEMA_VERSION, validateSceneDocument } from '../../packages/scene/src/document.ts';
 import { validateProject } from '../../packages/scene/src/project.ts';
 import { createProjectScene } from '../../tools/fs/create-scene.mjs';
+import { assetStatus } from './src/services/asset-listing.ts';
+import { projectWorldMapUnit, validateWorldMapUnitIdentities } from './src/services/world-map-library.ts';
+import { sceneChoices, selectNextPlayableScene, validateAuthorScene, type SceneChoice } from './src/services/scene-workspace.ts';
+import type { WorldMapUnit } from '../../packages/scene/src/world-map.ts';
 
 const MIME: Record<string, string> = {
   '.png': 'image/png',
@@ -505,10 +509,46 @@ async function handleReveal(
   sendJson(res, 200, { ok: true, path: rel });
 }
 
-/**
- * 生成一个项目根绑定的 FS API 中间件（handler）。root 可注入 → 单测用临时目录验证。
- */
+interface FileProjection<T> { version: string; value: T }
+function fileVersion(st: BigIntStats): string {
+  return `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
+}
+/** The devfs owner derives only navigation fields; a live file version invalidates external writes too. */
+function createSceneCatalog(root: string) {
+  const registrations = new Map<string, FileProjection<SceneChoice[]>>();
+  const acts = new Map<string, FileProjection<string | null>>();
+  async function project<T>(rel: string, entries: Map<string, FileProjection<T>>, derive: (raw: unknown) => T): Promise<T> {
+    const abs = resolveInside(root, rel);
+    if (!abs) throw new Error('场景路径越出项目根');
+    const real = await fsp.realpath(abs);
+    if (!resolveInside(root, real)) throw new Error('场景路径越出项目根');
+    const handle = await fsp.open(real, 'r');
+    try {
+      const stat = await handle.stat({ bigint: true });
+      if (!stat.isFile()) throw new Error('不是文件');
+      const version = fileVersion(stat);
+      const cached = entries.get(real);
+      if (cached?.version === version) return cached.value;
+      const source = await handle.readFile('utf8');
+      if (fileVersion(await fsp.stat(abs, { bigint: true })) !== version) throw new Error('场景目录读取期间文件已变更，请重试');
+      const value = derive(JSON.parse(source));
+      entries.set(real, { version, value });
+      return value;
+    } finally { await handle.close(); }
+  }
+  return async (current: string | null, act: string): Promise<SceneChoice | null> => {
+    const choices = await project('aether.project.json', registrations, raw => {
+      const next = sceneChoices(raw);
+      acts.clear();
+      return next;
+    });
+    return selectNextPlayableScene(choices, current, act, rel => project(rel, acts, raw => validateAuthorScene(raw).act));
+  };
+}
+
+/** 生成一个项目根绑定的 FS API 中间件（handler）。 */
 export function createFsApiHandler(root: string): FsApiHandler {
+  const nextScene = createSceneCatalog(root);
   return (req, res, next): void => {
     const url = req.url ?? '';
     if (!url.startsWith('/__fs/')) {
@@ -526,21 +566,32 @@ export function createFsApiHandler(root: string): FsApiHandler {
           const result = await createProjectScene(root, String(body.path ?? ''), body.document, validateProject);
           sendJson(res, 200, result); return;
         }
+        if (u.pathname === '/__fs/scene-next') {
+          if (req.method !== 'GET') { sendJson(res, 405, { error: '仅支持 GET' }); return; }
+          const act = u.searchParams.get('act');
+          if (act === null) { sendJson(res, 400, { error: '缺少章节参数 act' }); return; }
+          const scene = await nextScene(u.searchParams.get('current'), act);
+          sendJson(res, 200, { scene }); return;
+        }
         if (u.pathname === '/__fs/map-units') {
           if (req.method !== 'GET') { sendJson(res, 405, { error: '仅支持 GET' }); return; }
           const project = JSON.parse(await fsp.readFile(path.join(root, 'aether.project.json'), 'utf8'));
-          const files = new Set<string>();
+          const units = new Map<string, WorldMapUnit>();
           async function scan(dir: string): Promise<void> {
             for (const entry of await fsp.readdir(dir, { withFileTypes: true })) {
               const abs = path.join(dir, entry.name);
               if (entry.isDirectory()) await scan(abs);
               else if (entry.isFile() && entry.name.endsWith('.glb.meta.json')) {
+                const rel = path.relative(root, abs).split(path.sep).join('/');
+                const model = rel.slice(0, -'.meta.json'.length);
+                if (units.has(model)) continue;
                 const source = await fsp.readFile(abs, 'utf8');
                 if (!source.includes('"mapUnit"')) continue;
-                const rel = path.relative(root, abs).split(path.sep).join('/');
+                let raw: unknown;
                 try {
-                  if (JSON.parse(source).mapUnit !== undefined) files.add(rel.slice(0, -'.meta.json'.length));
+                  raw = JSON.parse(source);
                 } catch { throw new Error(`地图单元元数据损坏 ${rel}`); }
+                if (raw && typeof raw === 'object' && 'mapUnit' in raw) units.set(model, projectWorldMapUnit(model, raw).unit);
               }
             }
           }
@@ -549,7 +600,9 @@ export function createFsApiHandler(root: string): FsApiHandler {
             if (!dir || !resolveInside(root, await fsp.realpath(dir))) throw new Error('项目资产根越界');
             await scan(dir);
           }
-          sendJson(res, 200, { paths: [...files].sort() });
+          const sorted = [...units.keys()].sort().map(key => units.get(key)!);
+          validateWorldMapUnitIdentities(sorted);
+          sendJson(res, 200, { units: sorted });
           return;
         }
         if (u.pathname === '/__fs/list') {
@@ -560,16 +613,24 @@ export function createFsApiHandler(root: string): FsApiHandler {
             return;
           }
           const dirents = await fsp.readdir(abs, { withFileTypes: true });
+          const withModelStatus = u.searchParams.get('modelStatus') === '1';
           const entries = await Promise.all(
             dirents.map(async (d) => {
-              const st = await fsp.lstat(path.join(abs, d.name)).catch(() => null);
+              const file = path.join(abs, d.name);
+              const st = await fsp.lstat(file).catch(() => null);
               const isDir = d.isDirectory();
+              const ext = isDir ? '' : path.extname(d.name).toLowerCase();
+              let status: { modelStatus?: string | null; modelStatusError?: string } = {};
+              if (withModelStatus && ext === '.glb') {
+                try { status = { modelStatus: assetStatus(JSON.parse(await fsp.readFile(file + '.meta.json', 'utf8'))) }; }
+                catch (e) { status = { modelStatusError: e instanceof SyntaxError ? 'JSON 格式无效' : (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'HTTP 404' : '读取失败' }; }
+              }
               return {
                 name: d.name,
                 kind: isDir ? ('dir' as const) : ('file' as const),
                 size: isDir || st === null ? 0 : st.size,
                 mtime: st === null ? 0 : Math.round(st.mtimeMs),
-                ext: isDir ? '' : path.extname(d.name).toLowerCase(),
+                ext, ...status,
               };
             }),
           );

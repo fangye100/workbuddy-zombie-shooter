@@ -48,16 +48,25 @@ export async function checkScene(path: string): Promise<void> {
 /** Play progression uses enabled scenes in the same act, never derived simulation snapshots. */
 export async function nextPlayableScene(currentPath: string | null, act: string | null): Promise<SceneChoice | null> {
   if (act === null) return null;
-  const choices = await readSceneChoices();
+  const query = new URLSearchParams({ act });
+  if (currentPath !== null) query.set('current', currentPath);
+  const response = await fetch('/__fs/scene-next?' + query, { cache: 'no-store' });
+  const result = await response.json() as { scene?: SceneChoice | null; error?: string };
+  if (!response.ok || result.scene === undefined) throw new Error(result.error ?? `下一关查询失败 HTTP ${response.status}`);
+  return result.scene;
+}
+
+/** Derive the next entry from the project and authoritative scene documents at the filesystem owner. */
+export async function selectNextPlayableScene(
+  choices: SceneChoice[], currentPath: string | null, act: string, readAct: (path: string) => Promise<string | null>,
+): Promise<SceneChoice | null> {
   const index = currentPath === null ? -1 : choices.findIndex(c => c.path === currentPath.replace(/^\/+/, ''));
   if (currentPath !== null && index < 0) return null;
   for (const c of choices.slice(index + 1)) {
     if (!c.enabled || c.path.startsWith('assets/scenes/sim/')) continue;
-    const r = await readProjectFile(c.path);
-    if (!r.ok) throw new Error(`${c.path}：${r.error}`);
-    const m = migrateToLatest(r.json);
-    if (m.diagnostics.some(d => d.severity === 'error')) throw new Error(`${c.path}：场景校验失败`);
-    if (m.doc.act === act) return c;
+    try {
+      if (await readAct(c.path) === act) return c;
+    } catch (error) { throw new Error(`${c.path}：${error instanceof Error ? error.message : String(error)}`); }
   }
   return null;
 }

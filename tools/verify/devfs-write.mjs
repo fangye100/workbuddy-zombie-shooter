@@ -18,7 +18,9 @@
  */
 import { createFsApiHandler } from '../../apps/editor/devfs.ts';
 import { sceneFingerprint } from '../../packages/runtime/src/doc-diff.ts';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { createEmptyProject } from '../../packages/scene/src/project.ts';
+import { createEmptySceneDocument } from '../../packages/scene/src/document.ts';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -360,6 +362,45 @@ try {
   check('项目预检失败：源文件保持原位', existsSync(path.join(root, 'probe/a2.json'))
     && !existsSync(path.join(root, 'probe/a3.json')));
   rmSync(path.join(root, 'aether.project.json'), { recursive: true, force: true }); // 收尾拆掉假目录
+
+  console.log('列表投影与关卡目录：');
+  const dir = 'assets/models';
+  mkdirSync(path.join(root, dir), { recursive: true });
+  const put = (p,data) => writeFileSync(path.join(root, p), JSON.stringify(data), 'utf8');
+  const meta = JSON.parse(readFileSync('assets/art/models/harbour-district/game_ready/yard.glb.meta.json', 'utf8'));
+  for (const model of ['marked', 'blank', 'broken', 'missing']) writeFileSync(path.join(root, dir, model + '.glb'), 'fixture');
+  put(dir + '/marked.glb.meta.json', { ...meta, userData: { variant: 'game-ready', status: 'accepted' } });
+  put(dir + '/blank.glb.meta.json', {});
+  writeFileSync(path.join(root, dir, 'broken.glb.meta.json'), '{bad');
+  const plain = await runReq(handler, '/__fs/list?dir=' + dir);
+  const projected = await runReq(handler, '/__fs/list?dir=' + dir + '&modelStatus=1');
+  const row = (name) => projected.body?.entries?.find(e => e.name === name + '.glb');
+  check('仅内容目录投影行内状态，区分未标注、损坏与缺失', !plain.body?.entries?.some(e => 'modelStatus' in e) &&
+    row('marked')?.modelStatus === 'game-ready · accepted' && row('blank')?.modelStatus === null &&
+    row('broken')?.modelStatusError === 'JSON 格式无效' && row('missing')?.modelStatusError === 'HTTP 404');
+
+  const project = createEmptyProject('projection');
+  project.assetRoots = [dir];
+  const scenes = ['Start', 'Elsewhere', 'Next'].map((name,i) => ({ ...createEmptySceneDocument(name), act: i === 1 ? 'b' : 'a' }));
+  project.scenes = scenes.map((doc,i) => ({id:doc.id,path:'assets/level-' + i + '.scene.json',enabled:true}));
+  project.scenes.forEach((entry,i) => put(entry.path,scenes[i]));
+  put('aether.project.json',project);
+  const pick = '/__fs/scene-next?act=a&current=' + encodeURIComponent(project.scenes[0].path);
+  const next = await runReq(handler,pick);
+  check('关卡导航返回登记顺序中同章节的轻量目标', next.status === 200 && next.body?.scene?.path === project.scenes[2].path && !('doc' in next.body.scene));
+  put(project.scenes[1].path, {});
+  const invalid = await runReq(handler,pick);
+  check('下一关仍诊断之前遇到的坏登记文档', invalid.status === 500 && invalid.body?.error?.includes(project.scenes[1].path));
+  put('assets/replace-next.json', { ...scenes[1], act: 'a' });
+  renameSync(path.join(root, 'assets/replace-next.json'), path.join(root, project.scenes[1].path));
+  const recovered = await runReq(handler, pick);
+  check('原子替换坏文档后立即恢复导航并更新章节提示', recovered.status === 200 && recovered.body?.scene?.path === project.scenes[1].path);
+
+  const units = await runReq(handler, '/__fs/map-units');
+  check('扫描同时校验并返回地图单元规格与 GUID', units.status === 200 && units.body?.units?.[0]?.model?.guid === meta.guid && units.body.units[0].id === meta.mapUnit.id);
+  put(dir + '/duplicate.glb.meta.json', meta);
+  const duplicate = await runReq(handler, '/__fs/map-units');
+  check('地图目录继续拒绝重复单元标识', duplicate.status === 500 && duplicate.body?.error?.includes('标识重复'));
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

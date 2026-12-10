@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { nextPlayableScene, readSceneChoices, sceneChoices, sceneUrl } from '../src/services/scene-workspace';
+import { nextPlayableScene, readSceneChoices, sceneChoices, sceneUrl, selectNextPlayableScene } from '../src/services/scene-workspace';
 import { createEmptySceneDocument, migrateToLatest } from '@aether/scene';
 import { findSceneBinding, resolveSceneMaterial } from '../src/services/scene-material';
 import { lightAngles } from '../src/services/scene-light';
@@ -22,7 +22,12 @@ describe('scene workspace', () => {
     const scenes = import.meta.glob('/assets/scenes/**/*.scene.json', { eager: true, import: 'default' });
     const projectFiles: Record<string, unknown> = { ...files, ...scenes };
     const fetchFile = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-      const path = new URL(String(url), 'https://local.test').searchParams.get('path');
+      const parsed = new URL(String(url), 'https://local.test');
+      if (parsed.pathname === '/__fs/scene-next') {
+        const scene = await selectNextPlayableScene(sceneChoices(files['/aether.project.json']), parsed.searchParams.get('current'), parsed.searchParams.get('act')!, async path => migrateToLatest(projectFiles['/' + path]).doc.act);
+        return Response.json({ scene });
+      }
+      const path = parsed.searchParams.get('path');
       const data = projectFiles[`/${path}`];
       return data === undefined ? new Response(null, { status: 404 }) : Response.json(data);
     });
@@ -35,7 +40,9 @@ describe('scene workspace', () => {
       expect((await nextPlayableScene(null, act(floor(3))))?.path).toBe(floor(1));
       expect((await nextPlayableScene(floor(1), act(floor(1))))?.path).toBe(floor(2));
       expect((await nextPlayableScene(floor(2), act(floor(2))))?.path).toBe(floor(3));
+      const before = fetchFile.mock.calls.length;
       expect(await nextPlayableScene(floor(3), act(floor(3)))).toBeNull();
+      expect(fetchFile.mock.calls.slice(before).map(([url]) => new URL(String(url), 'https://local.test').pathname)).toEqual(['/__fs/scene-next']);
       expect(await nextPlayableScene(pier, act(pier))).toBeNull();
       expect(await nextPlayableScene(null, act(pier))).toBeNull();
     } finally {

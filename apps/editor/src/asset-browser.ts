@@ -34,7 +34,7 @@ import {
 import { makeSplitter, readCssVarPx, restoreCssVar } from './splitter';
 import { t } from './i18n';
 import { validateProject } from '@aether/scene';
-import { assetScopeRoots, scanAssetRoots, filterAssetEntries, assetStatus, AssetListingRequest, type AssetEntry } from './services/asset-listing';
+import { assetScopeRoots, scanAssetRoots, filterAssetEntries, AssetListingRequest, type AssetEntry } from './services/asset-listing';
 
 export interface AssetBrowserHooks {
   /** 选中变化（文件或文件夹；null = 无选中） */
@@ -89,7 +89,6 @@ export class AssetBrowser {
   private entries: AssetEntry[] = [];
   private readonly listingRequest = new AssetListingRequest();
   private listingErrors: string[] = [];
-  private renderRevision = 0;
   private navigationRevision = 0;
   private selectedPath: string | null = null;
   /** 正在行内重命名的输入框（同一时刻最多一个；null = 无编辑态） */
@@ -218,9 +217,10 @@ export class AssetBrowser {
     let dir = this.currentDir;
     for (;;) {
       try {
-        const entries = await listDir(dir);
+        const entries = await listDir(dir, !this.recursiveEl.checked);
         if (revision !== this.navigationRevision) return;
         this.entries = entries.map(e => ({ ...e, path: joinPath(dir, e.name) }));
+        this.listingErrors = [];
         break;
       } catch {
         if (revision !== this.navigationRevision) return;
@@ -232,14 +232,14 @@ export class AssetBrowser {
     await this.expandTo(dir);
     if (revision !== this.navigationRevision) return;
     this.renderCrumb();
-    this.renderContent();
+    if (this.recursiveEl.checked) await this.loadContent();
+    else this.renderContent();
     this.markTreeSelection();
   }
 
   /** 重新拉取（文件系统被外部改动后调） */
   async refresh(): Promise<void> {
     await this.boot();
-    await this.loadContent();
   }
 
   private async loadContent(): Promise<void> {
@@ -247,13 +247,13 @@ export class AssetBrowser {
     this.contentEl.textContent = '正在列举资产…';
     const result = await this.listingRequest.run(async current => {
       try {
-        if (!recursive) return { entries: (await listDir(dir)).map(e => ({ ...e, path: joinPath(dir, e.name) })), errors: [] };
+        if (!recursive) return { entries: (await listDir(dir, true)).map(e => ({ ...e, path: joinPath(dir, e.name) })), errors: [] };
         const project = await readProjectFile('aether.project.json');
         if (!project.ok) throw new Error('项目读取失败: ' + project.error);
         const errors = validateProject(project.json).filter(d => d.severity === 'error');
         if (errors.length) throw new Error('项目无效: ' + errors.map(d => d.message).join('; '));
         const roots = (project.json as { assetRoots: string[] }).assetRoots;
-        return await scanAssetRoots(assetScopeRoots(roots, dir), listDir, current);
+        return await scanAssetRoots(assetScopeRoots(roots, dir), path => listDir(path, true), current);
       } catch (e) { return { entries: [], errors: [String(e)] }; }
     });
     if (!result) return;
@@ -426,7 +426,6 @@ export class AssetBrowser {
   }
 
   private renderContent(): void {
-    const revision = ++this.renderRevision;
     const z = this.zoom;
     const isList = z === 0;
     this.contentEl.classList.toggle('list', isList);
@@ -462,26 +461,15 @@ export class AssetBrowser {
         location.className = 'asset-detail';
         element.appendChild(location);
       }
+      if (entry.ext === '.glb') {
+        const label = document.createElement('small'); label.dataset.asset = 'status';
+        label.textContent = entry.modelStatusError ? '元数据不可读: ' + entry.modelStatusError : entry.modelStatus ?? '未标注验收状态';
+        label.className = 'asset-detail';
+        element.appendChild(label);
+      }
       this.contentEl.appendChild(element);
     }
     this.markContentSelection();
-    void this.showStatuses(items, revision);
-  }
-
-  private async showStatuses(entries: AssetEntry[], revision: number): Promise<void> {
-    const models = entries.filter(e => e.ext === '.glb');
-    for (let i = 0; i < models.length && revision === this.renderRevision; i += 8) {
-      await Promise.all(models.slice(i, i + 8).map(async entry => {
-        const load = await readProjectFile(entry.path + '.meta.json');
-        if (revision !== this.renderRevision) return;
-        const element = this.contentEl.querySelector<HTMLElement>(`[data-path="${CSS.escape(entry.path)}"]`);
-        if (!element) return;
-        const label = document.createElement('small'); label.dataset.asset = 'status';
-        label.textContent = load.ok ? assetStatus(load.json) ?? '未标注验收状态' : '元数据不可读: ' + load.error;
-        label.className = 'asset-detail';
-        element.appendChild(label);
-      }));
-    }
   }
 
   private makeCell(entry: AssetEntry): HTMLElement {

@@ -1,30 +1,36 @@
 import { canonicalJson, validateAssetMeta, type AssetMeta, type WorldMapUnit } from '@aether/scene';
 import { fileUrl, readProjectFile } from '../asset-util';
 
-async function readUnit(path: string) {
-  const result = await readProjectFile(path + '.meta.json');
-  if (!result.ok) throw new Error(`${path} 无法读取单元元数据 · ${result.error}`);
-  const error = validateAssetMeta(result.json).find(d => d.severity === 'error');
+export function projectWorldMapUnit(path: string, raw: unknown) {
+  const error = validateAssetMeta(raw).find(d => d.severity === 'error');
   if (error) throw new Error(`${path} ${error.message}`);
-  const meta = result.json as AssetMeta;
+  const meta = raw as AssetMeta;
   if (!meta.mapUnit) throw new Error(`${path} 缺少 mapUnit 规格`);
   const unit: WorldMapUnit = { ...meta.mapUnit, model: { path, guid: meta.guid }, weight: 1 };
   return { unit, hash: meta.sourceHash };
 }
 
+async function readUnit(path: string) {
+  const result = await readProjectFile(path + '.meta.json');
+  if (!result.ok) throw new Error(`${path} 无法读取单元元数据 · ${result.error}`);
+  return projectWorldMapUnit(path, result.json);
+}
+
 /** 按项目资产根发现，不依赖游戏名册。只在作者明确选库时读取最新规格。 */
 export async function loadWorldMapUnits(): Promise<WorldMapUnit[]> {
   const response = await fetch('/__fs/map-units', { cache: 'no-store' });
-  if (!response.ok) throw new Error(`读取项目地图单元失败 HTTP ${response.status}`);
-  const { paths } = await response.json() as { paths: string[] };
-  const entries = await Promise.all(paths.map(readUnit));
+  const result = await response.json() as { units?: WorldMapUnit[]; error?: string };
+  if (!response.ok || !result.units) throw new Error(result.error ?? `读取项目地图单元失败 HTTP ${response.status}`);
+  return result.units;
+}
+
+export function validateWorldMapUnitIdentities(units: WorldMapUnit[]): void {
   const ids = new Set<string>(), guids = new Set<string>();
-  for (const { unit } of entries) {
+  for (const unit of units) {
     if (ids.has(unit.id) || guids.has(unit.model.guid!)) throw new Error(`地图单元标识重复 · ${unit.model.path}`);
     ids.add(unit.id);
     guids.add(unit.model.guid!);
   }
-  return entries.map(e => e.unit);
 }
 
 /** 保存的是作者选定的规格快照。资源漂移须显式重读，避免无声地改变已有地图。 */

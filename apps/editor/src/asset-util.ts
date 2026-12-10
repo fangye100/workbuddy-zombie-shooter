@@ -11,6 +11,8 @@ export interface FsEntry {
   size: number;
   mtime: number;
   ext: string;
+  modelStatus?: string | null;
+  modelStatusError?: string;
 }
 
 /** 浏览器选中资产时抛给 Inspector 的数据包 */
@@ -144,8 +146,8 @@ export async function writeProjectFile(
   }
 }
 
-export async function listDir(dir: string): Promise<FsEntry[]> {
-  const resp = await fetch(`/__fs/list?dir=${encodeURIComponent(dir)}`);
+export async function listDir(dir: string, withModelStatus = false): Promise<FsEntry[]> {
+  const resp = await fetch(`/__fs/list?dir=${encodeURIComponent(dir)}${withModelStatus ? '&modelStatus=1' : ''}`, withModelStatus ? { cache: 'no-store' } : undefined);
   if (!resp.ok) throw new Error(`目录读取失败 HTTP ${resp.status}`);
   const body = (await resp.json()) as { entries: FsEntry[] };
   return body.entries;
