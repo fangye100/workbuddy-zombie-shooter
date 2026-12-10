@@ -202,7 +202,7 @@ export class ActorLibrary {
   private readonly errors = new Map<string, string>();
   get diagnostics(): string[] { return [...this.errors].map(([id, message]) => `${id}: ${message}`); }
   private loadLifetime = new AbortController();
-  private readonly fetcher: (path: string) => Promise<ArrayBuffer>;
+  private readonly fetcher: (path: string, signal?: AbortSignal) => Promise<ArrayBuffer>;
   /** 烘焙档位（P4 M4）：采样率与片段数上限，来自项目 render.targetTier */
   private bake: BakeProfile;
 
@@ -215,8 +215,8 @@ export class ActorLibrary {
    */
   constructor(
     manifest: unknown,
-    fetcher: (path: string) => Promise<ArrayBuffer> = (p) =>
-      fetch(fileUrl(p)).then((r) => {
+    fetcher: (path: string, signal?: AbortSignal) => Promise<ArrayBuffer> = (p, signal) =>
+      fetch(fileUrl(p), signal ? { signal } : undefined).then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.arrayBuffer();
       }),
@@ -322,7 +322,7 @@ export class ActorLibrary {
       else meta = path && this.sharedMotions ? await this.sharedMotions.assetMeta(path) : null;
       if (!path) throw new Error('Rig-only GLB requires a shared motion binding');
       if (signal.aborted) return false;
-      const buf = await this.fetcher(path);
+      const buf = await this.fetcher(path, signal);
       if (signal.aborted) return false;
       // targetHeight = null：不做身高规整。碰撞/选中的真源是 stats 的胶囊尺寸，
       // 网格保持资产原尺寸（1.895m 家族）；强行归一化会把两者基差焊死在渲染里
@@ -432,6 +432,11 @@ export class ActorLibrary {
   buildPalette(): Float32Array<ArrayBuffer> | null {
     if (this.orderedEntries.length !== this.entries.size) this.reassignBases();
     return assemblePalettes(this.orderedEntries.map((e) => e.palette)).data;
+  }
+
+  /** Immutable baked buffers in canonical palette order, before any concatenation. */
+  paletteParts(): readonly Float32Array<ArrayBuffer>[] {
+    return this.orderedEntries.map(e => e.palette.data);
   }
 
   /**

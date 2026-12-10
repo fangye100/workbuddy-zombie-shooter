@@ -35,3 +35,18 @@ it('动画与过渡字段不会被下一只 NPC 当作位置和缩放，丢弃�
   expect(new SceneContacts().build([], [{...batch,count:1}])).toHaveLength(8);
   expect(new SceneContacts().build([], [{...batch,instances:new Float32Array(DYNAMIC_INSTANCE_FLOATS-1)}])).toHaveLength(0);
 });
+
+it('retains paused versioned contact rows but reprojects visibility, revisions and late mutation', () => {
+  const o = object(), contacts = new SceneContacts();
+  const vertices = new Float32Array(30); vertices.set([-1,-2,-1]); vertices.set([1,2,1],15);
+  const instances = new Float32Array(DYNAMIC_INSTANCE_FLOATS); instances.set([3,5,7,0,1,1,1]);
+  const batch = {vertices,instances,count:1,instanceRevision:1} as CoreDynamicBatch;
+  const read = () => contacts.read([o],[batch],()=>1);
+  const first = read();
+  expect(read()).toBe(first);
+  o.visible=false; const hidden=read(); expect(hidden).toHaveLength(8);expect(hidden).not.toBe(first);
+  instances[0]=30; batch.instanceRevision=2;
+  expect(read()[0]).toBe(30);
+  delete batch.instanceRevision;
+  read();instances[0]=40;expect(read()[0]).toBe(40);
+});

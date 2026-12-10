@@ -4,11 +4,39 @@ import { dynamicMeshBounds } from './view-clearance';
 interface ContactObject {
   visible:boolean; background:boolean; localMin:readonly number[]; localMax:readonly number[];
   modelMatrix:ArrayLike<number>;
+  removed?: boolean;
 }
+
+interface StaticSource { pose: number; visible: boolean; background: boolean; removed: boolean | undefined;
+  min: readonly number[]; max: readonly number[] }
+interface DynamicSource { instances: CoreDynamicBatch['instances']; revision: number | undefined; count: number;
+  vertices: CoreDynamicBatch['vertices']; detached: CoreDynamicBatch['detachedBounds']; prepared: CoreDynamicBatch['prepared']; valid: boolean }
+const none: readonly CoreDynamicBatch[] = [];
 
 /** Pure derived rendering data. Authored transforms and runtime instances remain the owners. */
 export class SceneContacts {
   private data=new Float32Array(0);
+  private projection: Float32Array<ArrayBuffer> | undefined;
+  private staticSources: StaticSource[] = [];
+  private dynamicSources: DynamicSource[] = [];
+
+  /** For unversioned or late-mutated batches the existing fresh projection remains authoritative. */
+  read<T extends ContactObject>(objects: readonly T[], batches: readonly CoreDynamicBatch[] | null, pose: (object: T) => number): Float32Array<ArrayBuffer> {
+    const dynamic = batches ?? none;
+    if (this.projection && objects.length === this.staticSources.length && dynamic.length === this.dynamicSources.length &&
+        objects.every((o,i) => { const before=this.staticSources[i]!;return before.pose===pose(o) &&
+          before.visible===o.visible && before.background===o.background && before.removed===o.removed && before.min===o.localMin && before.max===o.localMax; }) &&
+        dynamic.every((b,i) => { const before=this.dynamicSources[i]!;return b.instanceRevision!==undefined && !b.contactBoxes &&
+          before.instances===b.instances && before.revision===b.instanceRevision && before.count===b.count && before.vertices===b.vertices &&
+          before.detached===b.detachedBounds && before.prepared===b.prepared && before.valid===(b.prepared?.valid()??true); })) return this.projection;
+    this.staticSources=objects.map(o=>({pose:pose(o),visible:o.visible,background:o.background,removed:o.removed,min:o.localMin,max:o.localMax}));
+    this.dynamicSources=dynamic.map(b=>({instances:b.instances,revision:b.instanceRevision,count:b.count,vertices:b.vertices,
+      detached:b.detachedBounds,prepared:b.prepared,valid:b.prepared?.valid()??true}));
+    return this.projection=this.build(objects,batches);
+  }
+
+  clear(): void { this.projection=undefined;this.staticSources=[];this.dynamicSources=[]; }
+
   build(objects:readonly ContactObject[],batches:readonly CoreDynamicBatch[]|null):Float32Array<ArrayBuffer> {
     const max=objects.length+(batches??[]).reduce((n,b)=>n+b.count,0);
     if(this.data.length<max*8)this.data=new Float32Array(Math.max(512,max*8));
@@ -20,7 +48,7 @@ export class SceneContacts {
       data[at+4]=Math.max(0.12,rx);data[at+5]=Math.max(0.12,rz);data[at+6]=0;data[at+7]=0;at+=8;
     };
     for(const o of objects){
-      if(!o.visible||o.background)continue;
+      if(!o.visible||o.background||o.removed)continue;
       const lo=o.localMin,hi=o.localMax,m=o.modelMatrix;
       const sx=Math.hypot(m[0]!,m[1]!,m[2]!),sy=Math.hypot(m[4]!,m[5]!,m[6]!),sz=Math.hypot(m[8]!,m[9]!,m[10]!);
       const h=(hi[1]!-lo[1]!)*sy,rx=(hi[0]!-lo[0]!)*sx*0.5,rz=(hi[2]!-lo[2]!)*sz*0.5;

@@ -405,8 +405,8 @@ async function boot(): Promise<void> {
   const runProfile = new RunProfile(localStorage);
   const actorPreloader = new ActorPreloader(actorLib, manifestReady, () => {
     if (fatalShown || playCtl.state === 'stopped') return;
-    const palette = actorLib.buildPalette();
-    if (palette) { renderer.setDynamicPalette(palette); bridge.notifyActorsChanged(); }
+    renderer.core.setDynamicPaletteParts(actorLib.paletteParts());
+    bridge.notifyActorsChanged();
   }, error => { console.error('[actors] Runtime preload failed', error); editorMenu.message(`角色装配失败：${String(error)}`); });
   actorLib.setRequestHandler(id => actorPreloader.request(id));
   let playAuthorParams: LabParams | null = null;
@@ -444,8 +444,8 @@ async function boot(): Promise<void> {
       //（ActorLibrary CPU 缓存命中），若只等 kickActorPreload 的异步链路，
       // 头几帧 flags=1 的实例会绑着哑 palette 越界读全零 → 模型闪塌
       //（PR #18 review 抓的窗口）。新角色的加载与追加上传仍走异步路径。
-      const cached = actorLib.buildPalette();
-      if (cached !== null) renderer.setDynamicPalette(cached);
+      const cached = actorLib.paletteParts();
+      if (cached.length) renderer.core.setDynamicPaletteParts(cached);
       kickActorPreload();
     } else {
       editorMenu.message(`${t('无法启动')}：${playCtl.error ?? t('场景装载失败')}`);

@@ -38,7 +38,7 @@ export interface BakedPalette {
    * 内存布局恰为列主，shader 可直接索引）：pose p 的关节 j 在
    * `(p * jointCount + j) * 16`。总长 = ΣframeCount × jointCount × 16。
    */
-  data: Float32Array;
+  data: Float32Array<ArrayBuffer>;
   /** pose p 的起始下标（按 clip 顺序拼接）：frames[i] = clip i 的第 0 帧 */
   clipBasePose: number[];
 }

@@ -351,12 +351,17 @@ export interface CoreFrameUniforms {
 export interface RenderFrameInput {
   decals?:Float32Array<ArrayBuffer>;
   sky?: ComicSkyData | null;
-  contacts?: { data: Float32Array<ArrayBuffer> | (() => Float32Array<ArrayBuffer>); color: readonly number[]; opacity: number } | null;
+  contacts?: { data: Float32Array<ArrayBuffer> | (() => Float32Array<ArrayBuffer>); color: readonly number[]; opacity: number;
+    /** Producer returns the same view only while its contact rows are unchanged. */
+    persistent?: boolean } | null;
   p: RenderFrameParams;
   camera: RenderCamera;
   time: number;
   dpr: number;
   uniforms: CoreFrameUniforms;
+  /** Optional dirty sources from a persistent producer. Unversioned hosts still upload their full tables. */
+  uniformChanges?: { packedFrame: boolean; materialSlots: number[]; transformSlots: number[];
+    primaryToon: boolean; primaryMat: boolean; secondaryToon: boolean; secondaryMat: boolean };
   objects: CoreObjectDraw[];
   highlight: CoreHighlight;
   gizmo: CoreGizmo | null;
@@ -384,11 +389,22 @@ import {
   MAX_OBJECTS,
   POST_FLOATS,
   SLOT_BYTES,
+  SLOT_FLOATS,
   TOON_FLOATS,
 } from './frame-uniforms';
 
 /** gizmo 期望在屏幕上占据的像素长度（按相机距离自动缩放，保持恒定大小） */
 const GIZMO_SCREEN_PX = 90;
+
+function writeUniformSlots(queue: GPUQueue, buffer: GPUBuffer, source: Float32Array<ArrayBuffer>, slots: number[]): void {
+  slots.sort((a,b) => a-b);
+  for (let i=0;i<slots.length;) {
+    const start=slots[i++]!;
+    let end=start+1;
+    while (i<slots.length && slots[i]!<=end) end=Math.max(end,slots[i++]!+1);
+    queue.writeBuffer(buffer,start*SLOT_BYTES,source.subarray(start*SLOT_FLOATS,end*SLOT_FLOATS));
+  }
+}
 
 interface CoreGizmoHandle {
   id: string;
@@ -507,6 +523,7 @@ export class RendererCore {
    * 整场不变。null = 本轮没有真模型角色（bind group 绑哑 buffer 兜底）。
    */
   private dynamicPaletteBuf: GPUBuffer | null = null;
+  private dynamicPalettePartsByOffset: Map<number, Float32Array<ArrayBuffer>> | undefined;
   private readonly dynamicOwnedInstSlots = new Map<string, typeof this.dynamicInstSlots>();
   private readonly staticDynamicPreloads = new Map<string, { ready: boolean }>();
   /** 哑调色板（单个恒等 mat4）：palette 未设置时让 bind group 始终可建 */
@@ -1357,6 +1374,39 @@ export class RendererCore {
    * buffer 更换后作废绑定旧调色板的 slot。静态与冻结快照槽只绑定永久哑调色板。
    */
   setDynamicPalette(data: Float32Array<ArrayBuffer> | null): void {
+    this.dynamicPalettePartsByOffset = undefined; // legacy caller may mutate the same array
+    this.setDynamicPaletteParts(data?.length ? [data] : []);
+  }
+
+  /** Baked parts are immutable; retain writes at the same canonical byte offset. */
+  setDynamicPaletteParts(parts: readonly Float32Array<ArrayBuffer>[]): void {
+    const bytes = parts.reduce((total, part) => total + part.byteLength, 0);
+    const before = this.dynamicPaletteBuf;
+    if (bytes === 0 || !before || before.size < bytes) {
+      const limit = this.device.limits?.maxStorageBufferBindingSize ?? Math.max(bytes, 4 * 1024 * 1024);
+      // Reserve room for normal progressive actor registration without rebinding all instance slots.
+      // Above that window, grow geometrically within the device's supported binding size.
+      const size = Math.max(bytes, Math.min(limit, Math.max(4 * 1024 * 1024, (before?.size ?? 0) * 2)));
+      const buffer = bytes ? this.device.createBuffer({ label: 'dynamic-palette', size,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }) : null;
+      this.replaceDynamicPaletteBuffer(buffer);
+    }
+    const buffer = this.dynamicPaletteBuf;
+    if (!buffer) return;
+    let offset = 0, changed = false;
+    const previous = this.dynamicPalettePartsByOffset;
+    const next = new Map<number, Float32Array<ArrayBuffer>>();
+    for (const part of parts) {
+      if (part.byteLength === 0) continue;
+      if (previous?.get(offset) !== part) { this.device.queue.writeBuffer(buffer, offset, part); changed = true; }
+      next.set(offset, part);
+      offset += part.byteLength;
+    }
+    this.dynamicPalettePartsByOffset = next;
+    if (changed) this.paletteUploadCount++;
+  }
+
+  private replaceDynamicPaletteBuffer(buffer: GPUBuffer | null): void {
     for (const s of this.dynamicInstSlots) if (s) { this.destroyDynamicSlot(s); }
     this.dynamicInstSlots = [];
     for (const [owner,slots] of this.dynamicOwnedInstSlots) {
@@ -1368,16 +1418,8 @@ export class RendererCore {
       if (!slots.some(Boolean)) this.dynamicOwnedInstSlots.delete(owner);
     }
     this.dynamicPaletteBuf?.destroy();
-    this.dynamicPaletteBuf = null;
-    if (data === null || data.length === 0) return;
-    const buf = this.device.createBuffer({
-      label: 'dynamic-palette',
-      size: data.byteLength,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    this.device.queue.writeBuffer(buf, 0, data);
-    this.dynamicPaletteBuf = buf;
-    this.paletteUploadCount++;
+    this.dynamicPaletteBuf = buffer;
+    this.dynamicPalettePartsByOffset = undefined;
   }
 
   /** 把若干批动态实例画进当前 pass；返回新增的 draw call 数 */
@@ -1630,6 +1672,7 @@ export class RendererCore {
     this.dynamicMaterials.clear();
     this.dynamicPaletteBuf?.destroy();
     this.dynamicPaletteBuf = null;
+    this.dynamicPalettePartsByOffset = undefined;
     this.clearDynamicMeshes();
   }
 
@@ -1742,16 +1785,24 @@ export class RendererCore {
     f[23] = input.dpr;
 
     const u = input.uniforms;
+    const changes = input.uniformChanges;
     device.queue.writeBuffer(this.frameBuf, 0, u.frame);
-    device.queue.writeBuffer(this.lightsBuf, 0, u.lights);
-    device.queue.writeBuffer(this.toonBuf, 0, u.toon);
-    device.queue.writeBuffer(this.postBuf, 0, u.post);
-    device.queue.writeBuffer(this.materialBuf, 0, u.material);
-    device.queue.writeBuffer(this.transformBuf, 0, u.transform);
-    device.queue.writeBuffer(this.primaryToonBuf, 0, u.primaryToon);
-    device.queue.writeBuffer(this.primaryMatBuf, 0, u.primaryMat);
-    device.queue.writeBuffer(this.secondaryToonBuf, 0, u.secondaryToon);
-    device.queue.writeBuffer(this.secondaryMatBuf, 0, u.secondaryMat);
+    if (!changes || changes.packedFrame) {
+      device.queue.writeBuffer(this.lightsBuf, 0, u.lights);
+      device.queue.writeBuffer(this.toonBuf, 0, u.toon);
+      device.queue.writeBuffer(this.postBuf, 0, u.post);
+    }
+    if (changes) {
+      writeUniformSlots(device.queue,this.materialBuf,u.material,changes.materialSlots);
+      writeUniformSlots(device.queue,this.transformBuf,u.transform,changes.transformSlots);
+    } else {
+      device.queue.writeBuffer(this.materialBuf, 0, u.material);
+      device.queue.writeBuffer(this.transformBuf, 0, u.transform);
+    }
+    if (!changes || changes.primaryToon) device.queue.writeBuffer(this.primaryToonBuf, 0, u.primaryToon);
+    if (!changes || changes.primaryMat) device.queue.writeBuffer(this.primaryMatBuf, 0, u.primaryMat);
+    if (!changes || changes.secondaryToon) device.queue.writeBuffer(this.secondaryToonBuf, 0, u.secondaryToon);
+    if (!changes || changes.secondaryMat) device.queue.writeBuffer(this.secondaryMatBuf, 0, u.secondaryMat);
 
     // ---- Pass 1 + 2：场景 MRT + inverted hull 描边 ----
     const encoder = device.createCommandEncoder({ label: 'frame' });
@@ -1845,9 +1896,9 @@ export class RendererCore {
       draws += this.drawDynamicBatches(pass, dyn, wantOutline, submittedParts);
     }
 
-    if (input.contacts && p.debugMode === 0) {
+    if (input.contacts && input.contacts.opacity > 0 && p.debugMode === 0) {
       const data = input.contacts.data;
-      draws += this.contactPass.draw(pass, typeof data === 'function' ? data() : data, this.viewProj, input.contacts.color, input.contacts.opacity);
+      draws += this.contactPass.draw(pass, typeof data === 'function' ? data() : data, this.viewProj, input.contacts.color, input.contacts.opacity, input.contacts.persistent);
     }
     if(p.debugMode===0)draws+=this.decalPass.drawPrepared(pass);
     if (input.sky && p.debugMode === 0) {

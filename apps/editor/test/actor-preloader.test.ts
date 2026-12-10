@@ -10,7 +10,7 @@ it('includes later waves, deduplicates actors and excludes disabled/empty spawns
   Object.assign(scene.nodes[4]!.components[0]!, { count: 0 });
   expect(sceneActorIds(scene)).toEqual(['E-01', 'E-02']);
 });
-it('waits for the catalog, loads scene demand serially and accepts additional script/debug demand', async () => {
+it('waits for the catalog, deduplicates demand and accepts script/debug requests', async () => {
   let ready!: () => void;
   const library = { preload: vi.fn(async (_id: string) => true), resetFailure: vi.fn() }, changed = vi.fn(), failed = vi.fn();
   const queue = new ActorPreloader(library, new Promise<void>(r => { ready = r; }), changed, failed);
@@ -21,14 +21,27 @@ it('waits for the catalog, loads scene demand serially and accepts additional sc
   expect(changed).toHaveBeenCalledTimes(3); expect(failed).not.toHaveBeenCalled();
 });
 it('does not upload stale completions or consume the restarted session queue', async () => {
-  let finishOld!: (changed: boolean) => void;
-  const library = { preload: vi.fn((_id: string) => new Promise<boolean>(r => { finishOld = r; })), resetFailure: vi.fn() }, changed = vi.fn();
+  const finishOld: ((changed: boolean) => void)[] = [];
+  const library = { preload: vi.fn((_id: string) => new Promise<boolean>(r => { finishOld.push(r); })), resetFailure: vi.fn() }, changed = vi.fn();
   const queue = new ActorPreloader(library, Promise.resolve(), changed, vi.fn());
   queue.start(doc('E-01', 'E-02')); await settle();
-  const finish = finishOld; queue.stop(); library.preload.mockImplementation(async () => true);
-  queue.start(doc('E-03')); await settle(); finish(true); await settle();
-  expect(library.preload.mock.calls.map(c => c[0])).toEqual(['E-01', 'E-03']);
+  queue.stop(); library.preload.mockImplementation(async () => true);
+  queue.start(doc('E-03')); await settle(); finishOld.forEach(finish=>finish(true)); await settle();
+  expect(library.preload.mock.calls.map(c => c[0])).toEqual(['E-01', 'E-02', 'E-03']);
   expect(changed).toHaveBeenCalledOnce(); expect(library.resetFailure).toHaveBeenCalledWith('E-01');
+});
+
+it('publishes the first ready actor without waiting for slower tasks and fills the free lane', async () => {
+  const finish = new Map<string,(v:boolean)=>void>();
+  const library = { preload: vi.fn((id:string) => new Promise<boolean>(resolve=>finish.set(id,resolve))), resetFailure: vi.fn() };
+  const changed=vi.fn(), queue=new ActorPreloader(library,Promise.resolve(),changed,vi.fn());
+  queue.start(doc('slow','ready','other','queued')); await settle();
+  expect([...finish.keys()]).toEqual(['slow','ready','other']);
+  finish.get('ready')!(true);await settle();
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect([...finish.keys()]).toEqual(['slow','ready','other','queued']);
+  queue.stop();finish.get('slow')!(true);finish.get('other')!(false);finish.get('queued')!(false);
+  await settle();expect(changed).toHaveBeenCalledTimes(1);
 });
 it('reports failures instead of creating an unhandled preload rejection', async () => {
   const failed = vi.fn(), library = { preload: vi.fn(async () => { throw new Error('Upload failed'); }), resetFailure: vi.fn() };

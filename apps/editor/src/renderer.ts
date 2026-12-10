@@ -3,6 +3,7 @@ import type { GpuContext } from '@aether/gfx';
 import { findSceneBinding, resolveSceneMaterial } from './services/scene-material';
 import { lightAngles } from './services/scene-light';
 import { SceneContacts } from './services/scene-contacts';
+import { SceneUniformSources } from './services/scene-uniform-sources';
 import {
   type GizmoMode,
   type GizmoSpace,
@@ -679,11 +680,13 @@ export class LabRenderer {
   public whiteTex!: GPUTexture;
 
   private readonly frameData = new Float32Array(FRAME_FLOATS);
+  private readonly uniformSources = new SceneUniformSources();
+  private primaryOutlineCurrent = false;
+  private secondaryOutlineCurrent = false;
   private readonly lightsData = new Float32Array(LIGHTS_FLOATS);
   private readonly toonData = new Float32Array(TOON_FLOATS);
   private readonly postData = new Float32Array(POST_FLOATS);
   /** 逐物体变换矩阵（每帧复用，避免短命对象） */
-  private readonly model = m4.mat4();
 
   /**
    * 本帧每个材质槽解析出的生效材质（按槽位下标索引）。
@@ -1028,6 +1031,7 @@ export class LabRenderer {
     this.rebuildAllBindGroups();
     this.loadedScene = { url, objects: specs.length, at: new Date().toISOString() };
     this.document = doc;
+    this.sceneContacts.clear();
     this.skyTextures.sync(this.document.environment.sky?.texture);
     this.applyDocumentMaterials(warnings);
 
@@ -1958,6 +1962,7 @@ export class LabRenderer {
    */
   private dynamicBatches: CoreDynamicBatch[] | null = null;
   setDynamicBatches(b: CoreDynamicBatch[] | null): void {
+    if (this.dynamicBatches?.length && !b?.length) this.sceneContacts.clear();
     this.dynamicBatches = b;
   }
 
@@ -2393,7 +2398,11 @@ export class LabRenderer {
 
     // ---- CPU 端装箱：灯光 / toon / 后处理（引擎层，见 ADR-001）----
     // 装箱与 layout 常量同在 packages/render/src/frame-uniforms.ts，编辑器只传 UI 参数与画布尺寸。
-    packFrameUniforms({
+    const packedFrame = this.uniformSources.frameChanged(p, this.core.width, this.core.height);
+    const uniformChanges: NonNullable<RenderFrameInput['uniformChanges']> = {
+      packedFrame, materialSlots: [], transformSlots: [], primaryToon: false, primaryMat: false, secondaryToon: false, secondaryMat: false,
+    };
+    if (packedFrame) packFrameUniforms({
       lights: this.lightsData,
       toon: this.toonData,
       post: this.postData,
@@ -2414,17 +2423,26 @@ export class LabRenderer {
         if (slot >= MAX_MATERIAL_SLOTS) break; // 槽位预算见 applySubMeshes，这里是最后防线
         const m = this.resolveMaterial(o.subMeshes[s]!);
         this.resolvedBySlot[slot] = m;
-        const base = slot * SLOT_FLOATS;
-        packMaterial(this.materialData, base, m);
-        // flags.z：有贴图的角色槽位切到纹理采样（见 scene.wgsl fs_main）
-        if (o.useTex) this.materialData[base + 18] = 1;
+        if (this.uniformSources.materialChanged(slot, m, o.useTex)) {
+          const base = slot * SLOT_FLOATS;
+          packMaterial(this.materialData, base, m);
+          // flags.z：有贴图的角色槽位切到纹理采样（见 scene.wgsl fs_main）
+          if (o.useTex) this.materialData[base + 18] = 1;
+          uniformChanges.materialSlots.push(slot);
+        }
       }
 
       const bobY = o.bob !== 0 ? Math.sin(time * 1.6 + o.bob) * 0.05 : 0;
-      m4.composeQuat(this.model, o.pos[0], o.pos[1] + bobY, o.pos[2], o.quat, o.scale);
+      const y = o.pos[1] + bobY;
+      const poseChanged = this.uniformSources.poseChanged(o, y);
+      if (poseChanged) m4.composeQuat(o.modelMatrix, o.pos[0], y, o.pos[2], o.quat, o.scale);
       // 变换按「物体」装箱：同一物体的所有子网格共享同一个 model 矩阵
-      if (o.transformSlot !== undefined) this.transformData.set(this.model, o.transformSlot * SLOT_FLOATS);
-      o.modelMatrix.set(this.model);
+      if (o.transformSlot !== undefined) {
+        if (this.uniformSources.slotChanged(o.transformSlot, o)) {
+          this.transformData.set(o.modelMatrix, o.transformSlot * SLOT_FLOATS);
+          uniformChanges.transformSlots.push(o.transformSlot);
+        }
+      }
 
       // 蒙皮：推进动画 → 求关节矩阵 → 写进 storage buffer（binding 7）。
       // 每帧重算，姿势随片段变化；未播或 bind pose 时 jointMatrix 退化为 I，顶点原样。
@@ -2447,23 +2465,31 @@ export class LabRenderer {
     ) {
       const o = this.state.objects[this.state.hoveredIndex];
       if (o !== undefined) {
+        uniformChanges.secondaryToon=packedFrame || !this.secondaryOutlineCurrent;
+        this.secondaryOutlineCurrent=true;
+        if (uniformChanges.secondaryToon) {
         this.hoverToonData.set(this.toonData);
         this.hoverToonData[16] = Math.max((this.toonData[16] ?? 0) * 1.15, (2.5 * this.core.height) / 1080);
         const c = m4.hexToRgb(HOVER_COLOR);
         this.hoverToonData[20] = c[0];
         this.hoverToonData[21] = c[1];
         this.hoverToonData[22] = c[2];
+        }
 
         const m = this.highlightMaterial(this.state.hoveredIndex, this.state.hoveredSub);
-        packMaterial(this.hoverMatData, 0, m);
-        this.hoverMatData[17] = Math.max((this.hoverMatData[17] ?? 0) * 1.1, 0.8);
+        uniformChanges.secondaryMat=this.uniformSources.materialChanged(-2,m,false);
+        if(uniformChanges.secondaryMat){packMaterial(this.hoverMatData, 0, m);
+          this.hoverMatData[17] = Math.max((this.hoverMatData[17] ?? 0) * 1.1, 0.8);}
       }
-    }
+    } else this.secondaryOutlineCurrent=false;
 
     // 选中高亮的 toon / material：白色细描边，仅比原生墨线轻微加强（细腻优先，不糊轮廓）
     if (this.state.selectedIndex !== null && this.state.selBindGroup !== null) {
       const o = this.state.objects[this.state.selectedIndex];
       if (o !== undefined) {
+        uniformChanges.primaryToon=packedFrame || !this.primaryOutlineCurrent;
+        this.primaryOutlineCurrent=true;
+        if (uniformChanges.primaryToon) {
         this.selToonData.set(this.toonData);
         const boosted = Math.max((this.toonData[16] ?? 0) * 1.15, (2.5 * this.core.height) / 1080);
         this.selToonData[16] = boosted;
@@ -2471,12 +2497,14 @@ export class LabRenderer {
         this.selToonData[20] = c[0];
         this.selToonData[21] = c[1];
         this.selToonData[22] = c[2];
+        }
 
         const m = this.highlightMaterial(this.state.selectedIndex, this.state.selectedSub);
-        packMaterial(this.selMatData, 0, m);
-        this.selMatData[17] = Math.max((this.selMatData[17] ?? 0) * 1.1, 0.8);
+        uniformChanges.primaryMat=this.uniformSources.materialChanged(-1,m,false);
+        if(uniformChanges.primaryMat){packMaterial(this.selMatData, 0, m);
+          this.selMatData[17] = Math.max((this.selMatData[17] ?? 0) * 1.1, 0.8);}
       }
-    }
+    } else this.primaryOutlineCurrent=false;
 
     // ---- 构造 RenderFrameInput：一份已完全解析的帧 ----
     const objects: CoreObjectDraw[] = this.state.objects.map((o, i) => ({
@@ -2539,7 +2567,8 @@ export class LabRenderer {
       decals,
       sky: this.document?.environment.sky ?? null,
       contacts: this.document?.environment.comic ? {
-        data: () => this.sceneContacts.build(this.state.objects, this.dynamicBatches),
+        data: () => this.sceneContacts.read(this.state.objects, this.dynamicBatches, object => this.uniformSources.poseVersion(object)),
+        persistent: true,
         color: m4.hexToLinear(this.document.environment.comic.shadowTint),
         opacity: this.document.environment.comic.contactShadowOpacity,
       } : null,
@@ -2556,6 +2585,7 @@ export class LabRenderer {
       camera: { target: camera.target, distance: camera.distance, yaw: camera.yaw },
       time,
       dpr,
+      uniformChanges,
       uniforms: {
         frame: this.frameData,
         lights: this.lightsData,

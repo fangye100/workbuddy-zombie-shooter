@@ -23,6 +23,21 @@ function host() {
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
+  it('writes only new palette offsets on append and rewrites shifted offsets on canonical insertion',()=>{
+    const {core,gpu}=host();gpu.dynamicInstSlots=[];gpu.paletteUploadCount=0;
+    gpu.device.limits={maxStorageBufferBindingSize:8*1024*1024};
+    gpu.device.createBuffer=vi.fn((spec:GPUBufferDescriptor)=>({...spec,destroy:vi.fn()}));
+    const a=new Float32Array(16), b=new Float32Array(32), c=new Float32Array(16);
+    vi.stubGlobal('GPUBufferUsage',{STORAGE:1,COPY_DST:2});
+    try {
+      core.setDynamicPaletteParts([a]);core.setDynamicPaletteParts([a,b]);
+      core.setDynamicPaletteParts([a,b]);core.setDynamicPaletteParts([c,a,b]);
+      expect(gpu.device.createBuffer).toHaveBeenCalledTimes(1);
+      expect(gpu.device.queue.writeBuffer.mock.calls.map((args:unknown[])=>args.slice(1))).toEqual([
+        [0,a],[64,b],[0,c],[64,a],[128,b],
+      ]);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it('uploads one changed pose among 1,000 and resynchronizes after a missed revision or slot replacement',()=>{
     const {gpu,draw,slot}=host(), stride=28*16;
     const pose={data:new Float32Array(1000*stride),revision:1,changedRanges:[stride,2*stride]};

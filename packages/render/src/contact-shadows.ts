@@ -23,6 +23,7 @@ export class ContactShadowPass {
   private instances:GPUBuffer|null=null;
   private group:GPUBindGroup|null=null;
   private capacity=0;
+  private uploaded: Float32Array<ArrayBuffer> | undefined;
   private readonly frame=new Float32Array(20);
   constructor(private readonly device:GPUDevice,hdr:GPUTextureFormat,depth:GPUTextureFormat) {
     this.uniform=device.createBuffer({label:'contact-shadow-frame',size:80,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
@@ -32,7 +33,7 @@ export class ContactShadowPass {
       primitive:{topology:'triangle-list'},depthStencil:{format:depth,depthWriteEnabled:false,depthCompare:'less-equal'},
     });
   }
-  draw(pass:GPURenderPassEncoder,data:Float32Array<ArrayBuffer>,vp:Float32Array,color:readonly number[],opacity:number):number {
+  draw(pass:GPURenderPassEncoder,data:Float32Array<ArrayBuffer>,vp:Float32Array,color:readonly number[],opacity:number,persistent=false):number {
     if (!data.length || opacity<=0) return 0;
     if (this.capacity<data.byteLength) {
       this.clear();this.capacity=Math.max(4096,data.byteLength);
@@ -40,9 +41,11 @@ export class ContactShadowPass {
       this.group=this.device.createBindGroup({layout:this.pipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:this.uniform}},{binding:1,resource:{buffer:this.instances}}]});
     }
     this.frame.set(vp);this.frame.set([color[0]!,color[1]!,color[2]!,opacity],16);
-    this.device.queue.writeBuffer(this.uniform,0,this.frame);this.device.queue.writeBuffer(this.instances!,0,data);
+    this.device.queue.writeBuffer(this.uniform,0,this.frame);
+    if (!persistent || this.uploaded!==data) this.device.queue.writeBuffer(this.instances!,0,data);
+    this.uploaded=persistent?data:undefined;
     pass.setPipeline(this.pipeline);pass.setBindGroup(0,this.group!);pass.draw(6,data.length/8);return 1;
   }
-  clear():void { this.instances?.destroy();this.instances=null;this.group=null;this.capacity=0; }
+  clear():void { this.instances?.destroy();this.instances=null;this.group=null;this.capacity=0;this.uploaded=undefined; }
   destroy():void {this.clear();this.uniform.destroy();}
 }
