@@ -1,6 +1,6 @@
-import { SceneGraph, parseGlb, type FractureAsset, type SceneDocument } from '@aether/scene';
+import { SceneGraph, type GltfResult, type FractureAsset, type SceneDocument } from '@aether/scene';
 import { bakeSkinVertices, paletteForNamedPose, poseIndexAt, VfxPass, type CoreDynamicBatch, type RendererCore } from '@aether/render';
-import { admitFractureProfile, attachFixedTick, bakeBarrelExplosion, bindFractureToPlay, createGlbConvexResolver, frozenFractureEvent,
+import { openFracturePreparation, attachFixedTick, bakeBarrelExplosion, bindFractureToPlay, createGlbConvexResolver, frozenFractureEvent,
   prepareFractureActivation, VfxPool, type FractureAssetIO, type FractureCompanion, type FractureEvent, type FracturePlayBinding } from '@aether/runtime';
 import { FractureCompanionVfx } from './fracture-companion-vfx';
 import { PlayFractureRenderer, basisFromQuat } from './fracture-renderer';
@@ -16,7 +16,7 @@ export class FracturePreview {
   private meshRenderer: PlayFractureRenderer | null = null;
   private actors: ActorLibrary | null = null;
   private actor: ActorMesh | null = null;
-  private source: ReturnType<typeof parseGlb> | null = null;
+  private source: GltfResult | null = null;
   private image: ImageBitmap | null = null;
   private profile: FractureAsset | null = null;
   private event: FractureEvent | null = null;
@@ -78,7 +78,10 @@ export class FracturePreview {
       contact: null, normal: [0,0,1], impulse: [0,2,3], source:{weaponId:'author-preview',hitSequence:generation} });
     try {
       // 当前磁盘准入在任何World/GPU分配前；NPC姿态随后补上，最终仍走完整正式prepare。
-      const admission=await admitFractureProfile(ref,this.io,draft);if(!current())return;
+      const resolveConvexPoints=createGlbConvexResolver();
+      const opened=await openFracturePreparation(ref,{io:this.io,draftProfile:draft,resolveConvexPoints});if(!current())return;
+      if(!opened.ok)throw new Error(opened.failure.stage+'：'+opened.failure.detail);
+      const admission=await opened.preparation.admit();if(!current())return;
       if(!admission.ok)throw new Error(admission.failure.stage+'：'+admission.failure.detail);
       if(admission.profile.kind!==draft.kind)throw new Error('当前profile类型与草稿不一致');
       if (draft.kind === 'npc') {
@@ -91,14 +94,13 @@ export class FracturePreview {
         event = frozenFractureEvent({...event,position:[world.position[0],world.position[1]+actor.feetOffset*world.scale[1],world.position[2]]});
       }
       this.profile = structuredClone(draft); this.event = event;
-      const bytes = await this.io.readBinary(draft.source.model.path); if (!current()) return;
-      this.source = parseGlb(bytes,null,'auto',{normalize:false});
+      this.source = admission.source;
       if (this.source.image) {
         const image = await createImageBitmap(this.source.image);
         if (!current()) { image.close(); return; } this.image = image;
       }
       this.sampleActor();
-      const admitted = await prepareFractureActivation(this.event!,{io:this.io,draftProfile:draft,resolveConvexPoints:createGlbConvexResolver()});
+      const admitted = await prepareFractureActivation(this.event!,{io:this.io,preparation:opened.preparation,resolveConvexPoints});
       if (!current()) return;
       if (!admitted.ok) throw new Error(admitted.failure.stage + '：' + admitted.failure.detail);
       const scene = structuredClone(doc);

@@ -7,7 +7,7 @@ export function projectWorldMapUnit(path: string, raw: unknown) {
   const meta = raw as AssetMeta;
   if (!meta.mapUnit) throw new Error(`${path} 缺少 mapUnit 规格`);
   const unit: WorldMapUnit = { ...meta.mapUnit, model: { path, guid: meta.guid }, weight: 1 };
-  return { unit, hash: meta.sourceHash };
+  return { unit, hash: meta.sourceHash, importer: meta.importer };
 }
 
 async function readUnit(path: string) {
@@ -34,11 +34,18 @@ export function validateWorldMapUnitIdentities(units: WorldMapUnit[]): void {
 }
 
 /** 保存的是作者选定的规格快照。资源漂移须显式重读，避免无声地改变已有地图。 */
-export async function verifyWorldMapUnits(units: WorldMapUnit[]): Promise<void> {
-  await Promise.all(units.map(async unit => {
+export async function verifyWorldMapUnits(units: WorldMapUnit[]): Promise<Map<string, { bytes: ArrayBuffer; importer: AssetMeta['importer'] }>> {
+  const byPath = new Map<string, WorldMapUnit[]>();
+  for (const unit of units) {
     const path = unit.model.path;
+    const list = byPath.get(path);
+    if (list) list.push(unit);
+    else byPath.set(path, [unit]);
+  }
+  const checked = await Promise.all([...byPath].map(async ([path, snapshots]) => {
     const current = await readUnit(path);
-    if (canonicalJson({ ...unit, weight: 1 }) !== canonicalJson(current.unit)) {
+    const spec = canonicalJson(current.unit);
+    if (snapshots.some(unit => canonicalJson({ ...unit, weight: 1 }) !== spec)) {
       throw new Error(`${path} 的 GUID 或接口规格已变，请核对后重读单元库`);
     }
     const response = await fetch(fileUrl(path), { cache: 'no-cache' });
@@ -47,5 +54,7 @@ export async function verifyWorldMapUnits(units: WorldMapUnit[]): Promise<void> 
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     const hash = Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
     if ('sha256:' + hash !== current.hash) throw new Error(`${path} 与元数据哈希不符，请检查模型及 LFS 检出`);
+    return [path, { bytes, importer: current.importer }] as const;
   }));
+  return new Map(checked);
 }

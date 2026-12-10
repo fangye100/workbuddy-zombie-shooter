@@ -95,6 +95,8 @@ export interface ConvexPointsResolver {
 
 export interface PrepareOptions {
   readonly io: FractureAssetIO;
+  /** 同一事件/预览启动已经打开的资料；触发下一事件时重新读取磁盘。 */
+  readonly preparation?: FracturePreparation;
   /** 可选观测接收器；准入含异步IO的墙钟与之后的同步CPU分开，不参与激活数据。 */
   readonly measurements?: {
     admissionWallMs: number;
@@ -122,8 +124,9 @@ export interface PrepareOptions {
  * 法线/UV/颜色当成坐标，碰撞体被撑到 [-1,1]。这里逐顶点只取前 3 个分量。
  */
 export function createGlbConvexResolver(): ConvexPointsResolver {
-  return buffer => convexPointsFromMesh(parseGlb(buffer, null, 'auto', { normalize: false }).mesh);
+  return glbConvexResolver;
 }
+const glbConvexResolver: ConvexPointsResolver = buffer => convexPointsFromMesh(parseGlb(buffer, null, 'auto', { normalize: false }).mesh);
 
 function convexPointsFromMesh(mesh: MeshData): Float32Array {
   const verts = mesh.vertices, stride = VERTEX_FLOATS;
@@ -144,6 +147,7 @@ async function checkRefBinary(
   io: FractureAssetIO,
   path: string,
   requireSkin = false,
+  recordDecode?: (ms: number) => void,
 ): Promise<FractureAdmissionFailure | {buffer:ArrayBuffer;parsed:GltfResult}> {
   // 每次都读当前字节：路径曾经读成功过**不等于**当前资源仍可用/仍是同一版本。
   // （跨调用缓存曾让 Stop 后迟到的旧读取污染新代，并让已失效资源错误准入。）
@@ -166,7 +170,10 @@ async function checkRefBinary(
   }
   try {
     // 与正式渲染/烘焙使用同一解码器；合法文件头不能代替真实内容准入。
-    const parsed = parseGlb(buf, null, 'auto', { normalize: false });
+    const start = recordDecode ? performance.now() : 0;
+    let parsed: GltfResult;
+    try { parsed = parseGlb(buf, null, 'auto', { normalize: false }); }
+    finally { recordDecode?.(performance.now() - start); }
     const count = parsed.mesh.vertices.length / VERTEX_FLOATS;
     if (!Number.isInteger(count) || count < 1 || parsed.mesh.vertices.some(v=>!Number.isFinite(v)) || parsed.mesh.weights?.some(v=>!Number.isFinite(v))) {
       return { stage:'ref-binary', detail:'引用资产解码后含非有限或空几何（'+path+'）' };
@@ -198,10 +205,11 @@ async function checkRefMeta(
   expectedGuid: string,
   expectedKind: AssetMeta['kind'],
   label: string,
+  read = (path: string) => io.readText(path),
 ): Promise<FractureAdmissionFailure | null> {
   let meta: AssetMeta;
   try {
-    meta = JSON.parse(await io.readText(refPath + '.meta.json')) as AssetMeta;
+    meta = JSON.parse(await read(refPath + '.meta.json')) as AssetMeta;
   } catch (e) {
     return { stage: 'ref-read', detail: label + ' sidecar 读取失败（' + refPath + '）：' + String(e) };
   }
@@ -324,6 +332,7 @@ export function readAcceptedFractureProfile(ref:FractureProfileRef, io:FractureA
 
 async function readFractureProfile(ref:FractureProfileRef,io:FractureAssetIO,npcDeath=false):Promise<
   {readonly ok:true;readonly profile:FractureAsset}|{readonly ok:false;readonly failure:FractureAdmissionFailure}> {
+  const sidecar = Promise.resolve().then(() => io.readText(ref.path+'.meta.json')).then(text => ({text}), error => ({error}));
   let raw:unknown;
   try{raw=JSON.parse(await io.readText(ref.path));}
   catch(error){return {ok:false,failure:{stage:'profile-read',detail:'profile 读取失败：'+String(error)}};}
@@ -336,7 +345,7 @@ async function readFractureProfile(ref:FractureProfileRef,io:FractureAssetIO,npc
   if(errors.length)return {ok:false,failure:{stage:'profile-validate',detail:errors.join('；')}};
   const profile=migrateFractureAsset(raw);
   let meta:AssetMeta;
-  try{meta=JSON.parse(await io.readText(ref.path+'.meta.json')) as AssetMeta;}
+  try{const read=await sidecar;if('error' in read)throw read.error;meta=JSON.parse(read.text) as AssetMeta;}
   catch(error){return {ok:false,failure:{stage:'sidecar-read',detail:'sidecar 读取失败：'+String(error)}};}
   const metaErrors=validateAssetMeta(meta);
   if(metaErrors.some(d=>d.severity==='error'))return {ok:false,failure:{stage:'sidecar-validate',detail:metaErrors.map(d=>d.message).join('；')}};
@@ -368,14 +377,26 @@ export async function readAcceptedNpcPart(ref: { path: string; guid: string }, c
 }
 
 /** 当前profile、草稿和全部引用准入。Apply/Preview/Play共用，不分配GPU/物理资源。 */
-export function admitFractureProfile(ref:FractureProfileRef,io:FractureAssetIO,draftProfile?:FractureAsset,resolveConvexPoints?:ConvexPointsResolver) {
-  return admitFractureGeometry(ref, io, draftProfile, resolveConvexPoints);
+export async function admitFractureProfile(ref:FractureProfileRef,io:FractureAssetIO,draftProfile?:FractureAsset,resolveConvexPoints?:ConvexPointsResolver) {
+  const opened = await openFracturePreparation(ref, { io, ...(draftProfile && {draftProfile}), ...(resolveConvexPoints && {resolveConvexPoints}) });
+  return opened.ok ? opened.preparation.admit() : opened;
 }
 
-async function admitFractureGeometry(ref:FractureProfileRef,io:FractureAssetIO,draftProfile?:FractureAsset,
-  resolveConvexPoints?:ConvexPointsResolver,npcDeath=false):Promise<
-  {readonly ok:true;readonly profile:FractureAsset;readonly binaries:Map<string,ArrayBuffer>|undefined;readonly convexPoints:Map<string,Float32Array>}|{readonly ok:false;readonly failure:FractureAdmissionFailure}> {
-  const disk=await readFractureProfile(ref,io,npcDeath);
+type GeometryAdmission =
+  | { readonly ok: true; readonly profile: FractureAsset; readonly source: GltfResult; readonly chunks: ReadonlyMap<string, GltfResult>; readonly convexPoints: ReadonlyMap<string, Float32Array> }
+  | { readonly ok: false; readonly failure: FractureAdmissionFailure };
+export interface FracturePreparation {
+  readonly ref: FractureProfileRef;
+  readonly profile: FractureAsset;
+  admit(): Promise<GeometryAdmission>;
+}
+
+/** Opens only the identity stage, allowing desktop death to build its pose from the admitted profile. */
+export async function openFracturePreparation(
+  ref: FractureProfileRef, opts: Omit<PrepareOptions, 'preparation'>, npcDeath = false,
+): Promise<{ readonly ok: true; readonly preparation: FracturePreparation } | { readonly ok: false; readonly failure: FractureAdmissionFailure }> {
+  const { io, draftProfile, resolveConvexPoints, measurements } = opts;
+  const disk=await readFractureProfile(ref,io,npcDeath && draftProfile===undefined);
   if(!disk.ok)return disk;
   const diskProfile=disk.profile;
   const draftErrors=draftProfile?validateFractureAsset(draftProfile):[];
@@ -387,32 +408,65 @@ async function admitFractureGeometry(ref:FractureProfileRef,io:FractureAssetIO,d
     try{profile=fractureAuthorDraft(profile,diskProfile);}
     catch(error){return {ok:false,failure:{stage:'profile-validate',detail:'当前磁盘配方与草稿不一致：'+String(error)}};}
   }
-  // 6) R1：核验全部引用资产的 sidecar 身份（source.model + 每个 chunk.mesh + 每个 convex.mesh），
-  //    证明引用指向正确资产而非仅格式合法。
-  const srcFail = await checkRefMeta(io, profile.source.model.path, profile.source.model.guid, 'gltf', '源模型');
-  if (srcFail) return { ok: false, failure: srcFail };
-  for (const c of profile.chunks) {
-    const mf = await checkRefMeta(io, c.mesh.path, c.mesh.guid, 'gltf', '碎块 ' + c.chunkId);
-    if (mf) return { ok: false, failure: mf };
-    if (c.proxy.shape.type === 'convex') {
-      const cf = await checkRefMeta(io, c.proxy.shape.mesh.path, c.proxy.shape.mesh.guid, 'gltf', '碎块 ' + c.chunkId + ' 凸代理');
-      if (cf) return { ok: false, failure: cf };
+  let geometry: Promise<GeometryAdmission> | undefined;
+  return {ok:true,preparation:{ref:{...ref},profile,admit:()=>geometry??=admitFractureGeometry(profile,io,resolveConvexPoints,measurements)}};
+}
+
+// Limit in-flight transfers and report failures in original profile order.
+async function inFractureBatches<T, R>(items: readonly T[], load: (item: T) => Promise<R>, consume: (value: R) => FractureAdmissionFailure | null): Promise<FractureAdmissionFailure | null> {
+  const batchSize = 6;
+  for (let i = 0; i < items.length; i += batchSize) {
+    const result = await Promise.all(items.slice(i, i + batchSize).map(load));
+    for (const value of result) {
+      const error = consume(value);
+      if (error) return error;
     }
   }
+  return null;
+}
+
+async function admitFractureGeometry(profile:FractureAsset,io:FractureAssetIO,resolveConvexPoints?:ConvexPointsResolver,
+  measurements?:PrepareOptions['measurements']):Promise<GeometryAdmission> {
+  // 6) R1：核验全部引用资产的 sidecar 身份（source.model + 每个 chunk.mesh + 每个 convex.mesh），
+  //    证明引用指向正确资产而非仅格式合法。
+  const refs = [{ref:profile.source.model,label:'源模型'}];
+  for (const c of profile.chunks) {
+    refs.push({ref:c.mesh,label:'碎块 ' + c.chunkId});
+    if (c.proxy.shape.type === 'convex') {
+      refs.push({ref:c.proxy.shape.mesh,label:'碎块 ' + c.chunkId + ' 凸代理'});
+    }
+  }
+  const metaReads = new Map<string, Promise<string>>();
+  const readMeta = (path: string): Promise<string> => {
+    const found = metaReads.get(path);
+    if (found) return found;
+    const read = io.readText(path);
+    metaReads.set(path, read);
+    return read;
+  };
+  const identityFailure = await inFractureBatches(refs, ({ref,label}) => checkRefMeta(io,ref.path,ref.guid,'gltf',label,readMeta), result => result);
+  if (identityFailure) return {ok:false,failure:identityFailure};
   // 6b) 引用资产的**二进制可用性**：sidecar 合法不代表文件读得到/是 GLB。
   //     source/chunk/独立convex均须存在且为GLB；不以合法sidecar替代实际文件。
-  const refs = [profile.source.model.path, ...profile.chunks.map(c=>c.mesh.path), ...profile.chunks.flatMap(c=>c.proxy.shape.type==='convex'?[c.proxy.shape.mesh.path]:[])];
-  // 仅本次准备持有原字节，NPC 随后解析同一份 chunk，不跨事件缓存/重读。
-  const currentBinaries = profile.kind==='npc' ? new Map<string, ArrayBuffer>() : undefined;
-  const skinRefs = profile.kind==='npc' ? new Set([profile.source.model.path,...profile.chunks.map(c=>c.mesh.path)]) : new Set<string>();
+  const paths = [...new Set([profile.source.model.path, ...profile.chunks.map(c=>c.mesh.path), ...profile.chunks.flatMap(c=>c.proxy.shape.type==='convex'?[c.proxy.shape.mesh.path]:[])])];
+  const chunkRefs = new Set(profile.kind==='npc' ? profile.chunks.map(c=>c.mesh.path) : []);
+  const chunks = new Map<string,GltfResult>();
+  let source: GltfResult | undefined;
   const convexSources = new Map<string,{buffer:ArrayBuffer;parsed:GltfResult}>();
   const convexRefs = new Set(profile.chunks.flatMap(c=>c.proxy.shape.type==='convex'?[c.proxy.shape.mesh.path]:[]));
-  for (const path of new Set(refs)) {
-    const checked = await checkRefBinary(io, path, skinRefs.has(path));
-    if ('stage' in checked) return {ok:false,failure:checked};
-    currentBinaries?.set(path,checked.buffer);
+  const binaryFailure = await inFractureBatches(paths, async path => {
+    const isChunk = chunkRefs.has(path);
+    const checked = await checkRefBinary(io,path,isChunk || (profile.kind==='npc' && path===profile.source.model.path),
+      isChunk && measurements ? ms => {measurements.chunkDecodeCpuMs+=ms;} : undefined);
+    return {path,checked};
+  }, ({path,checked}) => {
+    if ('stage' in checked) return checked;
+    if (path===profile.source.model.path) source=checked.parsed;
+    if (chunkRefs.has(path)) chunks.set(path,checked.parsed);
     if (convexRefs.has(path)) convexSources.set(path,checked);
-  }
+    return null;
+  });
+  if (binaryFailure) return {ok:false,failure:binaryFailure};
   const staticFailure=checkStaticProfile(profile);
   if(staticFailure)return {ok:false,failure:staticFailure};
   const currentConvexPoints = new Map<string,Float32Array>();
@@ -422,7 +476,7 @@ async function admitFractureGeometry(ref:FractureProfileRef,io:FractureAssetIO,d
       // 始终验当前GLB本身；自定义端口不能用替代点集救回坏资源。
       const raw=convexPointsFromMesh(checked.parsed.mesh);
       const validated=prepareConvexProxyPoints(raw,c.pivot);
-      if (resolveConvexPoints) {
+      if (resolveConvexPoints && resolveConvexPoints !== glbConvexResolver) {
         const converted=resolveConvexPoints(checked.buffer);
         const same=converted instanceof Float32Array&&converted.length===raw.length&&converted.every((v,i)=>v===raw[i]);
         currentConvexPoints.set(c.chunkId,same?validated:prepareConvexProxyPoints(converted,c.pivot));
@@ -431,7 +485,7 @@ async function admitFractureGeometry(ref:FractureProfileRef,io:FractureAssetIO,d
       return {ok:false,failure:{stage:'proxy-load',detail:'碎块 '+c.chunkId+' convex 代理解析/校验失败（'+path+'）：'+String(error)}};
     }
   }
-  return {ok:true,profile,binaries:currentBinaries,convexPoints:currentConvexPoints};
+  return {ok:true,profile,source:source!,chunks,convexPoints:currentConvexPoints};
 }
 
 /** 正式数据准备：当前资源准入后，按真实事件变换/姿态生成激活输入，不建body/租约。 */
@@ -442,12 +496,17 @@ export async function prepareFractureActivation(
   const measurements=opts.measurements;
   const admissionStart=measurements?performance.now():0;
   if(measurements)Object.assign(measurements,{admissionWallMs:0,chunkDecodeCpuMs:0,poseBakeCpuMs:0,planningCpuMs:0});
-  const admitted=await admitFractureGeometry(event.profile,opts.io,opts.draftProfile,opts.resolveConvexPoints,
-    event.target.kind==='npc' && opts.draftProfile===undefined);
+  const opened = opts.preparation ? {ok:true as const,preparation:opts.preparation} : await openFracturePreparation(event.profile,opts,event.target.kind==='npc');
+  if (!opened.ok) return opened;
+  const preparation = opened.preparation;
+  if (preparation.ref.path !== event.profile.path || preparation.ref.guid !== event.profile.guid) {
+    return {ok:false,failure:{stage:'identity',detail:'碎裂准备与事件配方身份不一致'}};
+  }
+  const admitted = await preparation.admit();
   if(measurements)measurements.admissionWallMs=performance.now()-admissionStart;
   if(!admitted.ok)return admitted;
   const planningStart=measurements?performance.now():0;
-  const {profile,binaries:currentBinaries,convexPoints:currentConvexPoints}=admitted;
+  const {profile,chunks:parsedChunks,convexPoints:currentConvexPoints}=admitted;
   const wantNpc=profile.kind==='npc';
   if(wantNpc!==(event.target.kind==='npc'))return {ok:false,failure:{stage:'target-kind',detail:'profile kind='+profile.kind+' 与事件目标 kind='+event.target.kind+' 不匹配'}};
 
@@ -485,15 +544,7 @@ export async function prepareFractureActivation(
     let worldRot: FractureQuat;
     let worldScale: number;
     if (wantNpc) {
-      let parsed: ReturnType<typeof parseGlb>;
-      const decodeStart=measurements?performance.now():0;
-      try {
-        parsed = parseGlb(currentBinaries!.get(c.mesh.path)!, null, 'auto', { normalize: false });
-      } catch (e) {
-        return { ok: false, failure: { stage: 'ref-binary', detail: 'NPC 碎块 ' + c.chunkId + ' GLB 解析失败：' + String(e) } };
-      } finally {
-        if(measurements)measurements.chunkDecodeCpuMs+=performance.now()-decodeStart;
-      }
+      const parsed = parsedChunks.get(c.mesh.path)!;
       const sk = parsed.skeleton;
       if (!sk || sk.jointNames.length !== sk.joints.length || !parsed.mesh.joints || !parsed.mesh.weights) {
         return { ok: false, failure: { stage: 'pose-missing', detail: 'NPC 碎块 ' + c.chunkId + ' 缺少完整 skeleton/JOINTS/WEIGHTS' } };
@@ -622,7 +673,7 @@ export async function prepareFractureActivation(
     });
   }
 
-  if(measurements)measurements.planningCpuMs=Math.max(0,performance.now()-planningStart-measurements.chunkDecodeCpuMs-measurements.poseBakeCpuMs);
+  if(measurements)measurements.planningCpuMs=Math.max(0,performance.now()-planningStart-measurements.poseBakeCpuMs);
   return {
     ok: true,
     activation: {

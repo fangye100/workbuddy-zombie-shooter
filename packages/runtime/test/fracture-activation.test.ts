@@ -5,7 +5,7 @@
  * 打开后外改 sidecar、seed 确定性、不同来向差异、convex 端口契约。
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { admitFractureProfile, createGlbConvexResolver, prepareFractureActivation, readAcceptedNpcPart, type FractureAssetIO } from '../src/fracture-activation';
+import { admitFractureProfile, createGlbConvexResolver, openFracturePreparation, prepareFractureActivation, readAcceptedNpcPart, type FractureAssetIO } from '../src/fracture-activation';
 import { parseGlb, validateFractureAsset, VERTEX_FLOATS, type FractureAsset, type GltfResult } from '@aether/scene';
 import { bakePosePalette, PalettePoseTransitions } from '@aether/render';
 import { ensureRapier, RapierFractureBackend, type RapierModule } from '../src/fracture-rapier';
@@ -288,12 +288,16 @@ it.each(['source','chunk','convex'] as const)('WU08 F08-05/06：Apply共用当�
     expect(draft.playback.lifetimeSec).toBe(9);expect(JSON.parse(await io.readText(P01))).toEqual(profile);
   }
 });
-it('完整准入保留NPC当次验证的chunk字节，正式prepare不重读同一chunk',async()=>{
-  const io=makeIO(),profile=e04Profile(),base=io.readBinary,reads=new Map<string,number>();
+it('死亡身份、完整准入和姿态烘焙共享当次解析，不重读配方或同一chunk',async()=>{
+  const io=makeIO(),profile=e04Profile(),base=io.readBinary,text=io.readText,reads=new Map<string,number>();
   io.readBinary=async path=>{reads.set(path,(reads.get(path)??0)+1);return base(path);};
-  const admitted=await admitFractureProfile({path:E04,guid:profile.id},io);expect(admitted.ok).toBe(true);
-  if(admitted.ok)for(const c of profile.chunks)expect(admitted.binaries?.get(c.mesh.path)?.byteLength).toBeGreaterThan(20);
-  reads.clear();expect((await prepareFractureActivation(ev(E04,profile.id,{target:{kind:'npc',runId:'admission-bytes',slot:0,id:1,generation:1},npcPose:e04Pose(()=>[...IDENTITY16])}),{io})).ok).toBe(true);
+  io.readText=async path=>{reads.set(path,(reads.get(path)??0)+1);return text(path);};
+  const opened=await openFracturePreparation({path:E04,guid:profile.id},{io},true);
+  expect(opened.ok).toBe(true);if(!opened.ok)return;
+  const admitted=await opened.preparation.admit();expect(admitted.ok).toBe(true);
+  if(admitted.ok)for(const c of profile.chunks)expect(admitted.chunks.get(c.mesh.path)?.mesh.vertices.length).toBeGreaterThan(0);
+  expect((await prepareFractureActivation(ev(E04,profile.id,{target:{kind:'npc',runId:'admission-bytes',slot:0,id:1,generation:1},npcPose:e04Pose(()=>[...IDENTITY16])}),{io,preparation:opened.preparation})).ok).toBe(true);
+  expect(reads.get(E04)).toBe(1);
   for(const c of profile.chunks)expect(reads.get(c.mesh.path)).toBe(1);
 });
 

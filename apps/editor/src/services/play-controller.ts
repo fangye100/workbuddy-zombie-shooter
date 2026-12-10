@@ -27,8 +27,8 @@ import { PlaySession, type PlayState } from '@aether/zombie-game';
 import type { BehaviorExecutor } from '@aether/runtime';
 import { SceneGraph } from '@aether/scene';
 import {
-  attachFixedTick, bindFractureToPlay, createGlbConvexResolver, frozenFractureEvent, fractureEventKey, prepareFractureActivation,
-  type FractureAssetIO, type FractureEvent, type FracturePlayBinding, type FracturePlayResult,
+  attachFixedTick, bindFractureToPlay, createGlbConvexResolver, frozenFractureEvent, fractureEventKey, openFracturePreparation, prepareFractureActivation,
+  type FractureAssetIO, type FractureEvent, type FracturePlayBinding, type FracturePlayResult, type FracturePreparation,
 } from '@aether/runtime';
 import { createEditorFractureIO } from './fracture-io';
 import { PlayFractureRenderer } from './fracture-renderer';
@@ -510,20 +510,6 @@ export class PlayController {
     }
   }
 
-  /** 每次读取当前 profile；坏资源恢复/同路径外改不信任旧路径缓存。 */
-  private async deathProfileInfo(path: string): Promise<{ actorId: string; boneMap: Record<string, string>; count:number; chunkIds:string[] } | null> {
-    try {
-      const raw = JSON.parse(await this.fractureIO.readText(path)) as { chunks?:Array<{chunkId?:string}>; npc?: { actorId?: string; boneMap?: Record<string, string> } | null };
-      const info = raw.npc !== null && raw.npc !== undefined && typeof raw.npc.actorId === 'string' && raw.npc.boneMap !== null && typeof raw.npc.boneMap === 'object' && !Array.isArray(raw.npc.boneMap) && Object.values(raw.npc.boneMap).every(v=>typeof v==='string')
-        ? { actorId: raw.npc.actorId, boneMap: raw.npc.boneMap, count:raw.chunks?.length??0,
-          chunkIds: raw.chunks?.flatMap(c => typeof c?.chunkId === 'string' ? [c.chunkId] : []) ?? [] }
-        : null;
-      return info;
-    } catch {
-      return null;
-    }
-  }
-
   private async playDeathFracture(
     profile: { path: string; guid: string },
     defeated: { characterId: string; x: number; y?: number; z: number; yaw: number; detachedPart?: string },
@@ -537,13 +523,15 @@ export class PlayController {
     if (snapshot === null) {
       return { accepted: false, rejection: { reason: 'pose-unavailable', detail: '死亡姿态快照不可用（模型未装配或从未呈现）' } };
     }
-    const info = await this.deathProfileInfo(profile.path);
+    const opened = await openFracturePreparation(profile, {io:this.fractureIO,resolveConvexPoints:createGlbConvexResolver()}, true);
     // 读取期间可能 Reset/Stop/换场景：旧代事实不得进入新代 runtime（W07-09）。
     if (this.fractureBinding !== binding) {
       return { accepted: false, rejection: { reason: 'session-closed', detail: '死亡碎裂准备期间会话已换代，本次激活作废' } };
     }
-    if (info === null) {
-      return { accepted: false, rejection: { reason: 'profile-read', detail: '死亡碎裂 profile 缺少 npc 对齐块或不可读：' + profile.path } };
+    if (!opened.ok) return {accepted:false,rejection:{reason:opened.failure.stage,detail:opened.failure.detail}};
+    const accepted = opened.preparation.profile, info = accepted.npc;
+    if (accepted.kind !== 'npc' || !info) {
+      return { accepted: false, rejection: { reason: 'target-kind', detail: '死亡碎裂 profile 缺少 npc 对齐块：' + profile.path } };
     }
     if (info.actorId !== defeated.characterId || snapshot.characterId !== defeated.characterId) {
       return { accepted: false, rejection: { reason: 'actor-mismatch', detail: 'profile actorId=' + info.actorId + ' 与被杀角色 ' + defeated.characterId + ' 不一致' } };
@@ -569,7 +557,7 @@ export class PlayController {
     const impulse: [number, number, number] | null = normal ? [normal[0]*2,normal[1]*2,normal[2]*2] : null;
     let h = 2166136261; const sid = identity.runId + ':' + identity.id + ':' + identity.generation + ':' + ev.tick;
     for (let i = 0; i < sid.length; i++) h = Math.imul(h ^ sid.charCodeAt(i), 16777619);
-    const excluded = defeated.detachedPart && info.chunkIds.includes(defeated.detachedPart) ? defeated.detachedPart : undefined;
+    const excluded = defeated.detachedPart && accepted.chunks.some(c => c.chunkId === defeated.detachedPart) ? defeated.detachedPart : undefined;
     const event = frozenFractureEvent({
       sequence: identity.generation * 1000003 + identity.id,
       tick: ev.tick, seed: (h >>> 0) || 1,
@@ -586,10 +574,10 @@ export class PlayController {
       npcNormalization: Array.from(snapshot.normalization),
       ...(excluded === undefined ? {} : { npcExcludedChunkId: excluded }),
     });
-    const r = await this.spawnFracture(event);
+    const r = await this.spawnFracture(event,opened.preparation);
     if (r.accepted && binding && this.fractureBinding === binding) {
       // accepted 仅代表入队；完整物理块、纹理与正式GPU资源可接管后才隐藏原death。
-      this.deathTakeovers.set(fractureEventKey(event), {identity,label,count:info.count-(excluded === undefined ? 0 : 1),binding,request});
+      this.deathTakeovers.set(fractureEventKey(event), {identity,label,count:accepted.chunks.length-(excluded === undefined ? 0 : 1),binding,request});
     }
     return r.accepted
       ? { accepted: true, rejection: null }
@@ -742,7 +730,7 @@ export class PlayController {
    * 生产激活入口：按碎裂事件读取 profile/资产、走正式准入，再交给碎片运行时播放。
    * WU-06/07 的伤害/死亡策略从这里喂事件；Preview 走同一 prepare 函数。
    */
-  async spawnFracture(event: FractureEvent): Promise<FracturePlayResult | { accepted: false; rejection: { reason: string; detail: string; eventKey: string }; activationGen: number }> {
+  async spawnFracture(event: FractureEvent, preparation?: FracturePreparation): Promise<FracturePlayResult | { accepted: false; rejection: { reason: string; detail: string; eventKey: string }; activationGen: number }> {
     const binding = this.fractureBinding;
     if (binding?.failure) {
       const {stage, detail} = binding.failure;
@@ -753,6 +741,7 @@ export class PlayController {
     }
     const prepared = await prepareFractureActivation(event, {
       io: this.fractureIO,
+      ...(preparation && {preparation}),
       resolveConvexPoints: createGlbConvexResolver(),
     });
     if (!prepared.ok) {

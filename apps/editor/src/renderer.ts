@@ -1085,13 +1085,13 @@ export class LabRenderer {
   /**
    * 异步补载场景引用的外部 GLB（ADR-018 P4b）。
    *
-   * 逐个 fetch → parseGlb → swapObjectAsset 原位替换占位几何。
+   * 独立原型有界并行读取，解析 / 材质槽预算 / GPU 替换按原顺序提交。
    * 单个失败只记 warning 并保留占位（不阻塞其余），全部失败也不算装载失败 ——
    * 与"一个挂掉的行为不该让场景打不开"同一纪律。
    *
    * ## 尺寸语义（P4b 复审修）
    *
-   * ruler 不再是一刀切的角色标尺：由 `resolveRuler` 按资产逐个给出 ——
+   * ruler 不再是一刀切的角色标尺：由资产导入参数逐个给出 ——
    * sidecar `importer.normalizeHeightM` 有值用它；为 null（环境道具的常态，
    * props.json 契约 1unit=1m）则传 null 给 parseGlb **保持原始尺寸**。
    * 此前一刀切 2.05m 会把 P-11 轿车拉成 6m 长、货车压成 0.65m 宽。
@@ -1099,20 +1099,31 @@ export class LabRenderer {
    * 🔴 调用时机：场景装载完成**且未进 Play**。Play 中物体网格属于作者状态快照
    * 的一部分，装载中途换网格会让 Stop 恢复的索引对不上号（复审 #3 同源问题）。
    *
-   * @param fetchAsset 宿主注入的资产读取器（默认走 /__fs/file，见 asset-util）
+   * @param readAsset 宿主注入的资产读取器；严格投影可传入同次已完成 SHA 的字节
    * @param decode 宿主注入的贴图解码器
-   * @param resolveRuler 宿主注入的逐资产标尺（null = 保持原始尺寸）
    */
   public async loadSceneAssets(
-    fetchAsset: (rel: string) => Promise<ArrayBuffer>,
+    readAsset: (rel: string) => Promise<{ bytes: ArrayBuffer; ruler: number | null; axis: 'auto' | 'y' | 'z' }>,
     decode: (blob: Blob, label: string) => Promise<ImageBitmap | null>,
-    resolveRuler: (rel: string) => Promise<number | null>,
-    resolveUpAxis: (rel: string) => Promise<'auto' | 'y' | 'z'> = async () => 'auto',
     requireComplete = false,
   ): Promise<{ swapped: number; failed: { name: string; reason: string }[] }> {
     const failed: { name: string; reason: string }[] = [];
     let swapped = 0;
-    for (const p of this.pendingSceneAssets) {
+    const pending = this.pendingSceneAssets;
+    const primaries = pending.filter(p => {
+      const prototype = this.state.objects[p.index]?.prototypeIndex;
+      return prototype === undefined || prototype === p.index;
+    });
+    const reads = new Map<number, Promise<{ input: Awaited<ReturnType<typeof readAsset>> } | { error: unknown }>>();
+    let scheduled = 0;
+    const fill = (): void => {
+      while (scheduled < primaries.length && reads.size < 4) {
+        const p = primaries[scheduled++]!;
+        reads.set(p.index, readAsset(p.path).then(input => ({ input }), error => ({ error })));
+      }
+    };
+    fill();
+    for (const p of pending) {
       try {
         const prototype = this.state.objects[p.index]?.prototypeIndex;
         if (prototype !== undefined && prototype !== p.index) {
@@ -1122,9 +1133,9 @@ export class LabRenderer {
           swapped++;
           continue;
         }
-        const buffer = await fetchAsset(p.path);
-        const ruler = await resolveRuler(p.path);
-        const model = parseGlb(buffer, ruler, await resolveUpAxis(p.path));
+        const read = await reads.get(p.index)!;
+        if ('error' in read) throw read.error;
+        const model = parseGlb(read.input.bytes, read.input.ruler, read.input.axis);
         if (prototype !== undefined && model.skeleton) throw new Error('静态单元不能使用骨骼动画模型');
         if ((requireComplete || prototype !== undefined) && model.subMeshes.length > 1 &&
             planSubMeshCount(model.subMeshes.length, this.slotsUsedExcluding(p.index), MAX_MATERIAL_SLOTS) < model.subMeshes.length) {
@@ -1152,9 +1163,15 @@ export class LabRenderer {
           this.state.objects[p.index]!.loadedAssetPath = p.path;
           swapped++;
         }
-        else failed.push({ name: p.name, reason: '物体索引已失效（可能已被删除）' });
+        else {
+          bmp?.close();
+          failed.push({ name: p.name, reason: '物体索引已失效（可能已被删除）' });
+        }
       } catch (e) {
         failed.push({ name: p.name, reason: e instanceof Error ? e.message : String(e) });
+      } finally {
+        reads.delete(p.index);
+        fill();
       }
     }
     await this.skyTextures.ready();

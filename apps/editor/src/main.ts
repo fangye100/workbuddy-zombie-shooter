@@ -11,7 +11,7 @@ import { Panel } from './ui';
 import * as m4 from '@aether/core';
 import { axisPlaneNormal, rotatePlaneBasis, angleInPlane, wrapAngle } from './gizmo';
 import { DEBUG_OPTIONS, defaultParams, type LabParams } from './params';
-import { MODEL_RULER_HEIGHT_M, resolveModelHeightM, resolveAssetImportHeightM, assetServer } from './models';
+import { MODEL_RULER_HEIGHT_M, resolveAssetImportHeightM, assetServer } from './models';
 import { parseGlb, SceneGraph, parseAssetManifest, formatLodStats } from '@aether/scene';
 import type { EditorCameraData, EnvironmentData, GltfResult, NodeId, LodFamily, ScriptComponent } from '@aether/scene';
 import { SpawnEditStore, listSpawnPoints, sceneFingerprint, formatAuthorEdit, findNode } from '@aether/runtime';
@@ -840,6 +840,20 @@ async function boot(): Promise<void> {
   };
 
   let editorMenu!: EditorMenu;
+  async function readSceneModel(path: string, warnOnFallback = false) {
+    const [bytes, metadata] = await Promise.all([
+      fetch(`/__fs/file?path=${encodeURIComponent(path)}`).then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      }),
+      assetServer.loadMeta(path),
+    ]);
+    const fallback = metadata.missing || metadata.errors.length > 0;
+    if (fallback && warnOnFallback) console.warn(`[scene] ${path} 缺少有效轴向元数据，使用兼容推断`);
+    const height = metadata.meta.importer?.normalizeHeightM;
+    return { bytes, ruler: typeof height === 'number' && height > 0 ? height : null,
+      axis: fallback ? 'auto' as const : metadata.meta.importer.upAxisFlip ? 'z' as const : 'y' as const };
+  }
   async function loadAuthorScene(requested: string, prepared?: LoadedAuthorScene) {
     const loaded = prepared ?? await readAuthorScene(requested);
     stopFractureAuthor();
@@ -862,25 +876,7 @@ async function boot(): Promise<void> {
       // 与 spawnAssetAt 同一条 fetch 链路（/__fs/file 端点，见 asset-util.fileUrl 注释：
       // 直接 fetch 项目路径会被 vite SPA fallback 挡成 HTTP 200 + index.html）
       renderer.onPlayStateCheck = () => playCtl.isPlaying;
-      const res = await renderer.loadSceneAssets(
-        async (rel) => {
-          const resp = await fetch(`/__fs/file?path=${encodeURIComponent(rel)}`);
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          return await resp.arrayBuffer();
-        },
-        decodeTexture,
-        // 逐资产标尺：sidecar normalizeHeightM 有值用它；null（环境道具常态，
-        // 1unit=1m）保持原始尺寸 —— 一刀切 2.05 会把轿车拉成 6m（P4b 复审修）
-        async (rel) => {
-          const r = await resolveModelHeightM(rel);
-          return r.fromMeta ? r.meters : null;
-        },
-        async rel => {
-          const result = await assetServer.loadMeta(rel);
-          if (result.missing || result.errors.length) { console.warn(`[scene] ${rel} 缺少有效轴向元数据，使用兼容推断`); return 'auto'; }
-          return result.meta.importer.upAxisFlip ? 'z' : 'y';
-        },
-      );
+      const res = await renderer.loadSceneAssets(rel => readSceneModel(rel, true), decodeTexture);
       renderer.onPlayStateCheck = null;
       assetFailures.push(...res.failed);
       if (res.failed.length > 0) {
@@ -1499,19 +1495,15 @@ async function boot(): Promise<void> {
     authorProjectionBusy = true;
     worldMapWorkspace.refresh();
     try {
-      if (requireComplete) {
-        const units = store.document.nodes.filter(node => districts?.has(node.id)).flatMap(node => node.components.flatMap(component =>
-          component.kind === 'WorldMap' ? component.grid.units : []));
-        await verifyWorldMapUnits(units);
-      }
+      const verified = requireComplete ? await verifyWorldMapUnits(store.document.nodes.filter(node => districts?.has(node.id)).flatMap(node =>
+        node.components.flatMap(component => component.kind === 'WorldMap' ? component.grid.units : []))) : null;
       const r = renderer.projectScene(source.url, validateAuthorScene(store.document));
       if (!r.ok) throw new Error(r.reason);
       await renderer.loadSceneAssets(async rel => {
-        const response = await fetch(`/__fs/file?path=${encodeURIComponent(rel)}`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.arrayBuffer();
-      }, decodeTexture, async rel => { const h = await resolveModelHeightM(rel); return h.fromMeta ? h.meters : null; }, async rel => {
-        const meta = await assetServer.loadMeta(rel); return meta.missing || meta.errors.length ? 'auto' : meta.meta.importer.upAxisFlip ? 'z' : 'y';
-      }, requireComplete).then(result => { if (result.failed.length) throw new Error(result.failed.map(f => `${f.name}: ${f.reason}`).join('; ')); });
+        const snapshot = verified?.get(rel);
+        if (!snapshot) return readSceneModel(rel);
+        return { bytes: snapshot.bytes, ruler: snapshot.importer.normalizeHeightM, axis: snapshot.importer.upAxisFlip ? 'z' : 'y' };
+      }, decodeTexture, requireComplete).then(result => { if (result.failed.length) throw new Error(result.failed.map(f => `${f.name}: ${f.reason}`).join('; ')); });
       applySceneLightParams(panel.params, r);
       applySceneEnvironment(store.document.environment);
       for (const warning of r.warnings ?? []) console.warn(`[scene] ${warning}`);
