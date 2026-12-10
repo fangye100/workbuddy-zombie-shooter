@@ -1,13 +1,13 @@
 import {resolveVfxComposition,type SceneDocument,type SceneNode,type VfxAsset,type VfxEmitterComponent} from '@aether/scene';
 import type {EditResult} from '@aether/runtime';
 import {readProjectFile} from '../asset-util';
-import type {VfxCatalog} from './vfx-catalog';
+import {selectVfxResource,type VfxCatalog} from './vfx-catalog';
 import {readVfxAsset} from './vfx-assets';
 /** Scene-owned emitter authoring; uses the existing scene history/CAS port. */
 export class VfxEmitterPanel {
  private readonly root=document.createElement('details');private readonly form=document.createElement('fieldset');private readonly status=document.createElement('p');
  private readonly node=document.createElement('select');private readonly resource=document.createElement('select');private readonly effect=document.createElement('select');private readonly seed=document.createElement('input');private readonly playing=document.createElement('input');private readonly direction=document.createElement('input');private readonly motion=document.createElement('textarea');private readonly motionSeconds=document.createElement('input');private readonly motionLoop=document.createElement('input');
- private asset:VfxAsset|null=null;private loadedPath='';private generation=0;private scene='';
+ private asset:VfxAsset|null=null;private loadedPath='';private generation=0;private scene:SceneDocument|null=null;
  constructor(host:HTMLElement,private readonly port:{catalog:VfxCatalog;document():SceneDocument|null;locked():boolean;edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;undo():void;redo():void;save():Promise<void>}){
   this.root.id='vfx-emitter-panel';this.root.open=true;const title=document.createElement('summary');title.textContent='作者 VFX · 持续发射器';this.root.append(title);const hint=document.createElement('p');hint.textContent='组件变换是发射锚点；方向为节点本地坐标。Play固定tick、seed确定性；停止发射后尾粒子自然到期。';this.form.append(hint);
   const field=(name:string,input:HTMLElement)=>{const label=document.createElement('label');label.textContent=name;input.setAttribute('aria-label',name);label.append(input);this.form.append(label);};
@@ -15,7 +15,7 @@ export class VfxEmitterPanel {
   const button=(name:string,action:()=>unknown)=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=()=>void this.run(action);this.form.append(b);};
   button('读取发射资源',()=>this.load());this.resource.onchange=()=>void this.run(()=>this.load());this.node.onchange=()=>this.read();
   button('应用发射器',()=>this.apply(false));button('移除发射器',()=>this.apply(true));button('撤销发射器',()=>{this.port.undo();this.read();});button('重做发射器',()=>{this.port.redo();this.read();});button('保存发射场景',()=>this.port.save());
-  this.status.setAttribute('role','status');this.root.append(this.form,this.status);host.append(this.root);port.catalog.bind(this.resource,this.status,{update:()=>{this.scene='';}});
+  this.status.setAttribute('role','status');this.root.append(this.form,this.status);host.append(this.root);port.catalog.bind(this.resource,this.status,{keepSelection:true});
  }
  private async run(action:()=>unknown){try{await action();}catch(e){this.status.textContent=String(e);}}
  private async load(){
@@ -29,7 +29,7 @@ export class VfxEmitterPanel {
   this.status.textContent='已读取 '+asset.name+'（资源 v'+asset.version+'），组合进场播放一次，使用固定锚点';
  }
  private component(){return this.port.document()?.nodes.find(n=>n.id===this.node.value)?.components.find((c):c is VfxEmitterComponent=>c.kind==='VfxEmitter');}
- private read(){const c=this.component();if(c){this.resource.value=c.resource.path;this.seed.value=String(c.seed);this.playing.checked=c.playing;this.direction.value=c.direction.join(',');this.motion.value=c.motion?JSON.stringify(c.motion.points):'';this.motionSeconds.value=String(c.motion?.seconds??4);this.motionLoop.checked=c.motion?.loop??false;void this.run(()=>this.load());}else this.motion.value='';this.status.textContent=c?'已读取节点发射器':'节点没有发射器，可添加';}
+ private read(){const c=this.component();if(c){selectVfxResource(this.resource,c.resource.path);this.seed.value=String(c.seed);this.playing.checked=c.playing;this.direction.value=c.direction.join(',');this.motion.value=c.motion?JSON.stringify(c.motion.points):'';this.motionSeconds.value=String(c.motion?.seconds??4);this.motionLoop.checked=c.motion?.loop??false;void this.run(()=>this.load());}else this.motion.value='';this.status.textContent=c?'已读取节点发射器':'节点没有发射器，可添加';}
  private apply(remove:boolean){if(!remove && (!this.asset || this.loadedPath!==this.resource.value || !this.effect.value))throw new Error('请先读取发射资源');const direction=this.direction.value.split(',').map(Number),component:VfxEmitterComponent={kind:'VfxEmitter',enabled:true,playing:this.playing.checked,resource:{path:this.resource.value,guid:this.asset?.id??''},effectKey:this.effect.value,seed:Number(this.seed.value),direction:direction as [number,number,number]};
   if(!remove && this.motion.value.trim()){
    if(this.asset && resolveVfxComposition(this.asset,component.effectKey))throw new Error('组合使用固定锚点，请清空作者 motion 路径');
@@ -40,6 +40,7 @@ export class VfxEmitterPanel {
  frame(){
   const locked=this.port.locked();
   if(this.form.disabled!==locked)this.form.disabled=locked;
-  const doc=this.port.document();if(doc && doc.id!==this.scene){this.scene=doc.id;this.node.replaceChildren();for(const n of doc.nodes)this.node.add(new Option(`${n.name} · ${n.id}`,n.id));this.node.value=doc.nodes.find(n=>n.components.some(c=>c.kind==='VfxEmitter'))?.id??doc.playerStart??doc.nodes[0]!.id;this.read();}
+  const doc=this.port.document();if(doc===this.scene)return;this.scene=doc;if(!doc)return;
+  this.node.replaceChildren();for(const n of doc.nodes)this.node.add(new Option(`${n.name} · ${n.id}`,n.id));this.node.value=doc.nodes.find(n=>n.components.some(c=>c.kind==='VfxEmitter'))?.id??doc.playerStart??doc.nodes[0]?.id??'';this.read();
  }
 }

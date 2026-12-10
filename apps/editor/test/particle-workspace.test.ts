@@ -1,15 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { gpuVfxReason, VFX_VERSION, type VfxAsset, type VfxEffectDefinition } from '@aether/scene';
+import { gpuVfxReason, VFX_VERSION, type SceneDocument, type SceneNode, type VfxAsset, type VfxEffectDefinition } from '@aether/scene';
 import { sceneFingerprint, vfxCompositionProgram } from '@aether/runtime';
 import resource from '../../../assets/vfx/comic-gameplay-soft.vfx.json';
 import compute from '../../../assets/vfx/comic-compute.vfx.json';
 import motion from '../../../assets/vfx/comic-motion.vfx.json';
 import barrelBurst from '../../../assets/vfx/p01-barrel-burst.vfx.json';
+import decal from '../../../assets/vfx/comic-decal.vfx.json';
 import { sampleVfxVisual } from '../../../packages/render/src/vfx-visual';
 import { graphFixture } from '../../../packages/scene/test/vfx-graph-fixture';
 import { editParticleEffect, openParticleDocument, parseParticleNumber, particleSourcePath } from '../src/services/particle-asset';
 import { ParticlePreviewClock, type ParticlePreviewSource } from '../src/services/particle-preview-clock';
 import { ParticleWorkspace } from '../src/services/particle-workspace';
+import { VfxCatalog } from '../src/services/vfx-catalog';
+import { VfxDecalPanel } from '../src/services/vfx-decal-panel';
+import { VfxEmitterPanel } from '../src/services/vfx-emitter-panel';
 import { VfxDocument } from '../src/services/vfx-document';
 import { SPRITE_PREVIEW_STEP as STEP, type SpritePreviewPass } from '../src/services/vfx-sprite-preview';
 
@@ -158,23 +162,33 @@ function preview(effect: ParticlePreviewSource) {
 // Only the DOM sinks are replaced: production UI handlers, validation, document and fixed-tick preview run below.
 class CurveDom {
   private attributes = new Map<string, string>();
+  private inputValue: string;
   children: CurveDom[] = [];
   classList = {toggle() {}};
   style: Record<string,string> = {};
   textContent = '';
-  value = '';
+  get value() { return this.tag === 'select' ? this.children.find(c => c.selected)?.value ?? '' : this.inputValue; }
+  set value(next: string) {
+    if (this.tag === 'select') this.children.forEach(c => { c.selected = c.value === next; });
+    else this.inputValue = next;
+  }
   disabled = false;
   checked = false;
+  selected = false;
   readOnly = false;
   oninput?: () => void;
   onchange?: () => void;
   onclick?: () => void;
   get options() { return this.children; }
   get length() { return this.children.length; }
-  constructor(readonly tag: string, readonly text = '', value = '') { this.value = value; }
+  constructor(readonly tag: string, readonly text = '', value = '') { this.inputValue = value; }
   get tagName() { return this.tag.toUpperCase(); }
-  append(...children: (CurveDom | string)[]) { this.children.push(...children.filter(c => typeof c !== 'string')); }
-  replaceChildren(...children: CurveDom[]) { this.children = children; }
+  append(...children: (CurveDom | string)[]) {
+    const empty = !this.children.length;
+    this.children.push(...children.filter(c => typeof c !== 'string'));
+    if (this.tag === 'select' && empty && this.children[0]) this.children[0].selected = true;
+  }
+  replaceChildren(...children: CurveDom[]) { this.children = []; this.append(...children); }
   add(child: CurveDom) { this.append(child); }
   setAttribute(key: string, v: string) { this.attributes.set(key, v); }
   getAttribute(key: string) { return this.attributes.get(key); }
@@ -184,13 +198,115 @@ class CurveDom {
   all(): CurveDom[] { return [this, ...this.children.flatMap(c => c.all())]; }
 }
 
-function connectFields(ui: ReturnType<typeof workspace>) {
-  ui.fields = new CurveDom('fieldset');
+function connectDom() {
   vi.stubGlobal('document', {createElement: (tag: string) => new CurveDom(tag), createElementNS: (_ns: string, tag: string) => new CurveDom(tag)});
   vi.stubGlobal('Option', class extends CurveDom { constructor(text: string, value: string) { super('option', text, value); } });
+}
+
+function connectFields(ui: ReturnType<typeof workspace>) {
+  ui.fields = new CurveDom('fieldset');
+  connectDom();
   ui.renderFields();
   return (label: string) => (ui.fields as CurveDom).all().find(e => e.getAttribute('aria-label') === label);
 }
+
+it('shares startup catalog reads and reopens the particle workspace on the current disk listing, including after HTTP failure', async () => {
+  connectDom();
+  vi.stubGlobal('sessionStorage', {getItem: () => null});
+  const entry = (name: string) => ({ name, path: 'assets/vfx/' + name, hasGraph: false });
+  const before = entry('before.vfx.json'), renamed = entry('renamed.vfx.json'), added = entry('added.vfx.json');
+  const listing = (entries: ReturnType<typeof entry>[]) => Response.json({entries});
+  let previousRead!: (response: Response) => void;
+  const request = vi.fn(async (_url: string, _init: RequestInit) => listing([renamed, added]))
+    .mockResolvedValueOnce(listing([before]))
+    .mockImplementationOnce(() => new Promise(resolve => { previousRead = resolve; }))
+    .mockResolvedValueOnce(Response.json({error: '目录暂不可读'}, {status: 500}));
+  vi.stubGlobal('fetch', request);
+  const catalog = new VfxCatalog();
+  const ui = Object.assign(workspace(new VfxDocument(PATH, ASSET), 'flame', ''), {
+    model: null, choicesRequest: 0, choicesOpened: false, files: new CurveDom('select'), canvas: {getContext: () => null},
+    combinations: new CurveDom('fieldset'), effects: new CurveDom('select'), fields: new CurveDom('fieldset'),
+    dialog: {open: false, showModal() { this.open = true; }, close() { this.open = false; }},
+    port: {catalog, playing: () => false, message: vi.fn()},
+  });
+  const paths = () => (ui.files as CurveDom).options.slice(1).map(option => option.value);
+  const startupReads = Array.from({length: 5}, () => catalog.read());
+  ui.open(); ui.open();
+  await Promise.all(startupReads);
+  expect(paths()).toEqual([before.path]);
+  expect(request).toHaveBeenCalledTimes(1);
+  ui.close(); ui.open(); // keep this outdated read pending through the next close
+  ui.close(); ui.open();
+  await vi.waitFor(() => expect(ui.status.textContent).toContain('目录暂不可读'));
+  ui.close(); ui.open();
+  await vi.waitFor(() => expect(paths()).toEqual([renamed.path, added.path]));
+  previousRead(listing([before]));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(paths()).toEqual([renamed.path, added.path]);
+  expect(ui.status.textContent).toBe('');
+  expect(request.mock.calls).toEqual(Array.from({length: 4}, () => ['/__fs/vfx-catalog', {cache: 'no-store'}]));
+});
+
+it('updates VFX scene dropdowns without reselecting nodes, fetching details or replacing drafts', async () => {
+  connectDom();
+  const motionPath = 'assets/vfx/comic-motion.vfx.json', decalPath = 'assets/vfx/comic-decal.vfx.json';
+  const entry = (path: string) => ({name: path.split('/').at(-1), path, hasGraph: false});
+  const other = 'assets/vfx/new.vfx.json';
+  let initialCatalog!: (response: Response) => void;
+  const request = vi.fn(async (url: string) => {
+    if (url === '/__fs/vfx-catalog') return Response.json({entries: [entry(other), entry(decalPath)]});
+    const path = new URL(url, 'https://editor.test').searchParams.get('path');
+    const source = path?.startsWith(motionPath) ? motion : path?.startsWith(decalPath) ? decal : null;
+    if (!source) return new Response(null, {status: 404});
+    return Response.json(path?.endsWith('.meta.json') ? {guid: source.id, kind: 'vfx'} : source);
+  }).mockImplementationOnce(() => new Promise(resolve => { initialCatalog = resolve; }));
+  vi.stubGlobal('fetch', request);
+  const details = () => request.mock.calls.filter(([url]) => url.startsWith('/__fs/file')).length;
+  const node = (id: string, seed: number): SceneNode => ({
+    id, name: id, parent: null, visible: true, pickable: true, prefab: null,
+    transform: {position: [seed, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1]},
+    components: [
+      {kind: 'VfxEmitter', enabled: true, playing: true, resource: {path: motionPath, guid: motion.id}, effectKey: 'flame', seed, direction: [0,1,0]},
+      {kind: 'VfxDecal', enabled: true, playing: true, resource: {path: decalPath, guid: decal.id}, effectKey: 'corner-mark', receivers: [], layerMask: 1, priority: seed},
+    ],
+  });
+  let doc = {id: 'scene', nodes: [node('a', 7), node('b', 11)]} as SceneDocument;
+  const catalog = new VfxCatalog(), host = new CurveDom('div');
+  const port = {catalog, document: () => doc, locked: () => false, edit: vi.fn(), undo: vi.fn(), redo: vi.fn(), save: vi.fn()};
+  const emitter = new VfxEmitterPanel(host as unknown as HTMLElement, port), projector = new VfxDecalPanel(host as unknown as HTMLElement, port);
+  const field = (label: string) => host.all().find(n => n.getAttribute('aria-label') === label)!;
+  const frame = () => { emitter.frame(); projector.frame(); };
+  const picked = () => [field('发射节点').value, field('投影作者节点').value];
+  const effects = () => [field('发射效果 key').value, field('投影效果 key').value];
+  frame();
+  await vi.waitFor(() => expect(effects()).toEqual(['flame', 'corner-mark']));
+  expect(picked()).toEqual(['a', 'a']);
+  expect(details()).toBe(6);
+  initialCatalog(Response.json({entries: [entry(motionPath), entry(decalPath)]}));
+  await catalog.read(); frame();
+  expect(effects()).toEqual(['flame', 'corner-mark']);
+  expect(details()).toBe(6);
+
+  for (const label of ['发射节点', '投影作者节点']) { const control = field(label); control.value = 'b'; control.onchange!(); }
+  await vi.waitFor(() => expect(effects()).toEqual(['flame', 'corner-mark']));
+  const drafts = [['发射 seed', '123'], ['本地方向 x,y,z', '1,0,0'], ['贴花优先级', '42'], ['投影位置 xyz JSON', '[9,8,7]'], ['投影缩放 xyz JSON', '[2,3,4]']] as const;
+  for (const [label, value] of drafts) field(label).value = value;
+  await catalog.refresh(); frame();
+  expect(picked()).toEqual(['b', 'b']);
+  expect(drafts.map(([label]) => field(label).value)).toEqual(drafts.map(([,value]) => value));
+  expect(effects()).toEqual(['flame', 'corner-mark']);
+  expect(field('发射资源').value).toBe(motionPath); // the old binding is selected even after the directory removes its path
+  expect(field('发射资源').options.map(option => option.value)).toEqual([other, decalPath, motionPath]);
+  expect(details()).toBe(12);
+
+  doc = { ...doc, nodes: [node('new-node', 21)] }; // a real scene replacement can keep the same authored id
+  frame();
+  expect(picked()).toEqual(['new-node', 'new-node']);
+  expect(field('发射 seed').value).toBe('21');
+  expect(field('贴花优先级').value).toBe('21');
+  await vi.waitFor(() => expect(effects()).toEqual(['flame', 'corner-mark']));
+  expect(details()).toBe(18);
+});
 
 it('formal flash solo preserves paused tick 20 and restores the complete frame with the same seed',()=>{
   const source=barrelBurst as unknown as VfxAsset, model=new VfxDocument(PATH,source), ui=workspace(model,'flash',PATH);

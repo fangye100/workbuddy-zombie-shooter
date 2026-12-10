@@ -42,6 +42,7 @@ export class ParticleWorkspace {
   private view: ParticlePreviewView | null = null;
   private loading: AbortController | null = null;
   private choicesRequest = 0;
+  private choicesOpened = false;
   private previewError = '';
   private activeKey = '';
   private compositionKey = '';
@@ -175,11 +176,18 @@ export class ParticleWorkspace {
 
   private loadChoices(): void {
     const request = ++this.choicesRequest;
+    // The first open can join startup. Reopening can follow an external edit, so issue a new read.
+    const pending = this.choicesOpened ? this.port.catalog.refresh() : this.port.catalog.readFresh();
+    this.choicesOpened = true;
     void this.run(async () => {
-      const entries = await this.port.catalog.read();
-      if (this.choicesRequest !== request) return;
-      this.files.replaceChildren(new Option('选择资源或输入路径', ''), ...entries.map(f => new Option(f.name, f.path)));
-      this.files.value = this.path.value;
+      try {
+        const entries = await pending;
+        if (this.choicesRequest !== request) return;
+        this.files.replaceChildren(new Option('选择资源或输入路径', ''), ...entries.map(f => new Option(f.name, f.path)));
+        this.files.value = this.path.value;
+      } catch (error) {
+        if (this.choicesRequest === request) throw error;
+      }
     });
   }
 
