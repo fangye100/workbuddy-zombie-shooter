@@ -3,7 +3,8 @@ import {vfxAuthorAnchor} from './vfx-author-anchor';
 import { SceneGraph,validateVfxAsset,cpuVfxCompatibility,type SceneDocument,type SceneNode,type VfxAsset } from '@aether/scene';
 import { VfxDecalPool,VfxPool,VfxEmitters,RibbonHistory,sampleVfxMotionWorld,solidCollider,nearestSolidContact,type EditResult } from '@aether/runtime';
 import { VfxPass,type VfxDecalReceiver,type RendererCore } from '@aether/render';
-import { listDir,readProjectFile } from '../asset-util';
+import { readProjectFile } from '../asset-util';
+import type { VfxCatalog } from './vfx-catalog';
 import { readVfxAsset,readVfxTexture } from './vfx-assets';
 import { VfxDocument } from './vfx-document';
 
@@ -44,7 +45,7 @@ export class VfxPanel {
 
   private sceneKey='';
   private formDirty=false;
-  constructor(host:HTMLElement,private readonly core:RendererCore,private readonly port:{document():SceneDocument|null;receivers?(doc:SceneDocument):readonly VfxDecalReceiver[];locked():boolean;edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;undo():void;redo():void;save():Promise<void>;playStats():unknown;draftChanged?():void}){
+  constructor(host:HTMLElement,private readonly core:RendererCore,private readonly port:{catalog:VfxCatalog;document():SceneDocument|null;receivers?(doc:SceneDocument):readonly VfxDecalReceiver[];locked():boolean;edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;undo():void;redo():void;save():Promise<void>;playStats():unknown;draftChanged?():void}){
     this.root.id='vfx-panel';this.root.open=true;const title=document.createElement('summary');title.textContent='VFX · 资源与预览';this.root.append(title);
     const field=(label:string,input:HTMLElement)=>{const row=document.createElement('label');row.textContent=label;row.append(input);this.form.append(row);input.setAttribute('aria-label',label);};
     field('VFX 资源',this.resource);field('资源文件路径',this.path);
@@ -71,12 +72,13 @@ export class VfxPanel {
     this.button('预览暂停/继续',()=>{this.previewPaused=!this.previewPaused;});this.button('预览单步',()=>{if(this.pass && this.document && this.previewReady){this.previewPaused=true;this.advancePreview();}});this.button('固定种子重播',()=>this.preview());
     this.button('应用资源参数',()=>this.apply());this.button('撤销资源参数',()=>{this.document?.undo();this.fields();});this.button('重做资源参数',()=>{this.document?.redo();this.fields();});
     this.button('保存 VFX 资产',()=>this.save());
-    this.button('重载 VFX 资产',async()=>{if(!this.document)throw new Error('请先打开资源');await this.document.reload();this.fields();this.status.textContent='VFX 已从磁盘重载';});
+    this.button('重载 VFX 资产',async()=>{if(!this.document)throw new Error('请先打开资源');await this.document.reload();this.fields();this.status.textContent='VFX 已从磁盘重载';void this.port.catalog.refresh();});
+    this.button('刷新 VFX 资源目录',()=>this.port.catalog.refresh());
     this.button('循环 GPU 预览',()=>this.preview());this.button('停止 VFX 预览',()=>this.stop());
     this.scope.add(new Option('当前效果','selection'));this.scope.add(new Option('完整资源','all'));field('预览范围',this.scope);
     this.status.setAttribute('role','status');this.stats.id='vfx-stats';this.stats.style.cssText='white-space:pre-wrap;font-size:11px';
     this.root.append(this.form,this.status,this.stats);host.append(this.root);
-    void this.run(async()=>{for(const f of await listDir('assets/vfx'))if(f.kind==='file' && f.name.endsWith('.vfx.json'))this.resource.add(new Option(f.name,`assets/vfx/${f.name}`));this.path.value=this.resource.value;});
+    port.catalog.bind(this.resource,this.status,{path:this.path});
   }
   private button(label:string,fn:()=>unknown){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>void this.run(fn);this.form.append(b);}
   private async run(fn:()=>unknown){try{await fn();}catch(e){this.status.textContent=String(e);}finally{this.port.draftChanged?.();}}
@@ -103,7 +105,7 @@ export class VfxPanel {
   private refreshRibbonNodes(){const keep=this.ribbonNode.value,previewKeep=this.previewNode.value;this.ribbonNode.replaceChildren();this.previewNode.replaceChildren(new Option('玩家起点（旧预览）',''));if(this.document)for(const n of this.port.document()?.nodes??[])for(const c of n.components)if((c.kind==='VfxEmitter' || c.kind==='VfxDecal') && c.resource.guid===this.document.value.id && c.effectKey===this.kind.value){if(c.kind==='VfxEmitter' && c.motion)this.ribbonNode.add(new Option(n.name+' · '+n.id,n.id));this.previewNode.add(new Option(n.name+' · '+n.id,n.id));}if([...this.ribbonNode.options].some(o=>o.value===keep))this.ribbonNode.value=keep;if(previewKeep && [...this.previewNode.options].some(o=>o.value===previewKeep))this.previewNode.value=previewKeep;else if((this.document?.value.effects[this.kind.value]?.softParticle || this.document?.value.effects[this.kind.value]?.kind==='decal') && this.previewNode.options.length>1)this.previewNode.selectedIndex=1;}
 
   private apply(){if(!this.document)throw new Error('请先打开资源');const next=structuredClone(this.document.value),e=next.effects[this.kind.value]!;e.size=[Number(this.width.value),Number(this.height.value)];e.duration=Number(this.duration.value);e.color=this.color.value;e.orientation=this.orientation.value as 'camera'|'surface';e.loop=this.loop.checked;e.backend=this.backend.value as 'cpu'|'gpu';e.blend=this.blend.value as 'alpha'|'additive';if(this.softEnabled.checked)e.softParticle={fadeDistance:Number(this.softDistance.value),bias:Number(this.softBias.value)};else delete e.softParticle;if(Number(this.rate.value)>0)e.emission={rate:Number(this.rate.value),speed:Number(this.speed.value),spreadDeg:Number(this.spread.value),maxParticles:Number(this.maxParticles.value),acceleration:JSON.parse(this.acceleration.value)};else delete e.emission;if(e.kind==='decal')e.decal={depth:Number(this.decalDepth.value),maxAngle:Number(this.decalAngle.value),normalOffset:Number(this.decalOffset.value)};if(e.kind==='ribbon')e.ribbon={maxPoints:Number(this.ribbonMax.value),minDistance:Number(this.ribbonMin.value),breakDistance:Number(this.ribbonBreak.value),uvMetersPerTile:Number(this.ribbonUv.value)};for(const [key,input] of [['sizeCurve',this.sizeCurve],['colorCurve',this.colorCurve],['alphaCurve',this.alphaCurve]] as const){if(input.value.trim())e[key]=JSON.parse(input.value);else delete e[key];}const flow=e.kind==='sprite'?parseVfxFlowInput(this.flowStrength.value,this.flowSpeed.value):undefined;if(flow)e.flow=flow;else delete e.flow;this.document.apply(next);this.formDirty=false;this.status.textContent='已应用资源参数（资产尚未保存）';this.stop();}
-  private async save(){if(this.formDirty)throw new Error('请先应用资源参数');if(!this.document)throw new Error('请先打开资源');this.status.textContent=await this.document.save();}
+  private async save(){if(this.formDirty)throw new Error('请先应用资源参数');if(!this.document)throw new Error('请先打开资源');this.status.textContent=await this.document.save();void this.port.catalog.refresh();}
   private bind(){
     if(!this.document || !this.document.path.startsWith('assets/'))throw new Error('请选择 assets/ 下的正式资源绑定');
     const asset=this.document.value,keys=Object.fromEntries((['muzzle','trail','impact'] as const).map(k=>[k,Object.keys(asset.effects).find(key=>asset.effects[key]!.kind===k)]));

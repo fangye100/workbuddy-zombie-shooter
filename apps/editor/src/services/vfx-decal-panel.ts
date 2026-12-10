@@ -1,18 +1,19 @@
 import {VFX_VERSION,type SceneDocument,type SceneNode,type VfxDecalComponent,type VfxAsset} from '@aether/scene';
 import type {EditResult} from '@aether/runtime';
-import {listDir,readProjectFile} from '../asset-util';
+import {readProjectFile} from '../asset-util';
+import type {VfxCatalog} from './vfx-catalog';
 import {readVfxAsset} from './vfx-assets';
 /** Projector/receiver authoring only. Asset parameters and GPU preview stay in VfxPanel. */
 export class VfxDecalPanel {
  private root=document.createElement('details');private form=document.createElement('fieldset');private status=document.createElement('p');
  private node=document.createElement('select');private resource=document.createElement('select');private effect=document.createElement('select');private receivers=document.createElement('select');private mask=document.createElement('input');private priority=document.createElement('input');private playing=document.createElement('input');private position=document.createElement('input');private rotation=document.createElement('input');private scale=document.createElement('input');
  private scene='';private asset:VfxAsset|null=null;private loaded='';private generation=0;
- constructor(host:HTMLElement,private readonly port:{document():SceneDocument|null;locked():boolean;edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;undo():void;redo():void;save():Promise<void>}){
+ constructor(host:HTMLElement,private readonly port:{catalog:VfxCatalog;document():SceneDocument|null;locked():boolean;edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;undo():void;redo():void;save():Promise<void>}){
   this.root.id='vfx-decal-panel';this.root.open=true;const title=document.createElement('summary');title.textContent='作者 VFX · 跨面投影贴花';this.root.append(title);const hint=document.createElement('p');hint.textContent='投影沿节点本地−Z，体积XY/深度见资源参数。接收稳定NodeId列表与项目MeshRenderer.layer共同过滤。产品支持已解码静态builtin/非蒙皮GLB，拒绝非均匀接收缩放、动画、bob与占位；投影器本身支持可逆非均匀缩放。资源编辑/预览在“VFX · 资源与预览”选择同一作者。';this.form.append(hint);
   const field=(label:string,input:HTMLElement)=>{input.setAttribute('aria-label',label);const l=document.createElement('label');l.textContent=label;l.append(input);this.form.append(l);};
   field('投影作者节点',this.node);field('投影资源',this.resource);field('投影效果 key',this.effect);this.receivers.multiple=true;this.receivers.size=6;field('贴花接收节点',this.receivers);for(const [name,input] of [['贴花接收层 mask',this.mask],['贴花优先级',this.priority]] as const){input.type='number';field(name,input);}this.playing.type='checkbox';field('进入Play显示贴花',this.playing);field('投影位置 xyz JSON',this.position);field('投影旋转 xyzw JSON',this.rotation);field('投影缩放 xyz JSON',this.scale);
   const button=(label:string,action:()=>unknown)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>void this.run(action);this.form.append(b);};button('读取投影资源',()=>this.load());this.resource.onchange=()=>void this.run(()=>this.load());this.node.onchange=()=>this.read();button('应用投影贴花',()=>this.apply(false));button('移除投影贴花',()=>this.apply(true));button('撤销投影贴花',()=>{this.port.undo();this.read();});button('重做投影贴花',()=>{this.port.redo();this.read();});button('保存贴花场景',()=>this.port.save());this.status.setAttribute('role','status');this.root.append(this.form,this.status);host.append(this.root);
-  void this.run(async()=>{for(const f of await listDir('assets/vfx'))if(f.kind==='file' && f.name.endsWith('.vfx.json'))this.resource.add(new Option(f.name,'assets/vfx/'+f.name));this.scene='';});
+  port.catalog.bind(this.resource,this.status,{update:()=>{this.scene='';}});
  }
  private async run(action:()=>unknown){try{await action();}catch(e){this.status.textContent=String(e);}}
  private component(){return this.port.document()?.nodes.find(n=>n.id===this.node.value)?.components.find((c):c is VfxDecalComponent=>c.kind==='VfxDecal');}

@@ -4,7 +4,7 @@
  * 为什么独立成文件而不进 vitest：
  *   门禁 tsconfig.check.json 的 include 不含 node 类型，测试里用 node:fs 会触发
  *   TS 报错。devfs 本身是 server-only（放 apps/editor 根而非 src/），只能由 node
- *   直接跑。本文件用 `node --experimental-strip-types` 加载 devfs.ts，覆盖：
+ *   直接跑。`pnpm run verify:fs` 打包后在 Node 执行本文件，覆盖：
  *     ① 路径锁根：../../ 穿越被拒；
  *     ② .json only：其它扩展名被拒；
  *     ③ patch 浅合并保留兄弟键（importer / userData / rig / guid 不被 bindingEditor 覆盖）；
@@ -13,7 +13,7 @@
  *        绝对路径解析、改名护栏（非法名/占用/穿越/项目锚点）、
  *        sidecar 随迁、aether.project.json 场景登记同步。
  *
- * 用法：node tools/verify/devfs-write.mjs
+ * 用法：pnpm run verify:fs
  * 退出码：0 = 全过；1 = 有断言失败。
  */
 import { createFsApiHandler } from '../../apps/editor/devfs.ts';
@@ -401,6 +401,14 @@ try {
   put(dir + '/duplicate.glb.meta.json', meta);
   const duplicate = await runReq(handler, '/__fs/map-units');
   check('地图目录继续拒绝重复单元标识', duplicate.status === 500 && duplicate.body?.error?.includes('标识重复'));
+
+  mkdirSync(path.join(root, 'assets/vfx'));
+  put('assets/vfx/graph.vfx.json', { graph: { nodes: [] }, effects: { secret: 'not projected' } });
+  writeFileSync(path.join(root, 'assets/vfx/broken.vfx.json'), '{bad');
+  const vfx = await runReq(handler, '/__fs/vfx-catalog');
+  check('VFX 目录只投影路径和图标记，坏资源独立可见', vfx.status === 200 &&
+    vfx.body?.entries?.some(e => e.path === 'assets/vfx/graph.vfx.json' && e.hasGraph && !('graph' in e) && !('effects' in e)) &&
+    vfx.body?.entries?.some(e => e.path === 'assets/vfx/broken.vfx.json' && e.unreadable));
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

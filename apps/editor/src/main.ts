@@ -28,6 +28,7 @@ import { FracturePreview } from './services/fracture-preview';
 import { createEditorFractureIO } from './services/fracture-io';
 import {VfxEmitterPanel} from './services/vfx-emitter-panel';
 import {VfxBindingPanel} from './services/vfx-binding-panel';
+import { VfxCatalog } from './services/vfx-catalog';
 import { RuntimeMotionPanel } from './services/runtime-motion-panel';
 import { materialSnapshot, materialChanges, applyMaterialChanges, lightSnapshot, applyLightChanges } from './services/author-projection';
 import { applySceneLightParams } from './services/scene-light';
@@ -38,9 +39,9 @@ import { ScriptPanel } from './services/script-panel';
 import { AssetBrowser } from './asset-browser';
 import { AssetInspector } from './asset-inspector';
 import { AssetPreview } from './services/asset-preview';
-import { resolveStartScenePath } from './scene-boot';
+import { startSceneFromProject } from './scene-boot';
 import { EditorMenu } from './services/editor-menu';
-import { readAuthorScene, validateAuthorScene, readSceneChoices, nextPlayableScene, sceneUrl, type LoadedAuthorScene } from './services/scene-workspace';
+import { readAuthorScene, validateAuthorScene, sceneChoices, nextPlayableScene, sceneUrl, type LoadedAuthorScene } from './services/scene-workspace';
 import { GameHud } from "@aether/zombie-game/presentation/game-hud";
 import { RunTransfer } from "@aether/zombie-game/presentation/run-transfer";
 import { RunProfile } from "@aether/zombie-game/presentation/run-profile";
@@ -258,10 +259,11 @@ async function boot(): Promise<void> {
   renderer.poseDrawPort=weaponModels;
   /** Asset catalog for authoring and actor asset lookup; not a runtime preload list. */
   let assetManifest: unknown = null;
+  const bootProject = readProjectFile('aether.project.json');
   const manifestReady = (async () => {
     // 烘焙档位（P4 M4）：真源是项目文件的 render.targetTier，先于任何 preload 拿到 ——
     // 否则先按默认桌面档烘完再改档位，已装配的角色不会重烘（显存没省下来）。
-    const proj = await readProjectFile('aether.project.json');
+    const proj = await bootProject;
     if (proj.ok) {
       const tier = (proj.json as { render?: { targetTier?: string } })?.render?.targetTier;
       actorLib.setBakeProfile(bakeProfileForTier(tier));
@@ -905,19 +907,21 @@ async function boot(): Promise<void> {
     return { objects: r.objects, warnings: r.warnings ?? [], assetFailures };
   }
   void (async () => {
-    const start = await resolveStartScenePath();
-    if (start.warning !== null) {
-      console.warn(`[boot] 起始场景解析：${start.warning}，回落到 ${start.path}`);
-    }
-    let requested = start.path;
+    const project = await bootProject;
+    let requested: string;
     const selected = new URLSearchParams(window.location.search).get('scene');
     if (selected !== null) {
       try {
-        const choices = await readSceneChoices();
+        if (!project.ok) throw new Error(project.error ?? '项目读取失败');
+        const choices = sceneChoices(project.json);
         const entry = choices.find(c => c.path === selected.replace(/^\/+/, ''));
         if (!entry) throw new Error('该场景未登记在项目中');
         requested = entry.path;
       } catch (e) { editorMenu.message(`打开失败：${String(e)}`); return; }
+    } else {
+      const start = startSceneFromProject(project);
+      requested = start.path;
+      if (start.warning !== null) console.warn(`[boot] 起始场景解析：${start.warning}（${start.path}）`);
     }
     await loadAuthorScene(requested);
     if (new URLSearchParams(window.location.search).get('play') === '1' && startPlay()) playCtl.pause();
@@ -1442,21 +1446,22 @@ async function boot(): Promise<void> {
   stopFractureAuthor=()=>fracturePanel.stop();
   (window as unknown as {__editor:Record<string,unknown>}).__editor.fractureAuthor={snapshot:()=>fracturePanel.snapshot(),resources:()=>fracturePreview.resources,lastReleased:()=>fracturePreview.lastReleased};
   const vfxHost=document.createElement('div');atmosphereHost.before(vfxHost);
-  const vfxPanel=new VfxPanel(vfxHost,renderer.core,{receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot(),draftChanged});
-  const vfxGraphPanel=new VfxGraphPanel(vfxHost,renderer.core,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,draftChanged});
+  const vfxCatalog = new VfxCatalog();
+  const vfxPanel=new VfxPanel(vfxHost,renderer.core,{catalog:vfxCatalog,receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot(),draftChanged});
+  const vfxGraphPanel=new VfxGraphPanel(vfxHost,renderer.core,{catalog:vfxCatalog,document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,draftChanged});
   for (const host of [authorHost, atmosphereHost]) {
     for (const event of ['input', 'change', 'click']) host.addEventListener(event, draftChanged);
   }
   for (const host of [fractureHost, vfxHost, document.getElementById('vfx-graph-dialog')!]) {
     for (const event of ['input', 'change']) host.addEventListener(event, draftChanged);
   }
-  const particleWorkspace = new ParticleWorkspace(gpu, {playing: () => playCtl.isPlaying, message: text => editorMenu.message(text)});
+  const particleWorkspace = new ParticleWorkspace(gpu, {catalog:vfxCatalog,playing: () => playCtl.isPlaying, message: text => editorMenu.message(text)});
   (window as unknown as {__editor:Record<string,unknown>}).__editor.vfx={snapshot:()=>({editor:vfxPanel.snapshot(),graph:vfxGraphPanel.snapshot(),play:playCtl.vfx.snapshot()})};
   const vfxBindingHost=document.createElement('div');vfxHost.before(vfxBindingHost);
-  const vfxBindingPanel=new VfxBindingPanel(vfxBindingHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
+  const vfxBindingPanel=new VfxBindingPanel(vfxBindingHost,{catalog:vfxCatalog,document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
   const vfxEmitterHost=document.createElement('div');vfxBindingHost.before(vfxEmitterHost);
-  const vfxEmitterPanel=new VfxEmitterPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
-  const vfxDecalPanel=new VfxDecalPanel(vfxEmitterHost,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
+  const vfxEmitterPanel=new VfxEmitterPanel(vfxEmitterHost,{catalog:vfxCatalog,document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
+  const vfxDecalPanel=new VfxDecalPanel(vfxEmitterHost,{catalog:vfxCatalog,document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
   const atmospherePanel = new AtmospherePanel(atmosphereHost, {
     environment: () => spawnStore?.document.environment ?? null,
     diagnostic: () => renderer.skyTextureDiagnostic,
@@ -3861,6 +3866,7 @@ async function boot(): Promise<void> {
           return false;
         }
         const extras: string[] = [];
+        if ([path, r.path].some(p => p === 'assets/vfx' || p.startsWith('assets/vfx/'))) void vfxCatalog.refresh();
         extras.push(...r.diagnostics ?? []);
         lodFamilies = null;
         assetPreview?.clear();

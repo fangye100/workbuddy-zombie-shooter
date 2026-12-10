@@ -33,8 +33,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 // 与浏览器侧保存共用同一个指纹实现 —— 版本校验必须逐位一致，各算一份必然漂移。
-// ⚠️ 必须带 .ts 扩展名：vite/esbuild 能解析无扩展名 import，但 `node --experimental-strip-types`
-// （verify:fs 的执行环境）按 Node ESM 规则要求显式扩展名 —— 漏掉就是 ERR_MODULE_NOT_FOUND。
+// verify:fs 与 Vite 一样通过 esbuild 解析共享场景契约及其内部 TS 引用。
 import { sceneFingerprint } from '../../packages/runtime/src/doc-diff.ts';
 import { withProjectWriteLock } from '../../tools/fs/project-write.mjs';
 import { writeVfxWithMeta } from '../../tools/fs/write-vfx.mjs';
@@ -604,6 +603,22 @@ export function createFsApiHandler(root: string): FsApiHandler {
           validateWorldMapUnitIdentities(sorted);
           sendJson(res, 200, { units: sorted });
           return;
+        }
+        if (u.pathname === '/__fs/vfx-catalog') {
+          if (req.method !== 'GET') { sendJson(res, 405, { error: '仅支持 GET' }); return; }
+          const dir = await fsp.realpath(path.join(root, 'assets', 'vfx'));
+          if (!resolveInside(root, dir)) throw new Error('VFX 目录越出项目根');
+          const names = (await fsp.readdir(dir, { withFileTypes: true }))
+            .filter(entry => entry.isFile() && entry.name.endsWith('.vfx.json')).map(entry => entry.name).sort((a,b) => a.localeCompare(b,'zh'));
+          const entries = await Promise.all(names.map(async name => {
+            const entry = { name, path: 'assets/vfx/' + name, hasGraph: false };
+            try {
+              const raw: unknown = JSON.parse(await fsp.readFile(path.join(dir, name), 'utf8'));
+              entry.hasGraph = raw !== null && typeof raw === 'object' && Object.hasOwn(raw, 'graph');
+              return entry;
+            } catch { return { ...entry, unreadable: true }; }
+          }));
+          sendJson(res, 200, { entries }); return;
         }
         if (u.pathname === '/__fs/list') {
           const dir = u.searchParams.get('dir') ?? '';

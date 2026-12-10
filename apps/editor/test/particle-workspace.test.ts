@@ -112,7 +112,7 @@ function workspace(model: VfxDocument, activeKey: string, path: string) {
     loading:null, view:null, badFields:new Map(), sourceControls:{}, effects:{}, fields:{}, transport:{},
     saveButton:{}, undoButton:{}, redoButton:{}, discardButton:{}, restorePathButton:{},
     sourceStatus:{textContent:''}, saveTarget:{textContent:''}, status:{textContent:''},
-    playButton:{}, clock:{}, previewStatus:{}, port:{playing:() => false},
+    playButton:{}, clock:{}, previewStatus:{}, port:{playing:() => false,catalog:{refresh:async()=>[]}},
   });
 }
 

@@ -1,7 +1,7 @@
 import type { GpuContext } from '@aether/gfx';
 import { resolveVfxComposition, type VfxAsset, type VfxEffectDefinition } from '@aether/scene';
 import { vfxCompositionProgram } from '@aether/runtime';
-import { listDir } from '../asset-util';
+import type { VfxCatalog } from './vfx-catalog';
 import { editParticleAsset, openParticleDocument, parseParticleNumber } from './particle-asset';
 import { particleCurveControls, type ParticleFieldEdit } from './particle-curve-control';
 import { particleCompositionControls, spriteKeys } from './particle-composition-control';
@@ -52,7 +52,7 @@ export class ParticleWorkspace {
   private lastReleased: ReturnType<ParticlePreviewView['snapshot']>['lastReleased'] = null;
   private lastViewportReleased = false;
 
-  constructor(private readonly gpu: GpuContext, private readonly port: {playing(): boolean; message(text: string): void}) {
+  constructor(private readonly gpu: GpuContext, private readonly port: {catalog: VfxCatalog; playing(): boolean; message(text: string): void}) {
     this.dialog.id = 'particle-workspace';
     this.dialog.className = 'particle-workspace';
     this.dialog.setAttribute('aria-labelledby', 'particle-workspace-title');
@@ -176,10 +176,9 @@ export class ParticleWorkspace {
   private loadChoices(): void {
     const request = ++this.choicesRequest;
     void this.run(async () => {
-      const entries = await listDir('assets/vfx');
+      const entries = await this.port.catalog.read();
       if (this.choicesRequest !== request) return;
-      this.files.replaceChildren(new Option('选择资源或输入路径', ''), ...entries.filter(f => f.kind === 'file' && f.name.endsWith('.vfx.json'))
-        .map(f => new Option(f.name, 'assets/vfx/' + f.name)));
+      this.files.replaceChildren(new Option('选择资源或输入路径', ''), ...entries.map(f => new Option(f.name, f.path)));
       this.files.value = this.path.value;
     });
   }
@@ -343,7 +342,7 @@ export class ParticleWorkspace {
     if (this.badFields.size) { this.showValidation(); return; }
     if (!this.model?.dirty || this.model.busy || this.loading || this.port.playing()) return;
     const save = this.model.save(); this.sync();
-    try { this.message(await save); } finally { this.sync(); }
+    try { this.message(await save); void this.port.catalog.refresh(); } finally { this.sync(); }
   }
 
   frame(dt: number): void {

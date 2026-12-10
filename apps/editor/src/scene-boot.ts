@@ -10,7 +10,7 @@
  * 再在界面上报，也不能白屏 —— 但兜底只此一处，且会带上 fromProject=false 让调用方知道。
  */
 import { validateProject, PROJECT_FILE_NAME } from '@aether/scene';
-import { readProjectFile } from './asset-util';
+import { readProjectFile, type ProjectFileResult } from './asset-util';
 
 /**
  * 兜底场景路径。只在「项目文件读不到 / 不合法 / 没登记场景」时用。
@@ -40,15 +40,16 @@ export interface JsonFetch {
 export async function resolveStartScenePath(
   fetchFn: JsonFetch = fetch as unknown as JsonFetch,
 ): Promise<StartSceneResolution> {
+  return startSceneFromProject(await readProjectFile(PROJECT_FILE_NAME, fetchFn));
+}
+
+export function startSceneFromProject(got: ProjectFileResult): StartSceneResolution {
   const fallback = (warning: string): StartSceneResolution => ({
     path: FALLBACK_SCENE_PATH,
     fromProject: false,
     warning,
   });
 
-  // 走 /__fs/file：直接 fetch `/aether.project.json` 会被 vite 的 SPA fallback
-  // 挡成 200 + index.html（详见 readProjectFile 的注释）
-  const got = await readProjectFile(PROJECT_FILE_NAME, fetchFn);
   if (!got.ok) return fallback(`项目文件读取失败：${got.error ?? `HTTP ${got.status}`}`);
   const raw = got.json;
 
