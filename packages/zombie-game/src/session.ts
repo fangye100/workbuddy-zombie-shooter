@@ -828,6 +828,14 @@ export class RuntimeSession {
     return this.viewAt(i);
   }
 
+  /** The authored burn anchor is at half capsule height from the ground plane. */
+  burnAnchor(slot: number, generation: number): [number, number, number] | null {
+    const t = this.table;
+    if (!t.isAlive(slot) || t.generation[slot] !== generation) return null;
+    const height = this.defIdToStats.get(t.defId[slot]!)?.capsuleHeight ?? 0;
+    return [t.posX[slot]!, height / 2, t.posZ[slot]!];
+  }
+
   /** 单槽位视图（view() 与 player() 共用，避免两处构造逻辑漂移） */
   private viewAt(i: number): EntityView {
     const stats = this.defIdToStats.get(this.table.defId[i]!);

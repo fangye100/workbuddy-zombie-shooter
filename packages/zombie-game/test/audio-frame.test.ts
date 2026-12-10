@@ -66,4 +66,19 @@ describe('audio presentation consumes gameplay facts',()=>{
     s.reset();s.weaponCombat.effects.push({id:1,weaponId:'pistol',spreadDeg:0,kind:'shot',tick:s.tick,duration:.1,from:point,to:point,position:point,radius:0,hit:true,color:'#fff'});s.applyDamage(target,10000,s.playerEntityId);
     expect(p.update(s,config,false).shots.filter(q=>q.binding.cue==='SFX-HIT-FLESH')).toHaveLength(1);
   });
+  it('matches a late contact once at the same tick and expires unmatched damage afterwards',()=>{
+    const {session:s,config,planner:p}=fixture();
+    const target=s.view().find(e=>e.kind==='npc')!;
+    const flesh=()=>p.update(s,config,false).shots.filter(q=>q.binding.cue==='SFX-HIT-FLESH');
+    const contact=(tick:number)=>{
+      const point:[number,number,number]=[target.x,1,target.z];
+      s.weaponCombat.effects.push({id:1,weaponId:'pistol',spreadDeg:0,kind:'shot',tick,duration:.1,from:point,to:point,position:point,radius:0,hit:true,color:'#fff'});
+    };
+    flesh();s.step();s.applyDamage(target.id,1,s.playerEntityId);
+    expect(flesh()).toHaveLength(0);
+    contact(s.tick);expect(flesh()).toHaveLength(1);expect(flesh()).toHaveLength(0);
+    s.step();const oldTick=s.tick;s.applyDamage(target.id,1,s.playerEntityId);
+    expect(flesh()).toHaveLength(0);s.step();expect(flesh()).toHaveLength(0);
+    contact(oldTick);expect(flesh()).toHaveLength(0);
+  });
 });
