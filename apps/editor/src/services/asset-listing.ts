@@ -55,11 +55,4 @@ export class AssetListingRequest {
   }
 }
 
-/** 仅显示已有状态，不根据文件名或派生目录授予美术/玩法批准。 */
-export function assetStatus(meta: unknown): string | null {
-  if (!meta || typeof meta !== 'object') return null;
-  const data = (meta as { userData?: unknown }).userData;
-  if (!data || typeof data !== 'object') return null;
-  const { status, variant } = data as { status?: unknown; variant?: unknown };
-  return [variant, status].filter((v): v is string => typeof v === 'string' && !!v).join(' · ') || null;
-}
+export { assetStatus } from './devfs-projections';

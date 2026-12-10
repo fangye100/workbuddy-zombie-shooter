@@ -44,9 +44,10 @@ import { renameProject } from '../../tools/fs/rename-project.mjs';
 import { SCHEMA_VERSION, validateSceneDocument } from '../../packages/scene/src/document.ts';
 import { validateProject } from '../../packages/scene/src/project.ts';
 import { createProjectScene } from '../../tools/fs/create-scene.mjs';
-import { assetStatus } from './src/services/asset-listing.ts';
-import { projectWorldMapUnit, validateWorldMapUnitIdentities } from './src/services/world-map-library.ts';
-import { sceneChoices, selectNextPlayableScene, validateAuthorScene, type SceneChoice } from './src/services/scene-workspace.ts';
+import { assetStatus, checkedWorldMapUnit, validateWorldMapUnitIdentities, projectSceneChoices,
+  selectNextPlayableScene, checkedScene, type SceneChoice } from './src/services/devfs-projections.ts';
+import { migrateToLatest } from '../../packages/scene/src/migrate.ts';
+import { validateAssetMeta } from '../../packages/scene/src/asset-meta.ts';
 import type { WorldMapUnit } from '../../packages/scene/src/world-map.ts';
 
 const MIME: Record<string, string> = {
@@ -537,11 +538,11 @@ function createSceneCatalog(root: string) {
   }
   return async (current: string | null, act: string): Promise<SceneChoice | null> => {
     const choices = await project('aether.project.json', registrations, raw => {
-      const next = sceneChoices(raw);
+      const next = projectSceneChoices(raw, validateProject);
       acts.clear();
       return next;
     });
-    return selectNextPlayableScene(choices, current, act, rel => project(rel, acts, raw => validateAuthorScene(raw).act));
+    return selectNextPlayableScene(choices, current, act, rel => project(rel, acts, raw => checkedScene(raw, migrateToLatest).act));
   };
 }
 
@@ -590,7 +591,7 @@ export function createFsApiHandler(root: string): FsApiHandler {
                 try {
                   raw = JSON.parse(source);
                 } catch { throw new Error(`地图单元元数据损坏 ${rel}`); }
-                if (raw && typeof raw === 'object' && 'mapUnit' in raw) units.set(model, projectWorldMapUnit(model, raw).unit);
+                if (raw && typeof raw === 'object' && 'mapUnit' in raw) units.set(model, checkedWorldMapUnit(model, raw, validateAssetMeta).unit);
               }
             }
           }

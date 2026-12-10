@@ -1,13 +1,9 @@
 import { canonicalJson, validateAssetMeta, type AssetMeta, type WorldMapUnit } from '@aether/scene';
 import { fileUrl, readProjectFile } from '../asset-util';
+import { checkedWorldMapUnit } from './devfs-projections';
 
 export function projectWorldMapUnit(path: string, raw: unknown) {
-  const error = validateAssetMeta(raw).find(d => d.severity === 'error');
-  if (error) throw new Error(`${path} ${error.message}`);
-  const meta = raw as AssetMeta;
-  if (!meta.mapUnit) throw new Error(`${path} 缺少 mapUnit 规格`);
-  const unit: WorldMapUnit = { ...meta.mapUnit, model: { path, guid: meta.guid }, weight: 1 };
-  return { unit, hash: meta.sourceHash, importer: meta.importer };
+  return checkedWorldMapUnit(path, raw, validateAssetMeta);
 }
 
 async function readUnit(path: string) {
@@ -22,15 +18,6 @@ export async function loadWorldMapUnits(): Promise<WorldMapUnit[]> {
   const result = await response.json() as { units?: WorldMapUnit[]; error?: string };
   if (!response.ok || !result.units) throw new Error(result.error ?? `读取项目地图单元失败 HTTP ${response.status}`);
   return result.units;
-}
-
-export function validateWorldMapUnitIdentities(units: WorldMapUnit[]): void {
-  const ids = new Set<string>(), guids = new Set<string>();
-  for (const unit of units) {
-    if (ids.has(unit.id) || guids.has(unit.model.guid!)) throw new Error(`地图单元标识重复 · ${unit.model.path}`);
-    ids.add(unit.id);
-    guids.add(unit.model.guid!);
-  }
 }
 
 /** 保存的是作者选定的规格快照。资源漂移须显式重读，避免无声地改变已有地图。 */
