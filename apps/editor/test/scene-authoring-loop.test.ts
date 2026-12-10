@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SpawnEditStore, cloneDocument, newAuthorNode, newRunRules, removeNodeTree } from '@aether/runtime';
+import { SpawnEditStore, cloneDocument, newAuthorNode, newRunRules, removeNodeTree, sceneFingerprint } from '@aether/runtime';
 import { loadLevelRuntime, RuntimeSession } from '@aether/zombie-game';
 import type { SceneDocument } from '@aether/scene';
 import { AuthorSceneSaver } from '../src/services/author-scene-save';
@@ -15,6 +15,7 @@ function setup() {
   const store = new SpawnEditStore(fixture()); let disk = cloneDocument(store.document);
   const saver = new AuthorSceneSaver({ read: async () => ({ ok: true, status: 200, json: disk, error: null }),
     write: async (_p, body) => { disk = JSON.parse(body.content); return { ok: true, status: 200, error: null }; } });
+  saver.acceptBaseline(store, 'qa.scene.json', sceneFingerprint(disk));
   return { store, saver, disk: () => disk };
 }
 describe('scene authoring loop', () => {

@@ -1,6 +1,6 @@
 import { validateSceneDocument } from '@aether/scene';
 import type { SceneDocument } from '@aether/scene';
-import type { SpawnEditStore } from '@aether/runtime';
+import { sceneFingerprint, type SpawnEditStore } from '@aether/runtime';
 import type { RenameProjectResult, ProjectFileResult } from '../asset-util';
 
 /** Scene boot exposes /assets/... URLs; devfs reports project-relative POSIX paths.
@@ -22,7 +22,8 @@ export async function refreshAuthorResources(
   store: SpawnEditStore, source: string, rename: RenameProjectResult,
   read: (path: string) => Promise<ProjectFileResult>,
   canAccept: () => boolean = () => true,
-): Promise<{ status: 'unaffected' | 'refreshed' | 'conflict' | 'failed'; source: string; message: string }> {
+): Promise<{ status: 'unaffected' | 'conflict' | 'failed'; source: string; message: string }
+  | { status: 'refreshed'; source: string; message: string; baseHash: string }> {
   const current = projectRelativePath(source);
   const next = renamedResourcePath(current, rename);
   const updated = rename.updatedFiles?.some((path) => projectRelativePath(path) === next);
@@ -35,5 +36,5 @@ export async function refreshAuthorResources(
   const errors = validateSceneDocument(result.json).filter((d) => d.severity === 'error');
   if (errors.length) return { status: 'failed', source: next, message: `改名后的场景校验失败：${errors[0]!.message}` };
   store.reload(result.json as SceneDocument);
-  return { status: 'refreshed', source: next, message: '作者文档已接受改名后的引用与版本' };
+  return { status: 'refreshed', source: next, baseHash: sceneFingerprint(result.json), message: '作者文档已接受改名后的引用与版本' };
 }

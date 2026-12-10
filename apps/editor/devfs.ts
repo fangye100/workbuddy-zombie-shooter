@@ -245,14 +245,14 @@ async function performWrite(
 ): Promise<void> {
   // ① 乐观并发控制：客户端带了基准指纹就先核再写，绝不静默覆盖对方。
   // 这一刻起，到本文件落盘完成，同一路径没有其它写请求在跑（队列保证）。
+  let source: { value: unknown } | undefined;
   if (body.baseHash !== undefined) {
-    let current: unknown = null;
     let currentHash = 'missing';
     if (existsSync(abs)) {
       const txt = await fsp.readFile(abs, 'utf8');
       try {
-        current = JSON.parse(txt);
-        currentHash = sceneFingerprint(current);
+        source = { value: JSON.parse(txt) };
+        currentHash = sceneFingerprint(source.value);
       } catch {
         sendJson(res, 409, { ok: false, code: 'conflict', error: '现有文件不是合法 JSON，无法做版本校验' });
         return;
@@ -280,10 +280,10 @@ async function performWrite(
     }
     // 合并模式：读现有 JSON（不存在则当 {}），顶层浅合并，保留其它键
     let existing: Record<string, unknown> = {};
-    if (existsSync(abs)) {
-      const txt = await fsp.readFile(abs, 'utf8');
+    if (source || (body.baseHash === undefined && existsSync(abs))) {
+      const txt = source ? undefined : await fsp.readFile(abs, 'utf8');
       try {
-        const parsed = JSON.parse(txt) as unknown;
+        const parsed = source ? source.value : JSON.parse(txt!) as unknown;
         if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
           sendJson(res, 409, { error: '现有文件顶层不是对象，拒绝合并避免破坏' });
           return;

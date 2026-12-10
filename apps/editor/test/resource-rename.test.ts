@@ -66,10 +66,12 @@ describe('normal boot URL survives rename and subsequent author save', () => {
       expect(p).toBe(expected); expect(body.baseHash).toBe(sceneFingerprint(disk));
       disk = JSON.parse(body.content) as SceneDocument; return { ok: true, status: 200, error: null };
     } });
+    if (refreshed.status !== 'refreshed') throw new Error(refreshed.message);
+    saver.acceptBaseline(store, refreshed.source, refreshed.baseHash);
     store.setTransform('nd_f1r0_cv0', { posX: -4 });
     expect((await saver.save(store, refreshed.source)).status).toBe('saved');
     expect(disk.nodes.find((n) => n.id === 'nd_f1r0_cv0')!.transform.position[0]).toBe(-4);
-    expect(store.dirty).toBe(false); expect(store.committedDocument).toEqual(disk); expect(reads).toEqual([expected, expected]);
+    expect(store.dirty).toBe(false); expect(store.committedDocument).toEqual(disk); expect(reads).toEqual([expected]);
   });
   it('matches updated file identities with a leading slash and avoids unrelated URL reads', async () => {
     const source = await normalBootPath(); const s = new SpawnEditStore(fixture()); let reads = 0;

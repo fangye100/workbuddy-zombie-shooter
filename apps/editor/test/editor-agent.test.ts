@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createEmptySceneDocument } from '@aether/scene';
+import { createEmptySceneDocument, createEmptyProject } from '@aether/scene';
 import { SpawnEditStore, newAuthorNode, sceneFingerprint, solveWorldMap } from '@aether/runtime';
 import { EditorAgent, type EditorAgentPort } from '../src/services/editor-agent';
 
@@ -100,6 +100,32 @@ describe('地图 MCP 与工作区共享作者事务', () => {
   });
 });
 describe('Game Editor agent commands',()=>{
+  it('passes the checked scene and its original disk revision to open, without reopening invalid or stale work', async () => {
+    const s = setup();
+    const path = 'assets/scenes/next.scene.json';
+    const raw = createEmptySceneDocument('Next scene');
+    const project = createEmptyProject('agent-test');
+    project.scenes.push({ id: raw.id, path, enabled: true });
+    let next: unknown = raw;
+    const requests: string[] = [];
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+      const file = new URL(String(url), 'https://local.test').searchParams.get('path')!;
+      requests.push(file);
+      return Response.json(file === 'aether.project.json' ? project : next);
+    });
+    try {
+      expect(await s.edit('scene_open', { path })).toMatchObject({ ok: true });
+      expect(s.port.open).toHaveBeenCalledWith(path, { doc: raw, baseHash: sceneFingerprint(raw) });
+      expect(s.port.open).toHaveBeenCalledTimes(1);
+      expect(requests).toEqual(['aether.project.json', path]);
+      next = {}; expect(await s.edit('scene_open', { path })).toMatchObject({ ok: false });
+      next = raw;
+      fetch.mockImplementationOnce(async () => Response.json(project));
+      fetch.mockImplementationOnce(async () => { s.port.draft = () => true; return Response.json(raw); });
+      expect(await s.edit('scene_open', { path })).toMatchObject({ ok: false, code: 'UI_DRAFT' });
+      expect(s.port.open).toHaveBeenCalledTimes(1);
+    } finally { fetch.mockRestore(); }
+  });
   it('GPU采样只读，不需要revision、不推进Play；空读回和缺宿主明确报告',async()=>{
     const s=setup();expect((await s.agent.call('editor_decal_gpu',{})).code).toBe('UNSUPPORTED');
     s.port.decalGpu=vi.fn(async()=>null);s.port.draft=()=>true;s.port.playing=()=>true;

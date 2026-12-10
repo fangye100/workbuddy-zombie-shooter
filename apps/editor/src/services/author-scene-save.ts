@@ -60,8 +60,13 @@ export interface AuthorSaveResult {
 
 export class AuthorSceneSaver {
   private inFlight = false;
+  private readonly baselines = new WeakMap<SpawnEditStore, { path: string; hash: string }>();
   get saving(): boolean { return this.inFlight; }
   constructor(private readonly port: AuthorSceneSavePort = { read: readProjectFile, write: writeProjectFile }) {}
+
+  acceptBaseline(store: SpawnEditStore, path: string, hash: string): void {
+    this.baselines.set(store, { path: path.replace(/^\/+/, ''), hash });
+  }
 
   async save(store: SpawnEditStore, path: string): Promise<AuthorSaveResult> {
     const result = (status: AuthorSaveResult['status'], message: string, diffCount = 0): AuthorSaveResult => ({
@@ -78,24 +83,29 @@ export class AuthorSceneSaver {
       const violations = authorSaveViolations(base, snapshot.doc, store.authorizedNodes);
       if (violations.length > 0) return result('rejected',
         `拒绝保存：检测到 ${violations.length} 处不受支持的作者字段改动（如 ${violations[0]!.path}）`, diffs.length);
-      const baseHash = sceneFingerprint(base);
-      const disk = await this.port.read(path);
-      if (!disk.ok) return result('failed', `保存失败：读不到磁盘基准版本（${disk.error ?? `HTTP ${disk.status}`}）`, diffs.length);
-      const diskHash = sceneFingerprint(disk.json);
-      // 工作副本可能已在加载时迁移。比较同版本语义，写入仍以原始磁盘指纹做并发保护。
-      let matches = diskHash === baseHash;
-      if (!matches && needsMigration(disk.json)) {
-        const migrated = migrateToLatest(disk.json);
-        matches = !migrated.diagnostics.some(d => d.severity === 'error') && sceneFingerprint(migrated.doc) === baseHash;
-      }
-      if (!matches) return result('conflict',
-        `拒绝保存：磁盘上的场景已被外部修改（基准 ${baseHash} → 磁盘 ${diskHash}）。本地编辑已保留，请重新装载或人工合并。`, diffs.length);
+      const baseline = this.baselines.get(store);
+      if (!baseline || baseline.path !== path.replace(/^\/+/, '')) return result('conflict',
+        '场景缺少当前路径的磁盘基准。本地编辑已保留，请重新装载或人工合并。', diffs.length);
       const content = `${JSON.stringify(snapshot.doc, null, 2)}\n`;
-      const written = await this.port.write(path, { content, baseHash: diskHash });
+      let written = await this.port.write(path, { content, baseHash: baseline.hash });
+      if (written.conflict && written.currentHash && written.currentHash !== 'missing') {
+        // Only a legacy conflict can be accepted as equivalent after migration.
+        // The retry still compares the raw revision under the server's write lock.
+        const disk = await this.port.read(path);
+        if (disk.ok) {
+          const diskHash = sceneFingerprint(disk.json);
+          const baseHash = sceneFingerprint(base);
+          const migrated = needsMigration(disk.json) ? migrateToLatest(disk.json) : null;
+          if (diskHash === baseHash || (migrated && !migrated.diagnostics.some(d => d.severity === 'error') && sceneFingerprint(migrated.doc) === baseHash)) {
+            written = await this.port.write(path, { content, baseHash: diskHash });
+          }
+        }
+      }
       if (!written.ok) return result(written.conflict ? 'conflict' : 'failed', written.conflict
         ? `拒绝保存：服务端确认磁盘已被外部修改（当前 ${written.currentHash ?? '?'}）。本地编辑已保留，请重新装载或人工合并。`
         : `保存失败：${written.error ?? `HTTP ${written.status}`}。本地编辑已保留。`, diffs.length);
       store.confirmSave(snapshot.doc, snapshot.lastEditId);
+      this.acceptBaseline(store, path, written.hash ?? sceneFingerprint(snapshot.doc));
       return result('saved', `已保存 ${written.bytes ?? content.length} 字节 · ${diffs.length} 处改动 · 无关字段原样保留`
         + (store.dirty ? '（保存期间的新修改仍为未保存）' : ''), diffs.length);
     } catch (error) {

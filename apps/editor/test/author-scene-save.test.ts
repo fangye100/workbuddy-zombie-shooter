@@ -11,30 +11,46 @@ function fixture(): SceneDocument {
 function setup(source = fixture()) {
   let disk = cloneDocument(source);
   const store = new SpawnEditStore(migrateToLatest(cloneDocument(source)).doc);
-  let writes = 0;
+  let writes = 0, reads = 0;
   const port: AuthorSceneSavePort = {
-    read: async () => ({ ok: true, status: 200, json: cloneDocument(disk), error: null }),
+    read: async () => { reads++; return { ok: true, status: 200, json: cloneDocument(disk), error: null }; },
     write: async (_path, body) => {
       writes++;
-      if (sceneFingerprint(disk) !== body.baseHash) return { ok: false, status: 409, error: 'conflict', conflict: true };
+      if (sceneFingerprint(disk) !== body.baseHash) return { ok: false, status: 409, error: 'conflict', conflict: true, currentHash: sceneFingerprint(disk) };
       disk = JSON.parse(body.content) as SceneDocument;
-      return { ok: true, status: 200, bytes: body.content.length, error: null };
+      return { ok: true, status: 200, bytes: body.content.length, error: null, hash: sceneFingerprint(disk) };
     },
   };
-  return { store, port, saver: new AuthorSceneSaver(port), disk: () => disk, writes: () => writes, external: () => { disk.name = 'external'; } };
+  const saver = new AuthorSceneSaver(port);
+  return { store, port, saver, disk: () => disk, writes: () => writes, reads: () => reads,
+    baseline: (path: string) => saver.acceptBaseline(store, path, sceneFingerprint(source)), external: () => { disk.name = 'external'; } };
 }
 
 describe('author scene save authority and snapshot contract', () => {
   it('旧场景首次保存使用磁盘原始指纹，并将迁移后的版本写回', async () => {
     const s = setup({ ...fixture(), schemaVersion: 25 });
+    s.baseline('legacy.scene.json');
     expect(s.store.setTransform(COVER, { posX: -4 }).ok).toBe(true);
     expect((await s.saver.save(s.store, 'legacy.scene.json')).status).toBe('saved');
     expect(s.disk().schemaVersion).toBe(SCHEMA_VERSION);
+    expect(s.disk()).toEqual(s.store.document);
+    expect(s.reads()).toBe(0);
+  });
+
+  it('磁盘外部迁移到等价版本后，冲突分支仍可用新基准写入', async () => {
+    const s = setup({ ...fixture(), schemaVersion: 25 });
+    s.baseline('legacy.scene.json');
+    Object.assign(s.disk(), migrateToLatest(cloneDocument(s.disk())).doc);
+    s.store.setTransform(COVER, { posX: -4 });
+    expect((await s.saver.save(s.store, 'legacy.scene.json')).status).toBe('saved');
+    expect(s.reads()).toBe(1);
+    expect(s.writes()).toBe(2);
     expect(s.disk()).toEqual(s.store.document);
   });
 
   it('迁移比较和实际落盘之间发生外部写入时保留旧文件及本地历史', async () => {
     const s = setup({ ...fixture(), schemaVersion: 25 });
+    s.baseline('legacy.scene.json');
     s.store.setTransform(COVER, { posX: -4 });
     const write = s.port.write;
     s.port.write = async (...args) => { s.external(); return write(...args); };
@@ -43,11 +59,12 @@ describe('author scene save authority and snapshot contract', () => {
     expect(s.store.undoDepth).toBe(1);
     expect(s.store.dirty).toBe(true);
     expect((await s.saver.save(s.store, 'legacy.scene.json')).status).toBe('conflict');
-    expect(s.writes()).toBe(1);
+    expect(s.writes()).toBe(2);
   });
 
   it('地图与模型依赖可保存重开，派生节点的直接变换无法借普通字段权限写盘', async () => {
     const s = setup(createEmptySceneDocument('地图'));
+    s.baseline('map.scene.json');
     const port = { x: 0, z: 0, side: 'N' as const, socket: 'road' };
     const model = { path: 'assets/street.glb', guid: 'as_street' };
     const result = applyWorldMap(s.store, null, '街区', {
@@ -80,6 +97,7 @@ describe('author scene save authority and snapshot contract', () => {
 
   it('saves atmosphere edits and sky enable/disable while rejecting out-of-range values', async () => {
     const s = setup();
+    s.baseline('fixture.scene.json');
     const environment = cloneDocument(s.store.document).environment;
     environment.sky!.cloudCoverage = 0.6; environment.sky!.sunDirection[0] = 0.5;
     environment.comic!.contactShadowOpacity = 0.3;
@@ -90,6 +108,7 @@ describe('author scene save authority and snapshot contract', () => {
     expect(s.disk().environment).toEqual(environment);
     expect(s.store.setEnvironment({...environment, sky:null}).ok).toBe(true);
     expect((await s.saver.save(s.store, 'fixture.scene.json')).status).toBe('saved');
+    expect(s.reads()).toBe(0);
     expect(s.store.setEnvironment(environment).ok).toBe(true);
     expect((await s.saver.save(s.store, 'fixture.scene.json')).status).toBe('saved');
     s.store.document.environment.sky!.cloudCoverage = 1.2;
@@ -97,6 +116,7 @@ describe('author scene save authority and snapshot contract', () => {
   });
   it('saves mixed position/rotation/scale/spawn edits, reopens identically, and preserves unknown fields', async () => {
     const s = setup();
+    s.baseline('fixture.scene.json');
     const sp = listSpawnPoints(s.store.document)[0]!.nodeId;
     s.store.setTransform(COVER, { posX: -4, scale: 2, rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2] });
     s.store.set(sp, 'radius', 4); s.store.set(sp, 'count', 7);
@@ -140,22 +160,22 @@ describe('author scene save authority and snapshot contract', () => {
 
   it('early and service-side conflicts preserve edits and undo', async () => {
     const early = setup(); early.store.setTransform(COVER, { posX: -4 }); early.external();
+    early.baseline('fixture.scene.json');
     expect((await early.saver.save(early.store, 'fixture.scene.json')).status).toBe('conflict');
-    expect(early.writes()).toBe(0);
+    expect(early.writes()).toBe(1);
     expect(early.store.dirty).toBe(true); expect(early.store.undoDepth).toBe(1);
     const late = setup(); late.store.setTransform(COVER, { posX: -4 });
+    late.baseline('fixture.scene.json');
     const write = late.port.write;
     late.port.write = async (...args) => { late.external(); return write(...args); };
     expect((await late.saver.save(late.store, 'fixture.scene.json')).status).toBe('conflict');
     expect(late.store.dirty).toBe(true); expect(late.store.undoDepth).toBe(1);
   });
 
-  it('read/write I/O failure or thrown port leaves local state and releases the save gate', async () => {
+  it('write I/O failure or thrown port leaves local state and releases the save gate', async () => {
     const s = setup(); s.store.setTransform(COVER, { posX: -4 });
-    const read = s.port.read;
-    s.port.read = async () => ({ ok: false, status: 500, json: null, error: 'read denied' });
-    expect((await s.saver.save(s.store, 'fixture.scene.json')).status).toBe('failed');
-    s.port.read = read;
+    s.baseline('fixture.scene.json');
+    s.port.read = async () => { throw new Error('unexpected pre-read'); };
     const write = s.port.write;
     s.port.write = async () => ({ ok: false, status: 500, error: 'disk full' });
     expect((await s.saver.save(s.store, 'fixture.scene.json')).status).toBe('failed');
@@ -168,9 +188,10 @@ describe('author scene save authority and snapshot contract', () => {
 
   it('edits during asynchronous save remain dirty and undoable while only the sent version is confirmed', async () => {
     const s = setup(); s.store.setTransform(COVER, { posX: -4 });
-    const read = s.port.read;
+    s.baseline('fixture.scene.json');
+    const write = s.port.write;
     let release!: () => void;
-    s.port.read = async (...args) => { await new Promise<void>((resolve) => { release = resolve; }); return read(...args); };
+    s.port.write = async (...args) => { await new Promise<void>((resolve) => { release = resolve; }); return write(...args); };
     const save = s.saver.save(s.store, 'fixture.scene.json');
     s.store.setTransform(COVER, { posZ: 22 });
     expect((await s.saver.save(s.store, 'fixture.scene.json')).status).toBe('busy');
@@ -186,6 +207,7 @@ describe('author scene save authority and snapshot contract', () => {
 
 it('environment edits undo, redo and save while preserving unexposed fields', async () => {
   const s = setup();
+  s.baseline('fixture.scene.json');
   const before = structuredClone(s.store.document.environment);
   const target = { ...structuredClone(before), exposure: 1.35, fog: { ...before.fog, color: '#243536' } };
   expect(s.store.setEnvironment(target).ok).toBe(true);

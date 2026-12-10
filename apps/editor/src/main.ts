@@ -13,7 +13,7 @@ import { axisPlaneNormal, rotatePlaneBasis, angleInPlane, wrapAngle } from './gi
 import { DEBUG_OPTIONS, defaultParams, type LabParams } from './params';
 import { MODEL_RULER_HEIGHT_M, resolveModelHeightM, resolveAssetImportHeightM, assetServer } from './models';
 import { parseGlb, SceneGraph, parseAssetManifest, formatLodStats } from '@aether/scene';
-import type { EditorCameraData, EnvironmentData, GltfResult, SceneDocument, NodeId, LodFamily, ScriptComponent } from '@aether/scene';
+import type { EditorCameraData, EnvironmentData, GltfResult, NodeId, LodFamily, ScriptComponent } from '@aether/scene';
 import { SpawnEditStore, listSpawnPoints, sceneFingerprint, formatAuthorEdit, findNode } from '@aether/runtime';
 import { PlaySession, captureInitialScatter, compareScatter, describeDelta } from '@aether/zombie-game';
 import type { FlatFlowDiagnostics, ScatterComparison, ScatterFingerprint } from '@aether/zombie-game';
@@ -40,7 +40,7 @@ import { AssetInspector } from './asset-inspector';
 import { AssetPreview } from './services/asset-preview';
 import { resolveStartScenePath } from './scene-boot';
 import { EditorMenu } from './services/editor-menu';
-import { readSceneChoices, nextPlayableScene, sceneUrl } from './services/scene-workspace';
+import { readAuthorScene, validateAuthorScene, readSceneChoices, nextPlayableScene, sceneUrl, type LoadedAuthorScene } from './services/scene-workspace';
 import { GameHud } from "@aether/zombie-game/presentation/game-hud";
 import { RunTransfer } from "@aether/zombie-game/presentation/run-transfer";
 import { RunProfile } from "@aether/zombie-game/presentation/run-profile";
@@ -840,10 +840,11 @@ async function boot(): Promise<void> {
   };
 
   let editorMenu!: EditorMenu;
-  async function loadAuthorScene(requested: string) {
+  async function loadAuthorScene(requested: string, prepared?: LoadedAuthorScene) {
+    const loaded = prepared ?? await readAuthorScene(requested);
     stopFractureAuthor();
     const assetFailures: unknown[] = [];
-    const r = await renderer.loadScene(requested);
+    const r = renderer.projectScene(requested, loaded.doc);
     if (!r.ok) {
       throw new Error(`场景加载失败：${r.reason ?? '未知'}`);
     }
@@ -893,7 +894,7 @@ async function boot(): Promise<void> {
     applySceneLightParams(panel.params, r);
     panel.syncAll();
     // WU-5：场景一载入就把作者文档交给 SpawnEditStore，之后它就是唯一真源
-    setSpawnScene(renderer.getDocument());
+    setSpawnScene(requested, loaded);
     // ---- WU-4：不再自动进入 Play ----
     // 编辑器打开就该是编辑态。之前是"加载完场景就跑起来"，结果是每次刷新页面
     // 都被一个已经在动的世界干扰 —— 想安静看关卡反而要先点停止。
@@ -1503,7 +1504,7 @@ async function boot(): Promise<void> {
           component.kind === 'WorldMap' ? component.grid.units : []));
         await verifyWorldMapUnits(units);
       }
-      const r = await renderer.loadScene(source.url, async () => ({ ok: true, status: 200, json: store.document }));
+      const r = renderer.projectScene(source.url, validateAuthorScene(store.document));
       if (!r.ok) throw new Error(r.reason);
       await renderer.loadSceneAssets(async rel => {
         const response = await fetch(`/__fs/file?path=${encodeURIComponent(rel)}`);
@@ -1734,21 +1735,15 @@ async function boot(): Promise<void> {
   };
 
   /** 场景换了一份（或首次载入）：store 成为作者文档的唯一所有者 */
-  function setSpawnScene(doc: SceneDocument | null): void {
+  function setSpawnScene(path: string, loaded: LoadedAuthorScene): void {
     sceneAuthorPanel.resetDraft();
     atmospherePanel.resetDraft();
     decalWorkbench.resetDraft();
     worldMapWorkspace.reset();
     authorAssets.clear();
-    if (doc === null) {
-      spawnStore = null;
-      spawnAb = null;
-      selectedSpawnNode = null;
-      refreshSpawnPanel();
-      return;
-    }
     spawnSelActive = false; // 新场景：功能体未选中，分组收起
-    spawnStore = new SpawnEditStore(doc);
+    spawnStore = new SpawnEditStore(loaded.doc);
+    authorSaver.acceptBaseline(spawnStore, path, loaded.baseHash);
     authorMaterialBaseline = materialSnapshot(renderer);
     authorLightBaseline = lightSnapshot(panel.params);
     // 渲染器与 PlayController 从此只读 store 的工作副本：刷怪点参数不产生可渲染
@@ -3876,6 +3871,7 @@ async function boot(): Promise<void> {
           const refreshed = await refreshAuthorResources(store, source.url, r, readProjectFile, () => spawnStore === store && !playCtl.isPlaying);
           renderer.setSceneSourcePath(refreshed.source);
           if (refreshed.status === 'refreshed' && spawnStore === store && !playCtl.isPlaying) {
+            authorSaver.acceptBaseline(store, refreshed.source, refreshed.baseHash);
             renderer.setDocument(store.document);
             refreshSpawnPanel();
           }
@@ -4253,10 +4249,10 @@ async function boot(): Promise<void> {
     draft: hasSceneDraft,
     playing: () => playCtl.isPlaying,
     pendingAssets: () => renderer.pendingAssetCount,
-    open: async path => {
+    open: async (path, scene) => {
       authorProjectionBusy = true;
       worldMapWorkspace.refresh();
-      try { const result = await loadAuthorScene(path); const url = new URL(location.href); url.searchParams.set('scene', path); url.searchParams.delete('play'); history.replaceState(null, '', url); return result; }
+      try { const result = await loadAuthorScene(path, scene); const url = new URL(location.href); url.searchParams.set('scene', path); url.searchParams.delete('play'); history.replaceState(null, '', url); return result; }
       finally { authorProjectionBusy = false; refreshSpawnPanel(); }
     },
     rebuild: async (strict, districts) => {

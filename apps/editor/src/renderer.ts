@@ -43,7 +43,6 @@ import {
   createSphere,
   meshStats,
   weldMesh,
-  migrateToLatest,
   SceneGraph,
   instantiateScene,
   worldMapInstanceKeys,
@@ -78,7 +77,6 @@ import {
   type MaterialSource,
 } from './materials';
 import type { EditorCameraData, EnvironmentData, GltfNodeTree, SubMeshRange, SkeletonData, AnimClip, SceneDocument, NodeId } from '@aether/scene';
-import { readProjectFile } from './asset-util';
 import {
   createSkinState,
   evalJointMatrices,
@@ -943,34 +941,18 @@ export class LabRenderer {
   /**
    * 从场景文件加载内容，整体替换当前场景。
    *
-   * 链路：fetch JSON → `migrateToLatest`（ADR-013）→ `SceneGraph.fromDocument`
+   * 已完成读取和迁移校验的文档 → `SceneGraph.fromDocument`
    * → `updateWorldTransforms`（解算世界变换）→ `instantiateScene`（展开几何与材质 id）
    * → `applySpecs`（销毁旧 GPU 资源 + 重建）。
    *
    * **失败不抛**：场景文件坏了不该让编辑器起不来 —— 返回失败原因，
    * 由调用方决定提示方式；此时保留的是构造函数里的 fallback 场景。
    */
-  public async loadScene(
-    url: string,
-    load: (rel: string) => Promise<{ ok: boolean; status: number; json: unknown }> = readProjectFile,
-  ): Promise<SceneLoadResult> {
-    // 默认走 /__fs/file：直接 fetch 项目根路径会被 vite 的 SPA fallback 挡成
-    // 「HTTP 200 + index.html」—— res.ok 为真但内容是 HTML，只有 json() 抛错才暴露。
-    // 详见 scene-boot.ts 里 readProjectFile 的注释。
-    const got = await load(url);
-    if (!got.ok) return { ok: false, reason: `读取失败（HTTP ${got.status}）`, url };
-    const doc = got.json;
-
-    const migrated = migrateToLatest(doc);
-    if (migrated.diagnostics.some((d) => d.severity === 'error')) {
-      const first = migrated.diagnostics.find((d) => d.severity === 'error');
-      return { ok: false, reason: `场景校验失败：${first?.path ?? ''} ${first?.code ?? ''}`, url };
-    }
-
-    const graph = SceneGraph.fromDocument(migrated.doc);
+  public projectScene(url: string, doc: SceneDocument): SceneLoadResult {
+    const graph = SceneGraph.fromDocument(doc);
     graph.updateWorldTransforms();
     const inst = instantiateScene(graph);
-    const instances = worldMapInstanceKeys(migrated.doc.nodes);
+    const instances = worldMapInstanceKeys(doc.nodes);
 
     const specs: ObjectSpec[] = [];
     const warnings: string[] = [];
@@ -1045,7 +1027,7 @@ export class LabRenderer {
 
     this.rebuildAllBindGroups();
     this.loadedScene = { url, objects: specs.length, at: new Date().toISOString() };
-    this.document = migrated.doc;
+    this.document = doc;
     this.skyTextures.sync(this.document.environment.sky?.texture);
     this.applyDocumentMaterials(warnings);
 
@@ -1056,7 +1038,7 @@ export class LabRenderer {
     // 落选的灯也不给任何提示。AGENTS.md §2.3 的要求是：场景可声明任意多盏，
     // 运行时按 priority 取 top-1(+top-1)，**落选者要显式提示**。
     // 不做提示的后果（docs/14 §6.2 原话）：用户放 5 盏灯只亮 1 盏，会当 bug 排查一整天。
-    const picked = pickSceneLights(migrated.doc.nodes);
+    const picked = pickSceneLights(doc.nodes);
     let keyLight: SceneLoadResult['keyLight'] = null;
     let pointLight: SceneLoadResult['pointLight'] = null;
     if (picked.key !== null) {
@@ -1085,8 +1067,8 @@ export class LabRenderer {
       objects: specs.length,
       skipped: inst.skipped.length,
       warnings,
-      editorCamera: migrated.doc.editorCamera,
-      environment: migrated.doc.environment,
+      editorCamera: doc.editorCamera,
+      environment: doc.environment,
       keyLight,
       pointLight,
     };

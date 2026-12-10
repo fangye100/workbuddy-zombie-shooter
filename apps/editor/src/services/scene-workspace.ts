@@ -1,5 +1,6 @@
 /** Project scene discovery and navigation. Author data remains in SpawnEditStore. */
-import { validateProject, migrateToLatest, type AetherProject } from '@aether/scene';
+import { validateProject, migrateToLatest, type AetherProject, type SceneDocument } from '@aether/scene';
+import { sceneFingerprint } from '@aether/runtime';
 import { readProjectFile } from '../asset-util';
 
 export interface SceneChoice { path: string; id: string; name: string; enabled: boolean; start: boolean }
@@ -22,13 +23,27 @@ export function sceneUrl(current: string, path: string): string {
   url.searchParams.delete('run');
   return url.href;
 }
-/** Preflight before navigation: unreadable/invalid documents must not evict the current work. */
-export async function checkScene(path: string): Promise<void> {
-  const r = await readProjectFile(path);
-  if (!r.ok) throw new Error(r.error ?? '场景读取失败');
-  const m = migrateToLatest(r.json);
+/** A file's original disk revision and the validated document from that same read. */
+export interface LoadedAuthorScene { doc: SceneDocument; baseHash: string }
+export function validateAuthorScene(raw: unknown): SceneDocument {
+  const m = migrateToLatest(raw);
   const error = m.diagnostics.find(d => d.severity === 'error');
   if (error) throw new Error(`场景校验失败：${error.path} ${error.code}`);
+  return m.doc;
+}
+async function readSceneSource(path: string): Promise<unknown> {
+  const r = await readProjectFile(path);
+  if (!r.ok) throw new Error(r.error ?? '场景读取失败');
+  return r.json;
+}
+export async function readAuthorScene(path: string): Promise<LoadedAuthorScene> {
+  const raw = await readSceneSource(path);
+  const baseHash = sceneFingerprint(raw);
+  return { doc: validateAuthorScene(raw), baseHash };
+}
+/** A full-page menu navigation can only preflight; the next page owns its own load. */
+export async function checkScene(path: string): Promise<void> {
+  validateAuthorScene(await readSceneSource(path));
 }
 /** Play progression uses enabled scenes in the same act, never derived simulation snapshots. */
 export async function nextPlayableScene(currentPath: string | null, act: string | null): Promise<SceneChoice | null> {
