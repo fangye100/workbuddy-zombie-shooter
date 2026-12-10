@@ -476,6 +476,9 @@ export class SpawnEditStore {
   private readonly redoStack: AuthorEdit[] = [];
   /** 编辑身份计数器。确认保存范围用它（复审 P2：栈长在"撤销+再编辑"下会骗人） */
   private nextEditId = 1;
+  private changeRevision = 0;
+  /** Monotonic author-command/commit revision for view projection; explicit guards still inspect the document. */
+  get revision(): number { return this.changeRevision; }
   private approvedNodes: SceneNode[];
   insertAsset(node: SceneNode): EditResult {
     if (this.hasUntrackedNodes) return { ok: false, error: '场景存在未经作者命令写入的节点修改', edit: null };
@@ -487,6 +490,7 @@ export class SpawnEditStore {
     this.approvedNodes = structuredClone(this.working.nodes);
     this.undoStack.push(edit);
     this.redoStack.length = 0;
+    this.changeRevision++;
     return result;
   }
 
@@ -511,6 +515,7 @@ export class SpawnEditStore {
       this.approvedNodes = approved;
       this.undoStack.splice(0, this.undoStack.length, ...undo);
       this.redoStack.splice(0, this.redoStack.length, ...redo);
+      this.changeRevision++;
     };
   }
 
@@ -528,6 +533,7 @@ export class SpawnEditStore {
     this.working.dependencies = worldMapDependencies(this.committed, this.working);
     this.approvedNodes = structuredClone(this.working.nodes);
     this.undoStack.push(edit); this.redoStack.length = 0;
+    this.changeRevision++;
     return { ok: true, error: null, edit };
   }
 
@@ -595,6 +601,7 @@ export class SpawnEditStore {
     this.undoStack.push(edit);
     this.redoStack.length = 0;
     this.approvedNodes = structuredClone(this.working.nodes);
+    this.changeRevision++;
     return { ok: true, error: null, edit };
   }
 
@@ -647,6 +654,7 @@ export class SpawnEditStore {
     this.undoStack.push(edit);
     this.redoStack.length = 0;
     this.approvedNodes = structuredClone(this.working.nodes);
+    this.changeRevision++;
     return { ok: true, error: null, edit };
   }
 
@@ -656,7 +664,7 @@ export class SpawnEditStore {
     if (JSON.stringify(to) === JSON.stringify(this.working.environment)) return { ok: false, error: '值没有变化', edit: null };
     const edit: EnvironmentEdit = { kind: 'environment', id: this.nextEditId++, from: structuredClone(this.working.environment), to: structuredClone(to) };
     const result = applyAuthorEdit(this.working, edit);
-    if (result.ok) { this.undoStack.push(edit); this.redoStack.length = 0; }
+    if (result.ok) { this.undoStack.push(edit); this.redoStack.length = 0; this.changeRevision++; }
     return result;
   }
 
@@ -669,6 +677,7 @@ export class SpawnEditStore {
     if (e.kind === 'nodes') this.working.dependencies = worldMapDependencies(this.committed, this.working);
     this.approvedNodes = structuredClone(this.working.nodes);
     this.redoStack.push(e);
+    this.changeRevision++;
     return e;
   }
 
@@ -683,6 +692,7 @@ export class SpawnEditStore {
     if (edit.kind === 'nodes') this.working.dependencies = worldMapDependencies(this.committed, this.working);
     this.undoStack.push(edit);
     this.approvedNodes = structuredClone(this.working.nodes);
+    this.changeRevision++;
     return edit;
   }
 
@@ -726,6 +736,7 @@ export class SpawnEditStore {
     for (let i = this.undoStack.length - 1; i >= 0; i--) {
       if (this.undoStack[i]!.id <= lastEditId) this.undoStack.splice(i, 1);
     }
+    this.changeRevision++;
   }
 
   /** 换了场景（或放弃编辑重新装载） */
@@ -735,5 +746,6 @@ export class SpawnEditStore {
     this.approvedNodes = structuredClone(doc.nodes);
     this.undoStack.length = 0;
     this.redoStack.length = 0;
+    this.changeRevision++;
   }
 }

@@ -199,6 +199,15 @@ export type ControlDef =
   | SlotColorDef
   | SlotToggleDef;
 
+export type PanelAuthorChange = 'material' | 'lights' | 'environment' | 'light-preset' | 'all';
+const sceneLightKeys = new Set<keyof LabParams>(['keyColor','keyIntensity','keyAzimuth','keyElevation','pointColor','pointIntensity','pointRange','pointPosition']);
+const sceneEnvironmentKeys = new Set<keyof LabParams>(['ambientColor','ambientIntensity','fillSkyColor','fillSkyIntensity','fillGroundColor','fillGroundIntensity',
+  'fogColor','fogDensity','fogEdgeStrength','rimColor','rimIntensity','rimPower','rimTopBias','exposure','tonemapMode','outlineWidth','inkColor',
+  'shadowMult','shadowMix','shadowTint','litSat','halftoneStrength','halftoneSize','vignette']);
+export function authorParameterChange(key: keyof LabParams): PanelAuthorChange | undefined {
+  return sceneLightKeys.has(key) ? 'lights' : sceneEnvironmentKeys.has(key) ? 'environment' : undefined;
+}
+
 export interface GroupDef {
   id: string;
   title: string;

@@ -33,9 +33,10 @@ export class VfxBindingPanel {
    if(remove){for(const n of nodes)for(const c of n.components)if(c.kind==='VfxBindings' && c.enabled)delete c.bindings[tag];}else component.bindings[tag]={resource:{path,guid:asset!.id},effectKey:key};
   },false);if(!result.ok)throw new Error(result.error??'绑定被拒绝');this.status.textContent='标签绑定已应用到场景，可撤销；请保存场景';
  }
- frame(){
+ frame(authorChanged:boolean){
   const locked=this.port.locked();
   if(this.form.disabled!==locked)this.form.disabled=locked;
+  if(!authorChanged)return;
   const doc=this.port.document(),resolved=doc?resolveVfxBindings(doc):{bindings:{},diagnostics:[]};const key=JSON.stringify(resolved);if(key!==this.key){this.key=key;this.current.textContent=[...Object.entries(resolved.bindings).map(([tag,b])=>`${tag} → ${b.effectKey}\n${b.resource.path}`),...resolved.diagnostics].join('\n')||'尚未配置标签绑定（沿用原表现）';}
  }
 }

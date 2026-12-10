@@ -35,7 +35,7 @@ export class FracturePanel {
   constructor(host:HTMLElement,readonly preview:FracturePreview,private readonly port:{
     document():SceneDocument|null;scenePath():string;selected():string|null;locked():boolean;
     edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;
-    undo():void;redo():void;save():Promise<void>;focus(bounds:{center:[number,number,number];radius:number}):void;
+    undo():void;redo():void;save():Promise<void>;focus(bounds:{center:[number,number,number];radius:number}):void;draftChanged?():void;
   }){
     this.root.id='fracture-panel';this.root.open=true;this.form.style.minWidth='0';this.root.style.minWidth='0';
     this.json.style.cssText='box-sizing:border-box;width:100%;max-width:100%;font:11px monospace';
@@ -101,7 +101,7 @@ export class FracturePanel {
     void this.run(async()=>{const queue=['assets/fracture'];while(queue.length){const dir=queue.shift()!;for(const e of await listDir(dir)){const path=dir+'/'+e.name;if(e.kind==='dir')queue.push(path);else if(e.name.endsWith('.fracture.json'))this.resource.add(new Option(path,path));}}});
   }
   private button(label:string,action:()=>unknown){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>void this.run(action);this.form.append(b);}
-  private async run(action:()=>unknown){const revision=this.contextRevision,request=++this.actionSequence;try{await action();}catch(error){if(revision===this.contextRevision&&request===this.actionSequence)this.status.textContent=String(error);}}
+  private async run(action:()=>unknown){const revision=this.contextRevision,request=++this.actionSequence;try{await action();}catch(error){if(revision===this.contextRevision&&request===this.actionSequence)this.status.textContent=String(error);}finally{this.port.draftChanged?.();}}
   private key(){return this.sceneKey+'#'+this.selected;}
   private select(id:string){if(id===this.selected)return;this.stop();this.selected=id;this.node.value=id;this.fields();}
   private getDraft():NodeDraft|null{
@@ -177,8 +177,8 @@ export class FracturePanel {
   private async startPreview(){if(this.port.locked())throw new Error('请先停止Play');const doc=this.port.document();if(!doc)throw new Error('没有作者场景');const nodeDraft=this.getDraft();if(nodeDraft?.dirty&&!validDestructible(nodeDraft.value))throw new Error('选中节点的碎裂草稿非法，请检查引用与初始耐久；输入已保留');const draft=this.readDraft(),ref={path:this.requireAsset().document.path,guid:draft.id};if(this.path.value!==ref.path||this.guid.value!==ref.guid)throw new Error('请先打开当前选择的资源，再预览');this.openId++;this.resourceLoading=false;this.applyingNode=0;this.applyingAsset=0;await this.preview.start(structuredClone(doc),this.selected,ref,draft,7);const bounds=this.preview.bounds();if(bounds)this.port.focus(bounds);}
   get hasDraft(){return [...this.drafts.values()].some(d=>d.dirty)||[...this.assets.values()].some(a=>a.document.dirty||a.text!==JSON.stringify(a.document.value,null,2));}
   get hasSceneDraft(){return [...this.drafts.values()].some(d=>d.dirty);}
-  frame(dt:number){const doc=this.port.document(),key=this.port.scenePath();if(key!==this.sceneKey){this.stop();this.sceneKey=key;this.selected='';this.nodesKey='';}
-    const nodesKey=JSON.stringify(doc?.nodes.map(n=>[n.id,n.name]));if(nodesKey!==this.nodesKey){this.nodesKey=nodesKey;this.node.replaceChildren(...(doc?.nodes??[]).map(n=>new Option(n.name+' · '+n.id,n.id)));if(!doc?.nodes.some(n=>n.id===this.selected)){this.selected=doc?.nodes[0]?.id??'';this.fields();}}
+  frame(dt:number,authorChanged:boolean){const key=this.port.scenePath();if(key!==this.sceneKey){this.stop();this.sceneKey=key;this.selected='';this.nodesKey='';authorChanged=true;}
+    if(authorChanged){const doc=this.port.document();const nodesKey=JSON.stringify(doc?.nodes.map(n=>[n.id,n.name]));if(nodesKey!==this.nodesKey){this.nodesKey=nodesKey;this.node.replaceChildren(...(doc?.nodes??[]).map(n=>new Option(n.name+' · '+n.id,n.id)));if(!doc?.nodes.some(n=>n.id===this.selected)){this.selected=doc?.nodes[0]?.id??'';this.fields();}}}
     const selected=this.port.selected();if(selected && selected!==this.lastExternal && selected!==this.selected)this.select(selected);this.lastExternal=selected;
     const locked=this.port.locked();if(locked&&!this.lastLocked)this.stop();this.lastLocked=locked;
     if(this.form.disabled!==locked)this.form.disabled=locked;

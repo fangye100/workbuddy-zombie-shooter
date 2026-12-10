@@ -4,6 +4,8 @@ import {
   PARAM_GROUPS,
   defaultParams,
   MATERIAL_OPTIONS,
+  authorParameterChange,
+  type PanelAuthorChange,
   type ControlDef,
   type LabParams,
   type MaterialState,
@@ -250,7 +252,7 @@ export class Panel {
   private readonly grade!: HTMLCanvasElement;
   private readonly note!: HTMLElement;
 
-  onChange: (() => void) | null = null;
+  onChange: ((change?: PanelAuthorChange) => void) | null = null;
 
   // ---- 场景层级 Hierarchy 回调 ----
   /** 单击行 → 选中。subIndex 非 null = 点到的是子网格（mesh）节点 */
@@ -747,7 +749,7 @@ export class Panel {
       // 换整体材质会清掉各 mesh 的覆盖，层级徽章与材质面板都得跟着变
       this.updateSubRowBadges();
       this.refreshMaterialSlot();
-      this.onChange?.();
+      this.onChange?.('material');
     });
     matRow.appendChild(matSelect);
     box.appendChild(matRow);
@@ -1372,7 +1374,7 @@ export class Panel {
     this.refreshMaterialSlot();
     this.updateSubRowBadges();
     this.mmNotice.textContent = notice;
-    this.onChange?.();
+    this.onChange?.('material');
   }
 
   /** 把材质面板同步到当前选中的 mesh（无选中 → 显示空提示） */
@@ -1513,7 +1515,7 @@ export class Panel {
         Object.assign(this.params, preset.apply);
         this.note.textContent = preset.note;
         this.syncAll();
-        this.onChange?.();
+        this.onChange?.('light-preset');
       });
       row.appendChild(b);
     }
@@ -1539,7 +1541,7 @@ export class Panel {
           Object.assign(target, preset.apply);
           note.textContent = preset.note;
           this.syncAll();
-          this.onChange?.();
+          this.onChange?.('material');
         }
       });
       row.appendChild(b);
@@ -1591,7 +1593,7 @@ export class Panel {
     reset.addEventListener('click', () => {
       Object.assign(this.params, defaultParams());
       this.syncAll();
-      this.onChange?.();
+      this.onChange?.('all');
     });
 
     row.append(copy, save, reset);
@@ -1643,7 +1645,7 @@ export class Panel {
         input.addEventListener('input', () => {
           setField(this.params, def.key, Number(input.value));
           value.textContent = fmt(Number(input.value), def.step);
-          this.onChange?.();
+          this.onChange?.(authorParameterChange(def.key));
         });
         this.syncs.push(() => {
           const v = num(readField(this.params, def.key));
@@ -1659,7 +1661,7 @@ export class Panel {
         input.addEventListener('input', () => {
           setField(this.params, def.key, input.value);
           value.textContent = input.value.toUpperCase();
-          this.onChange?.();
+          this.onChange?.(authorParameterChange(def.key));
         });
         this.syncs.push(() => {
           const v = str(readField(this.params, def.key));
@@ -1672,7 +1674,7 @@ export class Panel {
       case 'toggle': {
         const wrap = this.toggleRow(def.label, (checked) => {
           setField(this.params, def.key, checked);
-          this.onChange?.();
+          this.onChange?.(authorParameterChange(def.key));
         });
         this.syncs.push(() => wrap.set(bool(readField(this.params, def.key))));
         head.remove();
@@ -1690,7 +1692,7 @@ export class Panel {
         select.addEventListener('change', () => {
           setField(this.params, def.key, Number(select.value));
           this.syncAll();
-          this.onChange?.();
+          this.onChange?.(authorParameterChange(def.key));
         });
         this.syncs.push(() => {
           select.value = String(num(readField(this.params, def.key)));
@@ -1710,7 +1712,7 @@ export class Panel {
           if (m !== undefined) {
             setField(m, def.field, Number(input.value));
             value.textContent = fmt(Number(input.value), def.step);
-            this.onChange?.();
+            this.onChange?.('material');
           }
         });
         this.syncs.push(() => {
@@ -1732,7 +1734,7 @@ export class Panel {
           if (m !== undefined) {
             setField(m, def.field, input.value);
             value.textContent = input.value.toUpperCase();
-            this.onChange?.();
+            this.onChange?.('material');
           }
         });
         this.syncs.push(() => {
@@ -1751,7 +1753,7 @@ export class Panel {
           const m = this.currentMaterial();
           if (m !== undefined) {
             setField(m, def.field, checked);
-            this.onChange?.();
+            this.onChange?.('material');
           }
         });
         this.syncs.push(() => {
@@ -1774,7 +1776,7 @@ export class Panel {
           if (m !== null) {
             setField(m, def.field, Number(input.value));
             value.textContent = fmt(Number(input.value), def.step);
-            this.onChange?.();
+            this.onChange?.('material');
           }
         });
         this.slotSyncs.push(() => {
@@ -1797,7 +1799,7 @@ export class Panel {
           if (m !== null) {
             setField(m, def.field, input.value);
             value.textContent = input.value.toUpperCase();
-            this.onChange?.();
+            this.onChange?.('material');
           }
         });
         this.slotSyncs.push(() => {
@@ -1817,7 +1819,7 @@ export class Panel {
           const m = this.slotMaterialEdit();
           if (m !== null) {
             setField(m, def.field, checked);
-            this.onChange?.();
+            this.onChange?.('material');
           }
         });
         this.slotSyncs.push(() => {

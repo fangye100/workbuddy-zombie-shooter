@@ -48,9 +48,12 @@ export function materialSnapshot(renderer: LabRenderer): Map<string, { nodeId: s
   return out;
 }
 
-export function applyMaterialChanges(nodes: SceneNode[], before: ReturnType<typeof materialSnapshot>, after: ReturnType<typeof materialSnapshot>): void {
-  for (const [key, value] of after) {
-    if (JSON.stringify(value) === JSON.stringify(before.get(key))) continue;
+export function materialChanges(before: ReturnType<typeof materialSnapshot>, after: ReturnType<typeof materialSnapshot>) {
+  return [...after].filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before.get(key))).map(([, value]) => value);
+}
+
+export function applyMaterialChanges(nodes: SceneNode[], changes: ReturnType<typeof materialChanges>): void {
+  for (const value of changes) {
     const mesh = nodes.find(n => n.id === value.nodeId)?.components.find(c => c.kind === 'MeshRenderer');
     if (mesh?.kind !== 'MeshRenderer') continue;
     const match = value.key ? { by: 'primitiveKey' as const, value: value.key } : { by: 'index' as const, value: value.index };

@@ -16,7 +16,7 @@ export class VfxGraphPanel {
  private readonly output=document.createElement('select');private readonly author=document.createElement('select');private readonly paused=document.createElement('input');
  private readonly canvas:VfxGraphCanvas;private readonly preview:VfxGraphPreview;
  private parameterDraft=false;private model:VfxGraphDocument|null=null;private selected='';private selectedEdge='';private serial=0;private scene='';private clock=0;private generation=0;
- constructor(host:HTMLElement,core:RendererCore,private readonly port:{document():SceneDocument|null;locked():boolean}){
+ constructor(host:HTMLElement,core:RendererCore,private readonly port:{document():SceneDocument|null;locked():boolean;draftChanged?():void}){
   this.preview=new VfxGraphPreview(core);this.root.id='vfx-graph-panel';this.root.open=true;const title=document.createElement('summary');title.textContent='VFX · 可视节点图';this.root.append(title);
   this.field('节点图资源',this.resource,this.root);this.field('图资源文件路径',this.path,this.root);this.path.placeholder='assets/vfx/*.vfx.json';
   this.button('打开节点图',()=>this.open(this.path.value),this.root);this.resource.onchange=()=>{this.path.value=this.resource.value;void this.run(()=>this.open(this.path.value));};
@@ -40,7 +40,7 @@ export class VfxGraphPanel {
  }
  private field(label:string,input:HTMLElement,host:HTMLElement){const row=document.createElement('label');row.textContent=label;row.style.cssText='display:inline-flex;gap:6px;margin:4px;align-items:center';input.setAttribute('aria-label',label);if(host===this.properties)for(const event of ['input','change'])input.addEventListener(event,()=>{this.parameterDraft=true;});row.append(input);host.append(row);}
  private button(label:string,fn:()=>unknown,host:HTMLElement=this.form){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>void this.run(fn);host.append(b);}
- private async run(fn:()=>unknown){try{if(this.port.locked())throw new Error('Play/场景写入期间图编辑锁定');await fn();}catch(error){this.status.textContent=String(error);}}
+ private async run(fn:()=>unknown){try{if(this.port.locked())throw new Error('Play/场景写入期间图编辑锁定');await fn();}catch(error){this.status.textContent=String(error);}finally{this.port.draftChanged?.();}}
  private async open(path:string){
   if(this.model?.dirty || this.model?.busy || this.parameterDraft)throw new Error('图有未保存草稿或正在保存，请先完成当前编辑');
   const generation=++this.generation, model=this.model, revision=model?.revision;

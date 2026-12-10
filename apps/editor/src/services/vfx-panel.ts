@@ -44,7 +44,7 @@ export class VfxPanel {
 
   private sceneKey='';
   private formDirty=false;
-  constructor(host:HTMLElement,private readonly core:RendererCore,private readonly port:{document():SceneDocument|null;receivers?(doc:SceneDocument):readonly VfxDecalReceiver[];locked():boolean;edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;undo():void;redo():void;save():Promise<void>;playStats():unknown}){
+  constructor(host:HTMLElement,private readonly core:RendererCore,private readonly port:{document():SceneDocument|null;receivers?(doc:SceneDocument):readonly VfxDecalReceiver[];locked():boolean;edit(label:string,mutate:(nodes:SceneNode[])=>void,rebuild:boolean):EditResult;undo():void;redo():void;save():Promise<void>;playStats():unknown;draftChanged?():void}){
     this.root.id='vfx-panel';this.root.open=true;const title=document.createElement('summary');title.textContent='VFX · 资源与预览';this.root.append(title);
     const field=(label:string,input:HTMLElement)=>{const row=document.createElement('label');row.textContent=label;row.append(input);this.form.append(row);input.setAttribute('aria-label',label);};
     field('VFX 资源',this.resource);field('资源文件路径',this.path);
@@ -79,7 +79,7 @@ export class VfxPanel {
     void this.run(async()=>{for(const f of await listDir('assets/vfx'))if(f.kind==='file' && f.name.endsWith('.vfx.json'))this.resource.add(new Option(f.name,`assets/vfx/${f.name}`));this.path.value=this.resource.value;});
   }
   private button(label:string,fn:()=>unknown){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>void this.run(fn);this.form.append(b);}
-  private async run(fn:()=>unknown){try{await fn();}catch(e){this.status.textContent=String(e);} }
+  private async run(fn:()=>unknown){try{await fn();}catch(e){this.status.textContent=String(e);}finally{this.port.draftChanged?.();}}
   private async open(path:string){
     if(this.document?.dirty || this.document?.busy || this.formDirty)throw new Error('资源有未保存修改或正在保存，请先完成当前编辑');
     const generation=++this.openGeneration, document=this.document, revision=document?.revision;
@@ -123,13 +123,15 @@ export class VfxPanel {
     }catch(e){if(generation!==this.generation)return;this.stop();throw e;}
   }
   stop(){this.previewReady=false;this.generation++;this.pass?.destroy();if(this.core.vfx===this.pass)this.core.vfx=null;this.pass=null;this.pool.clear();this.emitters.clear();this.ribbonHistory.clear();this.ribbonCycles.clear();this.ribbonFinished.clear();this.decals.clear();this.decalStarted.clear();}
-  frame(dt:number){
-    const doc=this.port.document(),locked=this.port.locked();
+  frame(dt:number,authorChanged:boolean){
+    const locked=this.port.locked();
     if(this.form.disabled!==locked)this.form.disabled=locked;
     if(locked && this.pass)this.stop();
-    const weapons=doc?.nodes.flatMap(n=>n.components).find(c=>c.kind==='RunRules');
-    const key=JSON.stringify([doc?.id,weapons?.kind==='RunRules'?weapons.arsenal.definitions.map(w=>[w.id,w.presentation.vfx]):[],doc?.nodes.map(n=>[n.id,n.components.filter(c=>c.kind==='VfxEmitter' || c.kind==='VfxDecal')])]);
-    if(key!==this.sceneKey){this.sceneKey=key;this.refreshRibbonNodes();this.weapon.replaceChildren();if(weapons?.kind==='RunRules')for(const w of weapons.arsenal.definitions)this.weapon.add(new Option(w.name,w.id));}
+    if(authorChanged){
+      const doc=this.port.document(),weapons=doc?.nodes.flatMap(n=>n.components).find(c=>c.kind==='RunRules');
+      const key=JSON.stringify([doc?.id,weapons?.kind==='RunRules'?weapons.arsenal.definitions.map(w=>[w.id,w.name,w.presentation.vfx]):[],doc?.nodes.map(n=>[n.id,n.name,n.components.filter(c=>c.kind==='VfxEmitter' || c.kind==='VfxDecal')])]);
+      if(key!==this.sceneKey){this.sceneKey=key;this.refreshRibbonNodes();this.weapon.replaceChildren();if(weapons?.kind==='RunRules')for(const w of weapons.arsenal.definitions)this.weapon.add(new Option(w.name,w.id));}
+    }
     if(this.pass && this.document && this.previewReady && !this.previewPaused){this.previewAccumulator+=dt;while(this.previewAccumulator>=1/30){this.previewAccumulator-=1/30;this.advancePreview();}}
     this.tick+=dt;if(this.tick>.2){
       this.tick=0;

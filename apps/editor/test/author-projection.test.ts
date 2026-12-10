@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { cloneDocument, SpawnEditStore, newAuthorNode } from '@aether/runtime';
 import { SceneGraph, type SceneDocument } from '@aether/scene';
-import { applyLightChanges, applyMaterialChanges, lightSnapshot } from '../src/services/author-projection';
+import { applyLightChanges, applyMaterialChanges, lightSnapshot, materialChanges } from '../src/services/author-projection';
 import { lightAngles } from '../src/services/scene-light';
 import { defaultParams } from '../src/params';
 const modules = import.meta.glob('../../../assets/scenes/act1/floor-1.scene.json', { eager: true });
@@ -33,8 +33,8 @@ it('only patches changed material slots and preserves other bindings', () => {
   const value = { nodeId: node.id, index: 0, key: 'qa-primitive', base: 's0', patch: { albedo: '#ff4400' } };
   const before = new Map([[node.id + '/0', { ...value, patch: { albedo: '#ffffff' } }]]);
   const after = new Map([[node.id + '/0', value]]);
-  applyMaterialChanges(doc.nodes, before, after);
+  applyMaterialChanges(doc.nodes, materialChanges(before, after));
   expect(mesh.materials[0]).toMatchObject({ match: { by: 'primitiveKey', value: 'qa-primitive' }, material: { type: 'override', patch: { albedo: '#ff4400' } } });
   expect(mesh.materials.slice(1)).toEqual(original);
-  applyMaterialChanges(doc.nodes, after, after); expect(mesh.materials).toHaveLength(original.length + 1);
+  expect(materialChanges(after, after)).toEqual([]);
 });

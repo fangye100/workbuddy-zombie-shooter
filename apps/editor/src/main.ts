@@ -29,7 +29,7 @@ import { createEditorFractureIO } from './services/fracture-io';
 import {VfxEmitterPanel} from './services/vfx-emitter-panel';
 import {VfxBindingPanel} from './services/vfx-binding-panel';
 import { RuntimeMotionPanel } from './services/runtime-motion-panel';
-import { materialSnapshot, applyMaterialChanges, lightSnapshot, applyLightChanges } from './services/author-projection';
+import { materialSnapshot, materialChanges, applyMaterialChanges, lightSnapshot, applyLightChanges } from './services/author-projection';
 import { applySceneLightParams } from './services/scene-light';
 import { removeNodeTree } from '@aether/runtime';
 import { SpawnPanel } from './services/spawn-panel';
@@ -840,6 +840,8 @@ async function boot(): Promise<void> {
   };
 
   let editorMenu!: EditorMenu;
+  let menuNeedsRefresh = false;
+  const draftChanged = () => { menuNeedsRefresh = true; };
   async function readSceneModel(path: string, warnOnFallback = false) {
     const [bytes, metadata] = await Promise.all([
       fetch(`/__fs/file?path=${encodeURIComponent(path)}`).then(response => {
@@ -1436,12 +1438,18 @@ async function boot(): Promise<void> {
   const fracturePanel=new FracturePanel(fractureHost,fracturePreview,{document:()=>spawnStore?.document??null,
     scenePath:()=>renderer.getSceneSource()?.url??'',selected:()=>{if(spawnSelActive)return selectedSpawnNode;const index=renderer.getSelected();return index===null?null:renderer.getObjectNodeId(index);},
     locked:()=>playCtl.isPlaying||authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,
-    redo:()=>runAuthorHistory(true),save:saveSpawnEdits,focus:bounds=>focusOn(null,bounds)});
+    redo:()=>runAuthorHistory(true),save:saveSpawnEdits,focus:bounds=>focusOn(null,bounds),draftChanged});
   stopFractureAuthor=()=>fracturePanel.stop();
   (window as unknown as {__editor:Record<string,unknown>}).__editor.fractureAuthor={snapshot:()=>fracturePanel.snapshot(),resources:()=>fracturePreview.resources,lastReleased:()=>fracturePreview.lastReleased};
   const vfxHost=document.createElement('div');atmosphereHost.before(vfxHost);
-  const vfxPanel=new VfxPanel(vfxHost,renderer.core,{receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot()});
-  const vfxGraphPanel=new VfxGraphPanel(vfxHost,renderer.core,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy});
+  const vfxPanel=new VfxPanel(vfxHost,renderer.core,{receivers:doc=>decalReceivers(renderer,doc),document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits,playStats:()=>playCtl.vfx.snapshot(),draftChanged});
+  const vfxGraphPanel=new VfxGraphPanel(vfxHost,renderer.core,{document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,draftChanged});
+  for (const host of [authorHost, atmosphereHost]) {
+    for (const event of ['input', 'change', 'click']) host.addEventListener(event, draftChanged);
+  }
+  for (const host of [fractureHost, vfxHost, document.getElementById('vfx-graph-dialog')!]) {
+    for (const event of ['input', 'change']) host.addEventListener(event, draftChanged);
+  }
   const particleWorkspace = new ParticleWorkspace(gpu, {playing: () => playCtl.isPlaying, message: text => editorMenu.message(text)});
   (window as unknown as {__editor:Record<string,unknown>}).__editor.vfx={snapshot:()=>({editor:vfxPanel.snapshot(),graph:vfxGraphPanel.snapshot(),play:playCtl.vfx.snapshot()})};
   const vfxBindingHost=document.createElement('div');vfxHost.before(vfxBindingHost);
@@ -1609,23 +1617,28 @@ async function boot(): Promise<void> {
     particles: () => particleWorkspace.open(),
     worldMap: () => worldMapWorkspace.open(),
   });
-  panel.onChange = () => {
+  panel.onChange = change => {
     hudDirty = true;
-    if (spawnStore !== null && !playCtl.isPlaying && !authorProjectionBusy) {
-      const nextMaterials = materialSnapshot(renderer);
-      const nextLights = lightSnapshot(panel.params);
-      const materialEdit = spawnStore.editNodes('场景材质与灯光', nodes => {
-        applyMaterialChanges(nodes, authorMaterialBaseline, nextMaterials);
-        applyLightChanges({ ...spawnStore!.document, nodes }, authorLightBaseline, nextLights);
+    const store = spawnStore;
+    if (!change || !store || playCtl.isPlaying || authorProjectionBusy) return;
+    const nextMaterials = change === 'material' || change === 'all' ? materialSnapshot(renderer) : authorMaterialBaseline;
+    const nextLights = change === 'lights' || change === 'light-preset' || change === 'all' ? lightSnapshot(panel.params) : authorLightBaseline;
+    const materials = nextMaterials === authorMaterialBaseline ? [] : materialChanges(authorMaterialBaseline, nextMaterials);
+    const lightsChanged = nextLights !== authorLightBaseline && JSON.stringify(nextLights) !== JSON.stringify(authorLightBaseline);
+    let edited = false;
+    if (materials.length || lightsChanged) {
+      const result = store.editNodes('场景材质与灯光', nodes => {
+        if (materials.length) applyMaterialChanges(nodes, materials);
+        if (lightsChanged) applyLightChanges({ ...store.document, nodes }, authorLightBaseline, nextLights);
       });
-      if (materialEdit.ok) { authorMaterialBaseline = nextMaterials; authorLightBaseline = nextLights; editorMenu.message('材质与灯光已写入场景，请保存'); }
-      else if (materialEdit.error !== '值没有变化') { editorMenu.message(materialEdit.error ?? '修改被拒绝'); void rebuildAuthorScene(); }
-      const result = spawnStore.setEnvironment(environmentFromParams(spawnStore.document.environment, panel.params));
-      if (result.ok) editorMenu.message('场景环境已修改，保存场景后生效于文件');
-      // Keep an untouched node form current after edits through the material/light pane.
-      // SceneAuthorPanel.render preserves a user's in-progress draft and its conflict guard.
-      refreshSpawnPanel();
+      if (result.ok) { authorMaterialBaseline = nextMaterials; authorLightBaseline = nextLights; edited = true; editorMenu.message('材质与灯光已写入场景，请保存'); }
+      else if (result.error !== '值没有变化') { editorMenu.message(result.error ?? '修改被拒绝'); void rebuildAuthorScene(); }
     }
+    if (change === 'environment' || change === 'light-preset' || change === 'all') {
+      const result = store.setEnvironment(environmentFromParams(store.document.environment, panel.params));
+      if (result.ok) { edited = true; editorMenu.message('场景环境已修改，保存场景后生效于文件'); }
+    }
+    if (edited) refreshSpawnPanel();
   };
   panel.onTransformEdit = (index, input) => reportAuthorTransform(authorTransform.inspector(index, input));
   panel.onAuthorUndo = () => undoSpawnEdit();
@@ -4277,14 +4290,19 @@ async function boot(): Promise<void> {
     capture: () => editorAgentConnection?.capture() ?? Promise.reject(new Error('Editor MCP prototype is not enabled for this tab')),
   });
   const editorAgentConnection: ReturnType<typeof connectEditorAgent> | null = new URLSearchParams(location.search).get('agent') === '1' ? connectEditorAgent(editorAgent) : null;
+  let lastAuthorStore: SpawnEditStore | null = null, lastAuthorRevision = -1;
   const frame = (now: number): void => {
     if (disposed || fatalShown) return;
     const wallDt = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.1, wallDt);
     last = now;
     elapsed += dt;
-    vfxPanel.frame(dt);vfxGraphPanel.frame(dt);fracturePanel.frame(dt);
-    vfxBindingPanel.frame();
+    const authorRevision = spawnStore?.revision ?? 0;
+    const authorChanged = spawnStore !== lastAuthorStore || authorRevision !== lastAuthorRevision;
+    lastAuthorStore = spawnStore; lastAuthorRevision = authorRevision;
+    vfxPanel.frame(dt,authorChanged);vfxGraphPanel.frame(dt);fracturePanel.frame(dt,authorChanged);
+    vfxBindingPanel.frame(authorChanged);
+    if (authorChanged || menuNeedsRefresh) { menuNeedsRefresh = false; editorMenu.refresh(); }
     vfxEmitterPanel.frame();vfxDecalPanel.frame();
     hudTimer += wallDt;
 
@@ -4416,8 +4434,6 @@ async function boot(): Promise<void> {
       gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing || (playCtl.isPaused && flowDebug !== null));
       syncPlaySidebars();
       if (flowDebug && bridge.clearExpiredSelection()) { refreshSpawnPanel(); hudDirty = true; }
-      // Play 使用快照且锁定作者编辑。保留显式刷新，避免每 100 ms 比对整张城区文档。
-      if (!playCtl.isPlaying) editorMenu.refresh();
     }
     // 角色批次（原动态路径）+ 碎片批次（WU-05 刚体模式）；两边各自打包，这里只合并。
     renderer.setDynamicBatches([...playCtl.npcPartBatches, ...(bridge.batches() ?? []), ...playCtl.fractureBatches, ...fracturePreview.batches]);
