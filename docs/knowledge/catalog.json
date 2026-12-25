@@ -3525,6 +3525,96 @@
         "architecture-policy",
         "asset-metadata"
       ]
+    },
+    {
+      "id": "music-and-voice-asset-brief",
+      "path": "docs/41-MusicAndVoiceAssetBrief.md",
+      "title": "音乐与语音资产需求",
+      "role": "game",
+      "authority": "design",
+      "status": "historical",
+      "topics": [
+        "gameplay",
+        "audio",
+        "music",
+        "voice"
+      ],
+      "read": "2026-10-07 资源需求。含分层 BGM、英文角色语音、补充音效、制作顺序与交付验收要求。",
+      "sourceRefs": []
+    },
+    {
+      "id": "architecture-roadmap",
+      "path": "docs/architecture/46-架构演进与重构路线图.md",
+      "title": "架构演进与重构路线图（H0-H3 与待决 ADR）",
+      "role": "navigation",
+      "authority": "design",
+      "status": "historical",
+      "topics": [
+        "architecture",
+        "codegraph",
+        "ownership",
+        "dependencies"
+      ],
+      "read": "2026-10-10 待评审提案。现状证据与结构问题；目标架构与四条棘轮不变量；H0-H3 分期与完成判据；待决 ADR 与明确不做",
+      "sourceRefs": [
+        "project-rules",
+        "architecture-policy",
+        "scene-schema"
+      ],
+      "reviewedAt": "2026-10-10",
+      "reviewedSourceCommit": "e6c227837b29afcf6f23fc260a23c49a6a3e7fcd"
+    },
+    {
+      "id": "ui-architecture",
+      "path": "docs/architecture/47-UI架构与技术选型.md",
+      "title": "UI 架构与技术选型（双轨与三层 UI kit）",
+      "role": "editor",
+      "authority": "design",
+      "status": "historical",
+      "topics": [
+        "architecture",
+        "editor",
+        "presentation",
+        "ownership"
+      ],
+      "read": "2026-10-10 待评审提案。UI 技术栈事实盘点；双轨选型与五个判据；三层 UI kit 与三条硬约束；U0-U3 落地与待决 ADR",
+      "sourceRefs": [
+        "project-rules",
+        "architecture-policy"
+      ],
+      "reviewedAt": "2026-10-10",
+      "reviewedSourceCommit": "e6c227837b29afcf6f23fc260a23c49a6a3e7fcd"
+    },
+    {
+      "id": "workbuddy-history-2026-10-07",
+      "path": ".workbuddy/memory/2026-10-07.md",
+      "title": "2026-10-07 工作记录",
+      "role": "history",
+      "authority": "history",
+      "status": "historical",
+      "topics": [
+        "workbuddy",
+        "history",
+        "audio"
+      ],
+      "read": "记录音效校准批的合成与循环检查，以及音乐和语音的资源需求。",
+      "sourceRefs": []
+    },
+    {
+      "id": "workbuddy-history-2026-10-10",
+      "path": ".workbuddy/memory/2026-10-10.md",
+      "title": "2026-10-10 工作记录",
+      "role": "history",
+      "authority": "history",
+      "status": "historical",
+      "topics": [
+        "workbuddy",
+        "history",
+        "architecture",
+        "editor"
+      ],
+      "read": "记录架构演进路线图和 UI 技术选型的分析与待评审提案。",
+      "sourceRefs": []
     }
   ]
 }

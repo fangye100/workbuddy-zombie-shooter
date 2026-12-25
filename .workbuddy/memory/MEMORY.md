@@ -5,6 +5,11 @@
 > 2026-10-19 双 Agent 审核校订：修正 schema 版本、行尾规则、武器挂接现状、maxHp 消费、剪贴板教训时效。
 > 集成 schema 版本真源 = `packages/scene/src/document.ts` 的 `SCHEMA_VERSION`（2026-10-19 时为 v22，勿在本文写死）；僵尸模拟与表现属 `packages/zombie-game`；历史报告（36/37/39/42）数值属其记录版本，读实时文档为准。
 
+## 专项入口
+
+- [绑定流程](../../docs/rigging/character-rigging-workflow.md) 与 [动作接入](../../docs/animation/ani-gameplay-integration.md)
+- [Editor MCP 使用指南](../../tools/mcp-editor/README.md)
+
 ## 🔴 铁律（git / 仓库）
 - **提交即推送**（逐笔，禁攒本地）；只 add 本会话改的文件，**禁 `git add -A`**；中文 message。push 失败当场解决或上报。
 - 🔴 **未经许可禁碰 `.git` 内部**（fsck/删建 refs/pack/gc/rebase），异常只报症状。长 git 操作 run_in_background。
