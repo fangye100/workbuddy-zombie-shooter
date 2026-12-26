@@ -183,9 +183,19 @@ function stormgateStage(){
   }
   form(g,footprint(0,1.66,-22,28.9,2.9),footprint(0,3.23,-22,28.4,2.35),[M.steel,M.darkGreen,M.ash,M.concrete,M.ash,M.concrete]);
   box(g,0,3.17,-21.32,27.7,.21,.88,M.steel);
-  for(let i=-6;i<=6;i++)if(Math.abs(i)>1){
-    box(g,i*1.78,3.39,-21.31,.7,.035,.52,M.concrete);
-    box(g,i*1.78,2.62,-20.46,.47,.09,.07,M.glass);
+  for(const x of [-9.05,0,9.05]){
+    form(g,footprint(x,.27,-21.03,8.78,.48),footprint(x,2.36,-21.31,8.78,.35),[M.steel,M.green,M.steel,M.darkGreen,M.darkGreen]);
+    box(g,x,.46,-20.66,8.28,.12,.26,M.metal);
+    for(const z of [-21.05,-20.53])box(g,x,2.56,z,8.04,.095,.135,M.concrete);
+    for(let i=-4;i<=4;i++) {
+      // Thin yellow bronze teeth form one warning rhythm and point down to three outfalls.
+      const a=x+i*.77;
+      face(g,[[a-.15,3.391,-20.98],[a+.19,3.391,-21.74],[a+.5,3.391,-21.74],[a+.15,3.391,-20.98]],M.yellow);
+    }
+  }
+  for(const x of [-13.77,-4.51,4.51,13.77]){
+    box(g,x,.06,-20.89,.23,2.45,.76,M.steel);
+    box(g,x,2.64,-20.37,.31,.14,.24,M.green);
   }
   box(g,0,3.39,-21.5,6.65,.065,1.83,M.ash);
   for(const x of [-1.05,1.05]){
@@ -202,24 +212,34 @@ function stormgateStage(){
     const x=(i+.5)*128/n-64,z=(j+.5)*128/n-64;
     const grain=hash(i,j),clamp=(v)=>Math.max(0,Math.min(1,v));
     const noise=Math.sin(x*.138+z*.39)+.72*Math.sin(x*.46-z*.14)+.34*Math.sin(x*.66+z*.58);
-    // Warm service-light paths and a cold salt strip lead to the beam and its two pistons.
-    const warm=.74*Math.exp(-((x+23.0)**2/37+(z-17)**2/73))+.51*Math.exp(-((x-16)**2/28+(z+17)**2/58));
-    const cold=Math.exp(-((x-4)**2/396+(z+18)**2/40))*.48;
-    const lane=Math.abs(x-.15*z-1.2*Math.sin(z*.087));
-    const apron=clamp((13.3-lane)/10)*clamp((24-z)/5)*clamp((z+26)/5);
+    const warm=.76*Math.exp(-((x+21)**2/53+(z-17)**2/64))+.56*Math.exp(-((x-16)**2/26+(z+17)**2/42));
+    const flank=Math.abs(x-.15*z-1.2*Math.sin(z*.087)), lane=Math.abs(flank-17.4);
+    // The open passages are painted volumes rather than a bright guide arrow pointing through enemies.
+    const apron=clamp((6.4-lane)/3.5)*clamp((23-z)/5)*clamp((z+17.6)/5);
+    const inner=clamp((10.3-flank)/6.5)*clamp((22-z)/6)*clamp((z+19)/9);
     const scar=Math.abs(z+2.1+.85*Math.sin(x*.31)+.45*Math.sin(x*.93))<.08+grain*.17;
-    const drain=Math.abs(lane-(12.2+.58*Math.sin(z*.17)))<.21 && z>-23 && z<15;
-    const lanePaint=Math.abs(lane-(10.8+.36*Math.sin(z*.12)))<.125 && Math.abs((z+41)%5.5-2)>1.3 && z>-21 && z<14;
-    const quay=Math.abs(z+19.35+.42*Math.sin(x*.25))<.24 && Math.abs(x)<28;
-    const hazard=quay && Math.abs(x)>7 && Math.sin((x+z)*5)>-.1;
-    const gap=Math.abs(z-16.3-.48*Math.sin(x*.31))<.15 && Math.abs(x)<29;
-    const water=clamp((-z-23)/5)+clamp((Math.abs(x)-35)/7)*.75;
-    const coarse=(hash(i>>2,j>>2)-.5)*10+noise*3.6+(grain-.5)*9;
-    const gully=(drain?(hash(i>>1,j>>1)>.35?-16:1):0)+(scar?-13:0)+(gap?-8:0);
-    const patch=noise>.63?4.8:noise<-.75?-5:0;
-    const shade=coarse+gully+patch+apron*9-water*12;
-    const paint=(lanePaint?1:0)+(hazard?.83:quay?.34:0);
-    return [44+shade+24*warm+3*cold+(grain>.18?paint*60:0),61+shade+10*warm+18*cold+(grain>.18?paint*38:0),65+shade+22*cold+(grain>.18?paint*13:0)];
+    const channelEnd=-17.55+.38*Math.sin(x*.19);
+    const sideChannel=Math.abs(Math.abs(x)-14.6 - Math.max(0,z+18)*.39);
+    const river=z>-24.5 && z<channelEnd && Math.abs(x)<15.2;
+    const drain=z>=channelEnd && z<-11.3 && sideChannel<.53;
+    if(river||drain){
+      const flow=Math.sin(z*3.15+Math.sin(x*.61)*.74)*.52+Math.sin(z*5.13-x*.62)*.29;
+      const wake=Math.max(0,1-Math.abs(z-channelEnd+.27)*2.7)*.7
+        + Math.max(0,1-Math.abs(z+20.4)*1.7)*(.22+.7*Math.max(0,Math.cos(x*.695)));
+      const crest=22*clamp((flow-.12)*3)*wake+grain*5;
+      const foam=drain?11*Math.max(0,1-sideChannel*2):crest;
+      return [33+foam,76+foam*1.52,82+foam*1.58];
+    }
+    const quay=Math.abs(z-channelEnd)<.22 && Math.abs(x)<15.62;
+    const curb=z>=channelEnd && z<-9.8 && Math.abs(sideChannel-.57)<.14;
+    const hazard=quay && (Math.abs(x)>8||Math.abs(x)<2.2) && Math.sin((x+z)*5)>-.21;
+    const lanePaint=Math.abs(lane-(3.2+.35*Math.sin(z*.21)))<.14 && Math.abs((z+59)%9-2.1)>.60 && z>-16 && z<21;
+    const roadBreak=Math.abs(z-17.3-.48*Math.sin(x*.31))<.17 && Math.abs(x)<29;
+    const coast=clamp((-z-23)/5)+clamp((Math.abs(x)-35)/7)*.75;
+    const coarse=(hash(i>>2,j>>2)-.5)*7+noise*2.35+(grain-.5)*7;
+    const shade=coarse+(scar?-11:0)+(roadBreak?-7:0)+apron*12+inner*6-coast*13;
+    const paint=(lanePaint?.47:0)+(hazard?.90:quay||curb?.33:0);
+    return [57+shade+23*warm+(grain>.14?paint*69:0),73+shade+10*warm+(grain>.14?paint*44:0),74+shade+(grain>.14?paint*17:0)];
   });
   const plane=mesh();plane.p=[-64,0,-64,-64,0,64,64,0,64,64,0,-64];plane.n=[0,1,0,0,1,0,0,1,0,0,1,0];
   plane.uv=[0,0,0,1,1,1,1,0];plane.ix=[0,1,2,0,2,3];

@@ -42,9 +42,10 @@ export function sampleClimate(env: EnvironmentData, seconds: number): ClimateFra
   const az = keyAzimuth * Math.PI / 180, elevation = keyElevation * Math.PI / 180;
   return { hour: day * 24, rain, wetness, keyAzimuth, keyElevation, keyColor: sunTint,
     sun: mix(.22, 1.15, daylight) * (1 - rain * .42),
-    fillSkyColor: color('#7895db', env.hemisphere.sky, daylight), ambientColor: color('#829bea', env.ambient.color, daylight),
-    fogColor: color('#303852', color(env.fog.color, '#87a0b5', rain * .55), daylight),
-    fog: 1 + rain * 1.35, exposure: mix(.85, 1.07, daylight),
+    fillSkyColor: color(rule.nightFill ?? '#7895db', env.hemisphere.sky, daylight),
+    ambientColor: color(rule.nightFill ?? '#829bea', env.ambient.color, daylight),
+    fogColor: color(rule.nightFill ? '#34474b' : '#303852', color(env.fog.color, '#87a0b5', rain * .55), daylight),
+    fog: 1 + rain * 1.35, exposure: mix(rule.nightExposure ?? .85, 1.07, daylight),
     sky: sky ? { ...sky, zenith: color('#151e42', sky.zenith, daylight), horizon,
       ground: color('#182840', sky.ground, daylight), cloud: color('#425477', sky.cloud, daylight * (1 - rain * .42)),
       cloudCoverage: Math.min(.94, sky.cloudCoverage + rain * .41), sunColor: sunTint,

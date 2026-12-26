@@ -30,31 +30,32 @@ export function visibleImpacts(events: readonly CombatEvent[], runId: number, ti
 
 /** Compact cast result stays beside the effect, clear of the player sprite and its animation. */
 export function drawArenaImpact(c: CanvasRenderingContext2D, x: number, y: number, age: number, cast: ArenaCast, width: number, height: number, playerX = x): void {
-  if (cast.hits === 0 || age < 0 || age >= .79) return;
-  const offset = x > width * .73 || playerX - x > 20 ? -1 : 1;
+  const start = cast.move === 'ultimate' ? .12 : .04;
+  if (cast.hits === 0 || age < start || age >= .68) return;
+  const offset = x > width * .66 || playerX - x > 17 ? -1 : 1;
   c.save();
-  c.globalAlpha = Math.min(1, (.79 - age) * 3.8);
-  c.textAlign = offset > 0 ? 'left' : 'right'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-  const atX = Math.max(10, Math.min(width - 10, x + offset * 79));
-  const atY = Math.max(60, Math.min(height - 60, y - 32 - age * 25));
-  const label = '−' + Math.round(cast.damage) + '  ·  ' + cast.hits + ' 命中' + (cast.kills ? '  /  ' + cast.kills + ' 击杀' : '');
-  c.font = '800 17px system-ui'; c.lineWidth = 5; c.strokeStyle = '#111a2d'; c.fillStyle = '#e9fcff';
-  c.strokeText(label, atX, atY); c.fillText(label, atX, atY);
-  c.font = '800 13px system-ui'; c.lineWidth = 3; c.fillStyle = cast.move === 'ultimate' ? '#ffef99' : '#acecff';
-  c.strokeText(arenaMoveName[cast.move], atX, atY - 19); c.fillText(arenaMoveName[cast.move], atX, atY - 19);
+  c.globalAlpha = Math.min(1, (.68 - age) * 4, .5 + (age - start) * 9);
+  c.textAlign = 'left'; c.textBaseline = 'middle';
+  c.font = '750 14px system-ui';
+  const label = arenaMoveName[cast.move] + ' · −' + Math.round(cast.damage) + ' / ' + cast.hits + ' 中' + (cast.kills ? ' / ' + cast.kills + ' 击杀' : '');
+  const labelWidth = c.measureText(label).width + 14;
+  const atX = Math.max(8, Math.min(width - labelWidth - 8, x + (offset > 0 ? 62 : -62 - labelWidth)));
+  const atY = Math.max(56, Math.min(height - 56, y - 46 - age * 14));
+  c.fillStyle = '#101b21dc'; c.fillRect(atX, atY - 10, labelWidth, 21);
+  c.fillStyle = cast.move === 'ultimate' ? '#f2c98e' : '#bce6df'; c.fillText(label, atX + 7, atY);
   c.restore();
 }
 
-/** A narrow player reticle makes the only player readable amid silhouettes and rain. */
+/** A backed compass needle stays legible above pools and the entire GPU effects pass. */
 export function drawArenaReticle(c: CanvasRenderingContext2D, x: number, y: number, angle: number, casting: boolean): void {
   c.save(); c.translate(x,y); c.rotate(angle); c.lineJoin = 'round'; c.lineCap = 'round';
-  for (const [a,b] of [[.68,1.39],[Math.PI-.32,Math.PI+.32],[-1.39,-.68]] as const) {
-    c.beginPath(); c.arc(0,0,13,a,b);
-    c.strokeStyle='#0e1215'; c.lineWidth=5; c.stroke();
-    c.strokeStyle=casting?'#fff4cc':'#e9a65f'; c.lineWidth=2.5; c.stroke();
-  }
-  c.beginPath(); c.moveTo(22,0); c.lineTo(13,-5.5); c.lineTo(15,0); c.lineTo(13,5.5); c.closePath();
-  c.strokeStyle='#11181b'; c.lineWidth=3; c.stroke(); c.fillStyle='#fff0ca'; c.fill(); c.restore();
+  c.beginPath(); c.arc(0,0,15,2.05,4.23);
+  c.strokeStyle='#101718'; c.lineWidth=7; c.stroke();
+  c.strokeStyle=casting?'#ffdfa1':'#e8a762'; c.lineWidth=3; c.stroke();
+  c.beginPath(); c.moveTo(34,0); c.lineTo(15,-10); c.lineTo(17,0); c.lineTo(15,10); c.closePath();
+  c.fillStyle='#101718'; c.fill(); c.strokeStyle='#c99360'; c.lineWidth=1.6; c.stroke();
+  c.beginPath(); c.moveTo(29,0); c.lineTo(19,-5.5); c.lineTo(20.5,0); c.lineTo(19,5.5); c.closePath();
+  c.fillStyle='#fff1ce'; c.fill(); c.restore();
 }
 
 function burst(c: CanvasRenderingContext2D, x: number, y: number, radius: number, turn: number, fill: string): void {

@@ -4,6 +4,113 @@
   "name": "漫画敌人 · 酸液 / 自爆 / 突扑",
   "status": "accepted",
   "effects": {
+    "arena-overload-core": {
+      "kind": "sprite",
+      "texture": {
+        "path": "assets/vfx/comic-blast.svg",
+        "guid": "as_vfx_comic_blast"
+      },
+      "frames": 3,
+      "duration": 0.24,
+      "size": [
+        1,
+        1
+      ],
+      "color": "#ffffff",
+      "blend": "alpha",
+      "orientation": "surface",
+      "loop": false,
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 0.67
+        },
+        {
+          "t": 0.32,
+          "value": 0.37520000000000003
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ],
+      "sizeCurve": [
+        {
+          "t": 0,
+          "value": 0.75
+        },
+        {
+          "t": 0.36,
+          "value": 1
+        },
+        {
+          "t": 1,
+          "value": 1.07
+        }
+      ]
+    },
+    "arena-overload-crown": {
+      "kind": "sprite",
+      "texture": {
+        "path": "assets/vfx/comic-blast.svg",
+        "guid": "as_vfx_comic_blast"
+      },
+      "frames": 3,
+      "duration": 0.19,
+      "size": [
+        1,
+        1
+      ],
+      "color": "#ffffff",
+      "blend": "alpha",
+      "orientation": "camera",
+      "loop": false,
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 0.55
+        },
+        {
+          "t": 0.27,
+          "value": 0.30800000000000005
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    },
+    "arena-overload-shock": {
+      "kind": "sprite",
+      "texture": {
+        "path": "assets/vfx/stormgate-pressure-wave.svg",
+        "guid": "as_vfx_stormgate_pressure_wave"
+      },
+      "frames": 3,
+      "duration": 0.37,
+      "size": [
+        1,
+        1
+      ],
+      "color": "#fff4dd",
+      "blend": "alpha",
+      "orientation": "surface",
+      "loop": false,
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 0.91
+        },
+        {
+          "t": 0.49,
+          "value": 0.5096
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    },
     "arena-acid-pool": {
       "kind": "sprite",
       "texture": {

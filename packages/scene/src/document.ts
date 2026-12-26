@@ -775,6 +775,9 @@ export interface ClimateData {
   rainContrast?: number;
   coating?: 'texture';
   sunTint?: ColorHex;
+  /** Optional night adaptation. Missing values preserve the standard blue night. */
+  nightFill?: ColorHex;
+  nightExposure?: number;
 }
 
 export function defaultEnvironment(): EnvironmentData {
@@ -1301,6 +1304,8 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
       || (climate.rainContrast !== undefined && !within(climate.rainContrast, 0.05, 1))
       || (climate.coating !== undefined && climate.coating !== 'texture')
       || (climate.sunTint !== undefined && (typeof climate.sunTint !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(climate.sunTint)))
+      || (climate.nightFill !== undefined && (typeof climate.nightFill !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(climate.nightFill)))
+      || (climate.nightExposure !== undefined && !within(climate.nightExposure, .35, 1.5))
       || !d.nodes?.some(n => n?.id === climate.wetSurface
         && n.components?.some(c => c.kind === 'MeshRenderer' && c.enabled)))) {
       err('/environment/climate', 'E_CLIMATE', '日夜、雨势、湿地参数非法或湿地接收节点无启用网格');

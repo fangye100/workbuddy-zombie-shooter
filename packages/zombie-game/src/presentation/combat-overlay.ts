@@ -92,12 +92,12 @@ export class CombatOverlay {
       const slot = runtime.playerEntityId;
       const x=table.posX[slot]!, y=table.posY[slot]!+.05, z=table.posZ[slot]!, yaw=table.yaw[slot]!;
       const player=point([x,y,z]), facing=point([x+Math.cos(yaw),y,z+Math.sin(yaw)]);
-      if (!player.behind) drawArenaReticle(c,player.x,player.y,Math.atan2(facing.y-player.y,facing.x-player.x),arena.casting);
       const cast = arena.casts.at(-1);
       if (cast) {
         const p = point(cast.origin);
         if (!p.behind) drawArenaImpact(c, p.x, p.y, (runtime.tick - cast.tick) * runtime.fixedStep, cast, rect.width, rect.height, player.x);
       }
+      if (!player.behind) drawArenaReticle(c,player.x,player.y,Math.atan2(facing.y-player.y,facing.x-player.x),arena.casting);
     }
   }
 }
