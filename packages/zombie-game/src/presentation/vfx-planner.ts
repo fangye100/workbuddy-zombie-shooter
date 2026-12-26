@@ -9,24 +9,35 @@ import {weaponMarkerWorld} from '../weapon-marker';
 
 const arenaColors: Record<ArenaMove, string> = { first: '#81e9df', second: '#b4b4ff', finisher: '#f2a45d', ultimate: '#fff1d7' };
 export const arenaMoveName: Record<ArenaMove, string> = { first: '潮刃', second: '回潮', finisher: '碎闸', ultimate: '雷暴过载' };
+// The original hit remains at the authored combat tick. This score only schedules its visual layers.
+const arenaScore = {
+  first: { pressure: .09, residue: .20, flashLife: .18, flashGain: 4.6 },
+  second: { pressure: .12, residue: .24, flashLife: .20, flashGain: 4.9 },
+  finisher: { pressure: .15, residue: .36, flashLife: .23, flashGain: 6.35 },
+  ultimate: { pressure: .22, residue: .64, flashLife: .23, flashGain: 7.6 },
+} satisfies Record<ArenaMove, { pressure: number; residue: number; flashLife: number; flashGain: number }>;
+const arenaMoves = Object.keys(arenaScore) as ArenaMove[];
+const arenaStageTick = (cast: ArenaCast, delay: number, step: number) => cast.tick + 1 + Math.ceil(delay / step - 1e-7);
 
 /** Store moves in world space. Light illuminates the static and dynamic scene; sprites are its visible shape. */
 export function arenaFlash(cast: ArenaCast | undefined, tick: number, fixedStep: number) {
   if (!cast) return null;
-  const life = cast.move === 'ultimate' ? .49 : .37, age = Math.max(0, tick - cast.tick - 1) * fixedStep;
+  const score = arenaScore[cast.move], life = score.flashLife, age = (tick - arenaStageTick(cast, 0, fixedStep)) * fixedStep;
   if (age < 0 || age >= life) return null;
   const [x, y, z] = cast.origin, reach = cast.move === 'first' || cast.move === 'second' ? cast.radius * .28 : 0;
-  return { color: arenaColors[cast.move], intensity: (cast.move === 'ultimate' ? 9.8 : 6.1) * (1 - age / life) ** 2, source: 'cast' as const,
+  return { color: arenaColors[cast.move], intensity: score.flashGain * (1 - age / life) ** 2, source: 'cast' as const, sequence: cast.sequence,
     range: 3 + cast.radius * .94, position: [x + Math.cos(cast.yaw) * reach, y + 3.1, z + Math.sin(cast.yaw) * reach] as [number, number, number] };
 }
 
 type ArenaLight = NonNullable<ReturnType<typeof arenaFlash>> | {
-  source: 'afterfire'; color: string; intensity: number; range: number; position: [number, number, number];
+  source: 'afterfire'; sequence: number; color: string; intensity: number; range: number; position: [number, number, number];
 };
 
 export class ArenaVfxPlanner {
   readonly bindings = new Map<string, VfxEffectDefinition>();
-  private seen = 0;
+  private lastTick = -1;
+  private bindingCount = 0;
+  private readonly readyTick = new Map<ArenaMove, number>();
   private run = -1;
   private lastLight: ArenaLight | null = null;
   constructor(private readonly pool: VfxPool) {}
@@ -34,54 +45,90 @@ export class ArenaVfxPlanner {
   light(runtime: RuntimeSession): ArenaLight | null {
     const casts = runtime.arena?.casts;
     if (!casts) return this.lastLight = null;
-    const flash = arenaFlash(casts.at(-1), runtime.tick, runtime.fixedStep);
-    if (flash) return this.lastLight = flash;
+    const tick = runtime.tick, step = runtime.fixedStep;
+    let winner: ArenaLight | null = arenaFlash(casts.at(-1), tick, step);
+    if (winner && winner.intensity >= 3) return this.lastLight = winner;
     const effect = this.bindings.get('arena.afterfire');
     if (effect) for (let i = casts.length - 1; i >= 0; i--) {
       const cast = casts[i]!;
-      const age = Math.max(0, runtime.tick - cast.tick - 1) * runtime.fixedStep;
-      if (age >= effect.duration) break;
+      if ((tick - cast.tick - 1) * step > effect.duration + arenaScore.ultimate.residue + step) break;
       if (!cast.ground || (cast.move !== 'ultimate' && cast.move !== 'finisher')) continue;
-      const [x,y,z] = cast.ground.point, fade = 1 - age / effect.duration;
-      const intensity = (cast.move === 'ultimate' ? 4.8 : 4.2) * fade * (.94 + .06 * Math.sin(age * 33));
-      return this.lastLight = { source: 'afterfire', color: effect.color, intensity,
-        range: cast.move === 'ultimate' ? 9.8 : 6.5, position: [x,y+1.23,z] };
+      const age = (tick - arenaStageTick(cast, arenaScore[cast.move].residue, step)) * step;
+      if (age < 0) continue;
+      if (age >= effect.duration) continue;
+      const [x,y,z] = cast.ground.point;
+      const ultimate = cast.move === 'ultimate', peak = ultimate ? .17 : .11;
+      const attack = Math.min(1, age / peak);
+      const fall = 1 - Math.max(0, age - peak) / (effect.duration - peak);
+      const intensity = (ultimate ? 2.95 : 1.85) * attack * attack * fall * fall * (.95 + .05 * Math.sin(age * 33));
+      if (intensity > (winner?.intensity ?? 0)) winner = { source: 'afterfire', sequence: cast.sequence, color: effect.color, intensity,
+        range: ultimate ? 12 : 7.2, position: [x,y+1.23,z] };
     }
-    return this.lastLight = null;
+    return this.lastLight = winner;
   }
   update(runtime: RuntimeSession): void {
     if (!runtime.arena) return;
-    if (this.run !== runtime.runId) { this.run = runtime.runId; this.seen = 0; }
+    if (this.run !== runtime.runId) { this.run = runtime.runId; this.lastTick = -1; this.readyTick.clear(); }
+    const tick = runtime.tick, step = runtime.fixedStep;
+    if (tick === this.lastTick && this.bindingCount === this.bindings.size) return;
     for (const c of runtime.arena.casts) {
-      if (c.sequence <= this.seen || !this.bindings.has('arena.' + c.move)) continue;
-      this.seen = c.sequence;
-      const age = Math.max(0, runtime.tick - c.tick - 1) * runtime.fixedStep;
+      if (!this.bindings.has('arena.' + c.move)) continue;
+      const score = arenaScore[c.move];
+      const previous = this.readyTick.get(c.move) ?? -1;
+      const ageSince = (delay: number) => {
+        const due = arenaStageTick(c, delay, step);
+        return due > previous && due <= tick ? (tick - due) * step : -1;
+      };
+      const strike = ageSince(0), pressure = ageSince(score.pressure), residue = ageSince(score.residue);
+      if (strike < 0 && pressure < 0 && residue < 0) continue;
       const [x, y, z] = c.origin, forward: VfxPoint = [Math.cos(c.yaw), 0, Math.sin(c.yaw)];
-      const saturation = arenaColors[c.move], wide = c.move === 'finisher' || c.move === 'ultimate';
-      const send = (layer: string, id: string, position: VfxPoint, scale: number, t: number, velocity?: VfxPoint, direction = forward) => {
+      const saturation = arenaColors[c.move], ultimate = c.move === 'ultimate', wide = c.move === 'finisher' || ultimate;
+      const send = (age: number, layer: string, id: string, position: VfxPoint, scale: number, t: number, opts?: {
+        velocity?: VfxPoint; direction?: VfxPoint; color?: string; sizeCurve?: VfxEffectDefinition['sizeCurve'];
+      }) => {
         const e = this.bindings.get('arena.' + layer);
         if (!e || age >= e.duration) return;
-        const color = layer === 'mist' || layer === 'shock' ? e.color : c.move === 'ultimate' && (layer === 'ring' || layer === 'spark') ? '#f6a850' : saturation;
-        this.pool.upsert({ key: [this.run, 'arena', c.sequence, id].join(':'), effect: { ...e, size: [scale * e.size[0], scale * e.size[1]], color },
-          position, normal: [0, 1, 0], direction, ...(velocity ? { velocity } : {}), seed: c.sequence * 37 + t, priority: 3 }, age);
+        this.pool.upsert({ key: [this.run, 'arena', c.sequence, id].join(':'), effect: {
+          ...e, size: [scale * e.size[0], scale * e.size[1]], color: opts?.color ?? (layer === 'mist' ? e.color : saturation),
+          ...(opts?.sizeCurve ? { sizeCurve: opts.sizeCurve } : {}),
+        }, position, normal: c.ground?.normal ?? [0, 1, 0], direction: opts?.direction ?? forward,
+          ...(opts?.velocity ? { velocity: opts.velocity } : {}), seed: c.sequence * 37 + t, priority: 3 }, age);
       };
-      const reach = !wide ? c.radius * .28 : 0;
-      const coreScale = c.move === 'ultimate' ? .66 : wide ? 1.35 : 1.5;
-      send(c.move, 'core', [x + forward[0] * reach, y + .34, z + forward[2] * reach], c.radius * coreScale, 0);
-      if (wide) send(c.move === 'ultimate' && this.bindings.has('arena.shock') ? 'shock' : 'ring', 'wave', [x, y + .18, z], c.radius * 1.82, 1);
-      if (c.move === 'ultimate') {
-        send('pillar', 'pillar', [x + forward[0]*.92, y + 4.2, z + forward[2]*.92], 2.05, 2);
-        send('mist', 'mist', [x-forward[0]*c.radius*.81, y + .75, z-forward[2]*c.radius*.81], c.radius * .24, 3, [-forward[0]*3,1,-forward[2]*3]);
+      if (strike >= 0) {
+        const reach = !wide ? c.radius * .28 : 0, scale = c.radius * (ultimate ? .66 : wide ? 1.35 : 1.5);
+        send(strike, c.move, 'core', [x + forward[0] * reach, y + .34, z + forward[2] * reach], scale, 0);
+        if (ultimate) send(strike, 'pillar', 'pillar', [x + forward[0]*.92, y + 4.2, z + forward[2]*.92], 2.25, 1);
       }
-      const count = c.move === 'ultimate' ? 14 : wide ? 11 : 6;
-      for (let i = 0; i < count; i++) {
-        const angle = c.yaw + (wide ? i / count * 2 * Math.PI : (i / (count - 1) - .5) * 1.7);
-        const dx = Math.cos(angle), dz = Math.sin(angle), step = (c.move === 'ultimate' ? .43 : .21) + (i % 3) * .13;
-        send('spark', 'spark-' + i, [x + dx * c.radius * step, y + .72 + (i % 4) * .26, z + dz * c.radius * step], wide ? 1.03 : .76,
-          4 + i, [dx * c.radius * .95, 1.3 + (i % 4) * .5, dz * c.radius * .95]);
+      if (pressure >= 0) {
+        if (wide) {
+          const wave = this.bindings.has('arena.shock') ? 'shock' : 'ring';
+          send(pressure, wave, 'wave', [x, y + .19, z], c.radius * (ultimate ? 1.94 : 1.72), 2, {
+            color: ultimate ? '#f4b371' : '#e4aa76', sizeCurve: [{ t: 0, value: .50 }, { t: .45, value: .88 }, { t: 1, value: 1.14 }],
+          });
+        }
+        if (ultimate) for (let i = 0; i < 4; i++) {
+          const angle = c.yaw + .44 + i * Math.PI * .5, dx = Math.cos(angle), dz = Math.sin(angle);
+          send(pressure, 'second', 'arc-' + i, [x+dx*c.radius*.55, y+.27, z+dz*c.radius*.55], c.radius*.34, 3+i, {
+            color: i % 2 ? '#82cbff' : '#c5ebff', direction: [-dz,0,dx], velocity: [dx*c.radius*.9,.2,dz*c.radius*.9],
+          });
+        }
+        const count = ultimate ? 9 : wide ? 8 : c.move === 'second' ? 6 : 5;
+        for (let i = 0; i < count; i++) {
+          const angle = c.yaw + (wide ? i / count * 2*Math.PI : (i / (count - 1) - .5) * 1.7);
+          const dx = Math.cos(angle), dz = Math.sin(angle), spread = (ultimate ? .49 : .28) + (i % 3) * .13;
+          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + .60 + (i % 3) * .22, z + dz * c.radius * spread], wide ? .93 : .71,
+            8 + i, { color: ultimate ? '#ffbf74' : saturation, velocity: [dx * c.radius * .91, 1.2 + (i % 3) * .7, dz * c.radius * .91] });
+        }
       }
-      this.groundResidue(c, age);
+      if (residue >= 0) {
+        this.groundResidue(c, residue);
+        if (ultimate) send(residue, 'mist', 'peripheral-mist', [x-forward[0]*c.radius*.78, y + .70, z-forward[2]*c.radius*.78],
+          c.radius * .27, 21, { velocity: [-forward[0]*2.7,.75,-forward[2]*2.7] });
+      }
     }
+    for (const move of arenaMoves) if (this.bindings.has('arena.' + move)) this.readyTick.set(move, tick);
+    this.lastTick = tick;
+    this.bindingCount = this.bindings.size;
   }
 
   private groundResidue(cast: ArenaCast, age: number): void {
@@ -110,13 +157,16 @@ export class ArenaVfxPlanner {
   }
 
   snapshot() {
-    const residue = this.pool.active.filter(p=>p.key.includes(':arena:') && p.key.includes(':residue:'))
-      .map(p=>({ key:p.key, position:p.position, age:p.age, duration:p.effect.duration }));
-    return { ready:[...this.bindings.keys()], instances:this.pool.active.filter(p=>p.key.includes(':arena:')).length,
-      residue, light:this.lastLight };
+    const live = this.pool.active.filter(p => p.key.includes(':arena:'));
+    const fact = (p: VfxInstance) => ({ key: p.key, position: p.position, age: p.age, duration: p.effect.duration });
+    return { ready: [...this.bindings.keys()], instances: live.length,
+      layers: live.filter(p => !p.key.includes(':residue:')).map(fact),
+      residue: live.filter(p => p.key.includes(':residue:')).map(fact), light: this.lastLight };
   }
 
-  clear(): void { this.bindings.clear(); this.seen = 0; this.run = -1; this.lastLight = null; }
+  clear(): void {
+    this.bindings.clear(); this.readyTick.clear(); this.bindingCount = 0; this.lastTick = -1; this.run = -1; this.lastLight = null;
+  }
 }
 export class WeaponVfxPlanner {
   readonly pool=new VfxPool(256);

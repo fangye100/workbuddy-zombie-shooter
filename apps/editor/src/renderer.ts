@@ -2392,9 +2392,12 @@ export class LabRenderer {
    * （ADR-001：编辑器是消费者，不内嵌渲染器）。相机矩阵与 4-pass 命令编码都在 core 内完成。
    */
   climateFrame: ClimateFrame | null = null;
+  playerLightFrame: import('@aether/render').LightPackParams['playerLight'];
   private hadAtmosphere = false;
+  private lastWash: import('@aether/render').LightPackParams['directionalWash'];
   render(p: LabParams, camera: CameraState, time: number, dpr: number, perspectiveFar = 200, fitNear = false,
-    atmosphere?: { seconds: number; flash: { color: string; intensity: number; range: number; position: [number, number, number] } | null }): void {
+    atmosphere?: { seconds: number; flash: { color: string; intensity: number; range: number; position: [number, number, number] } | null;
+      player: readonly [number, number, number] | null }): void {
     this.state.params = p; // 引用恒定，材质 API 靠它回查共享材质
     this.state.frameCounter++; // canvas 矩形缓存按帧刷新
     // 动画推进用的 dt（首帧为 0，避免大跳变）；夹取到 [0,0.1] 防卡顿后暴冲
@@ -2408,8 +2411,16 @@ export class LabRenderer {
     const climate = this.climateFrame = env && atmosphere ? sampleClimate(env, atmosphere.seconds) : null;
     const authoredChanged = this.uniformSources.frameChanged(p, this.core.width, this.core.height);
     const flash = atmosphere?.flash;
-    const packedFrame = authoredChanged || !!climate || !!flash || this.hadAtmosphere;
-    this.hadAtmosphere = !!climate || !!flash;
+    const authoredFocus = env?.playerLight, player = atmosphere?.player;
+    const playerLight = this.playerLightFrame = authoredFocus && player ? {
+      position: [player[0] + authoredFocus.offset[0], player[1] + authoredFocus.offset[1], player[2] + authoredFocus.offset[2]] as const,
+      color: authoredFocus.color, intensity: authoredFocus.intensity, range: authoredFocus.range,
+    } : undefined;
+    const wash = env?.directionalWash;
+    const movingLight = !!(climate || flash || playerLight);
+    const packedFrame = authoredChanged || movingLight || this.hadAtmosphere || wash !== this.lastWash;
+    this.hadAtmosphere = movingLight;
+    this.lastWash = wash;
     const uniformChanges: NonNullable<RenderFrameInput['uniformChanges']> = {
       packedFrame, materialSlots: [], transformSlots: [], primaryToon: false, primaryMat: false, secondaryToon: false, secondaryMat: false,
     };
@@ -2417,11 +2428,12 @@ export class LabRenderer {
       lights: this.lightsData,
       toon: this.toonData,
       post: this.postData,
-      params: climate || flash ? { ...p,
+      params: movingLight || wash ? { ...p, ...(playerLight && { playerLight }), ...(wash && { directionalWash: wash }),
         ...(climate && { keyAzimuth: climate.keyAzimuth, keyElevation: climate.keyElevation, keyColor: climate.keyColor,
           keyIntensity: p.keyIntensity * climate.sun, fillSkyColor: climate.fillSkyColor, ambientColor: climate.ambientColor,
           fogColor: climate.fogColor, fogDensity: p.fogDensity * climate.fog, exposure: p.exposure * climate.exposure,
-          wetness: climate.wetness, reflection: paving?.reflection, rain: climate.rain * (paving?.rainContrast ?? 1), rainTime: atmosphere!.seconds }),
+          wetness: climate.wetness, reflection: paving?.reflection ?? 0, daylight: climate.daylight,
+          rain: climate.rain * (paving?.rainContrast ?? 1), rainTime: atmosphere!.seconds }),
         ...(flash && { pointEnabled: true, pointColor: flash.color, pointIntensity: flash.intensity, pointRange: flash.range, pointPosition: flash.position }),
       } : p,
       time,
@@ -2429,6 +2441,7 @@ export class LabRenderer {
       height: this.core.height,
     });
 
+    const focusNode = playerLight ? this.document?.playerStart : undefined;
     for (let i = 0; i < this.state.objects.length; i++) {
       const o = this.state.objects[i]!;
       if (o.removed) continue; // 墓碑：不画不拾取，不占槽位
@@ -2441,9 +2454,11 @@ export class LabRenderer {
         const m = this.resolveMaterial(o.subMeshes[s]!);
         this.resolvedBySlot[slot] = m;
         const pavingSize = paving && paving.wetSurface === o.nodeId ? paving.pavingSizeM * (paving.coating === 'texture' ? -1 : 1) : 0;
-        if (this.uniformSources.materialChanged(slot, m, o.useTex, pavingSize)) {
+        const focus = focusNode !== undefined && focusNode === o.nodeId;
+        if (this.uniformSources.materialChanged(slot, m, o.useTex, pavingSize, focus)) {
           const base = slot * SLOT_FLOATS;
           packMaterial(this.materialData, base, m);
+          this.materialData[base + 7] = focus ? 1 : 0;
           // flags.z：有贴图的角色槽位切到纹理采样（见 scene.wgsl fs_main）
           if (o.useTex) this.materialData[base + 18] = 1;
           this.materialData[base + 19] = pavingSize;

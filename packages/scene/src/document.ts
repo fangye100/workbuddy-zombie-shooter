@@ -737,6 +737,14 @@ export interface EnvironmentData {
   comic?: ComicStyleData | null;
   /** Optional continuous weather and solar cycle. Surface receiver uses stable node identity. */
   climate?: ClimateData;
+  /** 独立的随玩家补光；偏移使用场景世界轴，米。 */
+  playerLight?: { offset: Vec3; color: ColorHex; intensity: number; range: number };
+  /** 沿世界横向渐变的主光通道，零点和半宽以米计。 */
+  directionalWash?: {
+    azimuth: number; centerM: number; featherM: number;
+    shadeColor: ColorHex; shadeStrength: number;
+    lightColor: ColorHex; dayStrength: number; nightStrength: number;
+  };
   ambient: { color: ColorHex; intensity: number };
   /** 半球补光：天空色 + 地面反弹色 */
   hemisphere: {
@@ -1309,6 +1317,19 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
       || !d.nodes?.some(n => n?.id === climate.wetSurface
         && n.components?.some(c => c.kind === 'MeshRenderer' && c.enabled)))) {
       err('/environment/climate', 'E_CLIMATE', '日夜、雨势、湿地参数非法或湿地接收节点无启用网格');
+    }
+    const colorHex = (v: unknown) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+    const playerLight = env.playerLight;
+    if (playerLight !== undefined && (!playerLight || !Array.isArray(playerLight.offset) || playerLight.offset.length !== 3
+      || !playerLight.offset.every(n => within(n, -20, 20)) || !colorHex(playerLight.color)
+      || !within(playerLight.intensity, 0, 12) || !within(playerLight.range, .25, 30))) {
+      err('/environment/playerLight', 'E_PLAYER_LIGHT', '随玩家补光需要有效的世界偏移、颜色、强度和范围');
+    }
+    const wash = env.directionalWash;
+    if (wash !== undefined && (!wash || !within(wash.azimuth, 0, 360) || !within(wash.centerM, -10000, 10000)
+      || !within(wash.featherM, .5, 2000) || !colorHex(wash.shadeColor) || !colorHex(wash.lightColor)
+      || !within(wash.shadeStrength, 0, 1) || !within(wash.dayStrength, 0, 4) || !within(wash.nightStrength, 0, 4))) {
+      err('/environment/directionalWash', 'E_DIRECTIONAL_WASH', '侧向环境光需要有效的朝向、过渡宽度、颜色和强度');
     }
     const artRef = (ref: unknown, at: string) => {
       if (ref === undefined || ref === null) return;

@@ -10,6 +10,7 @@ export interface ClimateFrame {
   keyElevation: number;
   keyColor: string;
   sun: number;
+  daylight: number;
   fillSkyColor: string;
   ambientColor: string;
   fogColor: string;
@@ -40,7 +41,7 @@ export function sampleClimate(env: EnvironmentData, seconds: number): ClimateFra
   const horizon = color('#283653', color(env.sky?.horizon ?? '#9dceea', '#ee9e76', dusk * .65), daylight);
   const sky = env.sky;
   const az = keyAzimuth * Math.PI / 180, elevation = keyElevation * Math.PI / 180;
-  return { hour: day * 24, rain, wetness, keyAzimuth, keyElevation, keyColor: sunTint,
+  return { hour: day * 24, rain, wetness, keyAzimuth, keyElevation, keyColor: sunTint, daylight,
     sun: mix(.22, 1.15, daylight) * (1 - rain * .42),
     fillSkyColor: color(rule.nightFill ?? '#7895db', env.hemisphere.sky, daylight),
     ambientColor: color(rule.nightFill ?? '#829bea', env.ambient.color, daylight),

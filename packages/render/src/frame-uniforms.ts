@@ -13,6 +13,7 @@
 
 import { hexToLinear, hexToRgb, sphericalToDir } from '@aether/core';
 import { STATIC_MATERIAL_SLOTS, STATIC_TRANSFORM_SLOTS } from '@aether/scene';
+import type { EnvironmentData } from '@aether/scene';
 import type { MaterialState } from './materials';
 
 // ===================== uniform 布局（原在 renderer-core.ts） =====================
@@ -24,7 +25,7 @@ export const MAX_MATERIAL_SLOTS = STATIC_MATERIAL_SLOTS;
 export const MAX_OBJECTS = STATIC_TRANSFORM_SLOTS;
 
 export const FRAME_FLOATS = 24; // 96 B
-export const LIGHTS_FLOATS = 40; // 160 B
+export const LIGHTS_FLOATS = 60; // 240 B
 export const TOON_FLOATS = 28; // 112 B
 export const POST_FLOATS = 44; // 176 B
 
@@ -66,6 +67,9 @@ export interface LightPackParams {
   fogDensity: number;
   wetness?: number;
   reflection?: number;
+  playerLight?: { position: readonly [number, number, number]; color: string; intensity: number; range: number };
+  directionalWash?: NonNullable<EnvironmentData['directionalWash']>;
+  daylight?: number;
 }
 
 /** packToon 读到的字段 */
@@ -147,7 +151,7 @@ export interface FrameUniformInput {
 
 // ===================== 装箱 =====================
 
-/** 灯光 block（40 floats）：唯一分阶主光 + 半球 fill + rim + 常数环境 + 局部点光 + 雾 */
+/** 灯光 block：全局分阶光、技能点光、独立跟随补光和侧向环境光。 */
 export function packLights(dst: Float32Array, p: LightPackParams, time: number): void {
   const dir = sphericalToDir(p.keyAzimuth, p.keyElevation);
   dst[0] = dir[0];
@@ -207,6 +211,25 @@ export function packLights(dst: Float32Array, p: LightPackParams, time: number):
   dst[37] = pl[1];
   dst[38] = pl[2];
   dst[39] = p.pointEnabled ? p.pointIntensity : 0;
+  const player = p.playerLight;
+  if (player) {
+    dst.set(player.position, 40);
+    dst[43] = player.range;
+    dst.set(hexToLinear(player.color), 44);
+    dst[47] = player.intensity;
+  } else dst[47] = 0;
+  const wash = p.directionalWash;
+  if (wash) {
+    const azimuth = wash.azimuth * Math.PI / 180;
+    dst[48] = Math.sin(azimuth);
+    dst[49] = Math.cos(azimuth);
+    dst[50] = wash.centerM;
+    dst[51] = wash.featherM;
+    dst.set(hexToLinear(wash.shadeColor), 52);
+    dst[55] = wash.shadeStrength;
+    dst.set(hexToLinear(wash.lightColor), 56);
+    dst[59] = wash.nightStrength + (wash.dayStrength - wash.nightStrength) * (p.daylight ?? 1);
+  } else dst[55] = dst[59] = 0;
 }
 
 /** Toon 分阶 block（28 floats）：阈值 / 染色 / 描边 / 墨色 / debug */
@@ -338,7 +361,7 @@ export function packMaterial(dst: Float32Array, base: number, m: MaterialState):
   dst[base + 4] = m.roughness;
   dst[base + 5] = m.metallic;
   dst[base + 6] = m.emissiveStrength;
-  dst[base + 7] = 0;
+  dst[base + 7] = 0; // 特写补光接收标志，由实例的持久节点绑定决定
 
   const e = hexToRgb(m.emissiveColor);
   dst[base + 8] = e[0];

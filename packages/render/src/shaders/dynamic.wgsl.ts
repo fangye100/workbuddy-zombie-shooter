@@ -1,5 +1,6 @@
 import { ACTOR_STREAM_INPUTS, ACTOR_STREAM_ROW } from '../actor-streams';
 import { COMMON_WGSL } from './common.wgsl';
+import { LIGHTS_WGSL } from './stage-light.wgsl';
 import {SURFACE_EFFECTS_WGSL} from './surface-effects.wgsl';
 
 /**
@@ -52,18 +53,7 @@ struct Frame {
   screen : vec4f,
 };
 
-struct Lights {
-  keyDir : vec4f,
-  keyColor : vec4f,
-  fillSky : vec4f,
-  fillGround : vec4f,
-  rim : vec4f,
-  ambient : vec4f,
-  rimParams : vec4f,
-  fog : vec4f,
-  pointLight : vec4f,
-  pointColor : vec4f,
-};
+${LIGHTS_WGSL}
 
 struct Toon {
   params0 : vec4f,
@@ -331,7 +321,8 @@ fn fs_main(in : VSOut) -> FragOut {
     pointTerm = lights.pointColor.rgb * lights.pointColor.a * atten * atten * nl * albedo;
   }
 
-  var color = keyTerm + fillTerm + ambTerm + pointTerm + rimTermColor;
+  var color = applyLightWash(lights, in.worldPos, N, albedo, keyTerm + fillTerm + ambTerm + rimTermColor)
+    + pointTerm + focusContribution(lights, in.worldPos, N, albedo, .55);
   if(!omitTransientSurface) {
     color=burnSurface(color,N,V,in.local,in.effects.y);
     if (!skipInactiveImpact || in.effects.x != 0.0) {

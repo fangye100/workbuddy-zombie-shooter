@@ -1459,7 +1459,7 @@ async function boot(): Promise<void> {
     for (const event of ['input', 'change']) host.addEventListener(event, draftChanged);
   }
   const particleWorkspace = new ParticleWorkspace(gpu, {catalog:vfxCatalog,playing: () => playCtl.isPlaying, message: text => editorMenu.message(text)});
-  (window as unknown as {__editor:Record<string,unknown>}).__editor.vfx={snapshot:()=>({editor:vfxPanel.snapshot(),graph:vfxGraphPanel.snapshot(),play:playCtl.vfx.snapshot()})};
+  (window as unknown as {__editor:Record<string,unknown>}).__editor.vfx={snapshot:()=>({editor:vfxPanel.snapshot(),graph:vfxGraphPanel.snapshot(),play:playCtl.vfx.snapshot(),playerLight:renderer.playerLightFrame??null})};
   const vfxBindingHost=document.createElement('div');vfxHost.before(vfxBindingHost);
   const vfxBindingPanel=new VfxBindingPanel(vfxBindingHost,{catalog:vfxCatalog,document:()=>spawnStore?.document??null,locked:()=>playCtl.isPlaying || authorProjectionBusy,edit:editAuthorNodes,undo:undoSpawnEdit,redo:()=>runAuthorHistory(true),save:saveSpawnEdits});
   const vfxEmitterHost=document.createElement('div');vfxBindingHost.before(vfxEmitterHost);
@@ -4494,8 +4494,12 @@ async function boot(): Promise<void> {
 
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
+    const playerSlot = playRuntime?.playerEntityId;
+    const playerTable = playRuntime?.table;
     renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0, playRuntime ? {
       seconds: weatherTime, flash: playCtl.vfx.arena.light(playRuntime),
+      player: playerTable && playerSlot !== undefined && playerTable.isAlive(playerSlot)
+        ? [playerTable.posX[playerSlot]!, playerTable.posY[playerSlot]!, playerTable.posZ[playerSlot]!] : null,
     } : undefined);
     viewportFps.sample(now, renderer.core.submittedFrames);
     if (flowDebug && playCtl.session.runtime) flowDebug.render(playCtl.session.runtime, now, bridge.selectedIdentity);

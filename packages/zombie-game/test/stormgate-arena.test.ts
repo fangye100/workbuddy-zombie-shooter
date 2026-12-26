@@ -8,6 +8,7 @@ import { ArenaVfxPlanner } from '../src/presentation/vfx-planner';
 import stormgate from '../../../assets/scenes/act1/stormgate-horde.scene.json';
 import motionVfx from '../../../assets/vfx/comic-motion.vfx.json';
 import enemyVfx from '../../../assets/vfx/comic-enemies.vfx.json';
+import softVfx from '../../../assets/vfx/comic-gameplay-soft.vfx.json';
 
 function stageFrustum(doc: SceneDocument) {
   const node = doc.nodes.find(n => n.id === doc.entryCamera)!, camera = node.components.find(c => c.kind === 'Camera')!;
@@ -126,23 +127,77 @@ test('正式场景碎闸的余焰和暖光留在落点；暂停不衰减，推�
     const asset = resource.guid === motion.id ? motion : enemies;
     planner.bindings.set(key, asset.effects[effectKey]!);
   }
+  const arena = world.arena!;
+  arena.takeControl();
+  expect(arena.request('combo')).toBe(true);
   let prior = world.tick;
   const update = () => { pool.advance((world.tick - prior)*world.fixedStep); prior = world.tick; planner.update(world); return planner.light(world); };
-  for (let i = 0; i < 160 && !world.arena!.casts.some(c => c.move === 'finisher'); i++) { play.advance(1/30); update(); }
-  const cast = world.arena!.casts.find(c => c.move === 'finisher')!;
+  for (let i = 0; i < 160 && !arena.casts.some(c => c.move === 'finisher'); i++) {
+    play.advance(1/30); update();
+    if (arena.comboLevel) arena.request('combo');
+  }
+  const cast = arena.casts.find(c => c.move === 'finisher')!;
   expect(cast.ground).toBeTruthy();
+  expect(planner.snapshot().residue.filter(p => p.key.includes(':flame:'))).toEqual([]);
+  play.pause();
+  for (let i = 0; i < 15 && !planner.snapshot().residue.some(p => p.key.includes(':flame:')); i++) { play.stepOnce(); update(); }
   expect(planner.snapshot().residue.filter(p => p.key.includes(':flame:'))).toHaveLength(2);
-  world.arena!.takeControl();
-  for (let i = 0; i < 32 && planner.snapshot().light?.source !== 'afterfire'; i++) { play.advance(1/30); update(); }
+  for (let i = 0; i < 32 && planner.snapshot().light?.source !== 'afterfire'; i++) { play.stepOnce(); update(); }
   const light = planner.snapshot().light!;
   const [x,y,z] = cast.ground!.point;
   expect(light).toMatchObject({ source:'afterfire', position:[x,y+1.23,z] });
   const paused = planner.snapshot();
-  play.pause();
   play.advance(5); update();
   expect(planner.snapshot()).toEqual(paused);
   play.resume();
   for (let i = 0; i < 120 && planner.snapshot().residue.length > 0; i++) { world.setInput(1,0); play.advance(1/30); update(); }
   expect(planner.snapshot().residue).toEqual([]);
   expect(planner.snapshot().light).toBeNull();
+});
+
+test('雷暴过载的实体命中和首光立即生效，压力波与第二次地面受光分开，暂停和补步不复制特效', () => {
+  const play = new PlaySession({ seed: 7 });
+  const doc = stormgate as SceneDocument;
+  expect(play.play(doc).ok).toBe(true);
+  const world = play.runtime!, pool = new VfxPool(), planner = new ArenaVfxPlanner(pool);
+  const { bindings } = resolveVfxBindings(doc), assets = [motionVfx, enemyVfx, softVfx].map(asset => migrateVfxAsset(asset));
+  for (const [key, { effectKey, resource }] of Object.entries(bindings)) {
+    if (key.startsWith('arena.')) planner.bindings.set(key, assets.find(a => a.id === resource.guid)!.effects[effectKey]!);
+  }
+  let prior = world.tick;
+  const update = () => { pool.advance((world.tick - prior) * world.fixedStep); prior = world.tick; planner.update(world); return planner.light(world); };
+  for (let i = 0; i < 180 && !world.arena!.casts.some(c => c.move === 'ultimate'); i++) { play.advance(1/30); update(); }
+  const hit = world.arena!.casts.find(c => c.move === 'ultimate')!;
+  expect(hit.hits).toBeGreaterThan(0);
+  expect(hit.ground).toBeTruthy();
+  world.arena!.takeControl();
+  play.pause();
+  const sameCast = (p: { key: string }) => p.key.startsWith(world.runId + ':arena:' + hit.sequence + ':');
+  const layers = () => planner.snapshot().layers.filter(sameCast).map(p => p.key.split(':').at(-1));
+  const residue = () => planner.snapshot().residue.filter(sameCast);
+  expect(layers()).toEqual(['core', 'pillar']);
+  expect(residue()).toEqual([]);
+  const firstLight = planner.snapshot().light!;
+  expect(firstLight).toMatchObject({ source: 'cast', sequence: hit.sequence });
+  const step = (relativeTick: number) => {
+    for (let i = world.tick; i < hit.tick + 1 + relativeTick; i++) play.stepOnce();
+    return update();
+  };
+  step(9);
+  expect(layers()).toEqual(expect.arrayContaining(['wave', 'arc-0', 'arc-3']));
+  expect(layers()).not.toContain('core');
+  expect(residue()).toEqual([]);
+  const middle = planner.snapshot().light;
+  const late = step(25);
+  expect(layers()).not.toContain('wave');
+  expect(layers()).toContain('peripheral-mist');
+  expect(residue().filter(p => p.key.includes(':flame:'))).toHaveLength(4);
+  expect(residue().filter(p => p.key.includes(':ember:'))).toHaveLength(4);
+  expect(late).toMatchObject({ source: 'afterfire', sequence: hit.sequence });
+  expect(late!.intensity).toBeGreaterThan((middle?.intensity ?? 0) + 1);
+  expect(late!.intensity).toBeLessThan(firstLight.intensity);
+  const held = planner.snapshot(), spawned = pool.stats.spawned;
+  play.advance(1); update(); update();
+  expect(planner.snapshot()).toEqual(held);
+  expect(pool.stats.spawned).toBe(spawned);
 });

@@ -57,7 +57,7 @@
       "inkColor": "#20292b",
       "shadowMult": 0.66,
       "shadowMix": 0.22,
-      "shadowTint": "#273a43",
+      "shadowTint": "#21354c",
       "litSat": 1,
       "halftoneStrength": 0.019,
       "halftoneSize": 5,
@@ -76,9 +76,25 @@
       "reflection": 0.72,
       "rainContrast": 0.46,
       "coating": "texture",
-      "sunTint": "#ffe3ba",
-      "nightFill": "#b1cfbf",
+      "sunTint": "#ffd39a",
+      "nightFill": "#a5c9c1",
       "nightExposure": 1.04
+    },
+    "playerLight": {
+      "offset": [-0.7, 2.65, 1.45],
+      "color": "#ffdbab",
+      "intensity": 3.45,
+      "range": 7.4
+    },
+    "directionalWash": {
+      "azimuth": 112,
+      "centerM": -4.5,
+      "featherM": 22,
+      "shadeColor": "#345780",
+      "shadeStrength": 0.64,
+      "lightColor": "#ffb573",
+      "dayStrength": 0.77,
+      "nightStrength": 0.16
     }
   },
   "editorCamera": {

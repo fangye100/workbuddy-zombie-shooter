@@ -13,7 +13,7 @@ export class SceneUniformSources {
   private frameKeys: (keyof LabParams)[] = [];
   private width = 0;
   private height = 0;
-  private readonly material = new Map<number, { value: MaterialState; texture: boolean; pavingSize: number }>();
+  private readonly material = new Map<number, { value: MaterialState; texture: boolean; pavingSize: number; focus: boolean }>();
   private readonly poses = new WeakMap<SceneObject, PoseSource>();
   private readonly transformSlots = new Map<number, number>();
   private poseRevision = 0;
@@ -30,10 +30,11 @@ export class SceneUniformSources {
     return true;
   }
 
-  materialChanged(slot: number, value: MaterialState, texture: boolean, pavingSize = 0): boolean {
+  materialChanged(slot: number, value: MaterialState, texture: boolean, pavingSize = 0, focus = false): boolean {
     const before = this.material.get(slot);
-    if (before && before.texture === texture && before.pavingSize === pavingSize && materialKeys.every(key => Object.is(before.value[key], value[key]))) return false;
-    this.material.set(slot, { value: { ...value }, texture, pavingSize });
+    if (before && before.texture === texture && before.pavingSize === pavingSize && before.focus === focus
+      && materialKeys.every(key => Object.is(before.value[key], value[key]))) return false;
+    this.material.set(slot, { value: { ...value }, texture, pavingSize, focus });
     return true;
   }
 

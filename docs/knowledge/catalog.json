@@ -11,7 +11,7 @@
       "authority": "guide",
       "status": "current",
       "topics": ["stormgate", "roguelite", "crowd", "climate", "vfx", "play"],
-      "read": "自动 Play 入口、连招与成长、潮闸构图与危险辨识、程序化布景和气候、原网格像素及帧率证据边界",
+      "read": "自动 Play、连招成长和分时反馈、巡卫独立暖光、潮闸侧向光与气候、原网格像素及帧率证据边界",
       "sourceRefs": ["scene-schema", "zombie-game-entry", "render-frame-uniforms"]
     },
     {

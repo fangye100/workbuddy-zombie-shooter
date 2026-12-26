@@ -1,4 +1,5 @@
 import { COMMON_WGSL } from './common.wgsl';
+import { LIGHTS_WGSL } from './stage-light.wgsl';
 
 /**
  * 场景着色：toon 三层光 + inverted hull 描边，MRT 输出。
@@ -21,18 +22,7 @@ struct Frame {
   screen : vec4f,
 };
 
-struct Lights {
-  keyDir : vec4f,
-  keyColor : vec4f,
-  fillSky : vec4f,
-  fillGround : vec4f,
-  rim : vec4f,
-  ambient : vec4f,
-  rimParams : vec4f,
-  fog : vec4f,
-  pointLight : vec4f,
-  pointColor : vec4f,
-};
+${LIGHTS_WGSL}
 
 struct Toon {
   params0 : vec4f,
@@ -104,6 +94,13 @@ fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f) -> vec3f {
   let fresnel = .16 + .6 * pow(1.0 - max(0.0, dot(n, view)), 3.0);
   let sun = pow(max(0.0, dot(reflected, normalize(lights.keyDir.xyz))), 21.0) * lights.keyDir.w;
   var gloss = (sky * fresnel + lights.keyColor.rgb * sun * 1.3) * glossScale;
+  if (lights.washShade.a > .001 || lights.washLight.a > .001) {
+    let zone = lightWashZone(lights, position);
+    let shoulder = zone * (1.0 - zone) * 4.0;
+    let reflectedSide = clamp(dot(reflected.xz, lights.washAxis.xy) * .5 + .5, 0.0, 1.0);
+    gloss = gloss * mix(.45, 1.0, zone) + mix(lights.washShade.rgb, lights.washLight.rgb, reflectedSide)
+      * (shoulder * (.07 + lights.washLight.a * .22) * (fresnel + ripple * .24));
+  }
   if (lights.pointColor.a > .001) {
     let delta = lights.pointLight.xyz - position;
     let len = max(.001, length(delta));
@@ -311,7 +308,9 @@ fn fs_main(in : VSOut) -> FragOut {
   // 顶点色 G 通道当作烘焙 AO
   let ao = mix(1.0, clamp(in.vcolor.g, 0.0, 1.0), 0.85);
 
-  var color = (keyTerm + fillTerm + ambTerm + pointTerm) * ao + rimTermColor + emissive;
+  let focusGain = select(.45, 1.15, mat.surface.w > .5);
+  var color = applyLightWash(lights, in.worldPos, N, albedo, (keyTerm + fillTerm + ambTerm) * ao + rimTermColor)
+    + (pointTerm + focusContribution(lights, in.worldPos, N, albedo, focusGain)) * ao + emissive;
   if (abs(mat.flags.w) > 0.0) { color = wetPaving(in.worldPos, V, albedo, color); }
   color = applyFog(color, in.worldPos);
 
