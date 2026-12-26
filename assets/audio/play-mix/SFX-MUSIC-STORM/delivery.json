@@ -1,0 +1,17 @@
+{
+  "id": "SFX-MUSIC-STORM",
+  "variants": [
+    {
+      "file": "SFX-MUSIC-STORM__v01.wav",
+      "sha256": "53bd37c83bc7338edd78ee8068a1d04b7a7123e2306acbd399bbb784bad8e87b",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 1152000,
+      "loopStartSample": 0,
+      "loopEndSample": 1152000,
+      "durationS": 24.0,
+      "playback": "loop"
+    }
+  ]
+}

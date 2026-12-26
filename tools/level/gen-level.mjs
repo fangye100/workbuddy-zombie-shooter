@@ -33,6 +33,7 @@ import { refineStreet } from '../art/refine-streets.mjs';
 import { applyGameplayVfx } from './gameplay-vfx.mjs';
 import { prepareWeaponAssemblyPlayer } from './weapon-assembly-defaults.mjs';
 import { preserveSceneHoldSlots } from './weapon-hold-slots.mjs';
+import { gameplayAudio } from './gameplay-audio.mjs';
 import { loadSceneContract } from '../scene/load-contract.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -369,7 +370,7 @@ function buildFloor(floor) {
     firstChoiceKills: 8, choiceEveryKills: 20, eventScrap: 25,
     healCost: 18, healAmount: 35, talentCost: 30, floorEssence: floor.depth * 5, aimAssist: true,
     arsenal: JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/weapons/prototype.weapons.json'), 'utf8')),
-    audio: JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/audio/calibration/gameplay-audio.json'), 'utf8')),
+    audio: gameplayAudio(['road', 'warehouse', 'alley'][floor.depth - 1]),
     weapon: { magazineSize: 18, reserveRounds: 120, reloadSec: 1.6, ammoPerKill: 8, ammoCost: 12, ammoSupply: 60 },
     // [PLACEHOLDER] 1.8 s telegraph permits a 3 m escape at base speed; verify with headed play.
     bossAttack: floor.depth === 3 ? { source: 'nd_f3r1_sp0', radius: 3, windupSec: 1.8, cooldownSec: 5, damage: 28 } : null,

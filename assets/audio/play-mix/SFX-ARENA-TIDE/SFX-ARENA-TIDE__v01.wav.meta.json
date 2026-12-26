@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_4e4c11fe4ccb55d3",
+  "kind": "audio",
+  "sourceHash": "sha256:80831f0d316fa9e3abcadd434310dddb588d6cc59626b8eee5edbad01e2c95cf",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 24054,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ARENA-TIDE",
+    "status": "play-mix",
+    "variant": "SFX-ARENA-TIDE",
+    "file": "SFX-ARENA-TIDE__v01.wav"
+  }
+}

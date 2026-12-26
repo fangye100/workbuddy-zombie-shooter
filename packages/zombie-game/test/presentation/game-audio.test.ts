@@ -6,7 +6,7 @@ vi.mock("../../src/presentation/game-language",()=>({gameText:(s:string)=>s}));
 import { GameAudio } from "../../src/presentation/game-audio";
 const scenes=import.meta.glob("../../../../assets/scenes/act1/floor-1.scene.json",{eager:true,import:'default'});
 class Node {
-  gain={value:0,setTargetAtTime:vi.fn(),cancelScheduledValues:vi.fn()};pan=this.gain;threshold=this.gain;knee=this.gain;ratio=this.gain;playbackRate=this.gain;
+  gain={value:0,setTargetAtTime:vi.fn(),cancelScheduledValues:vi.fn()};pan=this.gain;threshold=this.gain;knee=this.gain;ratio=this.gain;playbackRate=this.gain;attack=this.gain;release=this.gain;
   onended:(()=>void)|null=null;connect=vi.fn();disconnect=vi.fn();start=vi.fn();stop=vi.fn();
 }
 class Context {
@@ -24,6 +24,7 @@ function setup(fetcher:()=>Promise<unknown>) {
   if(rules.kind==='RunRules'){
     // One one-shot cue; fake decoding verifies lifecycle rather than actual source metrics.
     const a=rules.audio!;a.cues=[a.cues[0]!];a.cues[0]!.variants=[a.cues[0]!.variants[0]!];a.ambience=null;a.weapons={pistol:{fire:{cue:a.cues[0]!.id,rate:1,gain:1},loop:null}};a.warnings={};a.fleshHit=null;a.acidLaunch=null;a.acidPool=null;
+    delete a.reactions;delete a.music;delete a.layers;
   }
   const session=new PlaySession();expect(session.play(doc).ok).toBe(true);
   const audio=new GameAudio();audio.update(session,0);

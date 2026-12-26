@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_681ebf2f9a1556ea",
+  "kind": "audio",
+  "sourceHash": "sha256:b3136c0c2a2ac106b185ace7a024d999c4c28f1a1e122bea62a42dcb0ef8d2b5",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 17370,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-HIT-PLAYER",
+    "status": "play-mix",
+    "variant": "SFX-HIT-PLAYER",
+    "file": "SFX-HIT-PLAYER__v01.wav"
+  }
+}

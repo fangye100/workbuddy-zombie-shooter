@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_b8e1d91b499d5d79",
+  "kind": "audio",
+  "sourceHash": "sha256:8cbfd3bc87ff57af8e05ff839f43a4281aadb1da48b616be92ee7ea79c2244ed",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 39083,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ENEMY-RUSH",
+    "status": "play-mix",
+    "variant": "SFX-ENEMY-RUSH",
+    "file": "SFX-ENEMY-RUSH__v01.wav"
+  }
+}

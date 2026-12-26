@@ -1,0 +1,17 @@
+{
+  "id": "SFX-BED-RAIN",
+  "variants": [
+    {
+      "file": "SFX-BED-RAIN__v01.wav",
+      "sha256": "c006a0deb71ed9c2d2c3bb36cdb7ce0aceae6bc290d6167fb1695d7ca27ba6b2",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 408000,
+      "loopStartSample": 0,
+      "loopEndSample": 408000,
+      "durationS": 8.5,
+      "playback": "loop"
+    }
+  ]
+}

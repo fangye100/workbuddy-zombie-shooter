@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_52d64e8088d25463",
+  "kind": "audio",
+  "sourceHash": "sha256:969833ca17426869378ae9d4044c1484c8046989e11b5784cd2e0f4258fb0f71",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 98532,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ARENA-THUNDER",
+    "status": "play-mix",
+    "variant": "SFX-ARENA-THUNDER",
+    "file": "SFX-ARENA-THUNDER__v01.wav"
+  }
+}

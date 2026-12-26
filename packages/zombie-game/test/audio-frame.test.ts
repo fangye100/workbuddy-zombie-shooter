@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AudioFramePlanner, RuntimeSession, loadLevelRuntime, type EnemyAttackEffect } from '../src';
+import { AudioFramePlanner, PlaySession, RuntimeSession, loadLevelRuntime, type EnemyAttackEffect } from '../src';
 import type { SceneDocument, RunRulesComponent } from '@aether/scene';
 const files = import.meta.glob("../../../assets/scenes/act1/*.scene.json", { eager:true, import:'default' });
 function fixture() {
@@ -53,7 +53,7 @@ describe('audio presentation consumes gameplay facts',()=>{
     effect.phase='pool';s.table.generation[1]=2;
     expect(p.update(s,config,false).loops.filter(q=>q.binding.cue==='SFX-E03-ACID-POOL')).toHaveLength(1);
     effect.blocked=true;expect(p.update(s,config,false).loops.filter(q=>q.binding.cue==='SFX-E03-ACID-POOL')).toHaveLength(0);
-    s.enemyAttacks.effects.length=0;expect(p.update(s,config,false).loops.map(q=>q.key)).toEqual(['ambience']);
+    s.enemyAttacks.effects.length=0;expect(p.update(s,config,false).loops.map(q=>q.key)).toEqual(['ambience','music']);
   });
   it('plays direct lethal flesh contacts but not unrelated player damage or burn ticks',()=>{
     const {session:s,config,planner:p}=fixture();const target=Array.from({length:s.table.capacity},(_,i)=>i).find(i=>s.table.isAlive(i) && s.table.defId[i]===1 && i!==s.playerEntityId)!;
@@ -80,5 +80,33 @@ describe('audio presentation consumes gameplay facts',()=>{
     s.step();const oldTick=s.tick;s.applyDamage(target.id,1,s.playerEntityId);
     expect(flesh()).toHaveLength(0);s.step();expect(flesh()).toHaveLength(0);
     contact(oldTick);expect(flesh()).toHaveLength(0);
+  });
+  it('emits a reload click and reinforcement reward from accepted events exactly once',()=>{
+    const {session:s,config,planner:p}=fixture();
+    s.weapons.state.magazine=0;expect(s.weapons.reload()).toBe(true);
+    expect(p.update(s,config,false).shots.map(x=>x.binding.cue)).toContain('SFX-WPN-RELOAD');
+    expect(p.update(s,config,false).shots.map(x=>x.binding.cue)).not.toContain('SFX-WPN-RELOAD');
+    const pro=s.progress!;pro.kills=pro.rules.firstChoiceKills-1;pro.recordKill();
+    expect(pro.choose(pro.choices[0]!.id)).toBe(true);
+    expect(p.update(s,config,false).shots.map(x=>x.binding.cue)).toContain('SFX-RUN-GROWTH');
+    expect(p.update(s,config,false).shots.map(x=>x.binding.cue)).not.toContain('SFX-RUN-GROWTH');
+  });
+  it('plays the real overcast cast as strike, mirrored pressure and late tail on the simulation clock',()=>{
+    const doc=files['../../../assets/scenes/act1/stormgate-horde.scene.json'] as SceneDocument;
+    const play=new PlaySession({seed:7});expect(play.play(doc).ok).toBe(true);
+    const r=play.runtime!,config=r.desc.runRules!.audio!,p=new AudioFramePlanner();
+    const shots=new Map<number,string[]>();
+    for(let i=0;i<280;i++){
+      play.advance(1/30);
+      const cues=p.update(r,config,false).shots.map(x=>x.binding.cue);
+      if(cues.length)shots.set(r.tick,cues);
+      if(r.arena?.casts.some(c=>c.move==='ultimate'&&r.tick>=c.tick+21))break;
+    }
+    const t=r.arena!.casts.find(c=>c.move==='ultimate')!.tick+1;
+    expect(shots.get(t)).toContain('SFX-ARENA-OVERLOAD');
+    expect(shots.get(t+7)).toContain('SFX-ARENA-ARC');
+    expect(shots.get(t+20)).toContain('SFX-ARENA-THUNDER');
+    expect(p.update(r,config,true)).toEqual({shots:[],loops:[]});
+    expect(p.update(r,config,false).shots.map(x=>x.binding.cue)).not.toContain('SFX-ARENA-THUNDER');
   });
 });

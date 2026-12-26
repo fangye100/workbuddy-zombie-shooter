@@ -4093,6 +4093,7 @@ async function boot(): Promise<void> {
   gameHud = new GameHud({
     weaponModels:()=>weaponModels.view(),
     audioControl: gameAudio.control,
+    enableAudio: () => { void gameAudio.enable(); },
     settlement: runSettlement.root,
     usingTouch: () => gameControls!.touch,
     pause: () => playCtl.pause(),
@@ -4456,7 +4457,7 @@ async function boot(): Promise<void> {
     }
     holdSlotViewport.updateEditingState();
     gatePanel.update();
-    if (!stepAfterDraw) gameAudio.update(playCtl.session,camera.yaw);
+    if (!stepAfterDraw) gameAudio.update(playCtl.session,camera.yaw,renderer.climateFrame?.rain ?? 0);
     if (elapsed - lastWorkspaceUiTime >= 0.1) {
       lastWorkspaceUiTime = elapsed;
       const credited = runSettlement.update(playCtl.session.runtime);
@@ -4507,7 +4508,7 @@ async function boot(): Promise<void> {
     if (stepAfterDraw) {
       // 叠层使用刚提交的相机、武器可见性与 VFX 状态。声音仍在开火所在回调消费。
       playCtl.update(dt);
-      gameAudio.update(playCtl.session,camera.yaw);
+      gameAudio.update(playCtl.session,camera.yaw,renderer.climateFrame?.rain ?? 0);
     }
     animationDebugPanel.update(now);
     editorAgentConnection?.afterFrame(canvas!);

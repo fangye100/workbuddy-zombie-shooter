@@ -1,0 +1,17 @@
+{
+  "id": "SFX-ARENA-RETURN",
+  "variants": [
+    {
+      "file": "SFX-ARENA-RETURN__v01.wav",
+      "sha256": "7ddb24a93798b522af264a3aa14c03328b813be07a88ea0810af973dfbb4a38b",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 32592,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.679,
+      "playback": "one-shot"
+    }
+  ]
+}

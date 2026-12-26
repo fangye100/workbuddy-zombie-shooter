@@ -1,0 +1,17 @@
+{
+  "id": "SFX-HIT-PLAYER",
+  "variants": [
+    {
+      "file": "SFX-HIT-PLAYER__v01.wav",
+      "sha256": "b3136c0c2a2ac106b185ace7a024d999c4c28f1a1e122bea62a42dcb0ef8d2b5",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 17370,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.361875,
+      "playback": "one-shot"
+    }
+  ]
+}

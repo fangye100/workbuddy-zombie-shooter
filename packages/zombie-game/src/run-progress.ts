@@ -22,6 +22,8 @@ export class RunProgress {
   private offers: RunTalent[] = [];
   private offerPrice = 0;
   private choicesDue = 0;
+  private _growthRevision = 0;
+  get growthRevision(): number {return this._growthRevision;}
   private rewardedFloor = false;
   notice = '';
   get magazine():number { return this.weapons.state.magazine; }
@@ -80,6 +82,7 @@ export class RunProgress {
     this.scrap -= this.offerPrice;
     const stacks = (this.stacks.get(id) ?? 0) + 1;
     this.stacks.set(id, stacks);
+    this._growthRevision++;
     this.notice = stacks === talent.maxStacks ? `${talent.name} · 流派成型！` : `${talent.name} ×${stacks}`;
     this.offers = [];
     this.offerNext();

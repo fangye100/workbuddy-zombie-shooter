@@ -4,6 +4,17 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "play-audio",
+      "path": "docs/architecture/play-audio.md",
+      "title": "正式 Play 音频、天气和战斗分层",
+      "role": "game",
+      "authority": "guide",
+      "status": "current",
+      "topics": ["gameplay", "audio", "weapons", "climate"],
+      "read": "菜单解锁、十张场景的混音、实弹与潮闸技能分时、资产循环和解码预算",
+      "sourceRefs": ["scene-schema", "zombie-game-entry"]
+    },
+    {
       "id": "stormgate-horde",
       "path": "docs/architecture/stormgate-horde.md",
       "title": "零号潮闸 · 场景操作和千人 Play 验证",

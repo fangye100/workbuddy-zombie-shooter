@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_d826755797b95f1e",
+  "kind": "audio",
+  "sourceHash": "sha256:7d13866a0ccc77d507c866479615a9b8c50710b657e8bdec527a4e2fa019ea75",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 456000,
+    "loopStartSample": 0,
+    "loopEndSample": 456000
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-BED-ALLEY",
+    "status": "play-mix",
+    "variant": "SFX-BED-ALLEY",
+    "file": "SFX-BED-ALLEY__v01.wav"
+  }
+}

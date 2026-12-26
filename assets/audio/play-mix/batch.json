@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "cues": [
+    {
+      "id": "SFX-WPN-SHOTGUN",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-WPN-SNIPER",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-WPN-LAUNCHER",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-WPN-RELOAD",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-WPN-LOCK",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-WPN-GRENADE",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-WPN-SAW",
+      "variants": 1,
+      "channels": 1,
+      "playback": "loop"
+    },
+    {
+      "id": "SFX-HIT-MATERIAL",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-HIT-PLAYER",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ENEMY-RUSH",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ENEMY-CLOSE",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ENEMY-SLAM",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-RUN-GROWTH",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ARENA-TIDE",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ARENA-RETURN",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ARENA-BREAK",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ARENA-OVERLOAD",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ARENA-SPLINTER",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ARENA-ARC",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-ARENA-THUNDER",
+      "variants": 1,
+      "channels": 2,
+      "playback": "one-shot"
+    },
+    {
+      "id": "SFX-BED-SEA",
+      "variants": 1,
+      "channels": 2,
+      "playback": "loop"
+    },
+    {
+      "id": "SFX-BED-RAIN",
+      "variants": 1,
+      "channels": 2,
+      "playback": "loop"
+    },
+    {
+      "id": "SFX-MUSIC-STORM",
+      "variants": 1,
+      "channels": 2,
+      "playback": "loop"
+    },
+    {
+      "id": "SFX-BED-FIRE-ROAD",
+      "variants": 1,
+      "channels": 2,
+      "playback": "loop"
+    },
+    {
+      "id": "SFX-BED-WAREHOUSE",
+      "variants": 1,
+      "channels": 2,
+      "playback": "loop"
+    },
+    {
+      "id": "SFX-BED-ALLEY",
+      "variants": 1,
+      "channels": 2,
+      "playback": "loop"
+    },
+    {
+      "id": "SFX-BED-TEST-YARD",
+      "variants": 1,
+      "channels": 2,
+      "playback": "loop"
+    }
+  ]
+}

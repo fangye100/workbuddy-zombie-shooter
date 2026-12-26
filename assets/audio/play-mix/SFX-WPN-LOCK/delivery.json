@@ -1,0 +1,17 @@
+{
+  "id": "SFX-WPN-LOCK",
+  "variants": [
+    {
+      "file": "SFX-WPN-LOCK__v01.wav",
+      "sha256": "6ee473369ed494e6e307cffea8a0aa807dde5442b974db735546937315f4d027",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 14386,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.29970833333333335,
+      "playback": "one-shot"
+    }
+  ]
+}

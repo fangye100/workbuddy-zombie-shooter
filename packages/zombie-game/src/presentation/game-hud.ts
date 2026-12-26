@@ -47,6 +47,7 @@ interface GameHudActions {
   toggleTouch(): boolean;
   usingTouch(): boolean;
   audioControl?: HTMLElement;
+  enableAudio?: () => void;
   settlement?: HTMLElement;
   weaponModels?: () => WeaponModelView;
 }
@@ -132,6 +133,7 @@ export class GameHud {
     this.radar.className = 'hud-radar';
     this.radar.width = this.radar.height = 180;
     this.settings.className = 'game-settings';
+    this.settingsLabel.onclick = () => actions.enableAudio?.();
     const options = document.createElement('div');
     options.className = 'game-settings-panel';
     this.help.className = 'hud-help';

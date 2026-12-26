@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_cce5ea2134de5e58",
+  "kind": "audio",
+  "sourceHash": "sha256:962d27e2c29917c07d0d061e59b406d4cc021abd1dc9610f908510815f8de28a",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 19281,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ENEMY-CLOSE",
+    "status": "play-mix",
+    "variant": "SFX-ENEMY-CLOSE",
+    "file": "SFX-ENEMY-CLOSE__v01.wav"
+  }
+}

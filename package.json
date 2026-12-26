@@ -36,7 +36,7 @@
     "scene:gen": "node tools/scene/gen-asset-meta.mjs",
     "motion:import": "node tools/motion/import-mixamo.mjs",
     "motion:check": "node tools/motion/check.mjs",
-    "audio:check": "python tools/audio/verify_audio.py assets/audio/calibration",
+    "audio:check": "python -B tools/audio/verify_audio.py assets/audio/calibration && python -B tools/audio/verify_audio.py assets/audio/play-mix && node tools/level/gameplay-audio.mjs --check",
     "scene:check": "node tools/scene/gen-asset-meta.mjs --check && node tools/level/migrate-scenes.mjs --check && vitest run packages/scene/test/scene-files.test.ts && python assets/environment/_tools/audit_lod_quality.py --check && node tools/art/check-p0-art.mjs && pnpm run audio:check",
     "bake": "node tools/baker/dist/cli.js",
     "shaderlab": "node tools/shaderlab/dist/cli.js",

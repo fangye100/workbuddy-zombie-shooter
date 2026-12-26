@@ -1,0 +1,17 @@
+{
+  "id": "SFX-BED-WAREHOUSE",
+  "variants": [
+    {
+      "file": "SFX-BED-WAREHOUSE__v01.wav",
+      "sha256": "514901f6e423b0c60a583f30a72f3bd20fd3db63a9411aa0b5930ffde0ca739d",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 456000,
+      "loopStartSample": 0,
+      "loopEndSample": 456000,
+      "durationS": 9.5,
+      "playback": "loop"
+    }
+  ]
+}

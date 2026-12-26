@@ -1,0 +1,17 @@
+{
+  "id": "SFX-WPN-SAW",
+  "variants": [
+    {
+      "file": "SFX-WPN-SAW__v01.wav",
+      "sha256": "3c0ebc44fa7567a8fe97d84b02f3504557633bd81ba37a278ccfd429f8b16b5a",
+      "channels": 1,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 72000,
+      "loopStartSample": 0,
+      "loopEndSample": 72000,
+      "durationS": 1.5,
+      "playback": "loop"
+    }
+  ]
+}

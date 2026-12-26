@@ -1,0 +1,17 @@
+{
+  "id": "SFX-WPN-SHOTGUN",
+  "variants": [
+    {
+      "file": "SFX-WPN-SHOTGUN__v01.wav",
+      "sha256": "f7140303b21048b2b2ed2405f4029c0887cf53cbf00eaa546c7a48deb1591cdd",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 25191,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.5248125,
+      "playback": "one-shot"
+    }
+  ]
+}

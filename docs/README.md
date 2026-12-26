@@ -39,7 +39,7 @@ ID 不依赖文档编号：项目有两份 `39-*` 和两份 `40-*` 文档。引�
 | 敌人与地面 VFX | [M2 实现与验证](architecture/vfx-m2-20261019.md) | 通用标签绑定、v16/v2 兼容、真实敌人事实与平面 GPU、持久化及失败保底 |
 | 持续与动作 VFX、M4 决策 | [M3 实现与验证](architecture/vfx-m3-20261019.md) | 固定tick/seed发射器、曲线作者流程、真实火焰/烟尘/火花/冲锋/近战与预算测量 |
 | M4 进阶 VFX 与分阶段验收 | [M4 实施与验证](architecture/vfx-m4-20261019.md) | 五阶段已实现并通过分阶段独立验收及完整复审；compute、Ribbon、soft、跨面投影、typed DAG的批准目标、作者保存/预算和支持限制 |
-| HUD、语言、触摸/鼠标和游戏音频 | [输入报告](37-CombatInputAndPopulationQuality.md)、[音频指南](42-GameplayAudioIntegration.md) | `packages/zombie-game/src/presentation`；宿主提供视口、输入和 Play 端口 |
+| HUD、语言、触摸/鼠标和游戏音频 | [输入报告](37-CombatInputAndPopulationQuality.md)、[正式 Play 音频](architecture/play-audio.md) | `packages/zombie-game/src/presentation`；宿主提供视口、输入和 Play 端口 |
 | 绑定、Retarget 与 IK | [绑定流程](rigging/character-rigging-workflow.md)、[身体 IK](animation/body-ik-blending.md)、[动作过渡](animation/pose-transitions.md) | `packages/render`、`packages/scene` 契约与编辑器绑定适配器 |
 | 动画只读观察与排障 | [动画可视化调试](45-AnimationVisualDebugging.md) | `apps/editor/src/services/animation-debug`；观察现有选择器、姿态与 IK，不拥有或修改玩法状态 |
 | 动作资源交接与候选检视 | [ANI 批次接入记录](animation/ani-20261008-intake.md)、[动作需求](38-GameplayActionAndVfxAssetBrief.md) | 离线 FBX 提取、共享 BVH 和检视场景；候选不等于正式玩法验收 |

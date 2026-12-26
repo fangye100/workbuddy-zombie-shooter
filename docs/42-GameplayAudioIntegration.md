@@ -1,5 +1,7 @@
 # Gameplay audio integration and in-game calibration
 
+本页保留 2026-10-07 校准交付记录。现在的场景配置、混音与验证入口见[正式 Play 音频](architecture/play-audio.md)。
+
 This batch puts the eight calibration sound families (22 independent takes) into campaign Play Mode. It is a functional listening build; its sound identity and mix still need feedback while playing. BGM, voice-over, the remaining SFX brief and WorkBuddy's `docs/41` are outside this delivery.
 
 ## Source intake and fixes

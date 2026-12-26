@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_3e2bd0c2c44b5568",
+  "kind": "audio",
+  "sourceHash": "sha256:514901f6e423b0c60a583f30a72f3bd20fd3db63a9411aa0b5930ffde0ca739d",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 456000,
+    "loopStartSample": 0,
+    "loopEndSample": 456000
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-BED-WAREHOUSE",
+    "status": "play-mix",
+    "variant": "SFX-BED-WAREHOUSE",
+    "file": "SFX-BED-WAREHOUSE__v01.wav"
+  }
+}

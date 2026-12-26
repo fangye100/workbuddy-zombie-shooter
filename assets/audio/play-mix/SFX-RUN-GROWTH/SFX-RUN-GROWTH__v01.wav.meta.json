@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_b0c9bb091b7c52c6",
+  "kind": "audio",
+  "sourceHash": "sha256:cd64c8bff1beef0b8429e7766054120c24ee4f4d4999d7c0036cb8a3a19f9f5a",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 36313,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-RUN-GROWTH",
+    "status": "play-mix",
+    "variant": "SFX-RUN-GROWTH",
+    "file": "SFX-RUN-GROWTH__v01.wav"
+  }
+}

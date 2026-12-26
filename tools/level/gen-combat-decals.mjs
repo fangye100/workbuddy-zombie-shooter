@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {loadSceneContract} from '../scene/load-contract.mjs';
+import {gameplayAudio} from './gameplay-audio.mjs';
 const schema=await loadSceneContract();
 export const combatDecalConfig=()=>({kind:'DecalEmitter',enabled:true,capacity:256,maxPerFrame:32,groundProbeM:.6,surfaceSnapM:.45,rules:[
   {id:'bullet',event:'weapon-solid-impact',pattern:'bullet-hole',color:'#b3a186',size:[.22,.22],opacity:.95,ttlSec:35,fadeSec:5,maxAlive:128,cooldownSec:0,normalOffset:.004,style:{coverage:.9,edgeWidth:.02,irregularity:.7,detail:.7}},
@@ -38,6 +39,7 @@ node('nd_nav3d_spawn_ramp').transform.position=[4,0,-3];node('nd_nav3d_spawn_ram
 node('nd_nav3d_spawn_stairs').transform.position=[-5,0,1];node('nd_nav3d_spawn_stairs').name='酸液投射测试';node('nd_nav3d_spawn_stairs').components[0].characterId='E-03';node('nd_nav3d_spawn_stairs').components[0].count=1;node('nd_nav3d_spawn_stairs').components[0].radius=.05;
 node('nd_nav3d_camera').transform.position=[0,0,0];const camera=node('nd_nav3d_camera').components[0];Object.assign(camera,{distance:16,pitchDeg:48,yawOffsetDeg:0});
 const floor=JSON.parse(fs.readFileSync('assets/scenes/act1/floor-1.scene.json','utf8')),rules=structuredClone(floor.nodes.flatMap(n=>n.components).find(c=>c.kind==='RunRules'));delete rules.bossAttack;
+rules.audio=gameplayAudio('whitebox');
 node('nd_nav3d_room').components.push(rules,combatDecalConfig());
 const mesh=(size,color)=>({kind:'MeshRenderer',enabled:true,source:{type:'builtin',shape:'box',params:size},materials:[{match:{by:'index',value:0},material:{type:'override',base:{type:'shared',id:'s1'},patch:{albedo:color,roughness:.9,halftoneScale:0,outlineScale:.2}}}],visible:true,layer:0,importScale:1});
 doc.nodes.push({id:'nd_combat_wall',name:'实弹接收墙 · 向南开火',parent:null,transform:{position:[0,1.5,-6],rotation:[0,0,0,1],scale:[1,1,1]},visible:true,pickable:true,prefab:null,components:[mesh([12,3,.5],'#b6ac98'),{kind:'Collider',enabled:true,shape:{type:'box',halfExtents:[6,1.5,.25]},isTrigger:false,layer:0}]});

@@ -1,0 +1,17 @@
+{
+  "id": "SFX-ARENA-TIDE",
+  "variants": [
+    {
+      "file": "SFX-ARENA-TIDE__v01.wav",
+      "sha256": "80831f0d316fa9e3abcadd434310dddb588d6cc59626b8eee5edbad01e2c95cf",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 24054,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.501125,
+      "playback": "one-shot"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_3194813e54bf54dc",
+  "kind": "audio",
+  "sourceHash": "sha256:88f25c3f7971b9abfc0a371b2b25756d70683a5343a7dbde718e77684b90316a",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 21482,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ARENA-ARC",
+    "status": "play-mix",
+    "variant": "SFX-ARENA-ARC",
+    "file": "SFX-ARENA-ARC__v01.wav"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_c9c48839e03553d1",
+  "kind": "audio",
+  "sourceHash": "sha256:cda869a3b3ce79a95ef005ac233726ee5b4b0ec52ffd25a335af101b19b66d53",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 31293,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ARENA-BREAK",
+    "status": "play-mix",
+    "variant": "SFX-ARENA-BREAK",
+    "file": "SFX-ARENA-BREAK__v01.wav"
+  }
+}

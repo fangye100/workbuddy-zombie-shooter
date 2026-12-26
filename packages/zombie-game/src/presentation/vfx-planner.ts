@@ -3,21 +3,14 @@ import type { VfxAsset, WeaponDefinition,VfxEffectDefinition } from '@aether/sce
 import {lookupCharacterStats} from '@aether/content';
 import type { RuntimeSession, CombatEvent } from '../session';
 import type { ArenaCast, ArenaMove } from '../arena-combat';
+import { arenaScore, arenaStageTick } from '../arena-score';
 
 export {weaponMarkerWorld} from '../weapon-marker';
 import {weaponMarkerWorld} from '../weapon-marker';
 
 const arenaColors: Record<ArenaMove, string> = { first: '#81e9df', second: '#b4b4ff', finisher: '#f2a45d', ultimate: '#fff1d7' };
 export const arenaMoveName: Record<ArenaMove, string> = { first: '潮刃', second: '回潮', finisher: '碎闸', ultimate: '雷暴过载' };
-// The original hit remains at the authored combat tick. This score only schedules its visual layers.
-const arenaScore = {
-  first: { pressure: .09, residue: .20, flashLife: .18, flashGain: 4.6 },
-  second: { pressure: .12, residue: .24, flashLife: .20, flashGain: 4.9 },
-  finisher: { pressure: .15, residue: .36, flashLife: .23, flashGain: 6.35 },
-  ultimate: { pressure: .22, residue: .64, flashLife: .23, flashGain: 7.6 },
-} satisfies Record<ArenaMove, { pressure: number; residue: number; flashLife: number; flashGain: number }>;
 const arenaMoves = Object.keys(arenaScore) as ArenaMove[];
-const arenaStageTick = (cast: ArenaCast, delay: number, step: number) => cast.tick + 1 + Math.ceil(delay / step - 1e-7);
 
 /** Store moves in world space. Light illuminates the static and dynamic scene; sprites are its visible shape. */
 export function arenaFlash(cast: ArenaCast | undefined, tick: number, fixedStep: number) {

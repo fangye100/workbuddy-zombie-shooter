@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_8c61c5a2a9a95d19",
+  "kind": "audio",
+  "sourceHash": "sha256:468ae5d56e8b8c191f3ab0a66a01a2a9acf4e2e4ea8dd6a792f79ffcb95da6d2",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 52714,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-WPN-GRENADE",
+    "status": "play-mix",
+    "variant": "SFX-WPN-GRENADE",
+    "file": "SFX-WPN-GRENADE__v01.wav"
+  }
+}

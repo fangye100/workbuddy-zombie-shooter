@@ -1,0 +1,17 @@
+{
+  "id": "SFX-BED-TEST-YARD",
+  "variants": [
+    {
+      "file": "SFX-BED-TEST-YARD__v01.wav",
+      "sha256": "a3eb45f77bc2b3d4266ea647510a69831d99d5605e86c61fe408f34b1c60a42f",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 456000,
+      "loopStartSample": 0,
+      "loopEndSample": 456000,
+      "durationS": 9.5,
+      "playback": "loop"
+    }
+  ]
+}

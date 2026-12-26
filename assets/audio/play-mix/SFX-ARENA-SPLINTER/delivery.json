@@ -1,0 +1,17 @@
+{
+  "id": "SFX-ARENA-SPLINTER",
+  "variants": [
+    {
+      "file": "SFX-ARENA-SPLINTER__v01.wav",
+      "sha256": "ebb9657823a2517f277b6c7c483d69eae5ced79952603161032dc79a7d30fe1d",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 37403,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.7792291666666666,
+      "playback": "one-shot"
+    }
+  ]
+}

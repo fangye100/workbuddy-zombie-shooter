@@ -1,0 +1,17 @@
+{
+  "id": "SFX-ENEMY-SLAM",
+  "variants": [
+    {
+      "file": "SFX-ENEMY-SLAM__v01.wav",
+      "sha256": "22bf17743b5fc1cdc68ae8246040ac809179528ebee4221379f3eef66f3c01a5",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 35913,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.7481875,
+      "playback": "one-shot"
+    }
+  ]
+}

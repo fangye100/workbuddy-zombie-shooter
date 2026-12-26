@@ -1,0 +1,17 @@
+{
+  "id": "SFX-ARENA-ARC",
+  "variants": [
+    {
+      "file": "SFX-ARENA-ARC__v01.wav",
+      "sha256": "88f25c3f7971b9abfc0a371b2b25756d70683a5343a7dbde718e77684b90316a",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 21482,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.44754166666666667,
+      "playback": "one-shot"
+    }
+  ]
+}

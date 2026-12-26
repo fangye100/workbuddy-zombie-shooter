@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_f33a1ceb2ffa562a",
+  "kind": "audio",
+  "sourceHash": "sha256:6d4856e0ce7df0df6374487ba7329ceb32c3093af6ef54ba50e66232edaf4f91",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 21530,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-WPN-SNIPER",
+    "status": "play-mix",
+    "variant": "SFX-WPN-SNIPER",
+    "file": "SFX-WPN-SNIPER__v01.wav"
+  }
+}

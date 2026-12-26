@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_c6dfd436a3c65f1c",
+  "kind": "audio",
+  "sourceHash": "sha256:6ee473369ed494e6e307cffea8a0aa807dde5442b974db735546937315f4d027",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 14386,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-WPN-LOCK",
+    "status": "play-mix",
+    "variant": "SFX-WPN-LOCK",
+    "file": "SFX-WPN-LOCK__v01.wav"
+  }
+}

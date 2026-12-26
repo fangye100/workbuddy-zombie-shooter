@@ -1,0 +1,17 @@
+{
+  "id": "SFX-BED-SEA",
+  "variants": [
+    {
+      "file": "SFX-BED-SEA__v01.wav",
+      "sha256": "9f9a6fbe1bde56c7540f479b10767e346cac07fd244c5ce8c7e44f2a35eed374",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 456000,
+      "loopStartSample": 0,
+      "loopEndSample": 456000,
+      "durationS": 9.5,
+      "playback": "loop"
+    }
+  ]
+}

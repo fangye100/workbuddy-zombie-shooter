@@ -1,0 +1,17 @@
+{
+  "id": "SFX-WPN-GRENADE",
+  "variants": [
+    {
+      "file": "SFX-WPN-GRENADE__v01.wav",
+      "sha256": "468ae5d56e8b8c191f3ab0a66a01a2a9acf4e2e4ea8dd6a792f79ffcb95da6d2",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 52714,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 1.0982083333333332,
+      "playback": "one-shot"
+    }
+  ]
+}

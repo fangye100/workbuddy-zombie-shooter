@@ -1,0 +1,17 @@
+{
+  "id": "SFX-RUN-GROWTH",
+  "variants": [
+    {
+      "file": "SFX-RUN-GROWTH__v01.wav",
+      "sha256": "cd64c8bff1beef0b8429e7766054120c24ee4f4d4999d7c0036cb8a3a19f9f5a",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 36313,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.7565208333333333,
+      "playback": "one-shot"
+    }
+  ]
+}

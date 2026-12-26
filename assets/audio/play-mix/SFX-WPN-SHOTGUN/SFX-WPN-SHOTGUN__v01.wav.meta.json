@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_228a74fd91515e42",
+  "kind": "audio",
+  "sourceHash": "sha256:f7140303b21048b2b2ed2405f4029c0887cf53cbf00eaa546c7a48deb1591cdd",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 25191,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-WPN-SHOTGUN",
+    "status": "play-mix",
+    "variant": "SFX-WPN-SHOTGUN",
+    "file": "SFX-WPN-SHOTGUN__v01.wav"
+  }
+}

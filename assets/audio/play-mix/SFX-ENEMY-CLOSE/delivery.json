@@ -1,0 +1,17 @@
+{
+  "id": "SFX-ENEMY-CLOSE",
+  "variants": [
+    {
+      "file": "SFX-ENEMY-CLOSE__v01.wav",
+      "sha256": "962d27e2c29917c07d0d061e59b406d4cc021abd1dc9610f908510815f8de28a",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 19281,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.4016875,
+      "playback": "one-shot"
+    }
+  ]
+}

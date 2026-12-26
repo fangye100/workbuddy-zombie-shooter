@@ -1,0 +1,17 @@
+{
+  "id": "SFX-BED-FIRE-ROAD",
+  "variants": [
+    {
+      "file": "SFX-BED-FIRE-ROAD__v01.wav",
+      "sha256": "87294af0a4c31680933bea3c09cd020e8799bf0195ce7ed105db4767a87e1c1b",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 528000,
+      "loopStartSample": 0,
+      "loopEndSample": 528000,
+      "durationS": 11.0,
+      "playback": "loop"
+    }
+  ]
+}

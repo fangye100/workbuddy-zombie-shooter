@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_c1fd2d3edc255256",
+  "kind": "audio",
+  "sourceHash": "sha256:93c5bc731aacca88ad3e57e30706a489de0c11d19560511a86fb9f9c593bd9f8",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 24855,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-HIT-MATERIAL",
+    "status": "play-mix",
+    "variant": "SFX-HIT-MATERIAL",
+    "file": "SFX-HIT-MATERIAL__v01.wav"
+  }
+}

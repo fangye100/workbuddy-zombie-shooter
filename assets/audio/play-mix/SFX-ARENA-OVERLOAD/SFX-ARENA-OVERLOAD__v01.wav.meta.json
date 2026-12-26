@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_070554a485445793",
+  "kind": "audio",
+  "sourceHash": "sha256:c85663c4fa70d5fa653653f643d6a19db320b4c015b6977bb3bf9af67e02923e",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 44750,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ARENA-OVERLOAD",
+    "status": "play-mix",
+    "variant": "SFX-ARENA-OVERLOAD",
+    "file": "SFX-ARENA-OVERLOAD__v01.wav"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_ed1cbb92ebc85cbe",
+  "kind": "audio",
+  "sourceHash": "sha256:9f9a6fbe1bde56c7540f479b10767e346cac07fd244c5ce8c7e44f2a35eed374",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 456000,
+    "loopStartSample": 0,
+    "loopEndSample": 456000
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-BED-SEA",
+    "status": "play-mix",
+    "variant": "SFX-BED-SEA",
+    "file": "SFX-BED-SEA__v01.wav"
+  }
+}

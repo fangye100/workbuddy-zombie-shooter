@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_f3b60b238387510a",
+  "kind": "audio",
+  "sourceHash": "sha256:87294af0a4c31680933bea3c09cd020e8799bf0195ce7ed105db4767a87e1c1b",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 528000,
+    "loopStartSample": 0,
+    "loopEndSample": 528000
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-BED-FIRE-ROAD",
+    "status": "play-mix",
+    "variant": "SFX-BED-FIRE-ROAD",
+    "file": "SFX-BED-FIRE-ROAD__v01.wav"
+  }
+}

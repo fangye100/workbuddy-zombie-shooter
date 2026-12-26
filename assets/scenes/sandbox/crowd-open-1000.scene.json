@@ -770,7 +770,7 @@
           },
           "audio": {
             "enabled": true,
-            "masterGain": 0.65,
+            "masterGain": 0.72,
             "maxVoices": 24,
             "maxImpactVoices": 4,
             "decodedBudgetMiB": 24,
@@ -794,7 +794,7 @@
                   }
                 ],
                 "loop": false,
-                "gain": 0.7,
+                "gain": 0.79,
                 "priority": 6,
                 "cooldownSec": 0,
                 "bus": "weapon"
@@ -820,7 +820,7 @@
                   }
                 ],
                 "loop": false,
-                "gain": 0.7,
+                "gain": 0.56,
                 "priority": 6,
                 "cooldownSec": 0,
                 "bus": "weapon"
@@ -846,7 +846,7 @@
                   }
                 ],
                 "loop": false,
-                "gain": 0.27,
+                "gain": 0.51,
                 "priority": 4,
                 "cooldownSec": 0.1,
                 "bus": "impact"
@@ -904,7 +904,7 @@
                   }
                 ],
                 "loop": false,
-                "gain": 0.3,
+                "gain": 0.43,
                 "priority": 3,
                 "cooldownSec": 0,
                 "bus": "enemy"
@@ -926,30 +926,212 @@
                   }
                 ],
                 "loop": false,
-                "gain": 0.3,
+                "gain": 0.47,
                 "priority": 8,
                 "cooldownSec": 0,
                 "bus": "enemy"
               },
               {
-                "id": "SFX-ENV-HIGHWAY-BED",
+                "id": "SFX-WPN-SHOTGUN",
                 "variants": [
                   {
-                    "path": "assets/audio/calibration/SFX-ENV-HIGHWAY-BED/SFX-ENV-HIGHWAY-BED__v01.wav",
-                    "guid": "as_348fff9d005a5641bdb47e38"
+                    "path": "assets/audio/play-mix/SFX-WPN-SHOTGUN/SFX-WPN-SHOTGUN__v01.wav",
+                    "guid": "as_228a74fd91515e42"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.74,
+                "priority": 7,
+                "cooldownSec": 0,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-WPN-SNIPER",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-WPN-SNIPER/SFX-WPN-SNIPER__v01.wav",
+                    "guid": "as_f33a1ceb2ffa562a"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.78,
+                "priority": 7,
+                "cooldownSec": 0,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-WPN-LAUNCHER",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-WPN-LAUNCHER/SFX-WPN-LAUNCHER__v01.wav",
+                    "guid": "as_fd86016225415cc8"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.58,
+                "priority": 7,
+                "cooldownSec": 0,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-WPN-RELOAD",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-WPN-RELOAD/SFX-WPN-RELOAD__v01.wav",
+                    "guid": "as_2aad4ecda4f350cd"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.51,
+                "priority": 5,
+                "cooldownSec": 0.09,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-WPN-LOCK",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-WPN-LOCK/SFX-WPN-LOCK__v01.wav",
+                    "guid": "as_c6dfd436a3c65f1c"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.39,
+                "priority": 5,
+                "cooldownSec": 0.08,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-WPN-GRENADE",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-WPN-GRENADE/SFX-WPN-GRENADE__v01.wav",
+                    "guid": "as_8c61c5a2a9a95d19"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.78,
+                "priority": 8,
+                "cooldownSec": 0.05,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-WPN-SAW",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-WPN-SAW/SFX-WPN-SAW__v01.wav",
+                    "guid": "as_37c3ebb88b95594a"
                   }
                 ],
                 "loop": true,
-                "gain": 0.18,
-                "priority": 0,
+                "gain": 0.43,
+                "priority": 4,
+                "cooldownSec": 0,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-HIT-MATERIAL",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-HIT-MATERIAL/SFX-HIT-MATERIAL__v01.wav",
+                    "guid": "as_c1fd2d3edc255256"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.42,
+                "priority": 4,
+                "cooldownSec": 0.075,
+                "bus": "impact"
+              },
+              {
+                "id": "SFX-HIT-PLAYER",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-HIT-PLAYER/SFX-HIT-PLAYER__v01.wav",
+                    "guid": "as_681ebf2f9a1556ea"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.63,
+                "priority": 8,
+                "cooldownSec": 0.15,
+                "bus": "impact"
+              },
+              {
+                "id": "SFX-ENEMY-RUSH",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-ENEMY-RUSH/SFX-ENEMY-RUSH__v01.wav",
+                    "guid": "as_b8e1d91b499d5d79"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.47,
+                "priority": 8,
+                "cooldownSec": 0.16,
+                "bus": "enemy"
+              },
+              {
+                "id": "SFX-ENEMY-CLOSE",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-ENEMY-CLOSE/SFX-ENEMY-CLOSE__v01.wav",
+                    "guid": "as_cce5ea2134de5e58"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.42,
+                "priority": 7,
+                "cooldownSec": 0.19,
+                "bus": "enemy"
+              },
+              {
+                "id": "SFX-ENEMY-SLAM",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-ENEMY-SLAM/SFX-ENEMY-SLAM__v01.wav",
+                    "guid": "as_aec24ad9e4c45503"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.65,
+                "priority": 8,
+                "cooldownSec": 0.12,
+                "bus": "enemy"
+              },
+              {
+                "id": "SFX-RUN-GROWTH",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-RUN-GROWTH/SFX-RUN-GROWTH__v01.wav",
+                    "guid": "as_b0c9bb091b7c52c6"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.56,
+                "priority": 9,
+                "cooldownSec": 0.24,
+                "bus": "reward"
+              },
+              {
+                "id": "SFX-BED-FIRE-ROAD",
+                "variants": [
+                  {
+                    "path": "assets/audio/play-mix/SFX-BED-FIRE-ROAD/SFX-BED-FIRE-ROAD__v01.wav",
+                    "guid": "as_f3b60b238387510a"
+                  }
+                ],
+                "loop": true,
+                "gain": 0.31,
+                "priority": 2,
                 "cooldownSec": 0,
                 "bus": "ambience"
               }
             ],
             "ambience": {
-              "cue": "SFX-ENV-HIGHWAY-BED",
-              "rate": 1,
-              "gain": 1
+              "cue": "SFX-BED-FIRE-ROAD",
+              "rate": 0.87,
+              "gain": 0.74
             },
             "weapons": {
               "pistol": {
@@ -970,34 +1152,34 @@
               },
               "shotgun": {
                 "fire": {
-                  "cue": "SFX-WPN-PISTOL-SHOT",
-                  "rate": 0.7,
+                  "cue": "SFX-WPN-SHOTGUN",
+                  "rate": 1,
                   "gain": 1
                 },
                 "loop": null
               },
               "sniper": {
                 "fire": {
-                  "cue": "SFX-WPN-PISTOL-SHOT",
-                  "rate": 0.8,
+                  "cue": "SFX-WPN-SNIPER",
+                  "rate": 1,
                   "gain": 1
                 },
                 "loop": null
               },
               "launcher": {
                 "fire": {
-                  "cue": "SFX-WPN-PISTOL-SHOT",
-                  "rate": 0.6,
-                  "gain": 0.7
+                  "cue": "SFX-WPN-LAUNCHER",
+                  "rate": 1,
+                  "gain": 1
                 },
                 "loop": null
               },
               "chainsaw": {
                 "fire": null,
                 "loop": {
-                  "cue": "SFX-WPN-FLAME-LOOP",
-                  "rate": 0.6,
-                  "gain": 0.7
+                  "cue": "SFX-WPN-SAW",
+                  "rate": 1,
+                  "gain": 1
                 }
               },
               "flame": {
@@ -1013,6 +1195,26 @@
               "E-02": {
                 "cue": "SFX-E02-POUNCE-WARN",
                 "rate": 1,
+                "gain": 1
+              },
+              "E-01": {
+                "cue": "SFX-ENEMY-CLOSE",
+                "rate": 1,
+                "gain": 0.82
+              },
+              "E-04": {
+                "cue": "SFX-ENEMY-RUSH",
+                "rate": 1,
+                "gain": 1
+              },
+              "E-05": {
+                "cue": "SFX-ENEMY-RUSH",
+                "rate": 0.84,
+                "gain": 1
+              },
+              "B-01": {
+                "cue": "SFX-ENEMY-RUSH",
+                "rate": 0.76,
                 "gain": 1
               }
             },
@@ -1030,6 +1232,43 @@
               "cue": "SFX-E03-ACID-POOL",
               "rate": 1,
               "gain": 1
+            },
+            "reactions": {
+              "reload": {
+                "cue": "SFX-WPN-RELOAD",
+                "rate": 1,
+                "gain": 1
+              },
+              "lock": {
+                "cue": "SFX-WPN-LOCK",
+                "rate": 1,
+                "gain": 1
+              },
+              "explosion": {
+                "cue": "SFX-WPN-GRENADE",
+                "rate": 1,
+                "gain": 1
+              },
+              "material": {
+                "cue": "SFX-HIT-MATERIAL",
+                "rate": 1,
+                "gain": 1
+              },
+              "hurt": {
+                "cue": "SFX-HIT-PLAYER",
+                "rate": 1,
+                "gain": 1
+              },
+              "growth": {
+                "cue": "SFX-RUN-GROWTH",
+                "rate": 1,
+                "gain": 1
+              },
+              "enemySlam": {
+                "cue": "SFX-ENEMY-SLAM",
+                "rate": 1,
+                "gain": 1
+              }
             }
           },
           "npcAggro": "global"

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_aec24ad9e4c45503",
+  "kind": "audio",
+  "sourceHash": "sha256:22bf17743b5fc1cdc68ae8246040ac809179528ebee4221379f3eef66f3c01a5",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 35913,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ENEMY-SLAM",
+    "status": "play-mix",
+    "variant": "SFX-ENEMY-SLAM",
+    "file": "SFX-ENEMY-SLAM__v01.wav"
+  }
+}

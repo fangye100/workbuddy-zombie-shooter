@@ -1,0 +1,17 @@
+{
+  "id": "SFX-WPN-RELOAD",
+  "variants": [
+    {
+      "file": "SFX-WPN-RELOAD__v01.wav",
+      "sha256": "c2e5eafa9098f2dac5b792440952c8954f84b2bddf4ae1def49abcd6f2e86f2d",
+      "channels": 2,
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "frames": 20547,
+      "loopStartSample": null,
+      "loopEndSample": null,
+      "durationS": 0.4280625,
+      "playback": "one-shot"
+    }
+  ]
+}

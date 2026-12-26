@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_8c19f39e6e9358a3",
+  "kind": "audio",
+  "sourceHash": "sha256:7ddb24a93798b522af264a3aa14c03328b813be07a88ea0810af973dfbb4a38b",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 32592,
+    "loopStartSample": null,
+    "loopEndSample": null
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-ARENA-RETURN",
+    "status": "play-mix",
+    "variant": "SFX-ARENA-RETURN",
+    "file": "SFX-ARENA-RETURN__v01.wav"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_75b594ca9d73511d",
+  "kind": "audio",
+  "sourceHash": "sha256:53bd37c83bc7338edd78ee8068a1d04b7a7123e2306acbd399bbb784bad8e87b",
+  "audio": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "bitDepth": 24,
+    "frames": 1152000,
+    "loopStartSample": 0,
+    "loopEndSample": 1152000
+  },
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": true,
+    "maxSubMeshes": 8
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "cueId": "SFX-MUSIC-STORM",
+    "status": "play-mix",
+    "variant": "SFX-MUSIC-STORM",
+    "file": "SFX-MUSIC-STORM__v01.wav"
+  }
+}
