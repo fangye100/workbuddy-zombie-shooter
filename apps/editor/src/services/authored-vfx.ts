@@ -128,7 +128,7 @@ export class AuthoredVfx {
     let bitmap=bitmaps.get(key);
     if(!bitmap){bitmap=await readVfxTexture(effect.texture,signal);bitmaps.set(key,bitmap);}
     signal.throwIfAborted();
-    if(bitmap.width%effect.frames)throw new Error('组合图集宽度与帧数不匹配：'+path);
+    if(bitmap.width%(effect.frameWindow?.[1]??effect.frames))throw new Error('组合图集宽度与帧数不匹配：'+path);
    }
    if(!bitmaps.size || !stillVisible())return false;
    signal.throwIfAborted();

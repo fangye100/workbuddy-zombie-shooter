@@ -1,21 +1,38 @@
 import type { AttackStats } from '@aether/content';
 import type { AttackPoint, EnemyAttackEffect } from '@aether/zombie-game';
 type Project = (p: readonly [number,number,number])=>{x:number;y:number;behind:boolean};
+export type DangerFocus = { x: number; y: number; radius: number };
 const INK='#14110f';
 function line(c:CanvasRenderingContext2D,a:{x:number;y:number},b:{x:number;y:number},color:string,width:number):void {
   c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle=INK;c.lineWidth=width+3;c.stroke();c.strokeStyle=color;c.lineWidth=width;c.stroke();
 }
-function ring(c:CanvasRenderingContext2D,project:Project,x:number,z:number,r:number,fill:string,color:string,y=0):void {
-  c.beginPath();for(let i=0;i<=40;i++){const t=i/40*Math.PI*2,p=project([x+Math.cos(t)*r,y+.08,z+Math.sin(t)*r]);if(p.behind)return;if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);}
-  c.closePath();c.fillStyle=fill;c.strokeStyle=color;c.lineWidth=2;c.fill();c.stroke();
+function ring(c:CanvasRenderingContext2D,project:Project,x:number,z:number,r:number,fill:string,color:string,y=0,focus?:DangerFocus):void {
+  let crosses=false, left=Infinity, top=Infinity, right=-Infinity, bottom=-Infinity;
+  c.beginPath();for(let i=0;i<=40;i++){
+    const t=i/40*Math.PI*2,p=project([x+Math.cos(t)*r,y+.08,z+Math.sin(t)*r]);
+    if(p.behind)return;if(i===0)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y);
+    if(focus){
+      const dx=p.x-focus.x,dy=p.y-focus.y;crosses||=dx*dx+dy*dy<(focus.radius+3)**2;
+      left=Math.min(left,p.x);right=Math.max(right,p.x);top=Math.min(top,p.y);bottom=Math.max(bottom,p.y);
+    }
+  }
+  c.closePath();c.fillStyle=fill;c.strokeStyle=color;c.lineWidth=2;c.fill();
+  if(!focus || !crosses){c.stroke();return;}
+  const inside=new Path2D();inside.arc(focus.x,focus.y,focus.radius,0,Math.PI*2);
+  const outside=new Path2D();
+  const x0=Math.min(left-3,focus.x-focus.radius),y0=Math.min(top-3,focus.y-focus.radius);
+  outside.rect(x0,y0,Math.max(right+3,focus.x+focus.radius)-x0,Math.max(bottom+3,focus.y+focus.radius)-y0);
+  outside.addPath(inside);
+  c.save();c.clip(outside,'evenodd');c.stroke();c.restore();
+  c.save();c.clip(inside);c.globalAlpha*=.44;c.stroke();c.restore();
 }
 /** Purposeful, time-limited design telegraphs; no general melee range sectors. */
-export function drawAttackCue(c:CanvasRenderingContext2D,p:Project,a:AttackStats,x:number,z:number,yaw:number,remaining:number,target?:AttackPoint,y=0,compact=false):void {
+export function drawAttackCue(c:CanvasRenderingContext2D,p:Project,a:AttackStats,x:number,z:number,yaw:number,remaining:number,target?:AttackPoint,y=0,compact=false,focus?:DangerFocus):void {
   const kind=a.kind??'melee';const origin=p([x,y+1.4,z]);if(origin.behind)return;
   c.save();const progress=Math.max(0,Math.min(1,1-Math.max(0,remaining)/Math.max(.01,a.windupSec)));
   if(kind==='acid' && target){
     if(compact)c.setLineDash([3,6]);
-    ring(c,p,target[0],target[2],a.poolRadiusM!,compact?'#00000000':'#85dd3930',compact?'#acbd77':'#bded5c',target[1]);
+    ring(c,p,target[0],target[2],a.poolRadiusM!,compact?'#00000000':'#85dd3930',compact?'#acbd77':'#bded5c',target[1],focus);
     if(compact)c.setLineDash([]);
     line(c,origin,{x:origin.x,y:origin.y-10},compact?'#a9b874':'#bded5c',compact?2:6);
   }
@@ -58,11 +75,11 @@ export function drawEnemyAttack(c:CanvasRenderingContext2D,p:Project,e:EnemyAtta
 }
 
 /** Hazard readability is independent from decorative GPU capacity and texture availability. */
-export function drawEnemyDanger(c:CanvasRenderingContext2D,p:Project,e:EnemyAttackEffect,compact=false):void {
+export function drawEnemyDanger(c:CanvasRenderingContext2D,p:Project,e:EnemyAttackEffect,compact=false,focus?:DangerFocus):void {
  if(e.kind==='acid' && e.phase==='pool' && !e.blocked){
   c.save();
   if(compact)c.setLineDash([9,4,2,4]);
-  ring(c,p,e.position[0],e.position[2],e.radius,'#00000000',compact?'#aac16fbd':'#d9ff83');
+  ring(c,p,e.position[0],e.position[2],e.radius,'#00000000',compact?'#aac16fbd':'#d9ff83',e.position[1],focus);
   c.restore();
  }
 }

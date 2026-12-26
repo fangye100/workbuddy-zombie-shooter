@@ -83,10 +83,11 @@
     "arena-overload-shock": {
       "kind": "sprite",
       "texture": {
-        "path": "assets/vfx/stormgate-pressure-wave.svg",
-        "guid": "as_vfx_stormgate_pressure_wave"
+        "path": "assets/vfx/comic-ground-impact.svg",
+        "guid": "as_vfx_comic_ground_impact"
       },
       "frames": 3,
+      "frameWindow": [3, 6],
       "duration": 0.37,
       "size": [
         1,
@@ -307,6 +308,7 @@
         "guid": "as_vfx_comic_ground_impact"
       },
       "frames": 3,
+      "frameWindow": [0, 6],
       "duration": 0.3,
       "size": [
         1,

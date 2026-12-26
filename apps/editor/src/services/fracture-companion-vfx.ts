@@ -31,7 +31,7 @@ export class FractureCompanionVfx {
       const bitmap = await readVfxTexture(effect.texture, signal);
       try {
         if (signal.aborted) return;
-        if (bitmap.width % effect.frames !== 0) throw new Error('图集宽度与帧数不匹配');
+        if (bitmap.width % (effect.frameWindow?.[1]??effect.frames) !== 0) throw new Error('图集宽度与帧数不匹配');
         const pass = getPass();
         pass.addTexture(effect.texture.guid, bitmap);
         const request = {

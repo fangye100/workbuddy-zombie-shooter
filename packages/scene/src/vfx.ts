@@ -19,6 +19,8 @@ export interface VfxEffectDefinition {
   kind: VfxKind;
   texture: AssetRef & { guid: string };
   frames: number;
+  /** CPU sprite strip inside an atlas: [first column, total columns]. Omitted uses the full strip. */
+  frameWindow?: [number, number];
   duration: number;
   size: [number, number];
   color: string;
@@ -82,6 +84,8 @@ function validateVfxEffectTable(value: unknown): string[] {
     if (!VFX_ENTRY_KEY.test(key) || !e || !(a.version===1?['muzzle','trail','impact']:a.version<5?['muzzle','trail','impact','sprite']:a.version<7?['muzzle','trail','impact','sprite','ribbon']:['muzzle','trail','impact','sprite','ribbon','decal']).includes(e.kind)
       || !validVfxRef(e.texture) || !/\.(svg|png|webp)$/.test(e.texture.path)
       || !Number.isInteger(e.frames) || e.frames < 1 || e.frames > 16 || !finite(e.duration, .01, 5)
+      || (e.frameWindow !== undefined && (e.kind !== 'sprite' || e.backend === 'gpu' || !Array.isArray(e.frameWindow) || e.frameWindow.length !== 2
+        || !e.frameWindow.every(Number.isInteger) || e.frameWindow[0] < 0 || e.frameWindow[1] > 32 || e.frameWindow[0] + e.frames > e.frameWindow[1]))
       || !Array.isArray(e.size) || e.size.length !== 2 || !e.size.every(n => finite(n, .001, 20))
       || typeof e.color !== 'string' || !/^#[\da-f]{6}$/i.test(e.color) || !['alpha', 'additive'].includes(e.blend)
       || e.orientation!==undefined && !['camera','surface'].includes(e.orientation) || e.loop!==undefined && typeof e.loop!=='boolean'

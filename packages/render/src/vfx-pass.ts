@@ -90,7 +90,7 @@ export class VfxPass {
       return {texture,group,width:bitmap.width,height:bitmap.height};
     }catch(error){texture.destroy();this.stats.destroyedTextures++;throw error;}
   }
-  drawable(p:VfxInstance):boolean{const texture=this.textures.get(p.effect.texture.guid);return !this.disposed && p.effect.kind!=='ribbon' && p.effect.kind!=='decal' && !!texture && texture.width%p.effect.frames===0 && (p.effect.orientation!=='surface' || !!p.normal);}
+  drawable(p:VfxInstance):boolean{const texture=this.textures.get(p.effect.texture.guid);return !this.disposed && p.effect.kind!=='ribbon' && p.effect.kind!=='decal' && !!texture && texture.width%(p.effect.frameWindow?.[1]??p.effect.frames)===0 && (p.effect.orientation!=='surface' || !!p.normal);}
   ribbonDrawable(t:RibbonTrail):boolean{return !this.disposed && this.textures.has(t.effect.texture.guid) && t.points.some((p,i)=>i>0 && !p.breakBefore);}
   private alphaPresent(){return this.decals.some(p=>p.effect.blend==='alpha' && this.textures.has(p.effect.texture.guid)) || this.instances.some(p=>p.effect.blend==='alpha' && this.drawable(p)) || this.ribbons.some(t=>t.effect.blend==='alpha' && this.textures.has(t.effect.texture.guid) && t.points.some((p,i)=>i>0 && !p.breakBefore));}
   private bufferCount(){return 2+(this.gpu?.stats.buffers??0)+(this.ribbon?.stats.buffers??0)+(this.soft?.stats.buffers??0)+(this.decal?.stats.buffers??0);}
@@ -125,10 +125,10 @@ export class VfxPass {
       }
       const rgb=visual.color;
       const progress=e.loop?(p.age%e.duration)/e.duration:p.age/e.duration;
-      const tex=this.textures.get(e.texture.guid)!,frame=Math.min(e.frames-1,Math.floor(progress*e.frames));
+      const tex=this.textures.get(e.texture.guid)!,frame=(e.frameWindow?.[0]??0)+Math.min(e.frames-1,Math.floor(progress*e.frames)),columns=e.frameWindow?.[1]??e.frames;
       const alpha=p.lifetime===undefined?Math.max(0,1-p.age/e.duration):Math.min(1,Math.max(0,(p.lifetime-p.age)/.15));
       data.set([...position,0],o);data.set([...right,0],o+4);data.set([...up,0],o+8);data.set([...rgb,alpha*visual.alpha],o+12);
-      data.set([frame/e.frames+.5/tex.width,(frame+1)/e.frames-.5/tex.width,.5/tex.height,1-.5/tex.height],o+16);data.set([e.softParticle?.fadeDistance??0,e.softParticle?.bias??0,e.flow?.strength??0,e.flow?p.age*e.flow.speed+p.seed*.013:0],o+20);
+      data.set([frame/columns+.5/tex.width,(frame+1)/columns-.5/tex.width,.5/tex.height,1-.5/tex.height],o+16);data.set([e.softParticle?.fadeDistance??0,e.softParticle?.bias??0,e.flow?.strength??0,e.flow?p.age*e.flow.speed+p.seed*.013:0],o+20);
     }
     this.device.queue.writeBuffer(this.uniform,0,vp as Float32Array<ArrayBuffer>);if(data.length)this.device.queue.writeBuffer(this.buffer,0,data);
     const pass=encoder.beginRenderPass({label:'vfx',colorAttachments:[{view:color,loadOp:'load',storeOp:'store'},{view:aux,loadOp:'load',storeOp:'store'}],depthStencilAttachment:{view:depth,depthReadOnly:true}});

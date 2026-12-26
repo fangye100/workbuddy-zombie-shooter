@@ -2,6 +2,8 @@ import {it,expect,vi} from 'vitest';
 import type {VfxInstance} from '@aether/runtime';
 import {VfxPass} from '../src/vfx-pass';
 import {sampleVfxVisual} from '../src/vfx-visual';
+import {migrateVfxAsset} from '@aether/scene';
+import enemyEffects from '../../../assets/vfx/comic-enemies.vfx.json';
 
 function vfxDevice() {
  vi.stubGlobal('GPUBufferUsage',{UNIFORM:1,COPY_DST:2,STORAGE:4});
@@ -49,6 +51,36 @@ it('atomically rejects two missing textures in a 15/16 Pass; a legacy single eff
   expect(copy).toHaveBeenCalledTimes(16);pass.destroy();expect(destroyed).toHaveBeenCalledTimes(16);
   expect(()=>pass.addTextureBatch([{key:'late',bitmap}])).toThrow('会话已停止');
   expect(device.createTexture).toHaveBeenCalledTimes(16);
+ }finally{vi.unstubAllGlobals();}
+});
+
+it('the formal pounce and pressure effects share one upload and sample only their respective endpoint frames',()=>{
+ const {device,upload,copy}=vfxDevice();
+ const encoder={beginRenderPass:()=>({setPipeline:vi.fn(),setBindGroup:vi.fn(),draw:vi.fn(),end:vi.fn()})} as unknown as GPUCommandEncoder;
+ try {
+  const pass=new VfxPass(device),asset=migrateVfxAsset(enemyEffects);
+  const pounce=asset.effects['pounce-impact']!,wave=asset.effects['arena-overload-shock']!;
+  expect(pounce.texture).toEqual(wave.texture);
+  for(let slot=0;slot<15;slot++)pass.addTexture('other-'+slot,{width:16,height:16} as ImageBitmap);
+  copy.mockClear();
+  pass.addTexture(pounce.texture.guid,{width:768,height:128} as ImageBitmap);
+  pass.addTexture(wave.texture.guid,{width:768,height:128} as ImageBitmap);
+  expect(copy).toHaveBeenCalledTimes(1);
+  expect(pass.stats.textures).toBe(16);
+  const matrix=new Float32Array(16),view={} as GPUTextureView;
+  const sample=(effect:typeof pounce,age:number)=>{
+   upload.mockClear();pass.instances=[{key:'wave',position:[0,0,0],normal:[0,1,0],seed:0,priority:1,age,effect}];
+   pass.draw(encoder,view,view,view,matrix,[0,3,5],matrix,matrix);
+   return (upload.mock.calls.find(([buffer])=>buffer.label==='vfx-instances')![2] as Float32Array).slice(16,18);
+  };
+  for(const [effect,first] of [[pounce,0],[wave,3]] as const){
+   for(const [age,frame] of [[0,first],[effect.duration*.999,first+2]] as const){
+    const [lo,hi]=sample(effect,age);
+    expect(lo!*768).toBeCloseTo(frame*128+.5,3);
+    expect(hi!*768).toBeCloseTo((frame+1)*128-.5,3);
+   }
+  }
+  pass.destroy();
  }finally{vi.unstubAllGlobals();}
 });
 

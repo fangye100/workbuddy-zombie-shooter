@@ -14,6 +14,16 @@ it('rejects future versions, missing identity, frame overflow and nonfinite para
   for(const mutate of [(a:any)=>a.version=99,(a:any)=>a.effects.flash.texture.guid='',(a:any)=>a.effects.flash.frames=17,(a:any)=>a.effects.flash.size[0]=NaN]){const a=migrateVfxAsset(asset);mutate(a);expect(validateVfxAsset(a).length).toBeGreaterThan(0);}
 });
 
+it('accepts a bounded sub-strip only on CPU sprites and preserves its frame range',()=>{
+ const a=migrateVfxAsset(asset),e=a.effects.flash!;
+ e.kind='sprite';e.frameWindow=[3,6];
+ expect(validateVfxAsset(a)).toEqual([]);
+ expect(migrateVfxAsset(a).effects.flash!.frameWindow).toEqual([3,6]);
+ for(const change of [{frameWindow:[4,6]},{frameWindow:[-1,6]},{frameWindow:[.2,6]},{frameWindow:[0,33]},{backend:'gpu'},{kind:'impact'}]){
+  expect(validateVfxAsset({...a,effects:{flash:{...e,...change}}})).not.toEqual([]);
+ }
+});
+
 it('v5 ribbon and authored scene motion reject unsupported backend, budgets and malformed paths',()=>{const a=migrateVfxAsset(asset),e=a.effects.flash!;Object.assign(e,{kind:'ribbon',frames:1,size:[.3,1],backend:'cpu',orientation:'camera',ribbon:{maxPoints:64,minDistance:.02,breakDistance:2,uvMetersPerTile:1}});expect(validateVfxAsset(a)).toEqual([]);for(const change of [(e:any)=>e.backend='gpu',(e:any)=>e.ribbon.maxPoints=129,(e:any)=>e.ribbon.breakDistance=.001,(e:any)=>e.frames=2]){const b=structuredClone(a);change(b.effects.flash);expect(validateVfxAsset(b).length).toBeGreaterThan(0);}const motion={points:[[0,0,0],[1,0,0]],seconds:2,loop:true};expect(validVfxMotion(motion)).toBe(true);for(const value of [{...motion,seconds:0},{...motion,points:[[0,0,0]]},{...motion,points:[[0,0,0],[null,0,0]]}])expect(validVfxMotion(value)).toBe(false);});
 
 it('v1 migration preserves authored options and omissions without changing raw disk data',()=>{
