@@ -16,6 +16,8 @@ struct Lights {
   washAxis : vec4f,
   washShade : vec4f,
   washLight : vec4f,
+  portraitLit : vec4f,
+  portraitShade : vec4f,
 };
 
 fn lightWashZone(light : Lights, position : vec3f) -> f32 {
@@ -42,5 +44,19 @@ fn focusContribution(light : Lights, position : vec3f, normal : vec3f, albedo : 
   let diffuse = .16 + .84 * max(0.0, dot(normal, delta) / distance);
   let pigment = mix(albedo, sqrt(max(albedo, vec3f(0.0))), .28);
   return pigment * light.focusColor.rgb * (light.focusColor.a * fade * fade * diffuse * gain);
+}
+
+// Key a real shaded plane on the hero's upper silhouette; the opposite side stays blue-ink.
+fn portraitPlanes(light : Lights, position : vec3f, normal : vec3f, view : vec3f, restY : f32,
+    attachment : bool, albedo : vec3f, color : vec3f) -> vec3f {
+  let dir = normalize(light.focusLight.xyz - position + vec3f(.001));
+  let headShoulder = smoothstep(light.portraitShade.a - .16, light.portraitShade.a + .18, restY);
+  let crest = select(headShoulder, .85, attachment);
+  let key = smoothstep(-.23, .69, dot(normal, dir));
+  let pigment = clamp(luma(albedo)*3.1, 0.0, 1.0);
+  let hem = (1.0 - clamp(dot(normal, view), 0.0, 1.0));
+  let facing = color * mix(.66, 1.0, key) + light.portraitShade.rgb * (.18 * (1.0-key));
+  let warm = light.portraitLit.rgb * ((.18 + .53*key) * (.28 + .72*crest) * (.73 + .27*pigment) + hem*hem*key*.10);
+  return mix(color, facing + warm, light.portraitLit.a);
 }
 `;

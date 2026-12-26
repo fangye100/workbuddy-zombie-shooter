@@ -212,7 +212,12 @@ function stormgateStage(){
     const x=(i+.5)*128/n-64,z=(j+.5)*128/n-64;
     const grain=hash(i,j),clamp=(v)=>Math.max(0,Math.min(1,v));
     const noise=Math.sin(x*.138+z*.39)+.72*Math.sin(x*.46-z*.14)+.34*Math.sin(x*.66+z*.58);
-    const warm=.76*Math.exp(-((x+21)**2/53+(z-17)**2/64))+.56*Math.exp(-((x-16)**2/26+(z+17)**2/42));
+    const warm=.66*Math.exp(-((x+21)**2/53+(z-17)**2/64))+.43*Math.exp(-((x-16)**2/26+(z+17)**2/42));
+    // Maintenance fixtures cast an oblique, feathered copper reflection across the central deck.
+    // Vary the falloff where joints and wet film interrupt the light instead of filling flat polygons.
+    const sweepDistance=(z-.51*x+3.25+.52*Math.sin(x*.17))/4.4;
+    const sweep=Math.exp(-sweepDistance*sweepDistance)*clamp((x+23)/15)*clamp((19-x)/13)*(.84+grain*.16);
+    const farSweep=Math.exp(-(((z+.28*x-12)/3.65)**2))*clamp((32-x)/15)*clamp((x-3)/11)*.48;
     const flank=Math.abs(x-.15*z-1.2*Math.sin(z*.087)), lane=Math.abs(flank-17.4);
     // The open passages are painted volumes rather than a bright guide arrow pointing through enemies.
     const apron=clamp((6.4-lane)/3.5)*clamp((23-z)/5)*clamp((z+17.6)/5);
@@ -228,7 +233,8 @@ function stormgateStage(){
         + Math.max(0,1-Math.abs(z+20.4)*1.7)*(.22+.7*Math.max(0,Math.cos(x*.695)));
       const crest=22*clamp((flow-.12)*3)*wake+grain*5;
       const foam=drain?11*Math.max(0,1-sideChannel*2):crest;
-      return [33+foam,76+foam*1.52,82+foam*1.58];
+      const depth=.58+.42*clamp((z+24.5)/6.95);
+      return [23+foam*.73,83*depth+foam*1.72,107*depth+foam*1.88];
     }
     const quay=Math.abs(z-channelEnd)<.22 && Math.abs(x)<15.62;
     const curb=z>=channelEnd && z<-9.8 && Math.abs(sideChannel-.57)<.14;
@@ -239,7 +245,9 @@ function stormgateStage(){
     const coarse=(hash(i>>2,j>>2)-.5)*7+noise*2.35+(grain-.5)*7;
     const shade=coarse+(scar?-11:0)+(roadBreak?-7:0)+apron*12+inner*6-coast*13;
     const paint=(lanePaint?.47:0)+(hazard?.90:quay||curb?.33:0);
-    return [57+shade+23*warm+(grain>.14?paint*69:0),73+shade+10*warm+(grain>.14?paint*44:0),74+shade+(grain>.14?paint*17:0)];
+    const lamp=sweep+farSweep+warm*.52;
+    return [54+shade+56*lamp+(grain>.14?paint*61:0),79+shade+25*lamp+(grain>.14?paint*38:0),
+      92+shade-2*lamp+(grain>.14?paint*11:0)];
   });
   const plane=mesh();plane.p=[-64,0,-64,-64,0,64,64,0,64,64,0,-64];plane.n=[0,1,0,0,1,0,0,1,0,0,1,0];
   plane.uv=[0,0,0,1,1,1,1,0];plane.ix=[0,1,2,0,2,3];
@@ -294,7 +302,9 @@ async function harbour(){
   put(file,JSON.stringify(doc,null,2)+'\n');
 }
 
-if(!process.argv.includes('--assets-only')){
+if(process.argv.includes('--stormgate-stage-only')){
+  stormgateStage();
+}else if(!process.argv.includes('--assets-only')){
   stormgateStage();
   stormgate();
   await harbour();

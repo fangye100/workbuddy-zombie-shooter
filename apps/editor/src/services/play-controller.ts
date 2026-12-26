@@ -263,7 +263,7 @@ export class PlayController {
     this.sharedMotions?.start(doc);
     this.bodyIk?.start(doc);
     this.optionsWeapons?.start(doc,this.session);
-    if (this.playerPresentation) this.bridge.setPlayerPresentation(playerNode);
+    this.bridge.setPlayerPresentation(this.playerPresentation ? playerNode : null, !!doc.environment.playerLight?.portrait);
     this.playerPresentation?.sync(this.session.runtime?.player() ?? null, this.bodyIk?.locomotion(this.session.runtime?.player()?.sourceNodeId ?? '') ?? false);
     this.sharedMotions?.sync(this.session.runtime);
     this.bodyIk?.sync(this.session.runtime);

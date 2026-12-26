@@ -20,7 +20,7 @@ import { lookupCharacterStats } from '@aether/content';
 import type { RuntimeSession, EntityView, NpcPartIdentity } from '@aether/zombie-game';
 import { behaviorClipIndex, NpcMotionPresentation } from '@aether/zombie-game/presentation/npc-motion';
 import { palettePlayerMotionChoice } from '@aether/zombie-game/presentation/player-motion';
-import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, DYNAMIC_PART_MASK, PalettePoseTransitions, poseIndexAt, readPalettePose, type CoreDynamicBatch } from '@aether/render';
+import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, DYNAMIC_PART_MASK, DYNAMIC_PLAYER_PORTRAIT, PalettePoseTransitions, poseIndexAt, readPalettePose, type CoreDynamicBatch } from '@aether/render';
 import type { ActorMesh, ActorClipMeta } from './runtime-actors';
 import { characterYaw } from './character-facing';
 import { describePaletteChoice } from './animation-debug/selection';
@@ -155,6 +155,7 @@ export class RuntimeBridge {
   bindNpcPartGeometry(parts: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null): void { this.partGeometry = parts; }
   private gait = new Map<string, { x: number; z: number; clip: string; cycles: number }>();
   private presentedPlayerSource: string | null = null;
+  private playerPortrait = false;
   get presentedPlayerNodeId(): string | null { return this.presentedPlayerSource; }
   private debugIdentity: Extract<AnimationIdentity, { kind: 'entity' }> | null = null;
   private debugSink: AnimationSink | null = null;
@@ -206,8 +207,9 @@ export class RuntimeBridge {
   }
 
   /** Suppress only the player proxy whose authored mesh is bound by the host. */
-  setPlayerPresentation(nodeId: string | null): void {
+  setPlayerPresentation(nodeId: string | null, portrait = false): void {
     this.presentedPlayerSource = nodeId;
+    this.playerPortrait = portrait;
     this.notifyActorsChanged();
   }
   private session: RuntimeSession | null = null;
@@ -272,6 +274,7 @@ export class RuntimeBridge {
     for (const s of this.slots.values()) s.entities.length = 0;
     if (session === null) {
       this.presentedPlayerSource = null;
+      this.playerPortrait = false;
       this.slots.clear();
       this.selected = null;
       return;
@@ -622,7 +625,7 @@ export class RuntimeBridge {
         // [12..15] clipFrameCount / phase01 / flags / jointStride.
         inst[o + 12] = frameCount;
         inst[o + 13] = phase01;
-        inst[o + 14] = actor !== null ? FLAG_SKINNED : 0;
+        inst[o + 14] = (actor !== null ? FLAG_SKINNED : 0) | (this.playerPortrait && e.kind === 'player' ? DYNAMIC_PLAYER_PORTRAIT : 0);
         // Each actor has its own palette stride; 22- and 27-joint rigs coexist.
         inst[o + 15] = actor?.palette.jointCount ?? 0;
         if (observing) {

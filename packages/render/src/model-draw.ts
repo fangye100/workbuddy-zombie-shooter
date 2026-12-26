@@ -17,7 +17,8 @@ export interface ModelDraw {
   draw:CoreObjectDraw; setMatrix(matrix:Float32Array):void; dispose():void;
 }
 export function createModelDraw(device:GPUDevice,core:Pick<RendererCore,'sceneLayout'|'frameBuf'|'lightsBuf'|'toonBuf'|'sampler'>,
-  model:Pick<GltfResult,'mesh'|'subMeshes'>,bitmap:ImageBitmap|null,material:MaterialState,register:RegisterDrawResource,label:string):ModelDraw {
+  model:Pick<GltfResult,'mesh'|'subMeshes'>,bitmap:ImageBitmap|null,material:MaterialState,register:RegisterDrawResource,label:string,
+  focusAttachment=false):ModelDraw {
   const releases:(()=>void)[]=[];
   const own=<T extends {destroy():void}>(value:T,name:string):T=>{
     let live=true;const dispose=()=>{if(live){live=false;value.destroy();}};
@@ -37,7 +38,7 @@ export function createModelDraw(device:GPUDevice,core:Pick<RendererCore,'sceneLa
     const skinVb=buffer(new Uint8Array(packSkin(null,null,count)),GPUBufferUsage.VERTEX,'identity-skin-vertices');
     const joints=buffer(mat4(),GPUBufferUsage.STORAGE,'identity-joint');
     const matrixBuffer=buffer(mat4(),GPUBufferUsage.UNIFORM,'model-matrix');
-    const mat=new Float32Array(20);packMaterial(mat,0,material);mat[18]=bitmap?1:0;
+    const mat=new Float32Array(20);packMaterial(mat,0,material);mat[18]=bitmap?1:0;mat[7]=focusAttachment?2:0;
     const materialBuffer=buffer(mat,GPUBufferUsage.UNIFORM,'material');
     let texture:GPUTexture;
     if(bitmap)texture=createAlbedoTexture(device,bitmap,t=>own(t,'albedo'));

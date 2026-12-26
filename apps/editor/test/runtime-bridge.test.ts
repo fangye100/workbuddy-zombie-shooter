@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { RuntimeBridge, type ActorSource, clipIndexForBehavior, animPhase } from '../src/services/runtime-bridge';
 import type { ActorMesh, ActorClipMeta } from '../src/services/runtime-actors';
-import { DYNAMIC_INSTANCE_FLOATS, poseIndexAt, type BakedPalette } from '@aether/render';
+import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PLAYER_PORTRAIT, poseIndexAt, type BakedPalette } from '@aether/render';
 import { lookupCharacterStats } from '@aether/content';
 import { PlaySession } from '@aether/zombie-game';
 import type { SceneDocument } from '@aether/scene';
@@ -88,6 +88,22 @@ describe('RuntimeBridge —— 挂接与摘下', () => {
 });
 
 describe('RuntimeBridge —— 实例打包（与 shader 的 DInst 布局一一对应）', () => {
+  it('头肩受光只标记玩家的动态后备；已有作者蒙皮时不渲染重复玩家，停止后无残留', () => {
+    const { bridge, play } = started();
+    bridge.setPlayerPresentation(null, true);
+    const marked = () => bridge.batches()!.reduce((n, batch) => {
+      for (let i=0;i<batch.count;i++) if (batch.instances[i*DYNAMIC_INSTANCE_FLOATS+14]! & DYNAMIC_PLAYER_PORTRAIT) n++;
+      return n;
+    }, 0);
+    expect(marked()).toBe(1);
+    const rendered = () => bridge.batches()!.reduce((n,b)=>n+b.count,0);
+    const count=rendered();
+    bridge.setPlayerPresentation(play.runtime!.player()!.sourceNodeId!,true);
+    expect(rendered()).toBe(count-1);
+    expect(marked()).toBe(0);
+    bridge.attach(null);bridge.attach(play.runtime);
+    expect(marked()).toBe(0);
+  });
   it('批次实例数之和 = 存活实体数', () => {
     const { bridge: b } = started();
     const batches = b.batches()!;

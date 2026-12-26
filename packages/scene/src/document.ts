@@ -738,7 +738,11 @@ export interface EnvironmentData {
   /** Optional continuous weather and solar cycle. Surface receiver uses stable node identity. */
   climate?: ClimateData;
   /** 独立的随玩家补光；偏移使用场景世界轴，米。 */
-  playerLight?: { offset: Vec3; color: ColorHex; intensity: number; range: number };
+  playerLight?: {
+    offset: Vec3; color: ColorHex; intensity: number; range: number;
+    /** 玩家原网格的局部头肩受光色，起点以标准化模型的离地米数计。 */
+    portrait?: { lit: ColorHex; shade: ColorHex; strength: number; shoulderM: number };
+  };
   /** 沿世界横向渐变的主光通道，零点和半宽以米计。 */
   directionalWash?: {
     azimuth: number; centerM: number; featherM: number;
@@ -1324,6 +1328,11 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
       || !playerLight.offset.every(n => within(n, -20, 20)) || !colorHex(playerLight.color)
       || !within(playerLight.intensity, 0, 12) || !within(playerLight.range, .25, 30))) {
       err('/environment/playerLight', 'E_PLAYER_LIGHT', '随玩家补光需要有效的世界偏移、颜色、强度和范围');
+    }
+    const portrait = playerLight?.portrait;
+    if (portrait !== undefined && (!portrait || !colorHex(portrait.lit) || !colorHex(portrait.shade)
+      || !within(portrait.strength, 0, 1) || !within(portrait.shoulderM, .25, 3))) {
+      err('/environment/playerLight/portrait', 'E_PLAYER_PORTRAIT', '玩家头肩受光需要有效的明暗色、强度和模型高度');
     }
     const wash = env.directionalWash;
     if (wash !== undefined && (!wash || !within(wash.azimuth, 0, 360) || !within(wash.centerM, -10000, 10000)

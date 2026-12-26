@@ -8,7 +8,7 @@ const {coreDestroy, floorDispose, passDestroy, configure, unconfigure, addTextur
   coreDestroy: vi.fn(), floorDispose: vi.fn(), passDestroy: vi.fn(), configure: vi.fn(), unconfigure: vi.fn(), addTexture: vi.fn(), drawFrame: vi.fn(),
 }));
 vi.mock('@aether/render', () => ({
-  FRAME_FLOATS: 24, LIGHTS_FLOATS: 60, TOON_FLOATS: 28, POST_FLOATS: 44, SLOT_FLOATS: 64,
+  FRAME_FLOATS: 24, LIGHTS_FLOATS: 68, TOON_FLOATS: 28, POST_FLOATS: 44, SLOT_FLOATS: 64,
   RendererCore: class {
     vfx = null;
     width = 640; height = 480;

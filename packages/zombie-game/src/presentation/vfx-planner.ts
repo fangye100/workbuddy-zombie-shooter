@@ -108,8 +108,9 @@ export class ArenaVfxPlanner {
         const count = ultimate ? 9 : wide ? 8 : c.move === 'second' ? 6 : 5;
         for (let i = 0; i < count; i++) {
           const angle = c.yaw + (wide ? i / count * 2*Math.PI : (i / (count - 1) - .5) * 1.7);
-          const dx = Math.cos(angle), dz = Math.sin(angle), spread = (ultimate ? .49 : .28) + (i % 3) * .13;
-          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + .60 + (i % 3) * .22, z + dz * c.radius * spread], wide ? .93 : .71,
+          const dx = Math.cos(angle), dz = Math.sin(angle), spread = (ultimate ? .49 : wide ? .34 : .50) + (i % 3) * .13;
+          const height = ultimate ? .60 + (i % 3) * .22 : .32 + (i % 3) * .14;
+          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + height, z + dz * c.radius * spread], wide ? .93 : .56,
             8 + i, { color: ultimate ? '#ffbf74' : saturation, velocity: [dx * c.radius * .91, 1.2 + (i % 3) * .7, dz * c.radius * .91] });
         }
       }

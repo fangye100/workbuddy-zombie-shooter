@@ -25,7 +25,7 @@ export const MAX_MATERIAL_SLOTS = STATIC_MATERIAL_SLOTS;
 export const MAX_OBJECTS = STATIC_TRANSFORM_SLOTS;
 
 export const FRAME_FLOATS = 24; // 96 B
-export const LIGHTS_FLOATS = 60; // 240 B
+export const LIGHTS_FLOATS = 68; // 272 B
 export const TOON_FLOATS = 28; // 112 B
 export const POST_FLOATS = 44; // 176 B
 
@@ -67,7 +67,8 @@ export interface LightPackParams {
   fogDensity: number;
   wetness?: number;
   reflection?: number;
-  playerLight?: { position: readonly [number, number, number]; color: string; intensity: number; range: number };
+  playerLight?: { position: readonly [number, number, number]; color: string; intensity: number; range: number;
+    portrait?: NonNullable<EnvironmentData['playerLight']>['portrait'] };
   directionalWash?: NonNullable<EnvironmentData['directionalWash']>;
   daylight?: number;
 }
@@ -230,6 +231,13 @@ export function packLights(dst: Float32Array, p: LightPackParams, time: number):
     dst.set(hexToLinear(wash.lightColor), 56);
     dst[59] = wash.nightStrength + (wash.dayStrength - wash.nightStrength) * (p.daylight ?? 1);
   } else dst[55] = dst[59] = 0;
+  const portrait = player?.portrait;
+  if (portrait) {
+    dst.set(hexToLinear(portrait.lit), 60);
+    dst[63] = portrait.strength;
+    dst.set(hexToLinear(portrait.shade), 64);
+    dst[67] = portrait.shoulderM;
+  } else dst[63] = 0;
 }
 
 /** Toon 分阶 block（28 floats）：阈值 / 染色 / 描边 / 墨色 / debug */

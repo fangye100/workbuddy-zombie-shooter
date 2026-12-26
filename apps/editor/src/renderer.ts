@@ -2415,6 +2415,7 @@ export class LabRenderer {
     const playerLight = this.playerLightFrame = authoredFocus && player ? {
       position: [player[0] + authoredFocus.offset[0], player[1] + authoredFocus.offset[1], player[2] + authoredFocus.offset[2]] as const,
       color: authoredFocus.color, intensity: authoredFocus.intensity, range: authoredFocus.range,
+      ...(authoredFocus.portrait && { portrait: authoredFocus.portrait }),
     } : undefined;
     const wash = env?.directionalWash;
     const movingLight = !!(climate || flash || playerLight);

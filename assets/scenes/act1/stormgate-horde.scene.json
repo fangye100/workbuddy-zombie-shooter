@@ -84,7 +84,8 @@
       "offset": [-0.7, 2.65, 1.45],
       "color": "#ffdbab",
       "intensity": 3.45,
-      "range": 7.4
+      "range": 7.4,
+      "portrait": { "lit": "#ffe6c7", "shade": "#243348", "strength": 0.92, "shoulderM": 1.17 }
     },
     "directionalWash": {
       "azimuth": 112,
@@ -319,9 +320,9 @@
           1
         ],
         "scale": [
-          1,
-          1,
-          1
+          1.12,
+          1.12,
+          1.12
         ]
       },
       "visible": true,
@@ -354,10 +355,10 @@
                   "albedo": "#ffffff",
                   "roughness": 0.85,
                   "metallic": 0,
-                  "outlineScale": 1.58,
+                  "outlineScale": 1.66,
                   "halftoneScale": 0,
                   "specMix": 0,
-                  "emissiveStrength": 0.29,
+                  "emissiveStrength": 0.12,
                   "emissiveColor": "#f5c28d"
                 }
               }
@@ -1920,7 +1921,7 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#566779",
+                  "albedo": "#7798a1",
                   "roughness": 0.92,
                   "metallic": 0,
                   "emissiveColor": "#566779",

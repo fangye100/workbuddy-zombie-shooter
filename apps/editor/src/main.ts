@@ -255,7 +255,8 @@ async function boot(): Promise<void> {
   const weaponModels=new RuntimeWeapons({objectForNode:nodeId=>{
     const index=renderer.findObjectIndexByNodeId(nodeId);return index===null?null:renderer.state.objects[index]??null;
   },meta:path=>sharedMotionLibrary.assetMeta(path),draw:(model,bitmap,register,label)=>
-    createModelDraw(gpu.device,renderer.core,model,bitmap,{...panel.params.materials[0]!,albedo:'#ffffff'},register,label)});
+    createModelDraw(gpu.device,renderer.core,model,bitmap,{...panel.params.materials[0]!,albedo:'#ffffff'},register,label,
+      !!renderer.getDocument()?.environment.playerLight?.portrait)});
   renderer.poseDrawPort=weaponModels;
   /** Asset catalog for authoring and actor asset lookup; not a runtime preload list. */
   let assetManifest: unknown = null;

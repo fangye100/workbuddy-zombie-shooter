@@ -226,6 +226,7 @@ const DYNAMIC_INSTANCE_ATTRIBUTES: GPUVertexBufferLayout = {
 /** Dynamic.wgsl partClip shares these instance bits. */
 export const DYNAMIC_PART_DETACHED = 4;
 export const DYNAMIC_PART_MASK = 8;
+export const DYNAMIC_PLAYER_PORTRAIT = 16;
 /** 刚体模式每实例 12 float（3×vec4 基向量）；与 20-float 实例行并存。 */
 export const RIGID_INSTANCE_FLOATS = 12;
 
