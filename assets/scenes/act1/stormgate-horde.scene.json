@@ -82,12 +82,12 @@
       0,
       0
     ],
-    "distance": 53,
+    "distance": 55,
     "yaw": 0,
-    "elevation": 1.2042771838760873
+    "elevation": 1.3439035240356338
   },
   "entryCamera": "nd_f2_cam",
-  "playCapacity": 1152,
+  "playCapacity": 1200,
   "playNpcMeshes": "original",
   "playerStart": "nd_f2_start",
   "loseCondition": "player-death",
@@ -133,7 +133,7 @@
   "meta": {
     "createdAt": "2026-12-26T00:00:00.000Z",
     "updatedAt": "2026-12-26T00:00:00.000Z",
-    "notes": "原创零号潮闸舞台。44 支真实编队共 1100 只，四侧补员。日夜、阵雨、反光地坪和初始演示由本场景作者数据决定。"
+    "notes": "零号潮闸舞台：44 支真实散形编队共 1100 只，四边贴近视口的镜外补员。日夜、阵雨、反光地坪、初始演示和成长阈值由本场景作者数据决定。"
   },
   "nodes": [
     {
@@ -211,8 +211,8 @@
           "far": 175,
           "mode": "fixed",
           "followTarget": null,
-          "pitchDeg": 69,
-          "distance": 53,
+          "pitchDeg": 77,
+          "distance": 55,
           "yawOffsetDeg": 0
         }
       ],
@@ -264,7 +264,7 @@
           "crowd": {
             "maxNeighbors": 12,
             "timeHorizonSec": 0.8,
-            "skinM": 0.02,
+            "skinM": 0.048,
             "acceleration": 8,
             "collisionIterations": 4,
             "stuckWindowSec": 0.5,
@@ -489,7 +489,7 @@
         {
           "kind": "RunRules",
           "enabled": true,
-          "attackTokenCount": 3,
+          "attackTokenCount": 6,
           "npcTiming": {
             "decisionMinSec": 0.08,
             "decisionMaxSec": 0.35,
@@ -500,8 +500,8 @@
           },
           "campaign": "stormgate",
           "scrapPerKill": 3,
-          "firstChoiceKills": 5,
-          "choiceEveryKills": 42,
+          "firstChoiceKills": 220,
+          "choiceEveryKills": 320,
           "eventScrap": 25,
           "healCost": 18,
           "healAmount": 35,
@@ -1061,7 +1061,7 @@
               0,
               0
             ],
-            "orbitRadiusM": 11,
+            "orbitRadiusM": 15.5,
             "comboWindowSec": 1.85,
             "combo": [
               {
@@ -3168,8 +3168,8 @@
           "clearTarget": null,
           "depth": 0,
           "reinforcements": {
-            "intervalSec": 0.48,
-            "maxAlive": 1140
+            "intervalSec": 0.35,
+            "maxAlive": 1184
           }
         }
       ]
@@ -3180,9 +3180,9 @@
       "parent": null,
       "transform": {
         "position": [
-          -7,
+          -4.6,
           0.9,
-          -16
+          -19.3
         ],
         "rotation": [
           0,
@@ -3663,11 +3663,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#45a0c0",
+                  "albedo": "#ef8d42",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#45a0c0",
-                  "emissiveStrength": 1.15,
+                  "emissiveColor": "#ef8d42",
+                  "emissiveStrength": 1.95,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -3939,11 +3939,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#ff993c",
+                  "albedo": "#ef8d42",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#ff993c",
-                  "emissiveStrength": 1.6,
+                  "emissiveColor": "#ef8d42",
+                  "emissiveStrength": 1.95,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4505,11 +4505,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#45a0c0",
+                  "albedo": "#ef8d42",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#45a0c0",
-                  "emissiveStrength": 1.15,
+                  "emissiveColor": "#ef8d42",
+                  "emissiveStrength": 1.95,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4781,11 +4781,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#ff993c",
+                  "albedo": "#ef8d42",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#ff993c",
-                  "emissiveStrength": 1.6,
+                  "emissiveColor": "#ef8d42",
+                  "emissiveStrength": 1.95,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -5971,65 +5971,65 @@
       ],
       "prefab": null
     },
-    {"id":"nd_storm_wave_00","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_01","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_02","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_03","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_04","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[0,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_05","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_06","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_07","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_08","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_09","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_10","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_11","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_12","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_13","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[0,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_14","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_15","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_16","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_17","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_18","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_19","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_20","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_21","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_22","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_23","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_24","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_25","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_26","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_27","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_28","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_29","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_30","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[0,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_31","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_32","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_33","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_34","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_35","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_36","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_37","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_38","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_39","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[0,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_40","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_41","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_42","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_wave_43","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
-    {"id":"nd_storm_entry_0_0","name":"西补位 · E-01","parent":"nd_co_room","transform":{"position":[-47,0,-17.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":16,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_0_1","name":"西补位 · E-02","parent":"nd_co_room","transform":{"position":[-47,0,-5.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":16,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_0_2","name":"西补位 · E-03","parent":"nd_co_room","transform":{"position":[-47,0,5.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":16,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_0_3","name":"西补位 · E-04","parent":"nd_co_room","transform":{"position":[-47,0,17.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":16,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_1_0","name":"北补位 · E-01","parent":"nd_co_room","transform":{"position":[-17.25,0,-42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":16,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_1_1","name":"北补位 · E-02","parent":"nd_co_room","transform":{"position":[-5.75,0,-42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":16,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_1_2","name":"北补位 · E-03","parent":"nd_co_room","transform":{"position":[5.75,0,-42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":16,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_1_3","name":"北补位 · E-04","parent":"nd_co_room","transform":{"position":[17.25,0,-42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":16,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_2_0","name":"东补位 · E-01","parent":"nd_co_room","transform":{"position":[47,0,-17.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":16,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_2_1","name":"东补位 · E-02","parent":"nd_co_room","transform":{"position":[47,0,-5.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":16,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_2_2","name":"东补位 · E-03","parent":"nd_co_room","transform":{"position":[47,0,5.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":16,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_2_3","name":"东补位 · E-04","parent":"nd_co_room","transform":{"position":[47,0,17.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":16,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_3_0","name":"南补位 · E-01","parent":"nd_co_room","transform":{"position":[-17.25,0,42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":16,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_3_1","name":"南补位 · E-02","parent":"nd_co_room","transform":{"position":[-5.75,0,42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":16,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_3_2","name":"南补位 · E-03","parent":"nd_co_room","transform":{"position":[5.75,0,42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":16,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
-    {"id":"nd_storm_entry_3_3","name":"南补位 · E-04","parent":"nd_co_room","transform":{"position":[17.25,0,42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":16,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]}
+    {"id":"nd_storm_wave_00","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-31.06,0,-14.12],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_01","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-23.34,0,-13.901],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_02","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-15.62,0,-13.847],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_03","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-7.9,0,-14],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_04","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-0.18,0,-14.244],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_05","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[7.54,0,-14.394],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_06","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[15.26,0,-14.336],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_07","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[22.98,0,-14.115],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_08","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[30.7,0,-13.898],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_09","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-30.7,0,-6.473],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_10","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-22.98,0,-6.318],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_11","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-15.26,0,-6.369],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_12","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-7.54,0,-6.587],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_13","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[0.18,0,-6.808],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_14","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[7.9,0,-6.863],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_15","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[15.62,0,-6.712],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_16","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[23.34,0,-6.469],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_17","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[31.06,0,-6.317],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_18","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-31.06,0,1.153],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_19","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-23.34,0,1.215],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_20","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-15.62,0,1.069],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_21","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-7.9,0,0.825],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_22","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[7.54,0,0.717],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_23","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[15.26,0,0.935],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_24","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[22.98,0,1.156],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_25","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[30.7,0,1.214],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_26","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-30.7,0,8.739],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_27","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-22.98,0,8.697],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_28","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-15.26,0,8.483],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_29","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-7.54,0,8.259],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_30","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[0.18,0,8.195],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_31","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[7.9,0,8.339],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_32","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[15.62,0,8.582],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_33","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[23.34,0,8.741],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_34","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[31.06,0,8.694],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_35","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-31.06,0,16.277],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_36","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-23.34,0,16.138],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_37","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-15.62,0,15.894],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_38","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-7.9,0,15.731],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_39","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-0.18,0,15.771],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_40","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[7.54,0,15.985],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_41","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[15.26,0,16.209],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_42","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[22.98,0,16.276],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_43","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[30.7,0,16.133],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
+    {"id":"nd_storm_entry_0_0","name":"西补位 · E-01","parent":"nd_co_room","transform":{"position":[-42.3,0,-14.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":20,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_0_1","name":"西补位 · E-02","parent":"nd_co_room","transform":{"position":[-42.3,0,-4.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":20,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_0_2","name":"西补位 · E-03","parent":"nd_co_room","transform":{"position":[-42.3,0,4.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":20,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_0_3","name":"西补位 · E-04","parent":"nd_co_room","transform":{"position":[-42.3,0,14.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":20,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_1_0","name":"北补位 · E-01","parent":"nd_co_room","transform":{"position":[-25,0,-26.6],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":20,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_1_1","name":"北补位 · E-02","parent":"nd_co_room","transform":{"position":[-20,0,-26.6],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":20,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_1_2","name":"北补位 · E-03","parent":"nd_co_room","transform":{"position":[20,0,-26.6],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":20,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_1_3","name":"北补位 · E-04","parent":"nd_co_room","transform":{"position":[25,0,-26.6],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":20,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_2_0","name":"东补位 · E-01","parent":"nd_co_room","transform":{"position":[42.3,0,-14.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":20,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_2_1","name":"东补位 · E-02","parent":"nd_co_room","transform":{"position":[42.3,0,-4.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":20,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_2_2","name":"东补位 · E-03","parent":"nd_co_room","transform":{"position":[42.3,0,4.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":20,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_2_3","name":"东补位 · E-04","parent":"nd_co_room","transform":{"position":[42.3,0,14.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":20,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_3_0","name":"南补位 · E-01","parent":"nd_co_room","transform":{"position":[-14.25,0,23.4],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":20,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_3_1","name":"南补位 · E-02","parent":"nd_co_room","transform":{"position":[-4.75,0,23.4],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":20,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_3_2","name":"南补位 · E-03","parent":"nd_co_room","transform":{"position":[4.75,0,23.4],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":20,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
+    {"id":"nd_storm_entry_3_3","name":"南补位 · E-04","parent":"nd_co_room","transform":{"position":[14.25,0,23.4],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":20,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]}
   ]
 }

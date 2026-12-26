@@ -1,6 +1,6 @@
 import type { RuntimeSession, CombatEvent } from '@aether/zombie-game';
 import { NPC_STATS } from '@aether/content';
-import { drawImpactInk, visibleImpacts, damageBurstVisible } from './combat-ink';
+import { drawArenaImpact, drawArenaReticle, drawImpactInk, visibleImpacts, damageBurstVisible } from './combat-ink';
 import { gameText as g } from './game-language';
 import { drawEnemyAttack, drawAttackCue,drawEnemyDanger } from './enemy-attack-ink';
 import { drawHeldWeapon, drawWeaponEffect } from './weapon-ink';
@@ -37,6 +37,7 @@ export class CombatOverlay {
     const c = this.ctx; c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0, 0, rect.width, rect.height);
     if (runtime.outcome !== 'running') return;
     const point = (p: readonly [number, number, number]) => { const q = this.project(p, rect); return { x: q.x - rect.left, y: q.y - rect.top, behind: q.behind }; };
+    const arena = runtime.arena;
     const model=this.model?.();
     if(!model?.visible)drawHeldWeapon(c,point,runtime,this.debugRanges);
     const effects=runtime.weaponCombat.effects,live=new Set(effects.map(e=>e.id));
@@ -51,15 +52,15 @@ export class CombatOverlay {
     // Windup geometry uses the same authoritative ranges, arcs and facing as combat.
     const table = runtime.table;
     let shown = 0;
-    for (let slot = 0; slot < table.capacity && shown < 24; slot++) {
-      if (!table.isAlive(slot) || slot === runtime.playerEntityId || table.behavior[slot] !== 2) continue;
+    const cue = (slot: number) => {
+      if (!table.isAlive(slot) || slot === runtime.playerEntityId || table.behavior[slot] !== 2) return;
       const attack = NPC_STATS.find(s => s.defId === table.defId[slot])?.attack;
-      if (!attack) continue;
+      if (!attack) return;
       const x = table.posX[slot]!, z = table.posZ[slot]!, yaw = table.yaw[slot]!;
-      const y=table.posY[slot]!,center=point([x,y+.07,z]);if(center.behind)continue;
+      const y=table.posY[slot]!,center=point([x,y+.07,z]);if(center.behind)return;
       const target = runtime.enemyAttacks.target(slot,table.generation[slot]!);
-      drawAttackCue(c,point,attack,x,z,yaw,table.windupRemain[slot]!,target,y);
-      if (!this.debugRanges) continue;
+      drawAttackCue(c,point,attack,x,z,yaw,table.windupRemain[slot]!,target,y,!!arena);
+      if (!this.debugRanges) return;
       const arc = (attack.arcDeg ?? 90) * Math.PI / 180;
       c.beginPath(); c.moveTo(center.x, center.y);
       for (let j = 0; j <= 16; j++) {
@@ -67,7 +68,10 @@ export class CombatOverlay {
         const p = point([x + Math.cos(angle) * attack.rangeM,y+.07,z+Math.sin(angle)*attack.rangeM]);c.lineTo(p.x,p.y);
       }
       c.closePath(); c.fillStyle = '#ef67452e'; c.strokeStyle = '#f49b56b0'; c.lineWidth = 1.5; c.fill(); c.stroke(); shown++;
-    }
+    };
+    const arenaSlots = arena && runtime.arenaAttackers();
+    if (arenaSlots) { for (const slot of arenaSlots) cue(slot); }
+    else for (let slot = 0; slot < table.capacity && shown < 24; slot++) cue(slot);
     const danger = runtime.danger;
     if (danger) {
       c.beginPath();
@@ -79,10 +83,20 @@ export class CombatOverlay {
       const p = point([danger.x, danger.y + 0.2, danger.z]); c.font = 'bold 16px sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff6e2'; c.fillText(g(`撤离！${Math.max(0, danger.remaining).toFixed(1)}s`), p.x, p.y);
     }
     for (const effect of runtime.enemyAttacks.effects) {if(!CombatOverlay.gpuEnemyReady(effect.id))drawEnemyAttack(c,point,effect,(runtime.tick-effect.startTick)*runtime.fixedStep);drawEnemyDanger(c,point,effect);}
-    for (const e of visibleImpacts(runtime.combatEvents,runtime.runId,runtime.tick,runtime.fixedStep)) {
+    for (const e of visibleImpacts(runtime.combatEvents,runtime.runId,runtime.tick,runtime.fixedStep,!!arena)) {
       const age = (runtime.tick - e.tick) * runtime.fixedStep;
       const p = point([e.x!, (e.y??0)+1.2, e.z!]); if (p.behind) continue;
       drawImpactInk(c,p.x,p.y,age,e.amount,e.type === 'kill',e.slot === runtime.playerEntityId,e.slot + e.generation + e.tick,damageBurstVisible(e,CombatOverlay.gpuImpactReady(e)));
+    }
+    if (arena) {
+      const slot = runtime.playerEntityId;
+      const player = point([table.posX[slot]!, table.posY[slot]! + .45, table.posZ[slot]!]);
+      if (!player.behind) drawArenaReticle(c, player.x, player.y, arena.casting);
+      const cast = arena.casts.at(-1);
+      if (cast) {
+        const p = point(cast.origin);
+        if (!p.behind) drawArenaImpact(c, p.x, p.y, (runtime.tick - cast.tick) * runtime.fixedStep, cast, rect.width, rect.height);
+      }
     }
   }
 }

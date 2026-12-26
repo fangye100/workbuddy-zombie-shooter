@@ -169,6 +169,7 @@ export interface CombatEvent {
   readonly impact?: { readonly origin:readonly [number,number,number]; readonly contact:readonly [number,number,number] };
   readonly weaponId?:string;
   readonly weaponEvent?:number;
+  readonly arenaCast?: ArenaMove;
   /** Read-only presentation source; unmarked events retain normal impact feedback. */
   readonly damageKind?:'burn';
   /** 击杀前的 NPC 只读快照，供表现尾部消费；不代表仍存活的模拟实体。 */
@@ -371,7 +372,9 @@ export class RuntimeSession {
   arena: ArenaCombat | null = null;
   private arenaTarget = -1;
   private arenaTargetGeneration = -1;
-  private resolvingUltimate = false;
+  private resolvingArenaMove: ArenaMove | undefined;
+  /** In the arena all ordinary windups already own a token; presentation uses these live slots. */
+  arenaAttackers(): Iterable<number> | null { return this.arena ? this.attackHolders.keys() : null; }
   expedition: Expedition | null = null;
   aimAssist = false;
   /** Carries only run state; never writes the author scene. Invalid carry is rejected atomically. */
@@ -950,6 +953,7 @@ export class RuntimeSession {
     ) : {};
     this.combatEventBuf.push(Object.freeze({
       ...partFacts,
+      ...(this.resolvingArenaMove ? { arenaCast: this.resolvingArenaMove } : {}),
       ...(weapon?.origin && weapon.contact ? {impact:Object.freeze({origin:Object.freeze([...weapon.origin]) as readonly [number,number,number],contact:Object.freeze([...weapon.contact]) as readonly [number,number,number]})}:{}),
       ...(died && this.kindOf[targetSlot] === 1 ? { defeated: Object.freeze(this.viewAt(targetSlot)) } : {}),
       type: died ? 'kill' : 'damage',
@@ -966,7 +970,7 @@ export class RuntimeSession {
       sourceGeneration: sourceSlot < 0 ? -1 : this.tbl.generation[sourceSlot]!,
     }));
     if (this.kindOf[targetSlot] === 1 && sourceSlot === this.playerId) {
-      if (!this.resolvingUltimate && weapon?.damageKind !== 'burn') this.arena?.charge(died);
+      if (this.resolvingArenaMove !== 'ultimate' && weapon?.damageKind !== 'burn') this.arena?.charge(died);
       if (died) this.progress?.recordKill();
     }
     if (died) this.retireNpc(targetSlot);
@@ -1116,15 +1120,15 @@ export class RuntimeSession {
     }
     const damage = skill.damage * (1 + (this.progress?.strength('damage') ?? 0));
     const leech = this.progress?.strength('leech') ?? 0;
-    let kills = 0, heal = 0;
-    this.resolvingUltimate = move === 'ultimate';
+    let kills = 0, dealt = 0;
+    this.resolvingArenaMove = move;
     for (const { id } of selected) {
-      heal += Math.min(t.health[id]!, damage) * leech;
+      dealt += Math.min(t.health[id]!, damage);
       if (this.applyDamage(id, damage, p, { weaponId: 'arena-' + move }).died) kills++;
     }
-    this.resolvingUltimate = false;
-    t.health[p] = Math.min(t.maxHp[p]!, t.health[p]! + heal);
-    return { origin, yaw, radius: skill.radiusM, hits: selected.length, kills };
+    this.resolvingArenaMove = undefined;
+    t.health[p] = Math.min(t.maxHp[p]!, t.health[p]! + dealt * leech);
+    return { origin, yaw, radius: skill.radiusM, hits: selected.length, kills, damage: dealt };
   }
 
   /** 推进一个固定步。**不读墙钟**，浏览器宿主要自己用累加器调度 */
@@ -1765,7 +1769,10 @@ export class RuntimeSession {
         const stats=lookupCharacterStats(s.characterId);
         if (!stats) continue;
         for (const [x,,z] of points) {
-          if (!this.canSpawnPlanar(x,z,stats.capsuleRadius,reserved)) throw new Error('刷怪网格重叠或位于不可用位置：'+s.nodeId);
+          if (!this.canSpawnPlanar(x,z,stats.capsuleRadius,reserved)) {
+            const reason = this.validPlanarSpawn(x,z,stats.capsuleRadius) ? '胶囊间距不足' : '导航格或碰撞不可用';
+            throw new Error(`刷怪网格重叠或位于不可用位置：${s.nodeId} (${x.toFixed(2)}, ${z.toFixed(2)}) · ${reason}`);
+          }
           reserved.push({x,z,radius:stats.capsuleRadius});
         }
       }
@@ -1784,11 +1791,14 @@ export class RuntimeSession {
     this.checkNavigationSize(stats);
     const points:[number,number,number][]=[];
     const count=Math.min(s.count,this.capacity);
+    const formation=s.formation, yaw=(formation?.yawDeg??0)*Math.PI/180, cos=Math.cos(yaw), sin=Math.sin(yaw);
     for (let k = 0; k < count; k++) {
-      if (s.formation) {
-        const {columns,spacingM} = s.formation, row=Math.floor(k/columns), rowCount=Math.min(columns,count-row*columns);
-        const x=s.x+(k%columns-(rowCount-1)/2)*spacingM, z=s.z+(row-(Math.ceil(count/columns)-1)/2)*spacingM;
-        points.push(this.npcPosition(stats,x,s.y??0,z,s.x,s.z));
+      if (formation) {
+        const {columns,spacingM,staggerRows,jitterM=0} = formation;
+        const row=Math.floor(k/columns), rowCount=Math.min(columns,count-row*columns);
+        const x=(k%columns-(rowCount-1)/2+(staggerRows?(row%2===0?-.25:.25):0))*spacingM+(jitterM?(rng()*2-1)*jitterM:0);
+        const z=(row-(Math.ceil(count/columns)-1)/2)*spacingM+(jitterM?(rng()*2-1)*jitterM:0);
+        points.push(this.npcPosition(stats,s.x+x*cos-z*sin,s.y??0,s.z+x*sin+z*cos,s.x,s.z));
         continue;
       }
       // 圆内均匀取点：半径乘 sqrt(u)，否则会向圆心堆积
@@ -1881,7 +1891,7 @@ export class RuntimeSession {
         if(!this.globalNpcAggro && this.desc.runRules?.npcTiming && dist>stats.sightRange*1.1){t.behavior[i]=BEHAVIOR_IDLE;continue;}
         if (!atk) continue; // Undefined attacks can still acquire/lose a chase target.
         if (dist <= (atk.triggerRangeM ?? atk.rangeM) && now >= t.cooldownUntil[i]!) {
-          const elite = stats!.id.startsWith('B-') || stats!.id === 'E-04';
+          const elite = !this.arena && (stats.id.startsWith('B-') || stats.id === 'E-04');
           if (!elite && this.attackTokens && !this.attackTokens.request(i)) continue;
           if (!elite && this.attackTokens) this.attackHolders.set(i,t.generation[i]!);
           t.behavior[i] = BEHAVIOR_WINDUP;

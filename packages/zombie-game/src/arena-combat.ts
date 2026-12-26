@@ -10,6 +10,8 @@ export interface ArenaCast {
   radius: number;
   hits: number;
   kills: number;
+  /** Total HP actually removed, so the aggregate excludes overkill. */
+  damage: number;
 }
 
 interface PendingCast { move: ArenaMove; start: number; impact: number; end: number; skill: ArenaSkill; sequence: number }

@@ -348,7 +348,7 @@ export interface SpawnPointComponent extends ComponentBase {
   /** 生成散布半径（米），避免重叠穿模 */
   radius: number;
   /** Optional deterministic centered formation; uses X columns and Z rows instead of radius. */
-  formation?: { columns: number; spacingM: number };
+  formation?: { columns: number; spacingM: number; staggerRows?: boolean; yawDeg?: number; jitterM?: number };
   /** 显式指定 prefab；null = 按 characterId 查默认角色 prefab */
   prefab: AssetRef | null;
   /**
@@ -518,7 +518,7 @@ export interface RunTalent {
 }
 export interface RunRulesComponent extends ComponentBase {
   kind: 'RunRules';
-  /** Concurrent ordinary attackers. Elites/bosses keep their authored encounter slot. */
+  /** Concurrent attackers. Outside the arena, elites/bosses keep their authored encounter slot. */
   attackTokenCount: number;
   npcTiming: { decisionMinSec: number; decisionMaxSec: number; recoveryMinSec: number; recoveryMaxSec: number; windupJitterFrac: number; cooldownJitterFrac: number };
   /** Omitted/sight retains normal acquisition and disengagement (per roster). */
@@ -1172,9 +1172,13 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
         if (!Number.isInteger(s.count) || s.count < 0) {
           err(`${at}/count`, 'E_SPAWN_COUNT', 'count 必须是非负整数');
         }
-        if (s.formation !== undefined && (!s.formation || !Number.isSafeInteger(s.formation.columns) || s.formation.columns < 1
-          || s.formation.columns > 128 || !Number.isFinite(s.formation.spacingM) || s.formation.spacingM <= 0 || s.formation.spacingM > 20)) {
-          err(at, 'E_SPAWN_FORMATION', 'formation 需要 1–128 列和大于 0、最多 20m 的间距');
+        const formation = s.formation;
+        if (formation !== undefined && (!formation || !Number.isSafeInteger(formation.columns) || formation.columns < 1
+          || formation.columns > 128 || !Number.isFinite(formation.spacingM) || formation.spacingM <= 0 || formation.spacingM > 20
+          || (formation.staggerRows !== undefined && typeof formation.staggerRows !== 'boolean')
+          || (formation.yawDeg !== undefined && !within(formation.yawDeg, -180, 180))
+          || (formation.jitterM !== undefined && !within(formation.jitterM, 0, formation.spacingM / 4)))) {
+          err(at, 'E_SPAWN_FORMATION', 'formation 需要 1–128 列、0–20m 正间距；交错须为布尔值、朝向 ±180°，抖动不得超过间距的四分一');
         }
         // wave 语义（P5 C4）：≤0 = 旧数据（装载时归 1，触发即全量），**正值必须是整数**。
         // 小数（如 1.5）是致命的：调度器按整数 nextWave 推进，1.5 会参与 lastWave 的

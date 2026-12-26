@@ -363,11 +363,10 @@ function buildFloor(floor) {
   const beaconRoom = placed.find(r => r.type === 'event') ?? placed[placed.length - 1];
   nodes.push(node(`nd_f${floor.depth}_beacon`, '街区暖光', { position: [beaconRoom.x, 4.5, -3], category: '灯光',
     components: [{ kind: 'Light', enabled: true, type: 'point', color: '#ffc56c', intensity: 2.2, range: 15, spotAngle: 0, castShadow: false, priority: 100 }] }));
-  // GDD §5–6 prototype tuning. Hypothesis: a first-kill choice establishes a build
-  // before 90 s, then every eight kills; validate timing and purchase choices in playtests.
+  // Ordinary-floor growth leaves the opening encounter uninterrupted and keeps later drafts spaced.
   nodes.push(node(`nd_f${floor.depth}_run`, '局内成长与补给规则', { category: '游戏规则', components: [{
     kind: 'RunRules', enabled: true, attackTokenCount: 4, npcTiming: {decisionMinSec:.08,decisionMaxSec:.35,recoveryMinSec:.2,recoveryMaxSec:.55,windupJitterFrac:.15,cooldownJitterFrac:.35}, campaign: 'act1', scrapPerKill: 3,
-    firstChoiceKills: 1, choiceEveryKills: 8, eventScrap: 25,
+    firstChoiceKills: 8, choiceEveryKills: 20, eventScrap: 25,
     healCost: 18, healAmount: 35, talentCost: 30, floorEssence: floor.depth * 5, aimAssist: true,
     arsenal: JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/weapons/prototype.weapons.json'), 'utf8')),
     audio: JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/audio/calibration/gameplay-audio.json'), 'utf8')),

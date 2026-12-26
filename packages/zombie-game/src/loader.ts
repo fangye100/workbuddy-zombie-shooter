@@ -694,8 +694,12 @@ export function loadLevelRuntime(doc: SceneDocument): LoadResult {
     } else {
       const stats=lookupCharacterStats(spawn.characterId);
       const radius=stats?.capsuleRadius??0, rows=spawn.formation?Math.ceil(spawn.count/spawn.formation.columns):0;
-      const dx=spawn.formation?(Math.min(spawn.count,spawn.formation.columns)-1)*spawn.formation.spacingM/2:spawn.radius;
-      const dz=spawn.formation?(rows-1)*spawn.formation.spacingM/2:spawn.radius;
+      const formation=spawn.formation, yaw=(formation?.yawDeg??0)*Math.PI/180;
+      const sx=formation?(Math.min(spawn.count,formation.columns)-1)*formation.spacingM/2
+        +(formation.staggerRows?formation.spacingM*.25:0)+(formation.jitterM??0):spawn.radius;
+      const sz=formation?(rows-1)*formation.spacingM/2+(formation.jitterM??0):spawn.radius;
+      const dx=sx*Math.abs(Math.cos(yaw))+sz*Math.abs(Math.sin(yaw));
+      const dz=sx*Math.abs(Math.sin(yaw))+sz*Math.abs(Math.cos(yaw));
       if(spawn.count>0&&surfaceNav&&(spawn.x-dx-radius<surfaceNav.minX||spawn.x+dx+radius>surfaceNav.maxX
         ||spawn.z-dz-radius<surfaceNav.minZ||spawn.z+dz+radius>surfaceNav.maxZ)) {
         err('E_ROOM_REINFORCEMENTS', '补波入口的出生范围必须位于导航边界内',spawn.nodeId);

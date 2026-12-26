@@ -25,6 +25,7 @@ HUD/输入/音频表现位于其 `presentation`。通用编辑命令、武器和
 | 运行动态障碍 | `NavigationGate`、稳定 NodeId、同节点 box Collider | `packages/runtime` 提供运动学门/扫掠占用，`packages/ai` 更新三维阻挡层；游戏 session 注入角色占用并统一弹道，编辑器以 `editor_gate` 和可见按钮控制 |
 | 程序性贴花 | `Decal` 接收节点及稳定 mark id，`packages/scene/src/decals.ts` | Render 提供 GPU 批与通用有界池，编辑宿主注入权威 tick/runId/资源账本；MCP editor_decal 控制临时痕迹，作者痕迹需保存重开 |
 | 武器定义 | 场景 `RunRules.arsenal`；`packages/scene/src/weapons.ts` | `WeaponSystem` 管装备、弹药、换弹、升级和接受事件；`WeaponCombat` 实现 hitscan、散射、穿透、投射物、近战和火焰 |
+| 自动强化节奏 | 场景 `RunRules.firstChoiceKills`、`choiceEveryKills`；楼层模板 `tools/level/gen-level.mjs` | 普通场景 8/20；保留 VFX 长时间测试的 99 首次、后续 20；千人开阔场和港湾 100/200；零号潮闸 220/320。强化选项含弹药类成长，主动买弹和升级武器仍由玩家触发 |
 | 武器动画/IK | 武器表现标记、动画选择及程序化参数 | 接受事件驱动片段/阶段；瞄准 torso/head IK 激活时，编辑器动作适配器在开火期间保留步态。持握/枪口/弹匣/弹膛标记及后坐/换弹意图是消费接口；自动手部定位和程序化填装未实现 |
 | 音频 | 场景 `RunRules.audio`、WAV AssetRef 和实测 `.meta.json` | `packages/zombie-game/src/audio-frame.ts` 投影接受事实，`presentation/game-audio.ts` 管解码、混音、声音及清理；不得改战斗、替换武器 hook 或消费玩法 RNG |
 | 控制/HUD | 游戏控制、语言及 HUD 服务 | 桌面键鼠与触摸共用运行时动作；有中英文标签，手机模拟仅证明布局 |

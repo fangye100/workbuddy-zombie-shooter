@@ -110,7 +110,7 @@ export class WeaponVfxPlanner {
     for(const [id,h] of this.damageHandles)if(!this.pool.active.some(p=>p.key===h.key))this.damageHandles.delete(id);
     for(;this.combatCursor<runtime.combatEvents.length;this.combatCursor++){
       const event=runtime.combatEvents[this.combatCursor]!;
-      if(event.runId!==this.run || event.slot===runtime.playerEntityId || event.damageKind==='burn' || this.impactReady(event,canDraw))continue;
+      if(event.runId!==this.run || event.slot===runtime.playerEntityId || event.arenaCast || event.damageKind==='burn' || this.impactReady(event,canDraw))continue;
       const effect=this.damageEffect,age=Math.max(0,runtime.tick-event.tick)*runtime.fixedStep;
       if(!effect || age>=effect.duration || event.x===undefined || event.z===undefined)continue;
       const identity=`${event.runId}:${event.slot}:${event.generation}`,previous=this.damageHandles.get(identity);

@@ -95,7 +95,11 @@ try{
    if(point && floor===1 && ['pistol','flame'].includes(id)){record.phases.at(-1).visible=await verifyImpactVisibility(cdp,out,point,`floor${floor}-${id}-visible`);check(id+' 实际关卡GPU局部可见',record.phases.at(-1).visible.passed);}
    await click('#btn-pause');
    if(floor===1 && id==='sniper' && !arg('only','')){
-    check('真实击杀后强化模态出现',await waitFor(()=>cdp.eval(`!!document.querySelector('.run-hud.choosing .talent-choices button')`),{timeout:2500}));
+    await key('keyDown','j','KeyJ',74);
+    const earned=await waitFor(async()=>{await aim();return cdp.eval(`(()=>{const r=window.__editor.playCtl.session.runtime,p=r.progress;return p.choosing&&p.kills>=p.rules.firstChoiceKills&&!!document.querySelector('.run-hud.choosing .talent-choices button');})()`);},{timeout:28000,interval:125});
+    await key('keyUp','j','KeyJ',74);
+    check('达到场景首次击杀阈值后强化模态出现',earned);
+    if(!earned)throw Error('正式楼层在采样窗口内未触发首次强化');
     record.choiceBefore=await snap();await click('.talent-choices button');await cdp.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');await aim();const sequence=record.choiceBefore.vfx.events.at(-1)?.sequence??0;
     await key('keyDown','j','KeyJ',74);check('原生选择强化后继续真实战斗',await waitFor(()=>cdp.eval(`!window.__editor.playCtl.session.runtime.progress.choosing && window.__editor.vfx.snapshot().play.events.some(e=>e.sequence>${sequence})`),{timeout:2500,interval:25}));await key('keyUp','j','KeyJ',74);record.choiceAfter=await snap();
    }

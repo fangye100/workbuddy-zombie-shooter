@@ -1,4 +1,5 @@
-import type { CombatEvent } from '@aether/zombie-game';
+import type { ArenaCast, CombatEvent } from '@aether/zombie-game';
+import { arenaMoveName } from './vfx-planner';
 import { gameText as g } from './game-language';
 
 const INK = '#14110f';
@@ -9,12 +10,48 @@ export const IMPACT_SECONDS = 0.7;
 export const damageBurstVisible=(event:CombatEvent,gpuReady:boolean)=>event.damageKind!=='burn' && !gpuReady;
 
 /** Keep event positions after despawn; never resolve recycled entity slots to draw a hit. */
-export function visibleImpacts(events: readonly CombatEvent[], runId: number, tick: number, step: number) {
+export function visibleImpacts(events: readonly CombatEvent[], runId: number, tick: number, step: number, arena = false) {
+  if (arena) {
+    const result: CombatEvent[] = [];
+    // A cast may produce up to 64 hit facts, but it occupies one callout and no individual label.
+    for (let i = events.length - 1, floor = Math.max(0, events.length - 88); i >= floor && result.length < 6; i--) {
+      const e = events[i]!, age = (tick - e.tick) * step;
+      if (age >= IMPACT_SECONDS) break;
+      if (!e.arenaCast && e.runId === runId && age >= 0 && Number.isFinite(e.x) && Number.isFinite(e.z) && Number.isFinite(e.amount) && e.amount > 0) result.push(e);
+    }
+    return result.reverse();
+  }
   return events.slice(-24).filter(e => {
     const age = (tick - e.tick) * step;
     return e.runId === runId && age >= 0 && age < IMPACT_SECONDS
       && Number.isFinite(e.x) && Number.isFinite(e.z) && Number.isFinite(e.amount) && e.amount > 0;
   });
+}
+
+/** Compact cast result stays beside the effect, clear of the player sprite and its animation. */
+export function drawArenaImpact(c: CanvasRenderingContext2D, x: number, y: number, age: number, cast: ArenaCast, width: number, height: number): void {
+  if (cast.hits === 0 || age < 0 || age >= .79) return;
+  const offset = x > width * .73 ? -1 : 1;
+  c.save();
+  c.globalAlpha = Math.min(1, (.79 - age) * 3.8);
+  c.textAlign = offset > 0 ? 'left' : 'right'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const atX = Math.max(10, Math.min(width - 10, x + offset * 55));
+  const atY = Math.max(60, Math.min(height - 60, y - 21 - age * 23));
+  const label = '−' + Math.round(cast.damage) + '  ·  ' + cast.hits + ' 命中' + (cast.kills ? '  /  ' + cast.kills + ' 击杀' : '');
+  c.font = '800 17px system-ui'; c.lineWidth = 5; c.strokeStyle = '#111a2d'; c.fillStyle = '#e9fcff';
+  c.strokeText(label, atX, atY); c.fillText(label, atX, atY);
+  c.font = '800 13px system-ui'; c.lineWidth = 3; c.fillStyle = cast.move === 'ultimate' ? '#ffef99' : '#acecff';
+  c.strokeText(arenaMoveName[cast.move], atX, atY - 19); c.fillText(arenaMoveName[cast.move], atX, atY - 19);
+  c.restore();
+}
+
+/** A narrow player reticle makes the only player readable amid silhouettes and rain. */
+export function drawArenaReticle(c: CanvasRenderingContext2D, x: number, y: number, casting: boolean): void {
+  c.save(); c.beginPath();
+  c.arc(x, y, 14, .14, 1.40); c.moveTo(x - 2, y + 14); c.arc(x, y, 14, 1.71, 2.98);
+  c.moveTo(x - 3, y - 14); c.lineTo(x, y - 18); c.lineTo(x + 3, y - 14);
+  c.lineJoin = 'round'; c.strokeStyle = '#111a2e'; c.lineWidth = 4; c.stroke();
+  c.strokeStyle = casting ? '#fff7ad' : '#86f7ed'; c.lineWidth = 1.8; c.stroke(); c.restore();
 }
 
 function burst(c: CanvasRenderingContext2D, x: number, y: number, radius: number, turn: number, fill: string): void {

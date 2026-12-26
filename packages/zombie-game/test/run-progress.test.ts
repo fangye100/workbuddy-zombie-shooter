@@ -58,7 +58,7 @@ describe('authored run progression', () => {
     s.applyDamage(s.playerEntityId, 20); s.setFire(true); s.step();
     expect(s.table.health[target.id]).toBeCloseTo(target.hp - 12 * 1.35, 4);
     expect(s.player()!.hp).toBeCloseTo(80 + 12 * 1.35 * 0.08, 4);
-    s.run(45); expect(s.progress!.kills).toBe(1); expect(s.progress!.choosing).toBe(true);
+    s.run(45); expect(s.progress!.kills).toBe(1); expect(s.progress!.choosing).toBe(false);
   });
   it('Boss telegraph locks its target, permits escape and resets cleanly', () => {
     const d = loadLevelRuntime(doc(3)).desc!;
@@ -88,15 +88,28 @@ describe('authored run progression', () => {
     expect(validateSceneDocument(d).some(d => d.code === 'E_RUN_RULES_DUP')).toBe(true);
     expect(loadLevelRuntime(d).desc).toBeNull();
   });
-  it('awards a kill once, freezes a choice and resumes only after a valid selection', () => {
+  it('awards a kill once, honors authored first and repeat thresholds, freezes and resumes only after a valid selection', () => {
     const s = session(); const enemy = s.view().find(e => e.kind === 'npc')!;
     s.applyDamage(enemy.id, enemy.maxHp, s.playerEntityId);
     s.applyDamage(enemy.id, enemy.maxHp, s.playerEntityId);
     const p = s.progress!; expect(p.kills).toBe(1); expect(p.scrap).toBe(p.rules.scrapPerKill);
+    const killNext = () => {
+      for (let ticks = 0; ticks < 300 && s.countNpc() === 0; ticks++) s.step();
+      const npc = s.view().find(e => e.kind === 'npc')!;
+      expect(npc).toBeDefined();
+      s.applyDamage(npc.id, npc.maxHp, s.playerEntityId);
+    };
+    while (p.kills < p.rules.firstChoiceKills - 1) { expect(p.choosing).toBe(false); killNext(); }
+    expect(p.choosing).toBe(false);
+    killNext();
+    expect(p.kills).toBe(p.rules.firstChoiceKills);
     expect(p.choices).toHaveLength(3); const tick = s.tick; s.run(30); expect(s.tick).toBe(tick);
     expect(s.chooseTalent('not-offered')).toBe(false);
     const id = p.choices[0]!.id; expect(s.chooseTalent(id)).toBe(true); expect(s.chooseTalent(id)).toBe(false);
     s.step(); expect(s.tick).toBe(tick + 1); expect(p.stacks.get(id)).toBe(1);
+    const second = p.rules.firstChoiceKills + p.rules.choiceEveryKills;
+    while (p.kills < second - 1) { expect(p.choosing).toBe(false); killNext(); }
+    expect(p.choosing).toBe(false); killNext(); expect(p.choosing).toBe(true);
     s.reset(); expect(s.progress!.kills).toBe(0); expect(s.progress!.stacks.size).toBe(0);
   });
   it('rejects purchases away from supply, charges once, and preserves max HP', () => {
@@ -121,7 +134,9 @@ describe('authored run progression', () => {
     expect(p.shopTalent()).toBe(false); expect(p.scrap).toBe(170);
   });
   it('carries HP, currency and upgrades across floors, with atomic invalid-data rejection', () => {
-    const s = session(); const p = s.progress!; p.recordKill(); p.choose(p.choices[0]!.id); p.finishFloor(); p.finishFloor();
+    const s = session(); const p = s.progress!;
+    for (let i = 0; i < p.rules.firstChoiceKills; i++) p.recordKill();
+    p.choose(p.choices[0]!.id); p.finishFloor(); p.finishFloor();
     expect(p.essence).toBe(p.rules.floorEssence);
     const carry = p.snapshot(64); const next = session(2);
     expect(next.restoreRun({ ...carry, stacks: { invented: 9 } })).toBe(false); expect(next.progress!.kills).toBe(0);

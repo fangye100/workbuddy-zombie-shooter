@@ -10,14 +10,19 @@ function ring(c:CanvasRenderingContext2D,project:Project,x:number,z:number,r:num
   c.closePath();c.fillStyle=fill;c.strokeStyle=color;c.lineWidth=2;c.fill();c.stroke();
 }
 /** Purposeful, time-limited design telegraphs; no general melee range sectors. */
-export function drawAttackCue(c:CanvasRenderingContext2D,p:Project,a:AttackStats,x:number,z:number,yaw:number,remaining:number,target?:AttackPoint,y=0):void {
+export function drawAttackCue(c:CanvasRenderingContext2D,p:Project,a:AttackStats,x:number,z:number,yaw:number,remaining:number,target?:AttackPoint,y=0,compact=false):void {
   const kind=a.kind??'melee';const origin=p([x,y+1.4,z]);if(origin.behind)return;
   c.save();const progress=Math.max(0,Math.min(1,1-Math.max(0,remaining)/Math.max(.01,a.windupSec)));
   if(kind==='acid' && target){ring(c,p,target[0],target[2],a.poolRadiusM!,'#85dd3930','#bded5c',target[1]);line(c,origin,{x:origin.x,y:origin.y-10},'#bded5c',6);}
-  else if((kind==='pounce' || kind==='charge') && target){const end=p(target);if(!end.behind){c.setLineDash([6,5]);line(c,p([x,y+.1,z]),end,'#ffc531',3);}}
+  else if((kind==='pounce' || kind==='charge') && target){const end=p(target);if(!end.behind){
+    const from=p([x,y+.1,z]);c.setLineDash(compact?[4,6]:[6,5]);
+    if(compact){c.globalAlpha=.4+.46*progress;line(c,from,{x:from.x+(end.x-from.x)*.67,y:from.y+(end.y-from.y)*.67},'#ffc663',1.2);}
+    else line(c,from,end,'#ffc531',3);
+    if(compact)c.setLineDash([]);
+  }}
   else if(kind==='explode'){ring(c,p,x,z,a.rangeM,'#ef674530','#ff7759',y);}
   // An ink-edged glow and anticipation slash around the actor replace the debugging wedge.
-  c.globalAlpha=.5+.5*progress;c.beginPath();c.arc(origin.x,origin.y,5+progress*9,0,Math.PI*2);c.fillStyle=kind==='acid'?'#b8f05f':kind==='explode'?'#ff5b43':'#ffc531';c.strokeStyle=INK;c.lineWidth=2;c.fill();c.stroke();
+  c.globalAlpha=.5+.5*progress;c.beginPath();c.arc(origin.x,origin.y,compact?3+progress*5:5+progress*9,0,Math.PI*2);c.fillStyle=kind==='acid'?'#b8f05f':kind==='explode'?'#ff5b43':'#ffc531';c.strokeStyle=INK;c.lineWidth=2;c.fill();c.stroke();
   c.restore();
 }
 export function drawEnemyAttack(c:CanvasRenderingContext2D,p:Project,e:EnemyAttackEffect,age:number):void {
