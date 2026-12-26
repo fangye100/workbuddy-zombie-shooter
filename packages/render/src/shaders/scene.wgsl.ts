@@ -65,29 +65,35 @@ fn pavingHash(p: vec2f) -> f32 {
   return fract((q.x + q.y) * q.z);
 }
 
-// Only the authored wet-surface material takes this branch. No extra draw or lookup texture.
-fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f) -> vec3f {
-  let p = position.xz / max(.1, abs(mat.flags.w));
-  let cell = floor(p);
-  let uv = fract(p);
-  let seams = smoothstep(.012, .031, min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y)));
-  let stone = pavingHash(cell);
-  let grain = pavingHash(floor(position.xz * 14.0));
-  let scuff = pavingHash(floor(position.xz * vec2f(1.4, 5.6)));
-  var pavement = (.83 + stone * .24 + grain * .13 - smoothstep(.88, .98, scuff) * .12) * mix(.63, 1.0, seams);
-  var puddle = smoothstep(.07, .28, min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y)))
-    * smoothstep(.37, .73, stone + lights.rimParams.z * .28);
-  var glossScale = 1.0;
-  if (mat.flags.w < 0.0) {
-    // The texture already contains distress and lane paint. Break puddle edges independently of its UVs.
-    let drift = sin(position.x * .22 + position.z * .91) * .35 + sin(position.x * 1.01 - position.z * .16) * .22;
-    puddle = smoothstep(.08, .41, drift + grain * .19);
-    pavement = 1.0;
-    glossScale = .38;
+// Texture coating consumes a wetness channel from the already-sampled opaque albedo.
+fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f, wetness: f32) -> vec3f {
+  // Alpha 1 is the default for RGB textures and surfaces without a baked wetness channel.
+  var puddle = select(smoothstep(.34, .90, wetness), .36, wetness >= .997);
+  var pavement = 1.0;
+  var glossScale = .38;
+  var sheenStrength = puddle * .34;
+  var ripple: f32;
+  if (mat.flags.w > 0.0) {
+    let p = position.xz / max(.1, mat.flags.w);
+    let cell = floor(p);
+    let uv = fract(p);
+    let edge = min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y));
+    let seams = smoothstep(.012, .031, edge);
+    let stone = pavingHash(cell);
+    let grain = pavingHash(floor(position.xz * 14.0));
+    let scuff = pavingHash(floor(position.xz * vec2f(1.4, 5.6)));
+    pavement = (.83 + stone * .24 + grain * .13 - smoothstep(.88, .98, scuff) * .12) * mix(.63, 1.0, seams);
+    puddle = smoothstep(.07, .28, edge) * smoothstep(.37, .73, stone + lights.rimParams.z * .28);
+    glossScale = 1.0;
+    sheenStrength = smoothstep(.75, .9, grain);
+    ripple = sin(position.x * 7.9 + position.z * 11.0 - frame.cameraPos.w * 5.1) * .11
+      + sin(position.x * 15.1 - position.z * 8.0 + frame.cameraPos.w * 3.3) * .06;
+  } else {
+    // Let the baked water shape drive phase and keep the small motion inside wetter pockets.
+    ripple = sin(frame.cameraPos.w * 3.7 + wetness * 19.0 + road.g * 32.0)
+      * .021 * smoothstep(.54, .91, puddle);
   }
   let film = lights.rimParams.z * lights.rimParams.w * mix(.21, 1.0, puddle);
-  let ripple = sin(position.x * 7.9 + position.z * 11.0 - frame.cameraPos.w * 5.1) * .11
-    + sin(position.x * 15.1 - position.z * 8.0 + frame.cameraPos.w * 3.3) * .06;
   let n = normalize(vec3f(ripple * film, 1.0, -.7 * ripple * film));
   let reflected = reflect(-view, n);
   let sky = mix(lights.fillGround.rgb, lights.fillSky.rgb, clamp(reflected.y, 0.0, 1.0));
@@ -107,7 +113,7 @@ fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f) -> vec3f {
     let attenuation = max(0.0, 1.0 - len / max(.001, lights.pointLight.w));
     gloss += lights.pointColor.rgb * lights.pointColor.a * pow(max(0.0, dot(reflected, delta / len)), 13.0) * attenuation * attenuation;
   }
-  let sheen = vec3f(.015, .036, .052) * (1.0 + ripple * .3) * smoothstep(.75, .9, grain);
+  let sheen = vec3f(.015, .036, .052) * (1.0 + ripple * .3) * sheenStrength;
   return color * pavement * (1.0 - film * .24) + (gloss + sheen + road * .12) * film;
 }
 
@@ -244,10 +250,11 @@ fn fs_main(in : VSOut) -> FragOut {
   let V = normalize(frame.cameraPos.xyz - in.worldPos);
   let L = normalize(lights.keyDir.xyz);
 
-  var albedoSrgb = mat.albedo.rgb;
+  var albedoSample = vec4f(mat.albedo.rgb, 1.0);
   if (mat.flags.z > 0.5) {
-    albedoSrgb = textureSample(albedoTex, albedoSampler, in.uv).rgb;
+    albedoSample = textureSample(albedoTex, albedoSampler, in.uv);
   }
+  let albedoSrgb = albedoSample.rgb;
   let albedo = srgbToLinear(albedoSrgb);
   let emissive = srgbToLinear(mat.emissive.rgb) * mat.surface.z;
   let debugMode = toon.flags.x;
@@ -317,7 +324,7 @@ fn fs_main(in : VSOut) -> FragOut {
   if (lights.portraitLit.a > .001 && mat.surface.w > .5) {
     color = portraitPlanes(lights, in.worldPos, N, V, in.restPosition, mat.surface.w > 1.5, albedo, color);
   }
-  if (abs(mat.flags.w) > 0.0) { color = wetPaving(in.worldPos, V, albedo, color); }
+  if (abs(mat.flags.w) > 0.0) { color = wetPaving(in.worldPos, V, albedo, color, albedoSample.a); }
   color = applyFog(color, in.worldPos);
 
   if (debugMode < 0.5) {

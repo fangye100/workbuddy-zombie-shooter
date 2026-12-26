@@ -1,17 +1,24 @@
 /** Small deterministic asset writer; content and placements are supplied by authoring tools. */
 import { deflateSync } from 'node:zlib';
 export function pngRgb(width,height,pixel) {
-  const raw=Buffer.alloc((width*3+1)*height);
+  return png(width,height,pixel,3,2);
+}
+export function pngRgba(width,height,pixel) {
+  return png(width,height,pixel,4,6);
+}
+function png(width,height,pixel,channels,colorType) {
+  const stride=width*channels+1;
+  const raw=Buffer.alloc(stride*height);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const rgb=pixel(x,y),at=y*(width*3+1)+1+x*3;
-    for(let c=0;c<3;c++)raw[at+c]=Math.round(Math.max(0,Math.min(255,rgb[c])));
+    const values=pixel(x,y),at=y*stride+1+x*channels;
+    for(let c=0;c<channels;c++)raw[at+c]=Math.round(Math.max(0,Math.min(255,values[c])));
   }
   function chunk(type,data){
     const body=Buffer.concat([Buffer.from(type),data]);let crc=0xffffffff;
     for(const byte of body){crc^=byte;for(let i=0;i<8;i++)crc=crc&1?0xedb88320^(crc>>>1):crc>>>1;}
     const b=Buffer.alloc(data.length+12);b.writeUInt32BE(data.length);body.copy(b,4);b.writeUInt32BE((crc^0xffffffff)>>>0,b.length-4);return b;
   }
-  const header=Buffer.alloc(13);header.writeUInt32BE(width);header.writeUInt32BE(height,4);header[8]=8;header[9]=2;
+  const header=Buffer.alloc(13);header.writeUInt32BE(width);header.writeUInt32BE(height,4);header[8]=8;header[9]=colorType;
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
 export function authoredGlb(name,positions,normals,uvs,indices,png) {

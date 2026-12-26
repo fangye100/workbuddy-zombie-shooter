@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {authoredGlb,pngRgb} from '../level/authored-glb.mjs';
+import {stormgateDeckTexture} from './stormgate-deck.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url)),dir='assets/art/models/roadside/game_ready';
 const read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
@@ -169,7 +170,6 @@ const groups=[
   ['west','西侧车道 · 撞毁车与漏油桶',[[-24.2,21.6,76,'wreck'],[-36.5,-8,-10,'barrel-blue'],[-37.05,-9.1,31,'barrel-rust'],[-36,-12,12,'lamp'],[-36.4,-5.9,40,'bin'],[-22.8,20.7,12,'pavement-b'],[-27,-13,-35,'pavement-a'],[-26.5,21,23,'barrier']]],
   ['east','东侧闸道 · 路灯与弃置障碍',[[36.7,-12,-20,'car'],[35.7,-8,29,'lamp'],[35.7,-12,-36,'pavement-a'],[28,21.3,15,'barrier'],[29.7,21.9,13,'bin'],[25.7,-22.5,-70,'barrel-rust'],[27.5,-23,38,'barrel-blue'],[27.2,20.1,22,'pavement-b']]],
   ['quay','北侧闸沿 · 断续路缘和泥污',[[6,-20.7,-31,'pavement-a'],[-4.5,-21.8,9,'pavement-b'],[-11,-22.4,58,'barrier'],[11,-22.5,66,'barrier'],[-7.2,-21.3,11,'barrel-blue'],[7.8,-21.8,-45,'bin'],[-10,-23,-5,'lamp'],[10,-23,195,'lamp']]],
-  ['paving','旧通行带 · 沥青补丁与碎边',[[3.5,13.9,16,'pavement-a'],[6.1,15.5,32,'pavement-b'],[-14.4,8.4,-56,'pavement-a'],[-12.1,7.5,33,'pavement-b'],[17.8,-11.5,8,'pavement-a'],[9.6,-1.9,46,'pavement-a'],[-10,-14.2,64,'pavement-b'],[12.6,9.4,-26,'pavement-b']]],
 ];
 function stormgateStage(){
   const g=mesh();
@@ -207,51 +207,9 @@ function stormgateStage(){
   const centerZ=-22,shifted=mesh();merge(shifted,g,0,0,-centerZ,0);
   asset('stormgate-lock','零号潮闸 · 压铸闸体',shifted);
 
-  const n=1024;
-  const deck=pngRgb(n,n,(i,j)=>{
-    const x=(i+.5)*128/n-64,z=(j+.5)*128/n-64;
-    const grain=hash(i,j),clamp=(v)=>Math.max(0,Math.min(1,v));
-    const noise=Math.sin(x*.138+z*.39)+.72*Math.sin(x*.46-z*.14)+.34*Math.sin(x*.66+z*.58);
-    const warm=.66*Math.exp(-((x+21)**2/53+(z-17)**2/64))+.43*Math.exp(-((x-16)**2/26+(z+17)**2/42));
-    // Maintenance fixtures cast an oblique, feathered copper reflection across the central deck.
-    // Vary the falloff where joints and wet film interrupt the light instead of filling flat polygons.
-    const sweepDistance=(z-.51*x+3.25+.52*Math.sin(x*.17))/4.4;
-    const sweep=Math.exp(-sweepDistance*sweepDistance)*clamp((x+23)/15)*clamp((19-x)/13)*(.84+grain*.16);
-    const farSweep=Math.exp(-(((z+.28*x-12)/3.65)**2))*clamp((32-x)/15)*clamp((x-3)/11)*.48;
-    const flank=Math.abs(x-.15*z-1.2*Math.sin(z*.087)), lane=Math.abs(flank-17.4);
-    // The open passages are painted volumes rather than a bright guide arrow pointing through enemies.
-    const apron=clamp((6.4-lane)/3.5)*clamp((23-z)/5)*clamp((z+17.6)/5);
-    const inner=clamp((10.3-flank)/6.5)*clamp((22-z)/6)*clamp((z+19)/9);
-    const scar=Math.abs(z+2.1+.85*Math.sin(x*.31)+.45*Math.sin(x*.93))<.08+grain*.17;
-    const channelEnd=-17.55+.38*Math.sin(x*.19);
-    const sideChannel=Math.abs(Math.abs(x)-14.6 - Math.max(0,z+18)*.39);
-    const river=z>-24.5 && z<channelEnd && Math.abs(x)<15.2;
-    const drain=z>=channelEnd && z<-11.3 && sideChannel<.53;
-    if(river||drain){
-      const flow=Math.sin(z*3.15+Math.sin(x*.61)*.74)*.52+Math.sin(z*5.13-x*.62)*.29;
-      const wake=Math.max(0,1-Math.abs(z-channelEnd+.27)*2.7)*.7
-        + Math.max(0,1-Math.abs(z+20.4)*1.7)*(.22+.7*Math.max(0,Math.cos(x*.695)));
-      const crest=22*clamp((flow-.12)*3)*wake+grain*5;
-      const foam=drain?11*Math.max(0,1-sideChannel*2):crest;
-      const depth=.58+.42*clamp((z+24.5)/6.95);
-      return [23+foam*.73,83*depth+foam*1.72,107*depth+foam*1.88];
-    }
-    const quay=Math.abs(z-channelEnd)<.22 && Math.abs(x)<15.62;
-    const curb=z>=channelEnd && z<-9.8 && Math.abs(sideChannel-.57)<.14;
-    const hazard=quay && (Math.abs(x)>8||Math.abs(x)<2.2) && Math.sin((x+z)*5)>-.21;
-    const lanePaint=Math.abs(lane-(3.2+.35*Math.sin(z*.21)))<.14 && Math.abs((z+59)%9-2.1)>.60 && z>-16 && z<21;
-    const roadBreak=Math.abs(z-17.3-.48*Math.sin(x*.31))<.17 && Math.abs(x)<29;
-    const coast=clamp((-z-23)/5)+clamp((Math.abs(x)-35)/7)*.75;
-    const coarse=(hash(i>>2,j>>2)-.5)*7+noise*2.35+(grain-.5)*7;
-    const shade=coarse+(scar?-11:0)+(roadBreak?-7:0)+apron*12+inner*6-coast*13;
-    const paint=(lanePaint?.47:0)+(hazard?.90:quay||curb?.33:0);
-    const lamp=sweep+farSweep+warm*.52;
-    return [54+shade+56*lamp+(grain>.14?paint*61:0),79+shade+25*lamp+(grain>.14?paint*38:0),
-      92+shade-2*lamp+(grain>.14?paint*11:0)];
-  });
   const plane=mesh();plane.p=[-64,0,-64,-64,0,64,64,0,64,64,0,-64];plane.n=[0,1,0,0,1,0,0,1,0,0,1,0];
   plane.uv=[0,0,0,1,1,1,1,0];plane.ix=[0,1,2,0,2,3];
-  asset('stormgate-deck','潮浸检修道 · 防滑沥青与排水',plane,deck);
+  asset('stormgate-deck','潮浸检修道 · 防滑沥青与排水',plane,stormgateDeckTexture());
 }
 function stormgate(){
   const scene='assets/scenes/act1/stormgate-horde.scene.json',doc=read(scene),nodes=[];
