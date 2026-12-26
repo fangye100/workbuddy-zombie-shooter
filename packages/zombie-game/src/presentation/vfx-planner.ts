@@ -103,7 +103,9 @@ export class ArenaVfxPlanner {
     }
     if (ember) for (let i = 0; i < (wide ? 4 : 2); i++) {
       const angle = cast.yaw + (wide ? Math.PI * i * .5 : i ? .51 : -.51), dx = Math.cos(angle), dz = Math.sin(angle);
-      add('ember', i, ember, [x+dx*.48,y+.18,z+dz*.48],[dx*(wide?2.9:1.85),1.05+i*.16,dz*(wide?2.9:1.85)]);
+      // Overload embers rise from the inner edge of the flame band, leaving the impact centre clear.
+      const spread = cast.move === 'ultimate' ? .65 + cast.radius * .09 : .48;
+      add('ember', i, ember, [x+dx*spread,y+.18,z+dz*spread],[dx*(wide?2.9:1.85),1.05+i*.16,dz*(wide?2.9:1.85)]);
     }
   }
 

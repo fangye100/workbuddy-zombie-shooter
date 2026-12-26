@@ -1,6 +1,6 @@
 import type { RuntimeSession, CombatEvent } from '@aether/zombie-game';
 import { NPC_STATS } from '@aether/content';
-import { drawArenaImpact, drawArenaReticle, drawImpactInk, visibleImpacts, damageBurstVisible } from './combat-ink';
+import { arenaPointerFocus, drawArenaImpact, drawArenaReticle, drawImpactInk, visibleImpacts, damageBurstVisible } from './combat-ink';
 import { gameText as g } from './game-language';
 import { drawEnemyAttack, drawAttackCue,drawEnemyDanger } from './enemy-attack-ink';
 import { drawHeldWeapon, drawWeaponEffect } from './weapon-ink';
@@ -55,7 +55,7 @@ export class CombatOverlay {
     const px=table.posX[actor]!, py=table.posY[actor]!+.05, pz=table.posZ[actor]!, yaw=table.yaw[actor]!;
     const player=arena ? point([px,py,pz]) : null, facing=player && !player.behind ? point([px+Math.cos(yaw),py,pz+Math.sin(yaw)]) : null;
     const look=player && facing ? Math.atan2(facing.y-player.y,facing.x-player.x) : 0;
-    const focus = player && facing ? { x: player.x+Math.cos(look)*22, y: player.y+Math.sin(look)*22, radius: 15 } : undefined;
+    const focus = player && facing ? arenaPointerFocus(player.x,player.y,look) : undefined;
     let shown = 0;
     const cue = (slot: number) => {
       if (!table.isAlive(slot) || slot === runtime.playerEntityId || table.behavior[slot] !== 2) return;
@@ -97,9 +97,9 @@ export class CombatOverlay {
       const cast = arena.casts.at(-1);
       if (cast) {
         const p = point(cast.origin);
-        if (!p.behind) drawArenaImpact(c, p.x, p.y, (runtime.tick - cast.tick) * runtime.fixedStep, cast, rect.width, rect.height, player.x);
+        if (!p.behind) drawArenaImpact(c, p.x, p.y, (runtime.tick - cast.tick) * runtime.fixedStep, cast, rect.width, rect.height, player.x, focus);
       }
-      if (facing) drawArenaReticle(c,player.x,player.y,look,arena.casting);
+      if (facing) drawArenaReticle(c,player.x,player.y,look);
     }
   }
 }

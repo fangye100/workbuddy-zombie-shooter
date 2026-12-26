@@ -5,6 +5,10 @@ import { gameText as g } from './game-language';
 const INK = '#14110f';
 const PAPER = '#fff6e2';
 const GOLD = '#ffc531';
+const POINTER_BASE = 22;
+const POINTER_TIP = 46;
+const POINTER_EDGE = '#101923';
+const POINTER_LIGHT = '#dffaff';
 export const IMPACT_SECONDS = 0.7;
 /** Burn numbers remain visible even when its surface feedback has no particle resource. */
 export const damageBurstVisible=(event:CombatEvent,gpuReady:boolean)=>event.damageKind!=='burn' && !gpuReady;
@@ -28,8 +32,14 @@ export function visibleImpacts(events: readonly CombatEvent[], runId: number, ti
   });
 }
 
-/** Compact cast result stays beside the effect, clear of the player sprite and its animation. */
-export function drawArenaImpact(c: CanvasRenderingContext2D, x: number, y: number, age: number, cast: ArenaCast, width: number, height: number, playerX = x): void {
+/** Screen-space footprint shared by the direction needle, result lettering and danger arcs. */
+export function arenaPointerFocus(x: number, y: number, angle: number) {
+  const offset = (POINTER_BASE + POINTER_TIP) / 2;
+  return { x: x + Math.cos(angle) * offset, y: y + Math.sin(angle) * offset, radius: 21 };
+}
+
+/** Compact cast result stays beside the effect, clear of the current direction needle. */
+export function drawArenaImpact(c: CanvasRenderingContext2D, x: number, y: number, age: number, cast: ArenaCast, width: number, height: number, playerX: number, focus?: ReturnType<typeof arenaPointerFocus>): void {
   const start = cast.move === 'ultimate' ? .12 : .04;
   if (cast.hits === 0 || age < start || age >= .68) return;
   const offset = x > width * .66 || playerX - x > 17 ? -1 : 1;
@@ -39,23 +49,35 @@ export function drawArenaImpact(c: CanvasRenderingContext2D, x: number, y: numbe
   c.font = '750 14px system-ui';
   const label = arenaMoveName[cast.move] + ' · −' + Math.round(cast.damage) + ' / ' + cast.hits + ' 中' + (cast.kills ? ' / ' + cast.kills + ' 击杀' : '');
   const labelWidth = c.measureText(label).width + 14;
-  const atX = Math.max(8, Math.min(width - labelWidth - 8, x + (offset > 0 ? 62 : -62 - labelWidth)));
-  const atY = Math.max(56, Math.min(height - 56, y - 46 - age * 14));
+  const labelX = (side: number) => Math.max(8, Math.min(width - labelWidth - 8, x + (side > 0 ? 62 : -62 - labelWidth)));
+  let atX = labelX(offset);
+  let atY = Math.max(56, Math.min(height - 56, y - 46 - age * 14));
+  if (focus && atY + 11 > focus.y - focus.radius && atY - 10 < focus.y + focus.radius) {
+    const overlaps = (left: number) => left + labelWidth > focus.x - focus.radius && left < focus.x + focus.radius;
+    if (overlaps(atX)) {
+      const other = labelX(-offset);
+      if (!overlaps(other)) atX = other;
+      else {
+        const above = focus.y - focus.radius - 15;
+        atY = above >= 56 ? above : Math.min(height - 56, focus.y + focus.radius + 15);
+      }
+    }
+  }
   c.fillStyle = '#101b21dc'; c.fillRect(atX, atY - 10, labelWidth, 21);
   c.fillStyle = cast.move === 'ultimate' ? '#f2c98e' : '#bce6df'; c.fillText(label, atX + 7, atY);
   c.restore();
 }
 
-/** A backed compass needle stays legible above pools and the entire GPU effects pass. */
-export function drawArenaReticle(c: CanvasRenderingContext2D, x: number, y: number, angle: number, casting: boolean): void {
+/** The foot arc and detached, two-tone compass needle sit above all combat feedback. */
+export function drawArenaReticle(c: CanvasRenderingContext2D, x: number, y: number, angle: number): void {
   c.save(); c.translate(x,y); c.rotate(angle); c.lineJoin = 'round'; c.lineCap = 'round';
   c.beginPath(); c.arc(0,0,15,2.05,4.23);
-  c.strokeStyle='#101718'; c.lineWidth=7; c.stroke();
-  c.strokeStyle=casting?'#ffdfa1':'#e8a762'; c.lineWidth=3; c.stroke();
-  c.beginPath(); c.moveTo(34,0); c.lineTo(15,-10); c.lineTo(17,0); c.lineTo(15,10); c.closePath();
-  c.fillStyle='#101718'; c.fill(); c.strokeStyle='#c99360'; c.lineWidth=1.6; c.stroke();
-  c.beginPath(); c.moveTo(29,0); c.lineTo(19,-5.5); c.lineTo(20.5,0); c.lineTo(19,5.5); c.closePath();
-  c.fillStyle='#fff1ce'; c.fill(); c.restore();
+  c.strokeStyle=POINTER_EDGE; c.lineWidth=8; c.stroke();
+  c.strokeStyle=POINTER_LIGHT; c.lineWidth=3.5; c.stroke();
+  c.beginPath(); c.moveTo(POINTER_TIP,0); c.lineTo(POINTER_BASE,-11); c.lineTo(POINTER_BASE+6,0); c.lineTo(POINTER_BASE,11); c.closePath();
+  c.strokeStyle='#b6e1ed'; c.lineWidth=8; c.stroke();
+  c.strokeStyle=POINTER_EDGE; c.lineWidth=5.5; c.stroke();
+  c.fillStyle=POINTER_LIGHT; c.fill(); c.restore();
 }
 
 function burst(c: CanvasRenderingContext2D, x: number, y: number, radius: number, turn: number, fill: string): void {

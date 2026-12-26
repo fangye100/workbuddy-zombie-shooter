@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
-import { RuntimeSession, loadLevelRuntime } from '@aether/zombie-game';
+import { expect, it, vi } from 'vitest';
+import { RuntimeSession, loadLevelRuntime, type ArenaCast } from '@aether/zombie-game';
 import type { SceneDocument } from '@aether/scene';
-import { visibleImpacts, damageBurstVisible } from "../../src/presentation/combat-ink";
+import { arenaPointerFocus, drawArenaImpact, visibleImpacts, damageBurstVisible } from "../../src/presentation/combat-ink";
 
 const files = import.meta.glob("../../../../assets/scenes/act1/floor-1.scene.json", { eager: true, import: 'default' });
 const runtime = () => new RuntimeSession({ desc: loadLevelRuntime(structuredClone(Object.values(files)[0]) as SceneDocument).desc!, seed: 7 });
@@ -34,4 +34,16 @@ it('does not show old-run, future, positionless or zero-damage events', () => {
   expect(visibleImpacts(invalid,s.runId,s.tick,s.fixedStep)).toEqual([]);
   s.reset();
   expect(visibleImpacts([e],s.runId,s.tick,s.fixedStep)).toEqual([]);
+});
+
+it('keeps the real cast result while moving its backing outside the active direction marker', () => {
+  const fillRect = vi.fn<(x: number, y: number, width: number, height: number) => void>();
+  const fillText = vi.fn();
+  const context = { save() {}, restore() {}, measureText: () => ({ width: 140 }), fillRect, fillText } as unknown as CanvasRenderingContext2D;
+  const cast: ArenaCast = { move: 'ultimate', tick: 19, sequence: 1, origin: [0, 0, 0], yaw: 0, radius: 11.5, ground: null, hits: 34, kills: 16, damage: 3070 };
+  const focus = arenaPointerFocus(430, 358, -Math.PI / 4);
+  drawArenaImpact(context, 380, 380, .45, cast, 1000, 700, 380, focus);
+  const [left, top, width, height] = fillRect.mock.calls[0]!;
+  expect(left + width <= focus.x - focus.radius || left >= focus.x + focus.radius || top + height <= focus.y - focus.radius || top >= focus.y + focus.radius).toBe(true);
+  expect(fillText).toHaveBeenCalledWith('雷暴过载 · −3070 / 34 中 / 16 击杀', expect.any(Number), expect.any(Number));
 });
