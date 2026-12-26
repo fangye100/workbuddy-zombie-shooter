@@ -16,14 +16,15 @@ const { values: options } = parseArgs({ options: {
   profile: { type: 'boolean' },
   'fixed-cohort': { type: 'boolean' },
   endurance: { type: 'boolean' },
-  seconds: { type: 'string', default: '6' }, reference: { type: 'boolean' }, follow: { type: 'boolean' },
+  seconds: { type: 'string', default: '6' }, stormgate: { type: 'boolean' }, reference: { type: 'boolean' }, follow: { type: 'boolean' },
 } });
 const left = Number(options.left), top = Number(options.top), seconds = Number(options.seconds);
 if (!options.out || ![left, top, seconds].every(Number.isFinite) || seconds < 0 || seconds > 45) {
-  throw Error('指定 --out 证据目录 --left DISPLAY1左边界 --top 上边界，可选 --seconds 0..45、--reference、--follow');
+  throw Error('指定 --out 证据目录 --left DISPLAY1左边界 --top 上边界，可选 --seconds 0..45、--reference、--follow、--stormgate');
 }
 const arena = 'assets/scenes/sandbox/crowd-open-1000.scene.json';
-const scene = options.reference ? arena : 'assets/scenes/act1/harbour-district.scene.json';
+if (options.stormgate && (options.reference || options['fixed-cohort'] || options.endurance || options.follow)) throw Error('零号潮闸验收不允许覆盖正式场景、相机或生命');
+const scene = options.stormgate ? 'assets/scenes/act1/stormgate-horde.scene.json' : options.reference ? arena : 'assets/scenes/act1/harbour-district.scene.json';
 const source = readFileSync(scene), template = JSON.parse(readFileSync(arena, 'utf8'));
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const output = resolve(options.out);
@@ -83,6 +84,8 @@ function inspectFrame() {
     viewProjection: [...m], camera: e.camera, elevation: e.elevation(), raster: [core.width, core.height],
     viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, focused: document.hasFocus(), visibility: document.visibilityState,
     batches: e.bridge.batches().map(b => ({ id: b.meshId, count: b.count, triangles: b.indices.length / 3 })),
+    arena: runtime.arena ? { auto: runtime.arena.auto, casts: runtime.arena.casts, scale: runtime.arena.timeScale, talents: [...runtime.progress.stacks] } : null,
+    climate: e.renderer.climateFrame && { hour:e.renderer.climateFrame.hour, rain:e.renderer.climateFrame.rain, wetness:e.renderer.climateFrame.wetness },
     errors: core.dynamicError, position: runtime.player() && [runtime.player().x, runtime.player().z] };
 }
 
@@ -94,6 +97,15 @@ const c = new Cdp(socket, undefined, { timeoutMs: 75000, testAppUrl: options.url
 const call = (fn, ...args) => c.eval('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')');
 const shot = async name => writeFileSync(resolve(output, name + '.png'),
   Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+const hudMask = `(() => {
+      const {width, height} = __editor.renderer.core, canvas = document.querySelector('#gpu').getBoundingClientRect();
+      const panels = (${visibleGameHudRects.toString()})();
+      const x = value => Math.max(0, Math.min(width, (value - canvas.left) * width / canvas.width));
+      const y = value => Math.max(0, Math.min(height, (value - canvas.top) * height / canvas.height));
+      return __crowdPerf.hudRects = panels.filter(b => b.right > canvas.left && b.left < canvas.right && b.bottom > canvas.top && b.top < canvas.bottom).map(b => {
+        return [Math.floor(x(b.left-6)), Math.floor(y(b.top-6)), Math.ceil(x(b.right+6)), Math.ceil(y(b.bottom+6))];
+      });
+    })`;
 let context, target;
 try {
   // 独立浏览器上下文隔离项目检查点和永久账本。只销毁自己创建的上下文。
@@ -111,7 +123,7 @@ try {
   const url = new URL(options.url);
   url.searchParams.set('scene', scene);
   url.searchParams.set('game', '1');
-  const testDoc = options.reference ? JSON.parse(source) : fixture(JSON.parse(source), template, options.follow);
+  const testDoc = options.reference || options.stormgate ? JSON.parse(source) : fixture(JSON.parse(source), template, options.follow);
   // The open arena normally replenishes up to 1,023. Only cap its test copy when measuring a fixed cohort.
   if (options.reference && options['fixed-cohort']) {
     testDoc.nodes.find(n => n.id === 'nd_co_room').components.find(c => c.kind === 'RoomVolume').reinforcements.maxAlive = 1000;
@@ -119,7 +131,7 @@ try {
   report.fixtureHash = sha256(JSON.stringify(testDoc));
   const init = '(' + crowdPerformanceBootstrap + ')(false,false,true);(' + recordCrowdIdInputs + ')(true);';
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: init });
-  if (!options.reference || options['fixed-cohort']) {
+  if (!options.stormgate && (!options.reference || options['fixed-cohort'])) {
     await c.send('Fetch.enable', { patterns: [{ urlPattern: url.origin + '/__fs/file?path=' + encodeURIComponent(scene) + '*' }] });
     socket.addEventListener('message', event => {
       const msg = JSON.parse(event.data);
@@ -140,7 +152,15 @@ try {
   })()`);
   if (!isHardwareGpu(report.gpu) || !report.gpu.info.vendor) throw Error('无法确认真实 GPU');
   await call(installCrowdPerformance);
-  await c.eval(`(() => {
+  if (options.stormgate) {
+    const auto = await waitFor(() => c.eval(`(() => {
+      const e=window.__editor,k=e.playCtl,r=k.session.runtime;
+      return k.state==='playing' && r?.arena?.auto && r.tick>0 && document.body.classList.contains('game-view');
+    })()`), { timeout: 30000 });
+    if (!auto) throw Error('正式零号潮闸 URL 没有自动启动 Play');
+    report.autoLaunched = true;
+    await c.eval(hudMask + '();__editor.playCtl.pause();true');
+  } else await c.eval(`(() => {
     document.querySelector('#btn-play').click();
     const k=__editor.playCtl;
     if (!k.isPlaying) throw Error(k.error || 'Play 未启动');
@@ -153,7 +173,7 @@ try {
   if (!await waitFor(() => c.eval(`(() => {
     const e=__editor,k=e.playCtl,r=k.session.runtime;
     if(r.expedition && !r.expedition.mode) [...document.querySelectorAll('.expedition-hud button')].find(b=>b.textContent==='自由扫荡')?.click();
-    return r.countNpc()===1000 && ['E-01','E-02','E-03','E-04'].every(id=>e.actorLib.get(id))
+    return (r.arena ? r.countNpc()>=1000 : r.countNpc()===1000) && ['E-01','E-02','E-03','E-04'].every(id=>e.actorLib.get(id))
       && !k.preparingMobileDebris && !k.preparingFractureVfx;
   })()`), { timeout: 60000 })) throw Error('未获得完整千人编队及四套角色');
   if (options.follow) await c.eval('__editor.playCtl.step();true');
@@ -162,15 +182,7 @@ try {
   console.log('就绪', JSON.stringify(report.initial));
   await shot('open');
   const measure = async name => {
-    const hudRects = await c.eval(`(() => {
-      const {width, height} = __editor.renderer.core, canvas = document.querySelector('#gpu').getBoundingClientRect();
-      const panels = (${visibleGameHudRects.toString()})();
-      const x = value => Math.max(0, Math.min(width, (value - canvas.left) * width / canvas.width));
-      const y = value => Math.max(0, Math.min(height, (value - canvas.top) * height / canvas.height));
-      return __crowdPerf.hudRects = panels.filter(b => b.right > canvas.left && b.left < canvas.right && b.bottom > canvas.top && b.top < canvas.bottom).map(b => {
-        return [Math.floor(x(b.left-6)), Math.floor(y(b.top-6)), Math.ceil(x(b.right+6)), Math.ceil(y(b.bottom+6))];
-      });
-    })()`);
+    const hudRects = await c.eval(options.stormgate ? '__crowdPerf.hudRects' : hudMask + '()');
     const result = await call(measureCrowdSceneVisibility, [await c.eval('__editor.playCtl.tick')]);
     save(name + '-pixels', result);
     const { live, visible, pixels, perActor, digest } = result.rows[0];
@@ -196,7 +208,7 @@ try {
     }
     await c.eval('__crowdPerf.begin();true');
     await sleep(seconds * 1000);
-    const capture = await c.eval('__crowdPerf.end();__editor.playCtl.pause();__crowdPerf.snapshot()');
+    const capture = await c.eval('__crowdPerf.end();' + (options.stormgate ? hudMask + '();' : '') + '__editor.playCtl.pause();__crowdPerf.snapshot()');
     if (options.profile) {
       const { profile } = await c.send('Profiler.stop');
       writeFileSync(resolve(output, 'simulation.cpuprofile'), JSON.stringify(profile));
@@ -208,11 +220,15 @@ try {
     report.final = await call(inspectFrame);
     await shot('after');
     report.finalPixels = await measure('after');
-    if (capture.tick <= capture.startTick || capture.outcome !== 'running' || capture.npc !== 1000 ||
+    if (capture.tick <= capture.startTick || capture.outcome !== 'running' || (options.stormgate ? capture.npc < 1000 : capture.npc !== 1000) ||
         capture.frames.some(f => !f.visible || !f.focused) || !report.cadence.submissions ||
         report.cadence.invalid || report.cadence.missing || report.cadence.duplicate || capture.errors.length) {
       throw Error('采样期间模拟、前台或命令提交异常，请检查原始记录');
     }
+  }
+  if (options.stormgate && ([report.firstPixels, report.finalPixels].filter(Boolean).some(sample => sample.outsideHud < 1000)
+      || (seconds > 0 && !(report.cadence?.fps >= 60 && report.cadence?.slowestWindowFps >= 60)))) {
+    throw Error('零号潮闸未达到 1000 个活 NPC 在 HUD 外的主面像素或画布提交 60 FPS 门槛');
   }
 } catch (error) {
   report.failure = String(error);

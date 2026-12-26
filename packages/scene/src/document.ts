@@ -539,6 +539,49 @@ export interface RunRulesComponent extends ComponentBase {
   /** Opt-in scene-owned cue mapping; missing/null retains silent legacy playback. */
   audio?: GameplayAudioConfig | null;
   bossAttack?: { source: NodeId; radius: number; windupSec: number; cooldownSec: number; damage: number } | null;
+  /** Optional arena combat and demonstration policy. */
+  arena?: ArenaRules;
+}
+
+export interface ArenaSkill {
+  motion: string;
+  radiusM: number;
+  /** Degrees; 360 is an all-around skill and ignores facing. */
+  arcDeg: number;
+  damage: number;
+  maxTargets: number;
+  windupSec: number;
+  recoverySec: number;
+}
+
+export interface ArenaRules {
+  autoDemonstrate: boolean;
+  orbitCenter: [number, number];
+  orbitRadiusM: number;
+  comboWindowSec: number;
+  combo: [ArenaSkill, ArenaSkill, ArenaSkill];
+  ultimate: ArenaSkill;
+  energyPerHit: number;
+  energyPerKill: number;
+  slowScale: number;
+  slowSec: number;
+  focusCooldownSec: number;
+}
+
+const within = (n: unknown, min: number, max: number): n is number =>
+  typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
+
+function validArenaRules(r: ArenaRules): boolean {
+  const skill = (s: ArenaSkill) => !!s && typeof s.motion === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(s.motion)
+    && within(s.radiusM, 0.5, 40) && within(s.arcDeg, 10, 360)
+    && within(s.damage, 1, 1000) && Number.isInteger(s.maxTargets) && within(s.maxTargets, 1, 64)
+    && within(s.windupSec, 0.03, 2) && within(s.recoverySec, 0.03, 2);
+  return !!r && typeof r.autoDemonstrate === 'boolean' && Array.isArray(r.orbitCenter) && r.orbitCenter.length === 2
+    && r.orbitCenter.every(n => within(n, -10000, 10000)) && within(r.orbitRadiusM, 2, 30)
+    && within(r.comboWindowSec, .2, 5) && Array.isArray(r.combo) && r.combo.length === 3
+    && r.combo.every(s => skill(s) && s.recoverySec < r.comboWindowSec) && skill(r.ultimate)
+    && within(r.energyPerHit, .1, 30) && within(r.energyPerKill, 0, 25)
+    && within(r.slowScale, .12, .9) && within(r.slowSec, .15, 3) && within(r.focusCooldownSec, 2, 60);
 }
 
 export function validRunRules(value: unknown): value is RunRulesComponent {
@@ -546,6 +589,7 @@ export function validRunRules(value: unknown): value is RunRulesComponent {
   const r = value as RunRulesComponent;
   if (!validWeaponArsenal(r.arsenal)) return false;
   if (r.audio != null && !validGameplayAudio(r.audio)) return false;
+  if (r.arena !== undefined && !validArenaRules(r.arena)) return false;
   if (r.kind !== 'RunRules' || typeof r.enabled !== 'boolean' || typeof r.campaign !== 'string' || !r.campaign.trim() || typeof r.aimAssist !== 'boolean') return false;
   if (r.npcAggro !== undefined && r.npcAggro !== 'sight' && r.npcAggro !== 'global') return false;
   if (!Number.isSafeInteger(r.attackTokenCount) || r.attackTokenCount < 1 || r.attackTokenCount > 32) return false;
@@ -691,6 +735,8 @@ export interface ComicStyleData {
 export interface EnvironmentData {
   sky?: ComicSkyData | null;
   comic?: ComicStyleData | null;
+  /** Optional continuous weather and solar cycle. Surface receiver uses stable node identity. */
+  climate?: ClimateData;
   ambient: { color: ColorHex; intensity: number };
   /** 半球补光：天空色 + 地面反弹色 */
   hemisphere: {
@@ -715,6 +761,16 @@ export interface EnvironmentData {
    * null = 用引擎默认（由 tokens.json 生成，经 UI 层注入，见 ADR-007）。
    */
   postOverride: AssetPath | null;
+}
+
+export interface ClimateData {
+  dayLengthSec: number;
+  startHour: number;
+  weatherPeriodSec: number;
+  rain: [number, number];
+  wetSurface: NodeId;
+  pavingSizeM: number;
+  reflection: number;
 }
 
 export function defaultEnvironment(): EnvironmentData {
@@ -1228,6 +1284,15 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
       err('/environment/fog/edgeStrength', 'E_ENV_NUM', '边缘雾强度必须在 0–1 范围内');
     }
     group('rim', ['color'], ['intensity', 'power', 'topBias']);
+    const climate = env.climate;
+    if (climate !== undefined && (!climate || !within(climate.dayLengthSec, 12, 86400)
+      || !within(climate.startHour, 0, 24) || !within(climate.weatherPeriodSec, 6, 86400)
+      || !Array.isArray(climate.rain) || climate.rain.length !== 2 || !climate.rain.every(n => within(n, 0, 1))
+      || climate.rain[1] < climate.rain[0] || !within(climate.pavingSizeM, .5, 20)
+      || !within(climate.reflection, 0, 1) || !d.nodes?.some(n => n?.id === climate.wetSurface
+        && n.components?.some(c => c.kind === 'MeshRenderer' && c.enabled)))) {
+      err('/environment/climate', 'E_CLIMATE', '日夜、雨势、湿地参数非法或湿地接收节点无启用网格');
+    }
     const artRef = (ref: unknown, at: string) => {
       if (ref === undefined || ref === null) return;
       const r = ref as AssetRef;

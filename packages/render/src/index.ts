@@ -1,5 +1,6 @@
 export * from './feature';
 export * from './frame-uniforms';
+export * from './climate';
 export * from './materials';
 export * from './binding';
 export * from './shaders';

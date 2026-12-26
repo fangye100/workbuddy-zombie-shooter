@@ -2,7 +2,7 @@ import {decalReceivers} from './services/vfx-decal-receivers';
 import {VfxDecalPanel} from './services/vfx-decal-panel';
 import { maxAssetDockHeight } from './services/dock-layout';
 import { ViewportFps } from './services/viewport-fps';
-import { GameControls } from "@aether/zombie-game/presentation/game-controls";
+import { GameControls, arenaCommand } from "@aether/zombie-game/presentation/game-controls";
 import { GameAudio } from "@aether/zombie-game/presentation/game-audio";
 import { weaponDiagnostics } from './services/weapon-diagnostics';
 import { GpuUnavailableError, initGpu, type GpuContext } from '@aether/gfx';
@@ -43,6 +43,7 @@ import { startSceneFromProject } from './scene-boot';
 import { EditorMenu } from './services/editor-menu';
 import { readAuthorScene, validateAuthorScene, sceneChoices, nextPlayableScene, sceneUrl, type LoadedAuthorScene } from './services/scene-workspace';
 import { GameHud } from "@aether/zombie-game/presentation/game-hud";
+import { arenaFlash } from '@aether/zombie-game/presentation/vfx-planner';
 import { RunTransfer } from "@aether/zombie-game/presentation/run-transfer";
 import { RunProfile } from "@aether/zombie-game/presentation/run-profile";
 import { RunSettlement } from "@aether/zombie-game/presentation/run-settlement";
@@ -924,7 +925,10 @@ async function boot(): Promise<void> {
       if (start.warning !== null) console.warn(`[boot] 起始场景解析：${start.warning}（${start.path}）`);
     }
     await loadAuthorScene(requested);
-    if (new URLSearchParams(window.location.search).get('play') === '1' && startPlay()) playCtl.pause();
+    const launch = new URLSearchParams(window.location.search);
+    if (launch.get('play') === '1' && startPlay()) playCtl.pause();
+    else if (launch.get('game') === '1' && renderer.getDocument()?.nodes.some(n =>
+      n.components.some(c => c.kind === 'RunRules' && c.enabled && c.arena?.autoDemonstrate))) startPlay();
   })().catch(error => editorMenu.message(String(error)));
 
   // ---- 相机交互：环绕 / 平移 / 缩放 + 拾取 ----
@@ -2163,6 +2167,13 @@ async function boot(): Promise<void> {
     if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return;
     const k = e.key.toLowerCase();
     if (e.code === 'Space' && t instanceof HTMLElement && t.closest('.game-hud button, .game-hud summary')) return;
+    const rt = playCtl.session.runtime;
+    if (rt?.arena && !e.ctrlKey && !e.metaKey && !e.altKey && ['q', 'f', 't', 'g'].includes(k)) {
+      e.preventDefault();
+      if (!e.repeat && !playCtl.isPaused && !playCtl.observing)
+        arenaCommand(rt, k === 'q' ? 'combo' : k === 'f' ? 'ultimate' : k === 't' ? 'focus' : 'demo');
+      return;
+    }
     if (playCtl.isPlaying && gameHud.blocksCombatInput && !e.ctrlKey && !e.metaKey && !e.altKey
         && (PLAY_WASD[k] || PLAY_KEYS.has(k) || ['j', 'e', 'r'].includes(k))) return;
     if (playCtl.isPlaying && !e.ctrlKey && !e.metaKey && PLAY_WASD[k]) {
@@ -4091,6 +4102,7 @@ async function boot(): Promise<void> {
     resume: () => playCtl.resume(),
     retry: async () => {
       try {
+        if (playCtl.session.runtime?.arena) { resetPlay(); return; }
         const source = renderer.getSceneSource(), doc = renderer.getDocument();
         if (!source || !doc) return;
         const first = await nextPlayableScene(null, doc.act);
@@ -4249,6 +4261,7 @@ async function boot(): Promise<void> {
 
   let hudTimer = 0;
   let elapsed = 0;
+  let climateRun = -1, weatherTime = 0, demoResetTime = 0;
   let last = performance.now();
 
   (window as unknown as { __editor: Record<string, unknown> }).__editor.decalWorkbench = { snapshot: () => decalWorkbench.snapshot() };
@@ -4431,13 +4444,24 @@ async function boot(): Promise<void> {
       && !playCtl.preparingMobileDebris && !playCtl.preparingFractureVfx
       && renderer.getDocument()?.playNpcMeshes === 'original';
     if (!stepAfterDraw) playCtl.update(dt);
+    const playRuntime = playCtl.session.runtime;
+    if (climateRun !== (playRuntime?.runId ?? -1)) {
+      climateRun = playRuntime?.runId ?? -1; weatherTime = demoResetTime = 0;
+    }
+    if (playCtl.state === 'playing' && playRuntime) {
+      weatherTime += dt;
+      if (playRuntime.arena?.auto && playRuntime.outcome !== 'running') {
+        demoResetTime += dt;
+        if (demoResetTime > 2.4) resetPlay();
+      } else demoResetTime = 0;
+    }
     holdSlotViewport.updateEditingState();
     gatePanel.update();
     if (!stepAfterDraw) gameAudio.update(playCtl.session,camera.yaw);
     if (elapsed - lastWorkspaceUiTime >= 0.1) {
       lastWorkspaceUiTime = elapsed;
       const credited = runSettlement.update(playCtl.session.runtime);
-      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing || (playCtl.isPaused && flowDebug !== null));
+      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing || (playCtl.isPaused && flowDebug !== null), renderer.climateFrame);
       syncPlaySidebars();
       if (flowDebug && bridge.clearExpiredSelection()) { refreshSpawnPanel(); hudDirty = true; }
     }
@@ -4471,7 +4495,9 @@ async function boot(): Promise<void> {
 
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
-    renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0);
+    renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0, playRuntime ? {
+      seconds: weatherTime, flash: arenaFlash(playRuntime.arena?.casts.at(-1), playRuntime.tick, playRuntime.fixedStep),
+    } : undefined);
     viewportFps.sample(now, renderer.core.submittedFrames);
     if (flowDebug && playCtl.session.runtime) flowDebug.render(playCtl.session.runtime, now, bridge.selectedIdentity);
     gameHud.updateFeedback(playCtl.session.runtime, combatViewport);

@@ -9,6 +9,16 @@ export function groundAim(ray: { o: readonly number[]; d: readonly number[] } | 
   const t=(height-ray.o[1]!)/ray.d[1]!;
   return t>0 && Number.isFinite(t) ? [ray.o[0]!+ray.d[0]!*t,ray.o[2]!+ray.d[2]!*t] : null;
 }
+
+export function arenaCommand(runtime: RuntimeSession, command: 'combo' | 'ultimate' | 'focus' | 'demo'): void {
+  const arena = runtime.arena;
+  if (!arena || runtime.outcome !== 'running') return;
+  if (command === 'demo') { arena.toggleDemo(); return; }
+  if (runtime.progress?.choosing) return;
+  arena.takeControl();
+  if (command === 'focus') arena.focus();
+  else arena.request(command);
+}
 /** Pointer capture is per stick: simultaneous thumbs do not share gesture state. */
 export class GameControls {
   private readonly root = document.createElement('div');
@@ -40,6 +50,7 @@ export class GameControls {
     canvas.addEventListener('pointermove', e=> { if(this.enabled && e.pointerType==='mouse') {this.mouse=[e.clientX,e.clientY];this.touch=false;} });
     canvas.addEventListener('pointerdown', e=> {
       if(!this.enabled || e.pointerType!=='mouse' || e.button!==0)return;
+      this.runtime?.arena?.takeControl();
       e.preventDefault();this.mouse=[e.clientX,e.clientY];this.pointerFire=true;canvas.setPointerCapture(e.pointerId);
     });
     const end=()=>{this.pointerFire=false;this.runtime?.setFire(this.keyboardFire);};
@@ -62,12 +73,12 @@ export class GameControls {
       button.style.setProperty('--stick-x',`${value[0]*24}px`);button.style.setProperty('--stick-y',`${value[1]*24}px`);
       if(firing){this.aim=value;this.pointerFire=length>=.14;}else this.move=value;
     };
-    button.addEventListener('pointerdown',e=>{if(!this.enabled || this.pointers.has(button))return;e.preventDefault();this.touch=true;this.mouse=null;button.setPointerCapture(e.pointerId);this.pointers.set(button,e.pointerId);move(e);});
+    button.addEventListener('pointerdown',e=>{if(!this.enabled || this.pointers.has(button))return;this.runtime?.arena?.takeControl();e.preventDefault();this.touch=true;this.mouse=null;button.setPointerCapture(e.pointerId);this.pointers.set(button,e.pointerId);move(e);});
     button.addEventListener('pointermove',move);
     const end=(e:PointerEvent)=>{if(this.pointers.get(button)!==e.pointerId)return;this.pointers.delete(button);button.style.setProperty('--stick-x','0px');button.style.setProperty('--stick-y','0px');if(firing){this.aim=[0,0];this.pointerFire=false;this.runtime?.setFire(false);}else {this.move=[0,0];this.runtime?.setInput(0,0);}};
     button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
   }
-  setKeyboardFire(down:boolean): void { this.keyboardFire=down; if(this.enabled)this.runtime?.setFire(down || this.pointerFire); }
+  setKeyboardFire(down:boolean): void { this.keyboardFire=down; if(this.enabled){if(down)this.runtime?.arena?.takeControl();this.runtime?.setFire(down || this.pointerFire);} }
   clear(): void {
     this.aimWorld = null;
     this.move=[0,0];this.aim=[0,0];this.mouse=null;this.pointerFire=false;this.keyboardFire=false;
@@ -95,6 +106,8 @@ export class GameControls {
     if (this.interact.hidden !== hideInteraction) this.interact.hidden = hideInteraction;
     this.canvas.classList.toggle('game-aim-cursor',enabled && !this.touch);
     if(!enabled || !runtime)return;
+    if(keyboardX || keyboardZ)runtime.arena?.takeControl();
+    if(runtime.arena?.auto){this.aimWorld=null;return;}
     const input=screenMovement(keyboardX+this.move[0],keyboardZ+this.move[1],this.yaw());runtime.setInput(...input);
     const p=runtime.player();if(!p)return;
     this.aimWorld = null;

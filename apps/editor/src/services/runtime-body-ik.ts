@@ -88,6 +88,10 @@ export class RuntimeBodyIk {
       // Shared motion loading can replace SkinState after IK loads; attach to the new sampler.
       skin.bodyIk = e.state;
       e.state.controlWeights = {};
+      if (e.player && runtime?.arena?.casting) {
+        for (const control of e.state.binding.controls) e.state.controlWeights[control.id] = 0;
+        continue;
+      }
       for (const c of e.state.binding.controls) {
         let world: Vec3 | null = null;
         const target = c.target;

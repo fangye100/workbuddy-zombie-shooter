@@ -3,6 +3,8 @@ import type { RuntimeSession } from '@aether/zombie-game';
 import { RunHud } from './run-hud';
 import { ExpeditionHud, expeditionHint } from './expedition-hud';
 import { CombatOverlay, type CombatViewport, type WorldProjection } from './combat-overlay';
+import { arenaCommand } from './game-controls';
+import { arenaMoveName } from './vfx-planner';
 import type { WeaponModelView } from './weapon-model';
 import './game-hud.css';
 
@@ -80,6 +82,11 @@ export class GameHud {
   private readonly debug = document.createElement('button');
   private readonly view = document.createElement('button');
   private readonly touch = document.createElement('button');
+  private readonly skills = document.createElement('section');
+  private readonly skillSummary = document.createElement('strong');
+  private readonly skillCharge = document.createElement('progress');
+  private readonly skillButtons = (['combo', 'ultimate', 'focus', 'demo'] as const).map(command => ({ command, button: document.createElement('button') }));
+  private skillRuntime: RuntimeSession | null = null;
   private gameView = new URLSearchParams(location.search).has('game') || matchMedia('(pointer: coarse)').matches;
   private overlay: HudOverlay = '';
   private stamp = '';
@@ -154,7 +161,19 @@ export class GameHud {
     this.dialog.append(this.dialogTitle);
     if (actions.settlement) this.dialog.append(actions.settlement);
     this.dialog.append(this.resume, this.result);
-    this.root.append(this.status, tools, this.runHud.notice, this.runHud.root, this.dialog);
+    this.skills.className = 'arena-skills';
+    this.skills.hidden = true;
+    this.skills.setAttribute('aria-label', '潮闸技能');
+    this.skillCharge.max = 100;
+    this.skillCharge.setAttribute('aria-label', '雷暴过载能量');
+    const skillControls = document.createElement('div');
+    for (const { command, button } of this.skillButtons) {
+      button.type = 'button';
+      button.onclick = () => { if (this.skillRuntime) arenaCommand(this.skillRuntime, command); };
+      skillControls.append(button);
+    }
+    this.skills.append(this.skillSummary, this.skillCharge, skillControls);
+    this.root.append(this.status, tools, this.runHud.notice, this.runHud.root, this.skills, this.dialog);
     document.getElementById('center')!.append(this.root);
 
     document.addEventListener('pointerdown', event => {
@@ -217,7 +236,7 @@ export class GameHud {
     }
   }
 
-  update(runtime: RuntimeSession | null, paused: boolean, credited = false, observing = false): void {
+  update(runtime: RuntimeSession | null, paused: boolean, credited = false, observing = false, climate?: { hour: number; rain: number } | null): void {
     document.body.classList.toggle('game-view', !!runtime && this.gameView);
     if (this.root.hidden !== !runtime) this.root.hidden = !runtime;
     const choosing = !!runtime?.progress?.choosing && runtime.outcome !== 'game-over';
@@ -232,6 +251,28 @@ export class GameHud {
     else if (runtime?.expedition && !runtime.expedition.mode && !paused) overlay = 'route';
     this.showOverlay(overlay);
     this.runHud.update(runtime?.expedition && !runtime.expedition.mode ? null : runtime, paused || observing || !!overlay);
+    const arena = runtime?.arena;
+    this.root.classList.toggle('arena-hud', !!arena);
+    this.radar.hidden = !!arena;
+    this.skills.hidden = !arena || !!overlay || observing;
+    this.skillRuntime = this.skills.hidden ? null : runtime;
+    if (arena && !this.skills.hidden) {
+      const last = arena.casts.at(-1), age = last ? (runtime!.tick - last.tick) * runtime!.fixedStep : Infinity;
+      const text = last && age < 1.5 ? arenaMoveName[last.move] + (last.hits ? ' · 命中 ' + last.hits : '')
+        : arena.auto ? '自动演示 · 操作即可接管' : '手动战斗 · 续按 Q 接下一式';
+      const summary = arena.timeScale < 1 ? '绝杀慢镜 · ' + text : text;
+      if (this.skillSummary.textContent !== summary) this.skillSummary.textContent = summary;
+      if (this.skillCharge.value !== arena.energy) this.skillCharge.value = arena.energy;
+      this.skills.dataset.slow = String(arena.timeScale < 1);
+      const labels = ['Q  ' + (['潮刃', '回潮', '碎闸'][arena.comboLevel] ?? '潮刃'), 'F  雷暴过载', 'T  凝时', arena.auto ? 'G  接管' : 'G  自动'];
+      const keys = ['Q', 'F', 'T', 'G'];
+      for (let i = 0; i < this.skillButtons.length; i++) {
+        const { button } = this.skillButtons[i]!;
+        if (button.textContent !== labels[i]) button.textContent = labels[i]!;
+        button.setAttribute('aria-keyshortcuts', keys[i]!);
+        button.disabled = (i === 1 && !arena.ultimateReady) || (i === 2 && !arena.focusReady);
+      }
+    }
     if (!runtime) {
       this.openDrawer()?.removeAttribute('open');
       this.stamp = '';
@@ -243,12 +284,13 @@ export class GameHud {
       this.currentRun = runtime.runId;
       this.campaignComplete = false;
     }
-    this.drawRadar(runtime);
+    if (!arena) this.drawRadar(runtime);
     const m = gameHudModel(runtime);
     const touch = this.actions.usingTouch();
     // 满员期间下一波计时仍会推进，界面只需跟随实际显示的目标、人数和整秒时钟。
     const { survival, ...display } = m;
-    const stamp = JSON.stringify([display, !!survival, paused, overlay, gameLanguage(), touch, this.gameView, this.feedback?.debugRanges, this.campaignComplete]);
+    const weather = climate && arena ? (climate.rain > .66 ? '暴雨' : climate.rain > .27 ? '阵雨' : '云隙') + '  ' + String(Math.floor(climate.hour)).padStart(2, '0') + ':00' : '';
+    const stamp = JSON.stringify([display, !!survival, paused, overlay, gameLanguage(), touch, this.gameView, this.feedback?.debugRanges, this.campaignComplete, weather]);
     if (this.stamp === stamp) return;
     this.stamp = stamp;
     this.root.setAttribute('aria-label', g('游戏状态'));
@@ -263,7 +305,7 @@ export class GameHud {
     const clock = Math.floor(m.time / 60) + ':' + String(m.time % 60).padStart(2, '0');
     const counts = m.survival ? `存活敌人 ${m.progress}` : `敌人 ${m.enemies} · ${runtime.expedition ? '目标' : '房间'} ${m.progress}`;
     this.stats.textContent = g(counts) + ' · ' + clock;
-    this.objective.textContent = g(m.survival ? m.objective : m.room + ' · ' + m.objective);
+    this.objective.textContent = arena ? '海闸 00  /  ' + (weather || '尸潮来袭') : g(m.survival ? m.objective : m.room + ' · ' + m.objective);
     this.interact.textContent = g('交互 E');
     this.interact.hidden = !m.canInteract || terminal || !!overlay;
     this.interact.disabled = paused;
@@ -277,7 +319,8 @@ export class GameHud {
     this.view.textContent = g(this.gameView ? '编辑器视图' : '游戏视图');
     this.debug.textContent = g('调试范围');
     this.debug.setAttribute('aria-pressed', String(this.feedback?.debugRanges ?? false));
-    this.help.textContent = g(touch ? '左摇杆移动 · 右摇杆瞄准射击 · 点击按钮换弹与交互' : 'WASD / 方向键移动 · 鼠标瞄准 · 左键射击 · R 换弹 · 1–7 换武器 · E 交互 · 空格暂停');
+    this.help.textContent = arena ? 'WASD 移动 · 左键或 J 射击 · Q 连招 · F 大招 · T 慢镜 · G 自动/接管 · 空格 暂停'
+      : g(touch ? '左摇杆移动 · 右摇杆瞄准射击 · 点击按钮换弹与交互' : 'WASD / 方向键移动 · 鼠标瞄准 · 左键射击 · R 换弹 · 1–7 换武器 · E 交互 · 空格暂停');
     this.dialogTitle.textContent = g(m.outcome === 'game-over' ? '本局结束 · 再试一次' : m.outcome === 'floor-clear'
       ? runtime.expedition ? '撤离成功' : '本层通关！' : '已暂停');
     this.retry.textContent = g('再来一局');

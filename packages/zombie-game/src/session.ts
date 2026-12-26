@@ -41,6 +41,8 @@ import {CombatDecalJournal} from "./combat-decals";
 import { nearestSolidHit, nearestSolidContact } from "@aether/runtime";
 import { NavigationGates, gateOverlapsActor, type SolidColliderDesc } from '@aether/runtime';
 import { RunProgress, type RunCarry } from './run-progress';
+import { ArenaCombat, type ArenaMove } from './arena-combat';
+import type { ArenaSkill } from '@aether/scene';
 import { legacyWeaponArsenal } from '@aether/scene';
 import { WeaponSystem } from "@aether/runtime";
 import { WeaponCombat, type WeaponWorld,type WeaponDamageFacts, type FractureEvent,
@@ -366,6 +368,10 @@ export class RuntimeSession {
     }
   }
   progress: RunProgress | null = null;
+  arena: ArenaCombat | null = null;
+  private arenaTarget = -1;
+  private arenaTargetGeneration = -1;
+  private resolvingUltimate = false;
   expedition: Expedition | null = null;
   aimAssist = false;
   /** Carries only run state; never writes the author scene. Invalid carry is rejected atomically. */
@@ -739,6 +745,7 @@ export class RuntimeSession {
     this.attackTokens=opts.desc.runRules?new AttackTokenPool(opts.desc.runRules.attackTokenCount,0):null;
     this.initialSeed = this.seed;
     this.fixedStep = opts.fixedStep ?? 1 / 30;
+    this.arena = opts.desc.runRules?.arena ? new ArenaCombat(opts.desc.runRules.arena, this.fixedStep) : null;
     const capacity = opts.capacity ?? 512;
     this.capacity = capacity;
     this.npcDecisionAt=new Float64Array(capacity);this.npcRecoveryUntil=new Float64Array(capacity);this.npcRecoveryStartedAt=new Float64Array(capacity);this.npcRng=new Uint32Array(capacity);this.npcWindupDuration=new Float64Array(capacity);
@@ -958,7 +965,10 @@ export class RuntimeSession {
       sourceSlot,
       sourceGeneration: sourceSlot < 0 ? -1 : this.tbl.generation[sourceSlot]!,
     }));
-    if (died && this.kindOf[targetSlot] === 1 && sourceSlot === this.playerId) this.progress?.recordKill();
+    if (this.kindOf[targetSlot] === 1 && sourceSlot === this.playerId) {
+      if (!this.resolvingUltimate && weapon?.damageKind !== 'burn') this.arena?.charge(died);
+      if (died) this.progress?.recordKill();
+    }
     if (died) this.retireNpc(targetSlot);
     // 玩家死亡 = 本局失败终态（docs/23 §2.5）：事件当场发、世界本 step 后冻结。
     // 🔴 不自动清场 —— 让玩家看清死状，UI 决定何时退（编辑器不自动 Stop）。
@@ -1045,6 +1055,78 @@ export class RuntimeSession {
 
   private fireHeld = false;
 
+  advanceArenaClock(dt: number): number {
+    if (!this.arena) return dt;
+    const progress = this.progress;
+    return this.arena.advance(dt, progress?.choosing ? progress.choices.map(c => c.id) : [], id => this.chooseTalent(id));
+  }
+
+  private steerArena(): void {
+    const a = this.arena;
+    if (!a?.auto) return;
+    const t = this.table, p = this.playerId, x = t.posX[p]!, z = t.posZ[p]!;
+    if (this.tick % 6 === 0 || !t.isAlive(this.arenaTarget) || t.generation[this.arenaTarget] !== this.arenaTargetGeneration) {
+      let best = Infinity;
+      this.arenaTarget = -1;
+      for (let i = 0; i < t.capacity; i++) {
+        if (this.kindOf[i] !== 1 || !t.isAlive(i)) continue;
+        const dx = t.posX[i]! - x, dz = t.posZ[i]! - z, distance = dx * dx + dz * dz;
+        if (distance < best) { best = distance; this.arenaTarget = i; }
+      }
+      this.arenaTargetGeneration = t.generation[this.arenaTarget] ?? -1;
+    }
+    const [cx, cz] = a.rules.orbitCenter, rx = x - cx, rz = z - cz, radius = Math.hypot(rx, rz);
+    const drift = Math.max(-.85, Math.min(.85, (a.rules.orbitRadiusM - radius) * .26));
+    if (radius < .2) this.setInput(1, 0);
+    else this.setInput((-rz + rx * drift) / radius, (rx + rz * drift) / radius);
+    const target = this.arenaTarget;
+    if (target >= 0) {
+      this.setAim(t.posX[target]!, t.posZ[target]!);
+      this.setFire(this.tick * this.fixedStep >= .75);
+      if (!this.weapons.state.magazine) this.reload();
+    } else { this.setAim(null, null); this.setFire(false); }
+  }
+
+  private arenaStep(): void {
+    const a = this.arena;
+    if (!a || !this.table.isAlive(this.playerId) || this.table.health[this.playerId]! <= 0) return;
+    const t = this.table, p = this.playerId, target = this.arenaTarget;
+    const nextRadius = a.ultimateReady ? a.rules.ultimate.radiusM : a.rules.combo[a.comboLevel]!.radiusM;
+    a.step(this.tick, this.tick * this.fixedStep >= 1.2 && target >= 0 && t.isAlive(target)
+      && Math.hypot(t.posX[target]! - t.posX[p]!, t.posZ[target]! - t.posZ[p]!) < nextRadius * .87,
+    (move, skill) => this.resolveArenaSkill(move, skill));
+  }
+
+  private resolveArenaSkill(move: ArenaMove, skill: ArenaSkill) {
+    const t = this.table, p = this.playerId, x = t.posX[p]!, y = t.posY[p]!, z = t.posZ[p]!, yaw = t.yaw[p]!;
+    const origin: Vec3 = [x, y, z], traceOrigin: Vec3 = [x, y + .8, z];
+    const fx = Math.cos(yaw), fz = Math.sin(yaw), cone = Math.cos(skill.arcDeg * Math.PI / 360);
+    const selected: { id: number; dist2: number }[] = [];
+    for (let i = 0; i < t.capacity; i++) {
+      if (this.kindOf[i] !== 1 || !t.isAlive(i) || t.health[i]! <= 0 || Math.abs(y - t.posY[i]!) > 2) continue;
+      const dx = t.posX[i]! - x, dz = t.posZ[i]! - z, dist2 = dx * dx + dz * dz;
+      if (dist2 > skill.radiusM ** 2 || (skill.arcDeg < 360 && dx * fx + dz * fz < cone * Math.sqrt(dist2))) continue;
+      if (selected.length === skill.maxTargets && dist2 >= selected[selected.length - 1]!.dist2) continue;
+      const dy = t.posY[i]! - y, len = Math.hypot(dx, dy, dz);
+      if (len > .01 && nearestSolidHit(traceOrigin, [dx / len, dy / len, dz / len], this.liveSolids, len) !== null) continue;
+      let j = selected.length;
+      while (j && dist2 < selected[j - 1]!.dist2) j--;
+      selected.splice(j, 0, { id: i, dist2 });
+      if (selected.length > skill.maxTargets) selected.pop();
+    }
+    const damage = skill.damage * (1 + (this.progress?.strength('damage') ?? 0));
+    const leech = this.progress?.strength('leech') ?? 0;
+    let kills = 0, heal = 0;
+    this.resolvingUltimate = move === 'ultimate';
+    for (const { id } of selected) {
+      heal += Math.min(t.health[id]!, damage) * leech;
+      if (this.applyDamage(id, damage, p, { weaponId: 'arena-' + move }).died) kills++;
+    }
+    this.resolvingUltimate = false;
+    t.health[p] = Math.min(t.maxHp[p]!, t.health[p]! + heal);
+    return { origin, yaw, radius: skill.radiusM, hits: selected.length, kills };
+  }
+
   /** 推进一个固定步。**不读墙钟**，浏览器宿主要自己用累加器调度 */
   step(): StepReport {
     // 终态冻结（P5 C5）：世界定格，tick 不再走。返回空报告 —— 宿主的累加器
@@ -1062,6 +1144,7 @@ export class RuntimeSession {
     }
     this.decayHitFlash();
     this.advanceGates();
+    this.steerArena();
     this.movePlayer();
     this.expedition?.visit(this.expeditionPosition);
     this.moveNpcs();
@@ -1072,7 +1155,8 @@ export class RuntimeSession {
     if (this.aimPoint && this.playerId >= 0) this.table.yaw[this.playerId] = Math.atan2(this.aimPoint[1]-this.table.posZ[this.playerId]!,this.aimPoint[0]-this.table.posX[this.playerId]!);
     this.weapons.advance(this.fixedStep,this.tickCount);
     this.weaponCombat.step(this.tickCount,this.fixedStep,this.weaponWorld());
-    this.fireStep();
+    this.arenaStep();
+    if (!this.arena?.casting) this.fireStep();
     this.weaponVfxFrames.capture(this);
     this.motionVfxFrames.capture(this);
     this.bossStep();
@@ -1219,6 +1303,8 @@ export class RuntimeSession {
     this.outcomeState = 'running'; // 终态随换代复位（重跑新的一局）
     this.weapons=this.createWeapons();this.weaponCombat=new WeaponCombat(this.seed);
     this.progress = this.desc.runRules ? new RunProgress(this.desc.runRules, this.seed,this.weapons) : null;
+    this.arena = this.desc.runRules?.arena ? new ArenaCombat(this.desc.runRules.arena, this.fixedStep) : null;
+    this.arenaTarget = this.arenaTargetGeneration = -1;
     this.aimAssist = this.desc.runRules?.aimAssist ?? false;
     // 换运行代次：重跑之后，旧的实体引用必须明确失效，不能被新世界里
     // 同槽位的实体冒名顶替（复审 #6）。runId 只用于引用有效期，不影响确定性。

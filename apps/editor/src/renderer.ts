@@ -27,6 +27,8 @@ import {
   TOON_FLOATS,
   POST_FLOATS,
   packFrameUniforms,
+  sampleClimate,
+  type ClimateFrame,
   packMaterial,
   matchBindings,
   sharedIndex,
@@ -2389,7 +2391,10 @@ export class LabRenderer {
    * 并把一份已完全解析的帧（RenderFrameInput）交给 RendererCore 编码 4 个 pass
    * （ADR-001：编辑器是消费者，不内嵌渲染器）。相机矩阵与 4-pass 命令编码都在 core 内完成。
    */
-  render(p: LabParams, camera: CameraState, time: number, dpr: number, perspectiveFar = 200, fitNear = false): void {
+  climateFrame: ClimateFrame | null = null;
+  private hadAtmosphere = false;
+  render(p: LabParams, camera: CameraState, time: number, dpr: number, perspectiveFar = 200, fitNear = false,
+    atmosphere?: { seconds: number; flash: { color: string; intensity: number; range: number; position: [number, number, number] } | null }): void {
     this.state.params = p; // 引用恒定，材质 API 靠它回查共享材质
     this.state.frameCounter++; // canvas 矩形缓存按帧刷新
     // 动画推进用的 dt（首帧为 0，避免大跳变）；夹取到 [0,0.1] 防卡顿后暴冲
@@ -2398,7 +2403,13 @@ export class LabRenderer {
 
     // ---- CPU 端装箱：灯光 / toon / 后处理（引擎层，见 ADR-001）----
     // 装箱与 layout 常量同在 packages/render/src/frame-uniforms.ts，编辑器只传 UI 参数与画布尺寸。
-    const packedFrame = this.uniformSources.frameChanged(p, this.core.width, this.core.height);
+    const env = this.document?.environment;
+    const paving = env?.climate;
+    const climate = this.climateFrame = env && atmosphere ? sampleClimate(env, atmosphere.seconds) : null;
+    const authoredChanged = this.uniformSources.frameChanged(p, this.core.width, this.core.height);
+    const flash = atmosphere?.flash;
+    const packedFrame = authoredChanged || !!climate || !!flash || this.hadAtmosphere;
+    this.hadAtmosphere = !!climate || !!flash;
     const uniformChanges: NonNullable<RenderFrameInput['uniformChanges']> = {
       packedFrame, materialSlots: [], transformSlots: [], primaryToon: false, primaryMat: false, secondaryToon: false, secondaryMat: false,
     };
@@ -2406,7 +2417,13 @@ export class LabRenderer {
       lights: this.lightsData,
       toon: this.toonData,
       post: this.postData,
-      params: p,
+      params: climate || flash ? { ...p,
+        ...(climate && { keyAzimuth: climate.keyAzimuth, keyElevation: climate.keyElevation, keyColor: climate.keyColor,
+          keyIntensity: p.keyIntensity * climate.sun, fillSkyColor: climate.fillSkyColor, ambientColor: climate.ambientColor,
+          fogColor: climate.fogColor, fogDensity: p.fogDensity * climate.fog, exposure: p.exposure * climate.exposure,
+          wetness: climate.wetness, reflection: paving?.reflection, rain: climate.rain, rainTime: atmosphere!.seconds }),
+        ...(flash && { pointEnabled: true, pointColor: flash.color, pointIntensity: flash.intensity, pointRange: flash.range, pointPosition: flash.position }),
+      } : p,
       time,
       width: this.core.width,
       height: this.core.height,
@@ -2423,11 +2440,13 @@ export class LabRenderer {
         if (slot >= MAX_MATERIAL_SLOTS) break; // 槽位预算见 applySubMeshes，这里是最后防线
         const m = this.resolveMaterial(o.subMeshes[s]!);
         this.resolvedBySlot[slot] = m;
-        if (this.uniformSources.materialChanged(slot, m, o.useTex)) {
+        const pavingSize = paving && paving.wetSurface === o.nodeId ? paving.pavingSizeM : 0;
+        if (this.uniformSources.materialChanged(slot, m, o.useTex, pavingSize)) {
           const base = slot * SLOT_FLOATS;
           packMaterial(this.materialData, base, m);
           // flags.z：有贴图的角色槽位切到纹理采样（见 scene.wgsl fs_main）
           if (o.useTex) this.materialData[base + 18] = 1;
+          this.materialData[base + 19] = pavingSize;
           uniformChanges.materialSlots.push(slot);
         }
       }
@@ -2565,7 +2584,7 @@ export class LabRenderer {
     }, this.runtimeDecals, eye);
     const input: RenderFrameInput = {
       decals,
-      sky: this.document?.environment.sky ?? null,
+      sky: climate?.sky ?? env?.sky ?? null,
       contacts: this.document?.environment.comic ? {
         data: () => this.sceneContacts.read(this.state.objects, this.dynamicBatches, object => this.uniformSources.poseVersion(object)),
         persistent: true,

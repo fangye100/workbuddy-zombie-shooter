@@ -64,6 +64,8 @@ export interface LightPackParams {
 
   fogColor: string;
   fogDensity: number;
+  wetness?: number;
+  reflection?: number;
 }
 
 /** packToon 读到的字段 */
@@ -90,6 +92,8 @@ export interface ToonPackParams {
 export interface PostPackParams {
   fogColor?: string;
   fogEdgeStrength?: number;
+  rain?: number;
+  rainTime?: number;
   gradeEnabled: boolean;
   gradeShadowRange: number;
   gradeMidRange: number;
@@ -183,8 +187,8 @@ export function packLights(dst: Float32Array, p: LightPackParams, time: number):
 
   dst[24] = p.rimPower;
   dst[25] = p.rimTopBias;
-  dst[26] = 0;
-  dst[27] = 0;
+  dst[26] = p.wetness ?? 0;
+  dst[27] = p.reflection ?? 0;
 
   const fog = hexToLinear(p.fogColor);
   dst[28] = fog[0];
@@ -268,12 +272,12 @@ export function packPost(
   dst[4] = p.gradeShadowMult;
   dst[5] = p.gradeShadowMix;
   dst[6] = p.gradeShadowSat;
-  dst[7] = 0;
+  dst[7] = p.rain ?? 0;
 
   dst[8] = p.gradeMidMult;
   dst[9] = 0;
   dst[10] = p.gradeMidSat;
-  dst[11] = 0;
+  dst[11] = p.rainTime ?? 0;
 
   dst[12] = p.gradeLightMult;
   dst[13] = p.gradeLightMix;

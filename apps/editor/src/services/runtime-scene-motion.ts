@@ -1,7 +1,7 @@
 /** Play-owned animation presentation for authored skinned scene nodes. */
 import { DEFAULT_MOTION_TRANSITION_SEC, type SceneDocument } from '@aether/scene';
 import type { RuntimeSession } from '@aether/zombie-game';
-import { playerMotionChoice, sceneMotionChoice, type PlayerMotionInput, type SceneMotionInput } from '@aether/zombie-game/presentation/player-motion';
+import { playerAction, playerMotionChoice, sceneMotionChoice, type PlayerMotionInput, type SceneMotionInput } from '@aether/zombie-game/presentation/player-motion';
 import { motionDirection } from '@aether/runtime';
 import { advancePoseTransition, createSkinState, selectClip, poseTransitionWeight, createPoseLayerState, selectPoseLayer, advancePoseLayerTransition } from '@aether/render';
 import type { SceneObject } from '../renderer';
@@ -208,7 +208,7 @@ export class RuntimeSceneMotion {
       this.playerDirection = motionDirection(player.x - this.lastPlayer.x, player.z - this.lastPlayer.z, player.yaw);
     }
     if (player) this.lastPlayer = { x: player.x, z: player.z, tick: this.tick };
-    const weapon = runtime.weapons?.animation;
+    const weapon = playerAction(runtime);
     for (const entry of this.entries.values()) {
       const skin = entry.object.skinState; if (!skin) continue;
       if (entry.manual) {
@@ -217,7 +217,7 @@ export class RuntimeSceneMotion {
           entry.manual = false; entry.manualCompleted = !entry.player;
         }
       }
-      if (entry.player && !entry.manual && skin.poseLayer) {
+      if (entry.player && !entry.manual && skin.poseLayer && !runtime.arena?.casting) {
         const input: PlayerMotionInput = { states: entry.result.states, defaultState: entry.defaultState, speed: this.playerSpeed,
           weapon, runId: runtime.runId, ...(this.playerDirection ? { locomotionState: `walk_${this.playerDirection}` } : {}) };
         const choice = playerMotionChoice(input), index = choice.upper === null ? -1 : skin.clips.findIndex(c => c.name === choice.upper);
@@ -232,7 +232,8 @@ export class RuntimeSceneMotion {
         if (choice.base !== entry.state) this.advance(entry, this.tick);
         this.select(entry, choice.base, false);
       } else if (entry.player && !entry.manual) {
-        const keepGait = !!skin.bodyIk?.binding.locomotionWhileAiming && bodyAimActive(skin.bodyIk);
+        if (skin.poseLayer && skin.poseLayer.clip >= 0 && runtime.arena?.casting) selectPoseLayer(skin, -1);
+        const keepGait = !runtime.arena?.casting && !!skin.bodyIk?.binding.locomotionWhileAiming && bodyAimActive(skin.bodyIk);
         const input: SceneMotionInput = { states: entry.result.states, defaultState: entry.defaultState, speed: this.playerSpeed, keepGait,
           weapon, firing: runtime.firing, runId: runtime.runId, ...(this.playerDirection ? { locomotionState: `walk_${this.playerDirection}` } : {}) };
         const choice = sceneMotionChoice(input);

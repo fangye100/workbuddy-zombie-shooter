@@ -40,7 +40,7 @@ export function visibleGameHudRects() {
   const hud = center.querySelector('.game-hud');
   const selectors = [
     hud?.querySelector('.hud-status') ? '.hud-status' : '.hud-life,.hud-wave,.hud-objective,.hud-help',
-    '.hud-radar,.game-toolbar > button,.game-toolbar > details,.run-hud,.weapon-notice,.hud-dialog',
+    '.hud-radar,.game-toolbar > button,.game-toolbar > details,.run-hud,.weapon-notice,.hud-dialog,.arena-skills',
     '.expedition-hud,.run-settlement,.game-touch-controls button',
     '#hud,#play-fps,#runtime-body-ik-panel,#runtime-motion-panel,#actor-hold-slot-panel,.animation-debug,#observation-camera-hint',
   ];

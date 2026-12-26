@@ -69,6 +69,43 @@ struct Transform {
 // 末尾恒等关节 = I，未蒙皮顶点绑到它 → 蒙皮结果 = 顶点原样。
 @group(0) @binding(7) var<storage, read> jointMat : array<mat4x4f>;
 
+fn pavingHash(p: vec2f) -> f32 {
+  var q = fract(vec3f(p.x, p.y, p.x) * vec3f(.1031, .11369, .13787));
+  q += vec3f(dot(q, q.yzx + vec3f(19.19)));
+  return fract((q.x + q.y) * q.z);
+}
+
+// Only the authored wet-surface material takes this branch. No extra draw or lookup texture.
+fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f) -> vec3f {
+  let p = position.xz / max(.1, mat.flags.w);
+  let cell = floor(p);
+  let uv = fract(p);
+  let seams = smoothstep(.012, .031, min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y)));
+  let stone = pavingHash(cell);
+  let grain = pavingHash(floor(position.xz * 14.0));
+  let scuff = pavingHash(floor(position.xz * vec2f(1.4, 5.6)));
+  let pavement = (.83 + stone * .24 + grain * .13 - smoothstep(.88, .98, scuff) * .12) * mix(.63, 1.0, seams);
+  let puddle = smoothstep(.07, .28, min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y)))
+    * smoothstep(.37, .73, stone + lights.rimParams.z * .28);
+  let film = lights.rimParams.z * lights.rimParams.w * mix(.21, 1.0, puddle);
+  let ripple = sin(position.x * 7.9 + position.z * 11.0 - frame.cameraPos.w * 5.1) * .11
+    + sin(position.x * 15.1 - position.z * 8.0 + frame.cameraPos.w * 3.3) * .06;
+  let n = normalize(vec3f(ripple * film, 1.0, -.7 * ripple * film));
+  let reflected = reflect(-view, n);
+  let sky = mix(lights.fillGround.rgb, lights.fillSky.rgb, clamp(reflected.y, 0.0, 1.0));
+  let fresnel = .16 + .6 * pow(1.0 - max(0.0, dot(n, view)), 3.0);
+  let sun = pow(max(0.0, dot(reflected, normalize(lights.keyDir.xyz))), 21.0) * lights.keyDir.w;
+  var gloss = sky * fresnel + lights.keyColor.rgb * sun * 1.3;
+  if (lights.pointColor.a > .001) {
+    let delta = lights.pointLight.xyz - position;
+    let len = max(.001, length(delta));
+    let attenuation = max(0.0, 1.0 - len / max(.001, lights.pointLight.w));
+    gloss += lights.pointColor.rgb * lights.pointColor.a * pow(max(0.0, dot(reflected, delta / len)), 13.0) * attenuation * attenuation;
+  }
+  let sheen = vec3f(.015, .036, .052) * (1.0 + ripple * .3) * smoothstep(.75, .9, grain);
+  return color * pavement * (1.0 - film * .24) + (gloss + sheen + road * .12) * film;
+}
+
 struct VSOut {
   @builtin(position) clip : vec4f,
   @location(0) worldPos : vec3f,
@@ -267,6 +304,7 @@ fn fs_main(in : VSOut) -> FragOut {
   let ao = mix(1.0, clamp(in.vcolor.g, 0.0, 1.0), 0.85);
 
   var color = (keyTerm + fillTerm + ambTerm + pointTerm) * ao + rimTermColor + emissive;
+  if (mat.flags.w > 0.0) { color = wetPaving(in.worldPos, V, albedo, color); }
   color = applyFog(color, in.worldPos);
 
   if (debugMode < 0.5) {

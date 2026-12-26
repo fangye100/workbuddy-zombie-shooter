@@ -518,6 +518,24 @@
       "recover": "game_b01_recover",
       "slam": "game_b01_slam_windup",
       "slam_recover": "game_b01_slam_recover"
+    },
+    "stormgate-player": {
+      "idle": "game_aim",
+      "walk": "game_walk_f",
+      "run": "player_running",
+      "jump": "player_jump_up",
+      "shoot": "game_pistol_fire",
+      "attack": "player_punching",
+      "walk_f": "game_walk_f",
+      "walk_b": "game_walk_b",
+      "walk_l": "game_walk_l",
+      "walk_r": "game_walk_r",
+      "reload": "game_reload",
+      "ready": "game_aim_ready",
+      "arena_tide_cut": "player_punching",
+      "arena_backwash": "ani_b01_hook",
+      "arena_break_gate": "ani_b01_slam",
+      "arena_thunder": "player_jump_up"
     }
   },
   "presets": {

@@ -4,6 +4,17 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "stormgate-horde",
+      "path": "docs/architecture/stormgate-horde.md",
+      "title": "零号潮闸 · 场景操作和千人 Play 验证",
+      "role": "game",
+      "authority": "guide",
+      "status": "current",
+      "topics": ["stormgate", "roguelite", "crowd", "climate", "vfx", "play"],
+      "read": "自动 Play 入口、连招/成长、场景布景与气候、原网格像素及帧率证据边界",
+      "sourceRefs": ["scene-schema", "zombie-game-entry", "render-frame-uniforms"]
+    },
+    {
       "id": "animation-regression-20261209",
       "path": "docs/evidence/animation-regression-20261209/README.md",
       "title": "绑骨、重定向、动作切换及桌面千人回归",

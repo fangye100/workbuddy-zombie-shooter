@@ -1,0 +1,6035 @@
+{
+  "schemaVersion": 27,
+  "id": "sc_stormgate_horde",
+  "name": "霓虹暴雨 · 零号潮闸",
+  "act": null,
+  "environment": {
+    "ambient": {
+      "color": "#94acc6",
+      "intensity": 0.4
+    },
+    "hemisphere": {
+      "sky": "#9bbcea",
+      "skyIntensity": 0.54,
+      "ground": "#606887",
+      "groundIntensity": 0.32
+    },
+    "fog": {
+      "color": "#7d8fa9",
+      "density": 0.004,
+      "heightFalloff": 0.1,
+      "edgeStrength": 0.15
+    },
+    "rim": {
+      "color": "#a3dfff",
+      "intensity": 0.39,
+      "power": 2.8,
+      "topBias": 0.45
+    },
+    "exposure": 1.02,
+    "postOverride": null,
+    "sky": {
+      "zenith": "#486798",
+      "horizon": "#9bb3d3",
+      "ground": "#385466",
+      "cloud": "#c5d1e7",
+      "cloudCoverage": 0.37,
+      "cloudScale": 3.4,
+      "cloudSpeed": 0.011,
+      "sunColor": "#ffe3a0",
+      "sunDirection": [
+        0.7094064799162227,
+        0.49999999999999994,
+        -0.49673176489215387
+      ],
+      "sunSize": 0.055,
+      "texture": {
+        "path": "assets/art/textures/SKY-01/SKY-01.png",
+        "guid": "as_16127080dcc6"
+      },
+      "textureMix": 0.18,
+      "textureYaw": 40
+    },
+    "comic": {
+      "tonemapMode": 2,
+      "contactShadowOpacity": 0.34,
+      "outlineWidth": 1.48,
+      "inkColor": "#111421",
+      "shadowMult": 0.72,
+      "shadowMix": 0.27,
+      "shadowTint": "#233957",
+      "litSat": 1.08,
+      "halftoneStrength": 0.07,
+      "halftoneSize": 5,
+      "vignette": 0.13
+    },
+    "climate": {
+      "dayLengthSec": 48,
+      "startHour": 15,
+      "weatherPeriodSec": 30,
+      "rain": [
+        0.09,
+        0.89
+      ],
+      "wetSurface": "nd_co_ground",
+      "pavingSizeM": 3.25,
+      "reflection": 0.9
+    }
+  },
+  "editorCamera": {
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "distance": 53,
+    "yaw": 0,
+    "elevation": 1.2042771838760873
+  },
+  "entryCamera": "nd_f2_cam",
+  "playCapacity": 1152,
+  "playNpcMeshes": "original",
+  "playerStart": "nd_f2_start",
+  "loseCondition": "player-death",
+  "dependencies": [
+    "assets/art/textures/SKY-01/SKY-01.png",
+    "assets/characters/models/H-01/rigged/H01_SCAVENGER_LOD0_animation_ready.glb",
+    "assets/animations/mixamo/shared.motion.json",
+    "assets/art/models/WPN-01/game_ready/WPN-01_lod0.glb",
+    "assets/vfx/comic-pistol.vfx.json",
+    "assets/art/models/WPN-MAG-01/game_ready/WPN-MAG-01_lod0.glb",
+    "assets/audio/calibration/SFX-WPN-PISTOL-SHOT/SFX-WPN-PISTOL-SHOT__v01.wav",
+    "assets/audio/calibration/SFX-WPN-PISTOL-SHOT/SFX-WPN-PISTOL-SHOT__v02.wav",
+    "assets/audio/calibration/SFX-WPN-PISTOL-SHOT/SFX-WPN-PISTOL-SHOT__v03.wav",
+    "assets/audio/calibration/SFX-WPN-SMG-SHOT/SFX-WPN-SMG-SHOT__v01.wav",
+    "assets/audio/calibration/SFX-WPN-SMG-SHOT/SFX-WPN-SMG-SHOT__v02.wav",
+    "assets/audio/calibration/SFX-WPN-SMG-SHOT/SFX-WPN-SMG-SHOT__v03.wav",
+    "assets/audio/calibration/SFX-WPN-SMG-SHOT/SFX-WPN-SMG-SHOT__v04.wav",
+    "assets/audio/calibration/SFX-HIT-FLESH/SFX-HIT-FLESH__v01.wav",
+    "assets/audio/calibration/SFX-HIT-FLESH/SFX-HIT-FLESH__v02.wav",
+    "assets/audio/calibration/SFX-HIT-FLESH/SFX-HIT-FLESH__v03.wav",
+    "assets/audio/calibration/SFX-HIT-FLESH/SFX-HIT-FLESH__v04.wav",
+    "assets/audio/calibration/SFX-WPN-FLAME-LOOP/SFX-WPN-FLAME-LOOP__v01.wav",
+    "assets/audio/calibration/SFX-WPN-FLAME-LOOP/SFX-WPN-FLAME-LOOP__v02.wav",
+    "assets/audio/calibration/SFX-E03-ACID-POOL/SFX-E03-ACID-POOL__v01.wav",
+    "assets/audio/calibration/SFX-E03-ACID-POOL/SFX-E03-ACID-POOL__v02.wav",
+    "assets/audio/calibration/SFX-E03-ACID-LAUNCH/SFX-E03-ACID-LAUNCH__v01.wav",
+    "assets/audio/calibration/SFX-E03-ACID-LAUNCH/SFX-E03-ACID-LAUNCH__v02.wav",
+    "assets/audio/calibration/SFX-E03-ACID-LAUNCH/SFX-E03-ACID-LAUNCH__v03.wav",
+    "assets/audio/calibration/SFX-E02-POUNCE-WARN/SFX-E02-POUNCE-WARN__v01.wav",
+    "assets/audio/calibration/SFX-E02-POUNCE-WARN/SFX-E02-POUNCE-WARN__v02.wav",
+    "assets/audio/calibration/SFX-E02-POUNCE-WARN/SFX-E02-POUNCE-WARN__v03.wav",
+    "assets/audio/calibration/SFX-ENV-HIGHWAY-BED/SFX-ENV-HIGHWAY-BED__v01.wav",
+    "assets/vfx/comic-enemies.vfx.json",
+    "assets/vfx/comic-gameplay-soft.vfx.json",
+    "assets/vfx/comic-motion.vfx.json",
+    "assets/vfx/comic-ribbon.vfx.json",
+    "assets/environment/models/P-01/tex2/P-01_baked.glb",
+    "assets/fracture/p01-barrel/p01-barrel.fracture.json",
+    "assets/art/models/pier07/game_ready/crane.glb",
+    "assets/art/models/pier07/game_ready/cargo-red.glb",
+    "assets/art/models/pier07/game_ready/cargo-blue.glb"
+  ],
+  "meta": {
+    "createdAt": "2026-12-26T00:00:00.000Z",
+    "updatedAt": "2026-12-26T00:00:00.000Z",
+    "notes": "原创零号潮闸舞台。44 支真实编队共 1100 只，四侧补员。日夜、阵雨、反光地坪和初始演示由本场景作者数据决定。"
+  },
+  "nodes": [
+    {
+      "id": "nd_f2_key",
+      "name": "Key Light",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          -0.28678821817552297,
+          0,
+          -0.40957602214449607,
+          0.8660254037844386
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "category": "灯光",
+      "components": [
+        {
+          "kind": "Light",
+          "enabled": true,
+          "type": "directional",
+          "color": "#c7e4ff",
+          "intensity": 1.29,
+          "range": 0,
+          "spotAngle": 0,
+          "castShadow": false,
+          "priority": 100
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_f2_cam",
+      "name": "潮闸俯瞰 · 锁定全场",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "category": "相机",
+      "components": [
+        {
+          "kind": "Camera",
+          "yawMode": "world",
+          "enabled": true,
+          "fovDeg": 45,
+          "near": 0.1,
+          "far": 175,
+          "mode": "fixed",
+          "followTarget": null,
+          "pitchDeg": 69,
+          "distance": 53,
+          "yawOffsetDeg": 0
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_f2_nav",
+      "name": "导航区",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "category": "环境",
+      "components": [
+        {
+          "kind": "NavZone",
+          "enabled": true,
+          "bounds": {
+            "center": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              104,
+              4,
+              104
+            ]
+          },
+          "cellSize": 0.58,
+          "baked": null,
+          "crowd": {
+            "maxNeighbors": 12,
+            "timeHorizonSec": 0.8,
+            "skinM": 0.02,
+            "acceleration": 8,
+            "collisionIterations": 4,
+            "stuckWindowSec": 0.5,
+            "stuckProgressRatio": 0.15,
+            "flowCellBudget": 2048
+          }
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_f2_start",
+      "name": "潮刃巡卫 · 清道夫",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0.02,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": true,
+      "category": "角色",
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/characters/models/H-01/rigged/H01_SCAVENGER_LOD0_animation_ready.glb",
+              "guid": "as_hpnf387i"
+            }
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#ffffff",
+                  "roughness": 0.85,
+                  "metallic": 0,
+                  "outlineScale": 0.55,
+                  "halftoneScale": 0.1,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 5,
+          "importScale": 1,
+          "playBinding": "player",
+          "editorOnly": false,
+          "sharedMotion": {
+            "library": {
+              "path": "assets/animations/mixamo/shared.motion.json",
+              "guid": "as_mixamo_shared_motion"
+            },
+            "profile": "stormgate-player",
+            "defaultState": "idle",
+            "speed": 1,
+            "poseLayer": {
+              "preset": "upperBody",
+              "transitionSec": 0.16
+            },
+            "transitionSec": 0.1
+          },
+          "bodyIk": {
+            "enabled": true,
+            "weight": 1,
+            "locomotionWhileAiming": true,
+            "controls": [
+              {
+                "id": "upperBody",
+                "part": "upperBody",
+                "enabled": true,
+                "weight": 0.55,
+                "target": {
+                  "kind": "position",
+                  "position": [
+                    0,
+                    0.95,
+                    0.45
+                  ]
+                },
+                "pole": [
+                  0,
+                  0,
+                  -1
+                ],
+                "forward": [
+                  0,
+                  0,
+                  1
+                ],
+                "maxAngleDeg": 60
+              },
+              {
+                "id": "head",
+                "part": "head",
+                "enabled": true,
+                "weight": 0.25,
+                "target": {
+                  "kind": "mouse",
+                  "height": 1.5
+                },
+                "pole": [
+                  0,
+                  0,
+                  -1
+                ],
+                "forward": [
+                  0,
+                  0,
+                  1
+                ],
+                "maxAngleDeg": 50
+              },
+              {
+                "id": "leftHand",
+                "part": "leftHand",
+                "enabled": true,
+                "weight": 1,
+                "target": {
+                  "kind": "position",
+                  "position": [
+                    0.18,
+                    1.15,
+                    0.25
+                  ]
+                },
+                "pole": [
+                  1,
+                  -0.35,
+                  0
+                ],
+                "forward": [
+                  0,
+                  0,
+                  1
+                ],
+                "maxAngleDeg": 50
+              },
+              {
+                "id": "rightHand",
+                "part": "rightHand",
+                "enabled": true,
+                "weight": 1,
+                "target": {
+                  "kind": "position",
+                  "position": [
+                    -0.18,
+                    1.15,
+                    0.25
+                  ]
+                },
+                "pole": [
+                  -1,
+                  -0.35,
+                  0
+                ],
+                "forward": [
+                  0,
+                  0,
+                  1
+                ],
+                "maxAngleDeg": 50
+              }
+            ]
+          }
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_f2_run",
+      "name": "局内成长与补给规则",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": true,
+      "category": "游戏规则",
+      "components": [
+        {
+          "kind": "RunRules",
+          "enabled": true,
+          "attackTokenCount": 3,
+          "npcTiming": {
+            "decisionMinSec": 0.08,
+            "decisionMaxSec": 0.35,
+            "recoveryMinSec": 0.2,
+            "recoveryMaxSec": 0.55,
+            "windupJitterFrac": 0.15,
+            "cooldownJitterFrac": 0.35
+          },
+          "campaign": "stormgate",
+          "scrapPerKill": 3,
+          "firstChoiceKills": 5,
+          "choiceEveryKills": 42,
+          "eventScrap": 25,
+          "healCost": 18,
+          "healAmount": 35,
+          "talentCost": 30,
+          "floorEssence": 10,
+          "aimAssist": true,
+          "weapon": {
+            "magazineSize": 18,
+            "reserveRounds": 120,
+            "reloadSec": 1.6,
+            "ammoPerKill": 8,
+            "ammoCost": 12,
+            "ammoSupply": 60
+          },
+          "bossAttack": null,
+          "talents": [
+            {
+              "id": "heavy",
+              "name": "重型弹头",
+              "description": "每层伤害 +35%；叠满三层形成高伤流派。",
+              "effect": "damage",
+              "value": 0.35,
+              "maxStacks": 3
+            },
+            {
+              "id": "rapid",
+              "name": "快速供弹",
+              "description": "每层射速 +30%，持续压制尸潮。",
+              "effect": "haste",
+              "value": 0.3,
+              "maxStacks": 3
+            },
+            {
+              "id": "leech",
+              "name": "尸髓回流",
+              "description": "命中恢复实际伤害的 8% 生命。",
+              "effect": "leech",
+              "value": 0.08,
+              "maxStacks": 3
+            },
+            {
+              "id": "shock",
+              "name": "震荡弹池",
+              "description": "解锁新的范围流派选项：每层 2 米半额冲击波。",
+              "effect": "blast",
+              "value": 2,
+              "maxStacks": 3,
+              "unlockCost": 15
+            },
+            {
+              "id": "blast",
+              "name": "破片弹药",
+              "description": "命中造成半额范围伤害；每层扩大 1.2 米。",
+              "effect": "blast",
+              "value": 1.2,
+              "maxStacks": 3
+            },
+            {
+              "id": "dash",
+              "name": "轻装步伐",
+              "description": "每层移动速度 +15%，更容易拉开距离。",
+              "effect": "speed",
+              "value": 0.15,
+              "maxStacks": 3
+            }
+          ],
+          "arsenal": {
+            "equipped": "pistol",
+            "switchSec": 0.4,
+            "definitions": [
+              {
+                "id": "pistol",
+                "name": "潮纹手枪",
+                "nameEn": "Pistol",
+                "description": "零号潮闸巡卫配枪。命中为雷暴过载充能。",
+                "behavior": "hitscan",
+                "damage": 23,
+                "cooldownSec": 0.19,
+                "rangeM": 25,
+                "spreadDeg": 0,
+                "pellets": 1,
+                "penetration": 1,
+                "projectile": {
+                  "speedMps": 12,
+                  "gravity": 0,
+                  "radiusM": 0.12,
+                  "lifetimeSec": 3,
+                  "launchSpeedY": 0
+                },
+                "effects": {
+                  "blastRadiusM": 0,
+                  "burnDps": 0,
+                  "burnSec": 0,
+                  "slowFrac": 0,
+                  "slowSec": 0,
+                  "knockbackM": 0
+                },
+                "ammo": {
+                  "magazineSize": 28,
+                  "reserveRounds": 240,
+                  "reloadSec": 0.86,
+                  "perShot": 1,
+                  "reloadMode": "magazine"
+                },
+                "upgrades": {
+                  "maxLevel": 5,
+                  "baseCost": 15,
+                  "costStep": 10,
+                  "damageStep": 0.2,
+                  "hasteStep": 0.08,
+                  "magazineStep": 2
+                },
+                "presentation": {
+                  "model": {
+                    "path": "assets/art/models/WPN-01/game_ready/WPN-01_lod0.glb",
+                    "guid": "as_e4ugmrq3"
+                  },
+                  "placeholder": "pistol",
+                  "color": "#ffc531",
+                  "lengthM": 0.3,
+                  "markers": {
+                    "primaryGrip": {
+                      "position": [
+                        0.11000000000000003,
+                        0.03,
+                        -1.3877787807814457e-17
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0,
+                        1
+                      ],
+                      "effector": "right-hand"
+                    },
+                    "supportGrip": {
+                      "position": [
+                        0.23000000000000004,
+                        0.03,
+                        -1.3877787807814457e-17
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0,
+                        1
+                      ],
+                      "effector": "left-hand"
+                    },
+                    "muzzle": {
+                      "position": [
+                        0.5900000000000001,
+                        0.497,
+                        0.0799999999999999
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0,
+                        1
+                      ],
+                      "effector": "none"
+                    },
+                    "magazine": {
+                      "position": [
+                        0.14600000000000002,
+                        -0.07,
+                        -1.3877787807814457e-17
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0,
+                        1
+                      ],
+                      "effector": "none"
+                    },
+                    "chamber": {
+                      "position": [
+                        0.2,
+                        0.07,
+                        -1.3877787807814457e-17
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0,
+                        1
+                      ],
+                      "effector": "none"
+                    }
+                  },
+                  "procedural": {
+                    "recoilM": 0.055,
+                    "recoilPitchDeg": 8,
+                    "recoilSec": 0.2,
+                    "magazineOutPhase": 0.2,
+                    "magazineInPhase": 0.65,
+                    "chamberPhase": 0.85
+                  },
+                  "animations": {
+                    "idle": {
+                      "clip": "pistol-idle",
+                      "fallback": "idle",
+                      "resource": null
+                    },
+                    "fire": {
+                      "clip": "pistol-fire",
+                      "fallback": "attack",
+                      "resource": null
+                    },
+                    "reload": {
+                      "clip": "pistol-reload",
+                      "fallback": "idle",
+                      "resource": null
+                    },
+                    "equip": {
+                      "clip": "pistol-equip",
+                      "fallback": "idle",
+                      "resource": null
+                    },
+                    "unequip": {
+                      "clip": "pistol-unequip",
+                      "fallback": "idle",
+                      "resource": null
+                    }
+                  },
+                  "vfx": {
+                    "resource": {
+                      "path": "assets/vfx/comic-pistol.vfx.json",
+                      "guid": "as_vfx_comic_pistol"
+                    },
+                    "muzzle": "pistol-muzzle",
+                    "trail": "pistol-trail",
+                    "impact": "pistol-impact"
+                  },
+                  "assembly": {
+                    "holdPose": {
+                      "position": [
+                        -0.08,
+                        1.19,
+                        0.34
+                      ],
+                      "rotation": [
+                        0,
+                        0.7071067811865476,
+                        0,
+                        0.7071067811865476
+                      ]
+                    },
+                    "attachments": [
+                      {
+                        "id": "magazine",
+                        "model": {
+                          "path": "assets/art/models/WPN-MAG-01/game_ready/WPN-MAG-01_lod0.glb",
+                          "guid": "as_30abf3e8f08f"
+                        },
+                        "parentSocket": "magazine",
+                        "childSocket": "insertion",
+                        "offset": {
+                          "position": [
+                            0,
+                            0,
+                            0
+                          ],
+                          "rotation": [
+                            0,
+                            0.7071067811865476,
+                            0,
+                            0.7071067811865476
+                          ]
+                        }
+                      }
+                    ],
+                    "reloadAttachmentId": "magazine",
+                    "holdSlot": {
+                      "bone": "Hips",
+                      "position": [
+                        -0.08010323525202694,
+                        0.2363754820823669,
+                        0.5000341653823853
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "audio": {
+            "enabled": true,
+            "masterGain": 0.65,
+            "maxVoices": 24,
+            "maxImpactVoices": 4,
+            "decodedBudgetMiB": 24,
+            "distanceM": 28,
+            "warningDistanceM": 18,
+            "cues": [
+              {
+                "id": "SFX-WPN-PISTOL-SHOT",
+                "variants": [
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-PISTOL-SHOT/SFX-WPN-PISTOL-SHOT__v01.wav",
+                    "guid": "as_1708bbad45af52c797d6f0a8"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-PISTOL-SHOT/SFX-WPN-PISTOL-SHOT__v02.wav",
+                    "guid": "as_d1e18ed99aa651619e81661c"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-PISTOL-SHOT/SFX-WPN-PISTOL-SHOT__v03.wav",
+                    "guid": "as_7322cd1698b95b23b1b100f3"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.7,
+                "priority": 6,
+                "cooldownSec": 0,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-WPN-SMG-SHOT",
+                "variants": [
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-SMG-SHOT/SFX-WPN-SMG-SHOT__v01.wav",
+                    "guid": "as_b2cc40a39371508591967cca"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-SMG-SHOT/SFX-WPN-SMG-SHOT__v02.wav",
+                    "guid": "as_bca63d52d1e25957be078251"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-SMG-SHOT/SFX-WPN-SMG-SHOT__v03.wav",
+                    "guid": "as_bbcb9f1d77e35ef29b63af48"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-SMG-SHOT/SFX-WPN-SMG-SHOT__v04.wav",
+                    "guid": "as_7b8a4e9953eb548fa6067d7d"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.7,
+                "priority": 6,
+                "cooldownSec": 0,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-HIT-FLESH",
+                "variants": [
+                  {
+                    "path": "assets/audio/calibration/SFX-HIT-FLESH/SFX-HIT-FLESH__v01.wav",
+                    "guid": "as_bdf9e61fedd45210b1c218ba"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-HIT-FLESH/SFX-HIT-FLESH__v02.wav",
+                    "guid": "as_d4ae79059b285188a8fd2a82"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-HIT-FLESH/SFX-HIT-FLESH__v03.wav",
+                    "guid": "as_8bd7f943fefb599ba62d44f3"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-HIT-FLESH/SFX-HIT-FLESH__v04.wav",
+                    "guid": "as_a4632b2d13f25a558198c3be"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.27,
+                "priority": 4,
+                "cooldownSec": 0.1,
+                "bus": "impact"
+              },
+              {
+                "id": "SFX-WPN-FLAME-LOOP",
+                "variants": [
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-FLAME-LOOP/SFX-WPN-FLAME-LOOP__v01.wav",
+                    "guid": "as_71f8b4add9455486b076694c"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-WPN-FLAME-LOOP/SFX-WPN-FLAME-LOOP__v02.wav",
+                    "guid": "as_acd015093ccf573ab6cfa98b"
+                  }
+                ],
+                "loop": true,
+                "gain": 0.3,
+                "priority": 6,
+                "cooldownSec": 0,
+                "bus": "weapon"
+              },
+              {
+                "id": "SFX-E03-ACID-POOL",
+                "variants": [
+                  {
+                    "path": "assets/audio/calibration/SFX-E03-ACID-POOL/SFX-E03-ACID-POOL__v01.wav",
+                    "guid": "as_0e06b98abf60551291ccbbbc"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-E03-ACID-POOL/SFX-E03-ACID-POOL__v02.wav",
+                    "guid": "as_173fa76401d551aab33111e8"
+                  }
+                ],
+                "loop": true,
+                "gain": 0.3,
+                "priority": 3,
+                "cooldownSec": 0,
+                "bus": "enemy"
+              },
+              {
+                "id": "SFX-E03-ACID-LAUNCH",
+                "variants": [
+                  {
+                    "path": "assets/audio/calibration/SFX-E03-ACID-LAUNCH/SFX-E03-ACID-LAUNCH__v01.wav",
+                    "guid": "as_63b63e001c58581a90a66539"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-E03-ACID-LAUNCH/SFX-E03-ACID-LAUNCH__v02.wav",
+                    "guid": "as_16fec97c0e1d5d698117ec64"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-E03-ACID-LAUNCH/SFX-E03-ACID-LAUNCH__v03.wav",
+                    "guid": "as_e6078c3ba7b65e888a5224f5"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.3,
+                "priority": 3,
+                "cooldownSec": 0,
+                "bus": "enemy"
+              },
+              {
+                "id": "SFX-E02-POUNCE-WARN",
+                "variants": [
+                  {
+                    "path": "assets/audio/calibration/SFX-E02-POUNCE-WARN/SFX-E02-POUNCE-WARN__v01.wav",
+                    "guid": "as_4980700b78225240a405af06"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-E02-POUNCE-WARN/SFX-E02-POUNCE-WARN__v02.wav",
+                    "guid": "as_beee82dc33065833bf3a09e8"
+                  },
+                  {
+                    "path": "assets/audio/calibration/SFX-E02-POUNCE-WARN/SFX-E02-POUNCE-WARN__v03.wav",
+                    "guid": "as_0d6beee715985530b1e68e22"
+                  }
+                ],
+                "loop": false,
+                "gain": 0.3,
+                "priority": 8,
+                "cooldownSec": 0,
+                "bus": "enemy"
+              },
+              {
+                "id": "SFX-ENV-HIGHWAY-BED",
+                "variants": [
+                  {
+                    "path": "assets/audio/calibration/SFX-ENV-HIGHWAY-BED/SFX-ENV-HIGHWAY-BED__v01.wav",
+                    "guid": "as_348fff9d005a5641bdb47e38"
+                  }
+                ],
+                "loop": true,
+                "gain": 0.18,
+                "priority": 0,
+                "cooldownSec": 0,
+                "bus": "ambience"
+              }
+            ],
+            "ambience": {
+              "cue": "SFX-ENV-HIGHWAY-BED",
+              "rate": 1,
+              "gain": 1
+            },
+            "weapons": {
+              "pistol": {
+                "fire": {
+                  "cue": "SFX-WPN-PISTOL-SHOT",
+                  "rate": 1,
+                  "gain": 1
+                },
+                "loop": null
+              },
+              "smg": {
+                "fire": {
+                  "cue": "SFX-WPN-SMG-SHOT",
+                  "rate": 1,
+                  "gain": 1
+                },
+                "loop": null
+              },
+              "shotgun": {
+                "fire": {
+                  "cue": "SFX-WPN-PISTOL-SHOT",
+                  "rate": 0.7,
+                  "gain": 1
+                },
+                "loop": null
+              },
+              "sniper": {
+                "fire": {
+                  "cue": "SFX-WPN-PISTOL-SHOT",
+                  "rate": 0.8,
+                  "gain": 1
+                },
+                "loop": null
+              },
+              "launcher": {
+                "fire": {
+                  "cue": "SFX-WPN-PISTOL-SHOT",
+                  "rate": 0.6,
+                  "gain": 0.7
+                },
+                "loop": null
+              },
+              "chainsaw": {
+                "fire": null,
+                "loop": {
+                  "cue": "SFX-WPN-FLAME-LOOP",
+                  "rate": 0.6,
+                  "gain": 0.7
+                }
+              },
+              "flame": {
+                "fire": null,
+                "loop": {
+                  "cue": "SFX-WPN-FLAME-LOOP",
+                  "rate": 1,
+                  "gain": 1
+                }
+              }
+            },
+            "warnings": {
+              "E-02": {
+                "cue": "SFX-E02-POUNCE-WARN",
+                "rate": 1,
+                "gain": 1
+              }
+            },
+            "fleshHit": {
+              "cue": "SFX-HIT-FLESH",
+              "rate": 1,
+              "gain": 1
+            },
+            "acidLaunch": {
+              "cue": "SFX-E03-ACID-LAUNCH",
+              "rate": 1,
+              "gain": 1
+            },
+            "acidPool": {
+              "cue": "SFX-E03-ACID-POOL",
+              "rate": 1,
+              "gain": 1
+            }
+          },
+          "npcAggro": "global",
+          "arena": {
+            "autoDemonstrate": true,
+            "orbitCenter": [
+              0,
+              0
+            ],
+            "orbitRadiusM": 11,
+            "comboWindowSec": 1.85,
+            "combo": [
+              {
+                "motion": "arena_tide_cut",
+                "radiusM": 5.3,
+                "arcDeg": 108,
+                "damage": 30,
+                "maxTargets": 9,
+                "windupSec": 0.17,
+                "recoverySec": 0.24
+              },
+              {
+                "motion": "arena_backwash",
+                "radiusM": 6.3,
+                "arcDeg": 172,
+                "damage": 46,
+                "maxTargets": 13,
+                "windupSec": 0.22,
+                "recoverySec": 0.29
+              },
+              {
+                "motion": "arena_break_gate",
+                "radiusM": 7,
+                "arcDeg": 360,
+                "damage": 75,
+                "maxTargets": 20,
+                "windupSec": 0.27,
+                "recoverySec": 0.35
+              }
+            ],
+            "ultimate": {
+              "motion": "arena_thunder",
+              "radiusM": 11.5,
+              "arcDeg": 360,
+              "damage": 120,
+              "maxTargets": 34,
+              "windupSec": 0.54,
+              "recoverySec": 0.43
+            },
+            "energyPerHit": 3.6,
+            "energyPerKill": 2.7,
+            "slowScale": 0.29,
+            "slowSec": 0.96,
+            "focusCooldownSec": 9
+          }
+        },
+        {
+          "kind": "VfxBindings",
+          "enabled": true,
+          "bindings": {
+            "enemy.acid.flight": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "acid-flight"
+            },
+            "enemy.acid.land": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "acid-land"
+            },
+            "enemy.acid.pool": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "acid-pool"
+            },
+            "enemy.acid.blocked": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "acid-blocked"
+            },
+            "enemy.explode": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "explode"
+            },
+            "enemy.pounce.impact": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "pounce-impact"
+            },
+            "enemy.mark": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "ground-mark"
+            },
+            "weapon.flame": {
+              "resource": {
+                "path": "assets/vfx/comic-gameplay-soft.vfx.json",
+                "guid": "as_vfx_comic_gameplay_soft"
+              },
+              "effectKey": "flame"
+            },
+            "actor.smoke": {
+              "resource": {
+                "path": "assets/vfx/comic-gameplay-soft.vfx.json",
+                "guid": "as_vfx_comic_gameplay_soft"
+              },
+              "effectKey": "smoke"
+            },
+            "combat.spark": {
+              "resource": {
+                "path": "assets/vfx/comic-motion.vfx.json",
+                "guid": "as_vfx_comic_motion"
+              },
+              "effectKey": "sparks"
+            },
+            "enemy.charge.trail": {
+              "resource": {
+                "path": "assets/vfx/comic-motion.vfx.json",
+                "guid": "as_vfx_comic_motion"
+              },
+              "effectKey": "charge-dust"
+            },
+            "combat.melee": {
+              "resource": {
+                "path": "assets/vfx/comic-motion.vfx.json",
+                "guid": "as_vfx_comic_motion"
+              },
+              "effectKey": "melee-arc"
+            },
+            "enemy.charge.ribbon": {
+              "resource": {
+                "path": "assets/vfx/comic-ribbon.vfx.json",
+                "guid": "as_vfx_comic_ribbon"
+              },
+              "effectKey": "motion-ribbon"
+            },
+            "weapon.projectile": {
+              "resource": {
+                "path": "assets/vfx/comic-pistol.vfx.json",
+                "guid": "as_vfx_comic_pistol"
+              },
+              "effectKey": "launcher-head"
+            },
+            "weapon.explosion": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "weapon-explosion"
+            },
+            "combat.damage": {
+              "resource": {
+                "path": "assets/vfx/comic-pistol.vfx.json",
+                "guid": "as_vfx_comic_pistol"
+              },
+              "effectKey": "npc-hit"
+            },
+            "arena.first": {
+              "resource": {
+                "path": "assets/vfx/comic-motion.vfx.json",
+                "guid": "as_vfx_comic_motion"
+              },
+              "effectKey": "melee-arc"
+            },
+            "arena.second": {
+              "resource": {
+                "path": "assets/vfx/comic-motion.vfx.json",
+                "guid": "as_vfx_comic_motion"
+              },
+              "effectKey": "melee-arc"
+            },
+            "arena.finisher": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "pounce-impact"
+            },
+            "arena.ultimate": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "explode"
+            },
+            "arena.ring": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "pounce-impact"
+            },
+            "arena.pillar": {
+              "resource": {
+                "path": "assets/vfx/comic-enemies.vfx.json",
+                "guid": "as_vfx_comic_enemies"
+              },
+              "effectKey": "weapon-explosion"
+            },
+            "arena.mist": {
+              "resource": {
+                "path": "assets/vfx/comic-gameplay-soft.vfx.json",
+                "guid": "as_vfx_comic_gameplay_soft"
+              },
+              "effectKey": "smoke"
+            },
+            "arena.spark": {
+              "resource": {
+                "path": "assets/vfx/comic-motion.vfx.json",
+                "guid": "as_vfx_comic_motion"
+              },
+              "effectKey": "sparks"
+            }
+          }
+        },
+        {
+          "kind": "DecalEmitter",
+          "enabled": true,
+          "capacity": 256,
+          "maxPerFrame": 32,
+          "groundProbeM": 0.6,
+          "surfaceSnapM": 0.45,
+          "rules": [
+            {
+              "id": "bullet",
+              "event": "weapon-solid-impact",
+              "pattern": "bullet-hole",
+              "color": "#b3a186",
+              "size": [
+                0.22,
+                0.22
+              ],
+              "opacity": 0.95,
+              "ttlSec": 35,
+              "fadeSec": 5,
+              "maxAlive": 128,
+              "cooldownSec": 0,
+              "normalOffset": 0.004,
+              "style": {
+                "coverage": 0.9,
+                "edgeWidth": 0.02,
+                "irregularity": 0.7,
+                "detail": 0.7
+              }
+            },
+            {
+              "id": "blood",
+              "event": "npc-damage",
+              "pattern": "splatter",
+              "color": "#982c3c",
+              "size": [
+                0.85,
+                0.7
+              ],
+              "opacity": 0.86,
+              "ttlSec": 22,
+              "fadeSec": 5,
+              "maxAlive": 96,
+              "cooldownSec": 0.18,
+              "normalOffset": 0.006,
+              "style": {
+                "coverage": 0.92,
+                "edgeWidth": 0.015,
+                "irregularity": 0.8,
+                "detail": 0.65
+              }
+            },
+            {
+              "id": "acid",
+              "event": "acid-land",
+              "pattern": "acid",
+              "color": "#91bc38",
+              "size": [
+                2.4,
+                2.4
+              ],
+              "opacity": 0.84,
+              "ttlSec": 7,
+              "fadeSec": 2,
+              "maxAlive": 32,
+              "cooldownSec": 0,
+              "normalOffset": 0.008,
+              "style": {
+                "coverage": 1,
+                "edgeWidth": 0.02,
+                "irregularity": 0.65,
+                "detail": 0.6
+              }
+            }
+          ]
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_co_ground",
+      "name": "雨浸混凝土 · 涂装与风化",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "plane",
+            "params": [
+              128,
+              1
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#566779",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#566779",
+                  "emissiveStrength": 0,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0.5,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 0,
+          "importScale": 1
+        },
+        {
+          "kind": "Decal",
+          "enabled": true,
+          "marks": [
+            {
+              "id": "patina-0",
+              "pattern": "crack",
+              "position": [
+                -30.5,
+                0,
+                -20
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "size": [
+                1.6,
+                1.05
+              ],
+              "color": "#222d3b",
+              "opacity": 0.48,
+              "seed": 1717,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-1",
+              "pattern": "oil",
+              "position": [
+                -12.072916666666668,
+                0,
+                1.200000000000001
+              ],
+              "rotation": [
+                0,
+                0.35227423327508994,
+                0,
+                0.9358968236779348
+              ],
+              "size": [
+                2.1500000000000004,
+                1.55
+              ],
+              "color": "#172736",
+              "opacity": 0.58,
+              "seed": 1888,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-2",
+              "pattern": "rubble",
+              "position": [
+                6.354166666666664,
+                0,
+                -18
+              ],
+              "rotation": [
+                0,
+                0.6593846719714731,
+                0,
+                0.751805729140895
+              ],
+              "size": [
+                2.7,
+                2.05
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.6799999999999999,
+              "seed": 2059,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-3",
+              "pattern": "splatter",
+              "position": [
+                24.78125,
+                0,
+                3.1999999999999984
+              ],
+              "rotation": [
+                0,
+                0.8819578068849475,
+                0,
+                0.47132836417373997
+              ],
+              "size": [
+                3.25,
+                2.55
+              ],
+              "color": "#852842",
+              "opacity": 0.78,
+              "seed": 2230,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-4",
+              "pattern": "scorch",
+              "position": [
+                -18.427083333333336,
+                0,
+                -16
+              ],
+              "rotation": [
+                0,
+                0.9914583481916864,
+                0,
+                0.13042370873814554
+              ],
+              "size": [
+                3.8000000000000003,
+                3.05
+              ],
+              "color": "#262b45",
+              "opacity": 0.48,
+              "seed": 2401,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-5",
+              "pattern": "crack",
+              "position": [
+                0,
+                0,
+                5.2
+              ],
+              "rotation": [
+                0,
+                0.9738476308781953,
+                0,
+                -0.2272020946930869
+              ],
+              "size": [
+                1.6,
+                3.55
+              ],
+              "color": "#222d3b",
+              "opacity": 0.58,
+              "seed": 2572,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-6",
+              "pattern": "oil",
+              "position": [
+                18.427083333333336,
+                0,
+                -14
+              ],
+              "rotation": [
+                0,
+                0.8313834607786831,
+                0,
+                -0.5556991462506127
+              ],
+              "size": [
+                2.1500000000000004,
+                1.05
+              ],
+              "color": "#172736",
+              "opacity": 0.6799999999999999,
+              "seed": 2743,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-7",
+              "pattern": "rubble",
+              "position": [
+                -24.78125,
+                0,
+                7.200000000000002
+              ],
+              "rotation": [
+                0,
+                0.5823306495240819,
+                0,
+                -0.81295203709989
+              ],
+              "size": [
+                2.7,
+                1.55
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.78,
+              "seed": 2914,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-8",
+              "pattern": "splatter",
+              "position": [
+                -6.354166666666668,
+                0,
+                -12
+              ],
+              "rotation": [
+                0,
+                0.25861934966111083,
+                0,
+                -0.9659793123979747
+              ],
+              "size": [
+                3.25,
+                2.05
+              ],
+              "color": "#852842",
+              "opacity": 0.48,
+              "seed": 3085,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-9",
+              "pattern": "scorch",
+              "position": [
+                12.072916666666664,
+                0,
+                9.2
+              ],
+              "rotation": [
+                0,
+                -0.09824859374510825,
+                0,
+                -0.9951619033238304
+              ],
+              "size": [
+                3.8000000000000003,
+                2.55
+              ],
+              "color": "#262b45",
+              "opacity": 0.58,
+              "seed": 3256,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-10",
+              "pattern": "crack",
+              "position": [
+                30.5,
+                0,
+                -10
+              ],
+              "rotation": [
+                0,
+                -0.4425204432948521,
+                0,
+                -0.8967584163341472
+              ],
+              "size": [
+                1.6,
+                3.05
+              ],
+              "color": "#222d3b",
+              "opacity": 0.6799999999999999,
+              "seed": 3427,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-11",
+              "pattern": "oil",
+              "position": [
+                -12.708333333333332,
+                0,
+                11.200000000000001
+              ],
+              "rotation": [
+                0,
+                -0.7300583608392995,
+                0,
+                -0.6833848035833363
+              ],
+              "size": [
+                2.1500000000000004,
+                3.55
+              ],
+              "color": "#172736",
+              "opacity": 0.78,
+              "seed": 3598,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-12",
+              "pattern": "rubble",
+              "position": [
+                5.71875,
+                0,
+                -8
+              ],
+              "rotation": [
+                0,
+                -0.9239981587231879,
+                0,
+                -0.38239691771268025
+              ],
+              "size": [
+                2.7,
+                1.05
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.48,
+              "seed": 3769,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-13",
+              "pattern": "splatter",
+              "position": [
+                24.145833333333336,
+                0,
+                13.2
+              ],
+              "rotation": [
+                0,
+                -0.999475522827284,
+                0,
+                -0.03238331775972473
+              ],
+              "size": [
+                3.25,
+                1.55
+              ],
+              "color": "#852842",
+              "opacity": 0.58,
+              "seed": 3940,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-14",
+              "pattern": "scorch",
+              "position": [
+                -19.0625,
+                0,
+                -6.000000000000001
+              ],
+              "rotation": [
+                0,
+                -0.9468137755926089,
+                0,
+                0.3217820292497218
+              ],
+              "size": [
+                3.8000000000000003,
+                2.05
+              ],
+              "color": "#262b45",
+              "opacity": 0.6799999999999999,
+              "seed": 4111,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-15",
+              "pattern": "crack",
+              "position": [
+                -0.6354166666666679,
+                0,
+                15.2
+              ],
+              "rotation": [
+                0,
+                -0.7727644875559877,
+                0,
+                0.6346928759426339
+              ],
+              "size": [
+                1.6,
+                2.55
+              ],
+              "color": "#222d3b",
+              "opacity": 0.78,
+              "seed": 4282,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-16",
+              "pattern": "oil",
+              "position": [
+                17.791666666666664,
+                0,
+                -3.999999999999999
+              ],
+              "rotation": [
+                0,
+                -0.49964188311690244,
+                0,
+                0.8662320639617282
+              ],
+              "size": [
+                2.1500000000000004,
+                3.05
+              ],
+              "color": "#172736",
+              "opacity": 0.48,
+              "seed": 4453,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-17",
+              "pattern": "rubble",
+              "position": [
+                -25.416666666666668,
+                0,
+                17.200000000000003
+              ],
+              "rotation": [
+                0,
+                -0.1624620152151542,
+                0,
+                0.9867147985168921
+              ],
+              "size": [
+                2.7,
+                3.55
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.58,
+              "seed": 4624,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-18",
+              "pattern": "splatter",
+              "position": [
+                -6.989583333333332,
+                0,
+                -1.9999999999999996
+              ],
+              "rotation": [
+                0,
+                0.19554651510054338,
+                0,
+                0.9806944276542173
+              ],
+              "size": [
+                3.25,
+                1.05
+              ],
+              "color": "#852842",
+              "opacity": 0.6799999999999999,
+              "seed": 4795,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-19",
+              "pattern": "scorch",
+              "position": [
+                11.4375,
+                0,
+                19.2
+              ],
+              "rotation": [
+                0,
+                0.5284847399429308,
+                0,
+                0.8489428011635725
+              ],
+              "size": [
+                3.8000000000000003,
+                1.55
+              ],
+              "color": "#262b45",
+              "opacity": 0.78,
+              "seed": 4966,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-20",
+              "pattern": "crack",
+              "position": [
+                29.864583333333336,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0.7936678638491527,
+                0,
+                0.6083513145322552
+              ],
+              "size": [
+                1.6,
+                2.05
+              ],
+              "color": "#222d3b",
+              "opacity": 0.48,
+              "seed": 5137,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-21",
+              "pattern": "oil",
+              "position": [
+                -13.34375,
+                0,
+                -19.2
+              ],
+              "rotation": [
+                0,
+                0.957097725720417,
+                0,
+                0.2897653247384949
+              ],
+              "size": [
+                2.1500000000000004,
+                2.55
+              ],
+              "color": "#172736",
+              "opacity": 0.58,
+              "seed": 5308,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-22",
+              "pattern": "rubble",
+              "position": [
+                5.083333333333336,
+                0,
+                2.0000000000000018
+              ],
+              "rotation": [
+                0,
+                0.9978215790530743,
+                0,
+                -0.06597042046272987
+              ],
+              "size": [
+                2.7,
+                3.05
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.6799999999999999,
+              "seed": 5479,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-23",
+              "pattern": "splatter",
+              "position": [
+                23.510416666666664,
+                0,
+                -17.2
+              ],
+              "rotation": [
+                0,
+                0.9106183671457304,
+                0,
+                -0.41324833867402755
+              ],
+              "size": [
+                3.25,
+                3.55
+              ],
+              "color": "#852842",
+              "opacity": 0.78,
+              "seed": 5650,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-24",
+              "pattern": "scorch",
+              "position": [
+                -19.697916666666664,
+                0,
+                3.999999999999999
+              ],
+              "rotation": [
+                0,
+                0.706668095735878,
+                0,
+                -0.7075451946476833
+              ],
+              "size": [
+                3.8000000000000003,
+                1.05
+              ],
+              "color": "#262b45",
+              "opacity": 0.48,
+              "seed": 5821,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-25",
+              "pattern": "crack",
+              "position": [
+                -1.2708333333333321,
+                0,
+                -15.2
+              ],
+              "rotation": [
+                0,
+                0.4121184852417566,
+                0,
+                -0.9111302618846769
+              ],
+              "size": [
+                1.6,
+                1.55
+              ],
+              "color": "#222d3b",
+              "opacity": 0.58,
+              "seed": 5992,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-26",
+              "pattern": "oil",
+              "position": [
+                17.15625,
+                0,
+                6.000000000000001
+              ],
+              "rotation": [
+                0,
+                0.06473266689756589,
+                0,
+                -0.9979026414617453
+              ],
+              "size": [
+                2.1500000000000004,
+                2.05
+              ],
+              "color": "#172736",
+              "opacity": 0.6799999999999999,
+              "seed": 6163,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-27",
+              "pattern": "rubble",
+              "position": [
+                -26.052083333333332,
+                0,
+                -13.2
+              ],
+              "rotation": [
+                0,
+                -0.29095229056648914,
+                0,
+                -0.9567375630830606
+              ],
+              "size": [
+                2.7,
+                2.55
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.78,
+              "seed": 6334,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-28",
+              "pattern": "splatter",
+              "position": [
+                -7.625,
+                0,
+                7.999999999999998
+              ],
+              "rotation": [
+                0,
+                -0.6093353160635608,
+                0,
+                -0.7929126513038623
+              ],
+              "size": [
+                3.25,
+                3.05
+              ],
+              "color": "#852842",
+              "opacity": 0.48,
+              "seed": 6505,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-29",
+              "pattern": "scorch",
+              "position": [
+                10.802083333333336,
+                0,
+                -11.200000000000001
+              ],
+              "rotation": [
+                0,
+                -0.8495976831508637,
+                0,
+                -0.5274313005356096
+              ],
+              "size": [
+                3.8000000000000003,
+                3.55
+              ],
+              "color": "#262b45",
+              "opacity": 0.58,
+              "seed": 6676,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-30",
+              "pattern": "crack",
+              "position": [
+                29.229166666666664,
+                0,
+                10
+              ],
+              "rotation": [
+                0,
+                -0.9809362300664912,
+                0,
+                -0.19432990645533654
+              ],
+              "size": [
+                1.6,
+                1.05
+              ],
+              "color": "#222d3b",
+              "opacity": 0.6799999999999999,
+              "seed": 6847,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-31",
+              "pattern": "oil",
+              "position": [
+                -13.979166666666668,
+                0,
+                -9.2
+              ],
+              "rotation": [
+                0,
+                -0.9865125207488105,
+                0,
+                0.16368581614125197
+              ],
+              "size": [
+                2.1500000000000004,
+                1.55
+              ],
+              "color": "#172736",
+              "opacity": 0.78,
+              "seed": 7018,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-32",
+              "pattern": "rubble",
+              "position": [
+                4.447916666666664,
+                0,
+                12.000000000000002
+              ],
+              "rotation": [
+                0,
+                -0.865611639308158,
+                0,
+                0.5007159772707912
+              ],
+              "size": [
+                2.7,
+                2.05
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.48,
+              "seed": 7189,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-33",
+              "pattern": "splatter",
+              "position": [
+                22.875,
+                0,
+                -7.199999999999999
+              ],
+              "rotation": [
+                0,
+                -0.6337338467855004,
+                0,
+                0.7735511692438012
+              ],
+              "size": [
+                3.25,
+                2.55
+              ],
+              "color": "#852842",
+              "opacity": 0.58,
+              "seed": 7360,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-34",
+              "pattern": "scorch",
+              "position": [
+                -20.333333333333336,
+                0,
+                14
+              ],
+              "rotation": [
+                0,
+                -0.3206073492193382,
+                0,
+                0.947212187224462
+              ],
+              "size": [
+                3.8000000000000003,
+                3.05
+              ],
+              "color": "#262b45",
+              "opacity": 0.6799999999999999,
+              "seed": 7531,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-35",
+              "pattern": "crack",
+              "position": [
+                -1.90625,
+                0,
+                -5.2
+              ],
+              "rotation": [
+                0,
+                0.033623047221136695,
+                0,
+                0.9994345855010047
+              ],
+              "size": [
+                1.6,
+                3.55
+              ],
+              "color": "#222d3b",
+              "opacity": 0.78,
+              "seed": 7702,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-36",
+              "pattern": "oil",
+              "position": [
+                16.520833333333336,
+                0,
+                16
+              ],
+              "rotation": [
+                0,
+                0.38354275541260835,
+                0,
+                0.923523120864066
+              ],
+              "size": [
+                2.1500000000000004,
+                1.05
+              ],
+              "color": "#172736",
+              "opacity": 0.48,
+              "seed": 7873,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-37",
+              "pattern": "rubble",
+              "position": [
+                -26.6875,
+                0,
+                -3.2000000000000006
+              ],
+              "rotation": [
+                0,
+                0.6842898458495511,
+                0,
+                0.7292101253186201
+              ],
+              "size": [
+                2.7,
+                1.55
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.58,
+              "seed": 8044,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-38",
+              "pattern": "splatter",
+              "position": [
+                -8.260416666666668,
+                0,
+                18
+              ],
+              "rotation": [
+                0,
+                0.8973066309987074,
+                0,
+                0.44140775929490567
+              ],
+              "size": [
+                3.25,
+                2.05
+              ],
+              "color": "#852842",
+              "opacity": 0.6799999999999999,
+              "seed": 8215,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-39",
+              "pattern": "scorch",
+              "position": [
+                10.166666666666664,
+                0,
+                -1.200000000000001
+              ],
+              "rotation": [
+                0,
+                0.9952830057841274,
+                0,
+                0.09701411442317345
+              ],
+              "size": [
+                3.8000000000000003,
+                2.55
+              ],
+              "color": "#262b45",
+              "opacity": 0.78,
+              "seed": 8386,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-40",
+              "pattern": "crack",
+              "position": [
+                28.59375,
+                0,
+                20
+              ],
+              "rotation": [
+                0,
+                0.965657776549278,
+                0,
+                -0.2598173562137541
+              ],
+              "size": [
+                1.6,
+                3.05
+              ],
+              "color": "#222d3b",
+              "opacity": 0.48,
+              "seed": 8557,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-41",
+              "pattern": "oil",
+              "position": [
+                -14.614583333333332,
+                0,
+                0.8000000000000007
+              ],
+              "rotation": [
+                0,
+                0.8122290858806043,
+                0,
+                -0.583338591256877
+              ],
+              "size": [
+                2.1500000000000004,
+                3.55
+              ],
+              "color": "#172736",
+              "opacity": 0.58,
+              "seed": 8728,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-42",
+              "pattern": "rubble",
+              "position": [
+                3.8125,
+                0,
+                -18.400000000000002
+              ],
+              "rotation": [
+                0,
+                0.5546674665997031,
+                0,
+                -0.8320721131583891
+              ],
+              "size": [
+                2.7,
+                1.05
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.6799999999999999,
+              "seed": 8899,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-43",
+              "pattern": "splatter",
+              "position": [
+                22.239583333333336,
+                0,
+                2.799999999999998
+              ],
+              "rotation": [
+                0,
+                0.22599395449569432,
+                0,
+                -0.9741287042949704
+              ],
+              "size": [
+                3.25,
+                1.55
+              ],
+              "color": "#852842",
+              "opacity": 0.78,
+              "seed": 9070,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-44",
+              "pattern": "scorch",
+              "position": [
+                -20.96875,
+                0,
+                -16.400000000000002
+              ],
+              "rotation": [
+                0,
+                -0.13165341823383273,
+                0,
+                -0.9912958072479413
+              ],
+              "size": [
+                3.8000000000000003,
+                2.05
+              ],
+              "color": "#262b45",
+              "opacity": 0.48,
+              "seed": 9241,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-45",
+              "pattern": "crack",
+              "position": [
+                -2.541666666666668,
+                0,
+                4.8
+              ],
+              "rotation": [
+                0,
+                -0.47242198639846616,
+                0,
+                -0.8813724903622346
+              ],
+              "size": [
+                1.6,
+                2.55
+              ],
+              "color": "#222d3b",
+              "opacity": 0.58,
+              "seed": 9412,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-46",
+              "pattern": "oil",
+              "position": [
+                15.885416666666664,
+                0,
+                -14.399999999999999
+              ],
+              "rotation": [
+                0,
+                -0.7526230547780575,
+                0,
+                -0.6584516211663125
+              ],
+              "size": [
+                2.1500000000000004,
+                3.05
+              ],
+              "color": "#172736",
+              "opacity": 0.6799999999999999,
+              "seed": 9583,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-47",
+              "pattern": "rubble",
+              "position": [
+                -27.322916666666668,
+                0,
+                6.800000000000002
+              ],
+              "rotation": [
+                0,
+                -0.9363330663886709,
+                0,
+                -0.35111307122804297
+              ],
+              "size": [
+                2.7,
+                3.55
+              ],
+              "color": "#94a0a2",
+              "opacity": 0.78,
+              "seed": 9754,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-48",
+              "pattern": "splatter",
+              "position": [
+                -8.895833333333332,
+                0,
+                -12.4
+              ],
+              "rotation": [
+                0,
+                -0.999999230697499,
+                0,
+                0.0012404049380560203
+              ],
+              "size": [
+                3.25,
+                1.05
+              ],
+              "color": "#852842",
+              "opacity": 0.48,
+              "seed": 9925,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "patina-49",
+              "pattern": "scorch",
+              "position": [
+                9.53125,
+                0,
+                8.799999999999999
+              ],
+              "rotation": [
+                0,
+                -0.9354591409916635,
+                0,
+                0.35343485331124175
+              ],
+              "size": [
+                3.8000000000000003,
+                1.55
+              ],
+              "color": "#262b45",
+              "opacity": 0.58,
+              "seed": 10096,
+              "normalOffset": 0.003,
+              "priority": 0
+            },
+            {
+              "id": "traffic--1-0",
+              "pattern": "hazard",
+              "position": [
+                -27,
+                0,
+                -13
+              ],
+              "rotation": [
+                0,
+                -0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 72,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic--1-1",
+              "pattern": "hazard",
+              "position": [
+                -27,
+                0,
+                -7
+              ],
+              "rotation": [
+                0,
+                -0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 73,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic--1-2",
+              "pattern": "hazard",
+              "position": [
+                -27,
+                0,
+                -1
+              ],
+              "rotation": [
+                0,
+                -0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 74,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic--1-3",
+              "pattern": "hazard",
+              "position": [
+                -27,
+                0,
+                5
+              ],
+              "rotation": [
+                0,
+                -0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 75,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic--1-4",
+              "pattern": "hazard",
+              "position": [
+                -27,
+                0,
+                11
+              ],
+              "rotation": [
+                0,
+                -0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 76,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic-1-0",
+              "pattern": "hazard",
+              "position": [
+                27,
+                0,
+                -13
+              ],
+              "rotation": [
+                0,
+                0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 72,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic-1-1",
+              "pattern": "hazard",
+              "position": [
+                27,
+                0,
+                -7
+              ],
+              "rotation": [
+                0,
+                0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 73,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic-1-2",
+              "pattern": "hazard",
+              "position": [
+                27,
+                0,
+                -1
+              ],
+              "rotation": [
+                0,
+                0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 74,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic-1-3",
+              "pattern": "hazard",
+              "position": [
+                27,
+                0,
+                5
+              ],
+              "rotation": [
+                0,
+                0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 75,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "traffic-1-4",
+              "pattern": "hazard",
+              "position": [
+                27,
+                0,
+                11
+              ],
+              "rotation": [
+                0,
+                0.22310636213174545,
+                0,
+                0.9747941070689433
+              ],
+              "size": [
+                2.8,
+                1.35
+              ],
+              "color": "#faa453",
+              "opacity": 0.68,
+              "seed": 76,
+              "normalOffset": 0.003,
+              "priority": 1,
+              "style": {
+                "coverage": 0.85,
+                "edgeWidth": 0.025,
+                "irregularity": 0.24,
+                "detail": 0.55
+              }
+            },
+            {
+              "id": "evac-0",
+              "pattern": "splatter",
+              "position": [
+                -2.8,
+                0,
+                4
+              ],
+              "rotation": [
+                0,
+                0,
+                0,
+                1
+              ],
+              "size": [
+                0.75,
+                1.1
+              ],
+              "color": "#ad3850",
+              "opacity": 0.79,
+              "seed": 5500,
+              "normalOffset": 0.003,
+              "priority": 2
+            },
+            {
+              "id": "evac-1",
+              "pattern": "splatter",
+              "position": [
+                -1.6999999999999997,
+                0,
+                4.97
+              ],
+              "rotation": [
+                0,
+                0.18885889497650057,
+                0,
+                0.9820042351172703
+              ],
+              "size": [
+                0.98,
+                1.36
+              ],
+              "color": "#ad3850",
+              "opacity": 0.79,
+              "seed": 5515,
+              "normalOffset": 0.003,
+              "priority": 2
+            },
+            {
+              "id": "evac-2",
+              "pattern": "splatter",
+              "position": [
+                -0.5999999999999996,
+                0,
+                5.9399999999999995
+              ],
+              "rotation": [
+                0,
+                0.3709204694129827,
+                0,
+                0.9286646355765102
+              ],
+              "size": [
+                1.21,
+                1.62
+              ],
+              "color": "#ad3850",
+              "opacity": 0.79,
+              "seed": 5530,
+              "normalOffset": 0.003,
+              "priority": 2
+            },
+            {
+              "id": "evac-3",
+              "pattern": "splatter",
+              "position": [
+                0.5000000000000004,
+                0,
+                6.91
+              ],
+              "rotation": [
+                0,
+                0.5396320487339693,
+                0,
+                0.8419009751622687
+              ],
+              "size": [
+                1.44,
+                1.8800000000000001
+              ],
+              "color": "#ad3850",
+              "opacity": 0.79,
+              "seed": 5545,
+              "normalOffset": 0.003,
+              "priority": 2
+            },
+            {
+              "id": "evac-4",
+              "pattern": "splatter",
+              "position": [
+                1.6000000000000005,
+                0,
+                7.88
+              ],
+              "rotation": [
+                0,
+                0.6889214451105513,
+                0,
+                0.7248360107409052
+              ],
+              "size": [
+                1.67,
+                2.14
+              ],
+              "color": "#ad3850",
+              "opacity": 0.79,
+              "seed": 5560,
+              "normalOffset": 0.003,
+              "priority": 2
+            },
+            {
+              "id": "evac-5",
+              "pattern": "splatter",
+              "position": [
+                2.7,
+                0,
+                8.85
+              ],
+              "rotation": [
+                0,
+                0.8134155047893737,
+                0,
+                0.5816830894638835
+              ],
+              "size": [
+                1.9000000000000001,
+                2.4000000000000004
+              ],
+              "color": "#ad3850",
+              "opacity": 0.79,
+              "seed": 5575,
+              "normalOffset": 0.003,
+              "priority": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nd_co_support",
+      "name": "平地碰撞及碎片支撑",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          -0.1,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              64,
+              0.1,
+              64
+            ]
+          },
+          "layer": 0
+        }
+      ]
+    },
+    {
+      "id": "nd_co_room",
+      "name": "零号潮闸 · 持续守关",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "prefab": null,
+      "components": [
+        {
+          "kind": "RoomVolume",
+          "enabled": true,
+          "roomType": "combat",
+          "theme": "swarm",
+          "bounds": {
+            "center": [
+              0,
+              0,
+              0
+            ],
+            "size": [
+              102,
+              4,
+              102
+            ]
+          },
+          "clearRule": "none",
+          "clearTarget": null,
+          "depth": 0,
+          "reinforcements": {
+            "intervalSec": 0.48,
+            "maxAlive": 1140
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_f2_oil_barrel_entry",
+      "name": "P-01 汽油桶 · 爆炸范围伤害",
+      "parent": null,
+      "transform": {
+        "position": [
+          -7,
+          0.9,
+          -16
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
+      },
+      "visible": true,
+      "pickable": true,
+      "category": "道具",
+      "prefab": null,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/environment/models/P-01/tex2/P-01_baked.glb",
+              "guid": "as_74w6e6hg"
+            }
+          },
+          "materials": [],
+          "visible": true,
+          "layer": 0,
+          "importScale": 1
+        },
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.3,
+              0.45,
+              0.3
+            ]
+          },
+          "layer": 0
+        },
+        {
+          "kind": "Destructible",
+          "enabled": true,
+          "profile": {
+            "path": "assets/fracture/p01-barrel/p01-barrel.fracture.json",
+            "guid": "as_p01frct"
+          },
+          "maxDurability": 40,
+          "trigger": {
+            "direct": true,
+            "explosion": true,
+            "burn": false
+          },
+          "onBroken": {
+            "collider": "remove",
+            "navigation": "keep"
+          },
+          "blast": {
+            "radiusM": 4,
+            "damage": 100
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_storm_west_pylon",
+      "name": "潮闸承重墩",
+      "parent": null,
+      "transform": {
+        "position": [
+          -16,
+          1.8,
+          -22
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              3.4,
+              3.6,
+              3.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#33496a",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#33496a",
+                  "emissiveStrength": 0,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0.5,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        },
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              1.7,
+              1.8,
+              1.65
+            ]
+          },
+          "layer": 4
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_cap",
+      "name": "青光锁销",
+      "parent": null,
+      "transform": {
+        "position": [
+          -16,
+          3.86,
+          -22
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              3.8,
+              0.3,
+              3.65
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#45ddd7",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#45ddd7",
+                  "emissiveStrength": 2.8,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_column",
+      "name": "垂直信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          -16,
+          2,
+          -20.3
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.25,
+              2.8,
+              0.08
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#80fff1",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#80fff1",
+                  "emissiveStrength": 2.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_curb",
+      "name": "外沿地轨",
+      "parent": null,
+      "transform": {
+        "position": [
+          -27,
+          0.19,
+          -0.2
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.3,
+              0.38,
+              32
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#435774",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#435774",
+                  "emissiveStrength": 0,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0.5,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_lane_0",
+      "name": "反光导向条",
+      "parent": null,
+      "transform": {
+        "position": [
+          -11.7,
+          0.021,
+          13.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.05,
+              0.033,
+              0.18
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#74e6dc",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#74e6dc",
+                  "emissiveStrength": 1.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_lane_1",
+      "name": "反光导向条",
+      "parent": null,
+      "transform": {
+        "position": [
+          -13.5,
+          0.021,
+          13.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.05,
+              0.033,
+              0.18
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#45a0c0",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#45a0c0",
+                  "emissiveStrength": 1.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_lane_2",
+      "name": "反光导向条",
+      "parent": null,
+      "transform": {
+        "position": [
+          -15.299999999999999,
+          0.021,
+          13.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.05,
+              0.033,
+              0.18
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#45a0c0",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#45a0c0",
+                  "emissiveStrength": 1.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_lane_3",
+      "name": "反光导向条",
+      "parent": null,
+      "transform": {
+        "position": [
+          -17.1,
+          0.021,
+          13.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.05,
+              0.033,
+              0.18
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#45a0c0",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#45a0c0",
+                  "emissiveStrength": 1.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_deck_0",
+      "name": "引导信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          -25.6,
+          0.055,
+          -12
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.115,
+              0.065,
+              4.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#5bd4e7",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#5bd4e7",
+                  "emissiveStrength": 1.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_deck_1",
+      "name": "引导信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          -25.6,
+          0.055,
+          -4.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.115,
+              0.065,
+              4.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#ff993c",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#ff993c",
+                  "emissiveStrength": 1.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_deck_2",
+      "name": "引导信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          -25.6,
+          0.055,
+          3
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.115,
+              0.065,
+              4.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#5bd4e7",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#5bd4e7",
+                  "emissiveStrength": 1.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_deck_3",
+      "name": "引导信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          -25.6,
+          0.055,
+          10.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.115,
+              0.065,
+              4.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#5bd4e7",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#5bd4e7",
+                  "emissiveStrength": 1.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_pylon",
+      "name": "潮闸承重墩",
+      "parent": null,
+      "transform": {
+        "position": [
+          16,
+          1.8,
+          -22
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              3.4,
+              3.6,
+              3.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#33496a",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#33496a",
+                  "emissiveStrength": 0,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0.5,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        },
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              1.7,
+              1.8,
+              1.65
+            ]
+          },
+          "layer": 4
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_cap",
+      "name": "青光锁销",
+      "parent": null,
+      "transform": {
+        "position": [
+          16,
+          3.86,
+          -22
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              3.8,
+              0.3,
+              3.65
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#45ddd7",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#45ddd7",
+                  "emissiveStrength": 2.8,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_column",
+      "name": "垂直信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          16,
+          2,
+          -20.3
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.25,
+              2.8,
+              0.08
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#80fff1",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#80fff1",
+                  "emissiveStrength": 2.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_curb",
+      "name": "外沿地轨",
+      "parent": null,
+      "transform": {
+        "position": [
+          27,
+          0.19,
+          -0.2
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.3,
+              0.38,
+              32
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#435774",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#435774",
+                  "emissiveStrength": 0,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0.5,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_lane_0",
+      "name": "反光导向条",
+      "parent": null,
+      "transform": {
+        "position": [
+          11.7,
+          0.021,
+          13.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.05,
+              0.033,
+              0.18
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#74e6dc",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#74e6dc",
+                  "emissiveStrength": 1.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_lane_1",
+      "name": "反光导向条",
+      "parent": null,
+      "transform": {
+        "position": [
+          13.5,
+          0.021,
+          13.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.05,
+              0.033,
+              0.18
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#45a0c0",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#45a0c0",
+                  "emissiveStrength": 1.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_lane_2",
+      "name": "反光导向条",
+      "parent": null,
+      "transform": {
+        "position": [
+          15.299999999999999,
+          0.021,
+          13.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.05,
+              0.033,
+              0.18
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#45a0c0",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#45a0c0",
+                  "emissiveStrength": 1.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_lane_3",
+      "name": "反光导向条",
+      "parent": null,
+      "transform": {
+        "position": [
+          17.1,
+          0.021,
+          13.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.05,
+              0.033,
+              0.18
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#45a0c0",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#45a0c0",
+                  "emissiveStrength": 1.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_deck_0",
+      "name": "引导信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          25.6,
+          0.055,
+          -12
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.115,
+              0.065,
+              4.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#5bd4e7",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#5bd4e7",
+                  "emissiveStrength": 1.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_deck_1",
+      "name": "引导信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          25.6,
+          0.055,
+          -4.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.115,
+              0.065,
+              4.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#ff993c",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#ff993c",
+                  "emissiveStrength": 1.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_deck_2",
+      "name": "引导信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          25.6,
+          0.055,
+          3
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.115,
+              0.065,
+              4.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#5bd4e7",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#5bd4e7",
+                  "emissiveStrength": 1.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_deck_3",
+      "name": "引导信标",
+      "parent": null,
+      "transform": {
+        "position": [
+          25.6,
+          0.055,
+          10.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.115,
+              0.065,
+              4.3
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#5bd4e7",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#5bd4e7",
+                  "emissiveStrength": 1.6,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_lintel",
+      "name": "零号潮闸 · 中央横梁",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          2.15,
+          -22
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              28.6,
+              1.08,
+              2.9
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#334b69",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#334b69",
+                  "emissiveStrength": 0,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0.5,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        },
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              14.3,
+              0.54,
+              1.45
+            ]
+          },
+          "layer": 4
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_lintel_glow",
+      "name": "潮闸通电指示",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          2.48,
+          -20.48
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              25,
+              0.11,
+              0.13
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#6bf9eb",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#6bf9eb",
+                  "emissiveStrength": 2.35,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_number_back",
+      "name": "堆场门牌",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          2.86,
+          -22.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              8.1,
+              0.44,
+              2.5
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#1d263d",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#1d263d",
+                  "emissiveStrength": 0,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0.5,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_sign_x_a0",
+      "name": "编号 0 · 横段",
+      "parent": null,
+      "transform": {
+        "position": [
+          -1.1,
+          3.1,
+          -22.71
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.28,
+              0.04,
+              0.127
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#72fff5",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#72fff5",
+                  "emissiveStrength": 3.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_sign_z_a0",
+      "name": "编号 0 · 竖段",
+      "parent": null,
+      "transform": {
+        "position": [
+          -1.7000000000000002,
+          3.1,
+          -22.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.127,
+              0.04,
+              1.4
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#72fff5",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#72fff5",
+                  "emissiveStrength": 3.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_sign_x_a1",
+      "name": "编号 0 · 横段",
+      "parent": null,
+      "transform": {
+        "position": [
+          -1.1,
+          3.1,
+          -21.310000000000002
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.28,
+              0.04,
+              0.127
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#72fff5",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#72fff5",
+                  "emissiveStrength": 3.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_sign_z_a1",
+      "name": "编号 0 · 竖段",
+      "parent": null,
+      "transform": {
+        "position": [
+          -0.5000000000000001,
+          3.1,
+          -22.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.127,
+              0.04,
+              1.4
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#72fff5",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#72fff5",
+                  "emissiveStrength": 3.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_sign_x_b0",
+      "name": "编号 0 · 横段",
+      "parent": null,
+      "transform": {
+        "position": [
+          1.1,
+          3.1,
+          -22.71
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.28,
+              0.04,
+              0.127
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#72fff5",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#72fff5",
+                  "emissiveStrength": 3.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_sign_z_b0",
+      "name": "编号 0 · 竖段",
+      "parent": null,
+      "transform": {
+        "position": [
+          0.5000000000000001,
+          3.1,
+          -22.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.127,
+              0.04,
+              1.4
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#72fff5",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#72fff5",
+                  "emissiveStrength": 3.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_sign_x_b1",
+      "name": "编号 0 · 横段",
+      "parent": null,
+      "transform": {
+        "position": [
+          1.1,
+          3.1,
+          -21.310000000000002
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              1.28,
+              0.04,
+              0.127
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#72fff5",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#72fff5",
+                  "emissiveStrength": 3.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_sign_z_b1",
+      "name": "编号 0 · 竖段",
+      "parent": null,
+      "transform": {
+        "position": [
+          1.7000000000000002,
+          3.1,
+          -22.01
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "builtin",
+            "shape": "box",
+            "params": [
+              0.127,
+              0.04,
+              1.4
+            ]
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#72fff5",
+                  "roughness": 0.84,
+                  "metallic": 0,
+                  "emissiveColor": "#72fff5",
+                  "emissiveStrength": 3.15,
+                  "halftoneScale": 0.1,
+                  "outlineScale": 0,
+                  "specMix": 0
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 4,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_crane",
+      "name": "西岸吊机",
+      "parent": null,
+      "transform": {
+        "position": [
+          -21.5,
+          0,
+          -25.8
+        ],
+        "rotation": [
+          0,
+          0.4817536741017153,
+          0,
+          0.8763066800438636
+        ],
+        "scale": [
+          0.68,
+          0.68,
+          0.68
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/pier07/game_ready/crane.glb",
+              "guid": "as_l0ocm7io"
+            }
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#ffffff",
+                  "roughness": 0.96,
+                  "metallic": 0,
+                  "specMix": 0,
+                  "outlineScale": 0.28,
+                  "halftoneScale": 0.04
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 0,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_cargo",
+      "name": "红色货柜",
+      "parent": null,
+      "transform": {
+        "position": [
+          23.8,
+          0,
+          -22.1
+        ],
+        "rotation": [
+          0,
+          0.6129070536529764,
+          0,
+          0.7901550123756904
+        ],
+        "scale": [
+          0.72,
+          0.72,
+          0.72
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/pier07/game_ready/cargo-red.glb",
+              "guid": "as_16koekqb"
+            }
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#ffffff",
+                  "roughness": 0.96,
+                  "metallic": 0,
+                  "specMix": 0,
+                  "outlineScale": 0.28,
+                  "halftoneScale": 0.04
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 0,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_east_cargo_blue",
+      "name": "冷藏箱",
+      "parent": null,
+      "transform": {
+        "position": [
+          25,
+          0,
+          -26.8
+        ],
+        "rotation": [
+          0,
+          0.6845471059286886,
+          0,
+          0.7289686274214116
+        ],
+        "scale": [
+          0.72,
+          0.72,
+          0.72
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/pier07/game_ready/cargo-blue.glb",
+              "guid": "as_bskd2xcc"
+            }
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#ffffff",
+                  "roughness": 0.96,
+                  "metallic": 0,
+                  "specMix": 0,
+                  "outlineScale": 0.28,
+                  "halftoneScale": 0.04
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 0,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {
+      "id": "nd_storm_west_cargo",
+      "name": "冷藏箱",
+      "parent": null,
+      "transform": {
+        "position": [
+          -25,
+          0,
+          -16.9
+        ],
+        "rotation": [
+          0,
+          0.6374239897486896,
+          0,
+          0.7705132427757893
+        ],
+        "scale": [
+          0.66,
+          0.66,
+          0.66
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/pier07/game_ready/cargo-blue.glb",
+              "guid": "as_bskd2xcc"
+            }
+          },
+          "materials": [
+            {
+              "match": {
+                "by": "index",
+                "value": 0
+              },
+              "material": {
+                "type": "override",
+                "base": {
+                  "type": "shared",
+                  "id": "s1"
+                },
+                "patch": {
+                  "albedo": "#ffffff",
+                  "roughness": 0.96,
+                  "metallic": 0,
+                  "specMix": 0,
+                  "outlineScale": 0.28,
+                  "halftoneScale": 0.04
+                }
+              }
+            }
+          ],
+          "visible": true,
+          "layer": 0,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {"id":"nd_storm_wave_00","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_01","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_02","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_03","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_04","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[0,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_05","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_06","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_07","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_08","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,-10.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_09","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_10","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_11","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_12","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_13","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[0,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_14","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_15","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_16","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_17","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,-4.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_18","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_19","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_20","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_21","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_22","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_23","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_24","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_25","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,1],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_26","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_27","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_28","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_29","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_30","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[0,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_31","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_32","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_33","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_34","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,6.76],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_35","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-22.88,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_36","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-17.16,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_37","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-11.44,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_38","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-5.72,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_39","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[0,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_40","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[5.72,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_41","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[11.44,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_42","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[17.16,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_wave_43","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[22.88,0,12.52],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.14}}]},
+    {"id":"nd_storm_entry_0_0","name":"西补位 · E-01","parent":"nd_co_room","transform":{"position":[-47,0,-17.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":16,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_0_1","name":"西补位 · E-02","parent":"nd_co_room","transform":{"position":[-47,0,-5.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":16,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_0_2","name":"西补位 · E-03","parent":"nd_co_room","transform":{"position":[-47,0,5.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":16,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_0_3","name":"西补位 · E-04","parent":"nd_co_room","transform":{"position":[-47,0,17.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":16,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_1_0","name":"北补位 · E-01","parent":"nd_co_room","transform":{"position":[-17.25,0,-42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":16,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_1_1","name":"北补位 · E-02","parent":"nd_co_room","transform":{"position":[-5.75,0,-42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":16,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_1_2","name":"北补位 · E-03","parent":"nd_co_room","transform":{"position":[5.75,0,-42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":16,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_1_3","name":"北补位 · E-04","parent":"nd_co_room","transform":{"position":[17.25,0,-42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":16,"wave":2,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_2_0","name":"东补位 · E-01","parent":"nd_co_room","transform":{"position":[47,0,-17.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":16,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_2_1","name":"东补位 · E-02","parent":"nd_co_room","transform":{"position":[47,0,-5.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":16,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_2_2","name":"东补位 · E-03","parent":"nd_co_room","transform":{"position":[47,0,5.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":16,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_2_3","name":"东补位 · E-04","parent":"nd_co_room","transform":{"position":[47,0,17.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":16,"wave":3,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_3_0","name":"南补位 · E-01","parent":"nd_co_room","transform":{"position":[-17.25,0,42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":16,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_3_1","name":"南补位 · E-02","parent":"nd_co_room","transform":{"position":[-5.75,0,42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":16,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_3_2","name":"南补位 · E-03","parent":"nd_co_room","transform":{"position":[5.75,0,42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":16,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]},
+    {"id":"nd_storm_entry_3_3","name":"南补位 · E-04","parent":"nd_co_room","transform":{"position":[17.25,0,42],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":16,"wave":4,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":4,"spacingM":1.22}}]}
+  ]
+}

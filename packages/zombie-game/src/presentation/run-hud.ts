@@ -175,7 +175,7 @@ export class RunHud {
       const desc = document.createElement('span');
       desc.textContent = g(t.description);
       button.append(title, desc);
-      button.onclick = () => runtime.chooseTalent(t.id);
+      button.onclick = () => { runtime.arena?.takeControl(); runtime.chooseTalent(t.id); };
       return button;
     }));
   }

@@ -8,4 +8,5 @@ export * from './spawn-ab';
 export * from './run-progress';
 export * from './enemy-attacks';
 export * from './audio-frame';
+export type { ArenaCast, ArenaMove } from './arena-combat';
 export type { NpcPartIdentity, NpcPartSurfacePort } from './npc-part-combat';

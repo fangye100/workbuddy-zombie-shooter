@@ -288,7 +288,7 @@ export class PlaySession {
     if (!(dt > 0)) return 0; // NaN / 负数 / 0 一律不推进，别把坏 dt 喂给累加器
 
     const step = this.fixedStep;
-    this.accumulator += dt;
+    this.accumulator += this.session.advanceArenaClock(dt);
     let n = 0;
     while (this.accumulator >= step && n < this.maxCatchUpSteps) {
       const before = onFixedTick ? this.session.tick : undefined;

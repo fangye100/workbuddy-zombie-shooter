@@ -281,6 +281,12 @@
       "enabled": true
     },
     {
+      "id": "sc_stormgate_horde",
+      "path": "assets/scenes/act1/stormgate-horde.scene.json",
+      "name": "霓虹暴雨 · 零号潮闸",
+      "enabled": true
+    },
+    {
       "path": "assets/scenes/act1/pier-07.scene.json",
       "id": "sc_31ec97841558476081b6dfc0452eb14b",
       "name": "七号码头 · 末班渡轮",

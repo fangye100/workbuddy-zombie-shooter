@@ -50,6 +50,19 @@ fn vs_fullscreen(@builtin(vertex_index) vi : u32) -> VSOut {
   return out;
 }
 
+fn rainLayer(pixel: vec2f, size: vec2f, speed: f32, salt: f32) -> f32 {
+  let skew = vec2f(pixel.x + pixel.y * .31, pixel.y - post.midG.w * speed);
+  let tile = floor(skew / size);
+  var v = fract(vec3f(tile.x, tile.y, tile.x + salt) * vec3f(.1031, .11369, .13787));
+  v += vec3f(dot(v, v.yzx + vec3f(19.19)));
+  let random = fract((v.x + v.y) * v.z);
+  let uv = fract(skew / size);
+  let axis = .12 + random * .76;
+  let line = 1.0 - smoothstep(.021, .070, abs(uv.x - axis));
+  let tail = max(0.0, 1.0 - abs(uv.y - .54) * (3.0 + random * 2.0));
+  return line * tail * smoothstep(1.0 - post.shadowG.w * .96, 1.0, random);
+}
+
 fn cheapBloom(uv : vec2f, texel : vec2f, threshold : f32) -> vec3f {
   var acc = vec3f(0.0);
   let radius = 7.0;
@@ -164,6 +177,13 @@ fn fs_post(in : VSOut) -> @location(0) vec4f {
   // 镜头外围的雾幕也覆盖墨线，中心保留战斗可读性。调试视图已在上方返回。
   let radius = length(in.uv * 2.0 - vec2f(1.0));
   let veil = smoothstep(0.44, 1.20, radius) * post.ink.w;
-  return vec4f(clamp(mix(display, post.debug.yzw, veil), vec3f(0.0), vec3f(1.0)), 1.0);
+  var result = mix(display, post.debug.yzw, veil);
+  if (post.shadowG.w > .01) {
+    let px = in.uv * vec2f(post.misc.z, post.misc.w) * (1080.0 / max(1.0, post.misc.w));
+    let rain = rainLayer(px, vec2f(24.0, 98.0), 1200.0, 0.0) * .45
+      + rainLayer(px, vec2f(13.0, 66.0), 780.0, 73.0) * .21;
+    result += vec3f(.54, .77, 1.0) * rain;
+  }
+  return vec4f(clamp(result, vec3f(0.0), vec3f(1.0)), 1.0);
 }
 `;

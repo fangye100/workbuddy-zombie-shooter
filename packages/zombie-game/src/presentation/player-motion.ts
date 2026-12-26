@@ -1,6 +1,14 @@
 /** Player presentation policy: locomotion and accepted weapon actions have separate outputs. */
 import type { WeaponAnimation, WeaponSystem } from '@aether/runtime';
 import type { Vec3 } from '@aether/core';
+import type { RuntimeSession } from '../session';
+
+/** Adapt arena phase to the existing clip sampler; the weapon state stays untouched. */
+export function playerAction(runtime: RuntimeSession): WeaponAnimation | undefined {
+  const skill = runtime.arena?.animation(runtime.tick);
+  return skill ? { action: 'fire', weaponId: 'arena-' + skill.move, clip: skill.motion, fallback: 'attack',
+    phase: skill.phase, startTick: skill.startTick } : runtime.weapons?.animation;
+}
 
 function weaponClipCandidates(weapon: WeaponAnimation): string[] {
   return [weapon.clip, weapon.action === 'fire' ? 'shoot' : weapon.action, weapon.fallback];
