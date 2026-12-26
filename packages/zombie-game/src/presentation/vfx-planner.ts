@@ -16,15 +16,39 @@ export function arenaFlash(cast: ArenaCast | undefined, tick: number, fixedStep:
   const life = cast.move === 'ultimate' ? .82 : .37, age = Math.max(0, tick - cast.tick - 1) * fixedStep;
   if (age < 0 || age >= life) return null;
   const [x, y, z] = cast.origin, reach = cast.move === 'first' || cast.move === 'second' ? cast.radius * .28 : 0;
-  return { color: arenaColors[cast.move], intensity: (cast.move === 'ultimate' ? 13 : 7) * (1 - age / life) ** 2,
+  return { color: arenaColors[cast.move], intensity: (cast.move === 'ultimate' ? 13 : 7) * (1 - age / life) ** 2, source: 'cast' as const,
     range: 3 + cast.radius * .94, position: [x + Math.cos(cast.yaw) * reach, y + 3.1, z + Math.sin(cast.yaw) * reach] as [number, number, number] };
 }
+
+type ArenaLight = NonNullable<ReturnType<typeof arenaFlash>> | {
+  source: 'afterfire'; color: string; intensity: number; range: number; position: [number, number, number];
+};
 
 export class ArenaVfxPlanner {
   readonly bindings = new Map<string, VfxEffectDefinition>();
   private seen = 0;
   private run = -1;
+  private lastLight: ArenaLight | null = null;
   constructor(private readonly pool: VfxPool) {}
+
+  light(runtime: RuntimeSession): ArenaLight | null {
+    const casts = runtime.arena?.casts;
+    if (!casts) return this.lastLight = null;
+    const flash = arenaFlash(casts.at(-1), runtime.tick, runtime.fixedStep);
+    if (flash) return this.lastLight = flash;
+    const effect = this.bindings.get('arena.afterfire');
+    if (effect) for (let i = casts.length - 1; i >= 0; i--) {
+      const cast = casts[i]!;
+      const age = Math.max(0, runtime.tick - cast.tick - 1) * runtime.fixedStep;
+      if (age >= effect.duration) break;
+      if (!cast.ground || (cast.move !== 'ultimate' && cast.move !== 'finisher')) continue;
+      const [x,y,z] = cast.ground.point, fade = 1 - age / effect.duration;
+      const intensity = (cast.move === 'ultimate' ? 6.8 : 4.2) * fade * (.94 + .06 * Math.sin(age * 33));
+      return this.lastLight = { source: 'afterfire', color: effect.color, intensity,
+        range: cast.move === 'ultimate' ? 9.8 : 6.5, position: [x,y+1.23,z] };
+    }
+    return this.lastLight = null;
+  }
   update(runtime: RuntimeSession): void {
     if (!runtime.arena) return;
     if (this.run !== runtime.runId) { this.run = runtime.runId; this.seen = 0; }
@@ -54,9 +78,41 @@ export class ArenaVfxPlanner {
         send('spark', 'spark-' + i, [x + dx * c.radius * step, y + .72 + (i % 4) * .26, z + dz * c.radius * step], wide ? 1.4 : .86,
           4 + i, [dx * c.radius * .95, 1.3 + (i % 4) * .5, dz * c.radius * .95]);
       }
+      this.groundResidue(c, age);
     }
   }
-  clear(): void { this.bindings.clear(); this.seen = 0; this.run = -1; }
+
+  private groundResidue(cast: ArenaCast, age: number): void {
+    if (!cast.ground) return;
+    const [x,y,z] = cast.ground.point, wide = cast.move === 'finisher' || cast.move === 'ultimate';
+    const afterfire = wide ? this.bindings.get('arena.afterfire') : undefined;
+    const ember = this.bindings.get('arena.ground-embers');
+    const add = (kind: string, index: number, effect: VfxEffectDefinition, position: VfxPoint, velocity?: VfxPoint) => {
+      if (age >= effect.duration) return;
+      this.pool.upsert({ key: `${this.run}:arena:${cast.sequence}:residue:${kind}:${index}`, effect, position,
+        ...(velocity ? { velocity } : {}), seed: cast.sequence * 53 + index, priority: 3 }, age);
+    };
+    if (afterfire) {
+      const flames = cast.move === 'ultimate' ? 4 : 2;
+      for (let i = 0; i < flames; i++) {
+        const angle = cast.yaw + 2*Math.PI*i/flames, spread = .85 + cast.radius*(i % 2 ? .14 : .09);
+        add('flame', i, afterfire, [x+Math.cos(angle)*spread,y+.51,z+Math.sin(angle)*spread], [0,.22,0]);
+      }
+    }
+    if (ember) for (let i = 0; i < (wide ? 4 : 2); i++) {
+      const angle = cast.yaw + (wide ? Math.PI * i * .5 : i ? .51 : -.51), dx = Math.cos(angle), dz = Math.sin(angle);
+      add('ember', i, ember, [x+dx*.48,y+.18,z+dz*.48],[dx*(wide?2.9:1.85),1.05+i*.16,dz*(wide?2.9:1.85)]);
+    }
+  }
+
+  snapshot() {
+    const residue = this.pool.active.filter(p=>p.key.includes(':arena:') && p.key.includes(':residue:'))
+      .map(p=>({ key:p.key, position:p.position, age:p.age, duration:p.effect.duration }));
+    return { ready:[...this.bindings.keys()], instances:this.pool.active.filter(p=>p.key.includes(':arena:')).length,
+      residue, light:this.lastLight };
+  }
+
+  clear(): void { this.bindings.clear(); this.seen = 0; this.run = -1; this.lastLight = null; }
 }
 export class WeaponVfxPlanner {
   readonly pool=new VfxPool(256);

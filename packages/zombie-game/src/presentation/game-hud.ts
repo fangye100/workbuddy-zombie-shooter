@@ -260,7 +260,9 @@ export class GameHud {
       const last = arena.casts.at(-1), age = last ? (runtime!.tick - last.tick) * runtime!.fixedStep : Infinity;
       const text = last && age < 1.5 ? arenaMoveName[last.move] + (last.hits ? ' · 命中 ' + last.hits : '')
         : arena.auto ? '自动演示 · 操作即可接管' : '手动战斗 · 续按 Q 接下一式';
-      const summary = arena.timeScale < 1 ? '绝杀慢镜 · ' + text : text;
+      const reward = arena.lastTalent;
+      const showingReward = reward && (runtime!.tick - reward.tick) * runtime!.fixedStep < 1.85;
+      const summary = showingReward ? `已强化 · ${reward.name} ×${reward.stacks}` : arena.timeScale < 1 ? '绝杀慢镜 · ' + text : text;
       if (this.skillSummary.textContent !== summary) this.skillSummary.textContent = summary;
       if (this.skillCharge.value !== arena.energy) this.skillCharge.value = arena.energy;
       this.skills.dataset.slow = String(arena.timeScale < 1);

@@ -43,7 +43,6 @@ import { startSceneFromProject } from './scene-boot';
 import { EditorMenu } from './services/editor-menu';
 import { readAuthorScene, validateAuthorScene, sceneChoices, nextPlayableScene, sceneUrl, type LoadedAuthorScene } from './services/scene-workspace';
 import { GameHud } from "@aether/zombie-game/presentation/game-hud";
-import { arenaFlash } from '@aether/zombie-game/presentation/vfx-planner';
 import { RunTransfer } from "@aether/zombie-game/presentation/run-transfer";
 import { RunProfile } from "@aether/zombie-game/presentation/run-profile";
 import { RunSettlement } from "@aether/zombie-game/presentation/run-settlement";
@@ -4496,7 +4495,7 @@ async function boot(): Promise<void> {
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
     renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0, playRuntime ? {
-      seconds: weatherTime, flash: arenaFlash(playRuntime.arena?.casts.at(-1), playRuntime.tick, playRuntime.fixedStep),
+      seconds: weatherTime, flash: playCtl.vfx.arena.light(playRuntime),
     } : undefined);
     viewportFps.sample(now, renderer.core.submittedFrames);
     if (flowDebug && playCtl.session.runtime) flowDebug.render(playCtl.session.runtime, now, bridge.selectedIdentity);

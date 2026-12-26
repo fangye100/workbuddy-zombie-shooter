@@ -85,6 +85,12 @@ export class RunProgress {
     this.offerNext();
     return true;
   }
+  /** Auto-demo may settle earned drafts only. Never choose or charge for a shop offer. */
+  chooseEarned(index: number): { name: string; stacks: number } | null {
+    if (!this.choosing || this.shopping) return null;
+    const offered = this.offers[index % this.offers.length]!;
+    return this.choose(offered.id) ? { name: offered.name, stacks: this.stacks.get(offered.id)! } : null;
+  }
   shopTalent(): boolean {
     if (this.choosing || this.scrap < this.rules.talentCost) return false;
     this.offer(this.rules.talentCost);

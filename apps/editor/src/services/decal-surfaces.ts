@@ -25,6 +25,15 @@ export function combatDecalProjector(renderer:LabRenderer):CombatDecalProjector 
     const local=[m[0]!*n[0]+m[1]!*n[1]+m[2]!*n[2],m[4]!*n[0]+m[5]!*n[1]+m[6]!*n[2],m[8]!*n[0]+m[9]!*n[1]+m[10]!*n[2]],length=Math.hypot(...local);if(length<1e-8)return null;
     const [nx,ny,nz]=local.map(v=>v/length),q=ny!<-.999999?[1,0,0,0]:[nz!,0,-nx!,1+ny!],ql=Math.hypot(...q),rotation=q.map(v=>v/ql) as [number,number,number,number];
     const localMatrix=new Float32Array(16),world=new Float32Array(16);composeQuat(localMatrix,0,0,0,rotation,1);multiply(world,m,localMatrix);
+    if ('yaw' in fact) {
+      // Orient the mark in the receiver's tangent frame. The local +X axis follows the swing.
+      const dx=Math.cos(fact.yaw),dz=Math.sin(fact.yaw);
+      const u=(world[0]!*dx+world[2]!*dz)/Math.hypot(world[0]!,world[1]!,world[2]!);
+      const v=(world[8]!*dx+world[10]!*dz)/Math.hypot(world[8]!,world[9]!,world[10]!);
+      const half=-Math.atan2(v,u)/2,[x,y,z,w]=rotation,s=Math.sin(half),c=Math.cos(half);
+      rotation[0]=x*c-z*s;rotation[1]=y*c+w*s;rotation[2]=z*c+x*s;rotation[3]=w*c-y*s;
+      composeQuat(localMatrix,0,0,0,rotation,1);multiply(world,m,localMatrix);
+    }
     const size=fact.event==='acid-land'?[fact.radius*2,fact.radius*2]:rule.size;
     const scaled:[number,number]=[size[0]!/Math.hypot(world[0]!,world[1]!,world[2]!),size[1]!/Math.hypot(world[8]!,world[9]!,world[10]!)];
     if(!scaled.every(v=>v>=.01&&v<=100))return null;

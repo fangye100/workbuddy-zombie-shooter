@@ -1,7 +1,8 @@
 import type { CombatEvent, EntityView } from '../session';
 export interface NpcMotionCue { state: string; phase: number }
 const identity = (e: { runId: number; id: number; generation: number }) => `${e.runId}:${e.id}:${e.generation}`;
-type RecentHit = Pick<CombatEvent, 'tick' | 'slot' | 'generation'>;
+type RecentHit = Pick<CombatEvent, 'tick' | 'slot' | 'generation' | 'arenaCast'>;
+const impactSeconds = (hit: RecentHit) => hit.arenaCast === 'ultimate' ? .78 : hit.arenaCast === 'finisher' ? .58 : hit.arenaCast ? .34 : .18;
 /** 游戏表现策略；死亡立即从模拟移除，仅保留有界渲染快照，不参与碰撞、伤害或选取。 */
 export class NpcMotionPresentation {
   private run = -1;
@@ -36,7 +37,7 @@ export class NpcMotionPresentation {
     }
     for (const [key, hit] of this.hits) if ((tick - hit.tick) * step >= .3 || !this.isCurrent(hit)) this.hits.delete(key);
     for (const [key, dead] of this.deaths) if ((tick - dead.tick) * step >= 3.3) this.deaths.delete(key);
-    for (const [key, hit] of this.impacts) if ((tick-hit.tick)*step>=.18 || (!this.isCurrent(hit) && !this.deaths.has(key))) this.impacts.delete(key);
+    for (const [key, hit] of this.impacts) if ((tick-hit.tick)*step>=impactSeconds(hit) || (!this.isCurrent(hit) && !this.deaths.has(key))) this.impacts.delete(key);
     this.current = this.previous;
     this.previous = current;
     const frames = live.slice();
@@ -62,7 +63,7 @@ export class NpcMotionPresentation {
   impact(entity:EntityView,tick:number,step:number):number {
     if (this.impacts.size === 0) return 0;
     const key=identity(entity),hit=this.impacts.get(key);
-    return hit?Math.max(0,1-(tick-hit.tick)*step/.18):0;
+    return hit?Math.max(0,1-(tick-hit.tick)*step/impactSeconds(hit)):0;
   }
   /** WU-07：碎裂成功接管后按身份移除该尸体的死亡尾部展示（失败保底 = 不调用）。 */
   suppress(entity: { runId: number; id: number; generation: number }): boolean {

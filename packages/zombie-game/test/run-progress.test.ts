@@ -127,6 +127,8 @@ describe('authored run progression', () => {
   it('does not charge for a cancelled purchase, and does not offer capped talents', () => {
     const p = new RunProgress(rules(), 7); p.scrap = 200;
     expect(p.shopTalent()).toBe(true); expect(p.scrap).toBe(200);
+    const paid = p.choices;
+    expect(p.chooseEarned(0)).toBeNull(); expect(p.choices).toBe(paid); expect(p.scrap).toBe(200);
     expect(p.cancelShop()).toBe(true); expect(p.scrap).toBe(200);
     expect(p.shopTalent()).toBe(true); const id = p.choices[0]!.id;
     expect(p.choose(id)).toBe(true); expect(p.scrap).toBe(170); expect(p.choose(id)).toBe(false);

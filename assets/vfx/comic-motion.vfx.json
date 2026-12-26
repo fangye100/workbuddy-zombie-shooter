@@ -13,6 +13,32 @@
     }
   },
   "effects": {
+    "arena-afterfire": {
+      "kind": "sprite",
+      "texture": { "path": "assets/vfx/comic-flame.svg", "guid": "as_vfx_comic_flame" },
+      "frames": 3,
+      "duration": 2.65,
+      "size": [1.55, 2.05],
+      "color": "#ff9b52",
+      "blend": "alpha",
+      "orientation": "camera",
+      "loop": false,
+      "sizeCurve": [{ "t": 0, "value": 0.68 }, { "t": 0.18, "value": 1 }, { "t": 0.64, "value": 0.79 }, { "t": 1, "value": 0.26 }],
+      "alphaCurve": [{ "t": 0, "value": 0.92 }, { "t": 0.62, "value": 0.9 }, { "t": 1, "value": 0 }]
+    },
+    "arena-ground-embers": {
+      "kind": "sprite",
+      "texture": { "path": "assets/vfx/comic-spark.svg", "guid": "as_vfx_comic_spark" },
+      "frames": 3,
+      "duration": 1.1,
+      "size": [0.52, 0.52],
+      "color": "#ffce79",
+      "blend": "additive",
+      "orientation": "camera",
+      "loop": false,
+      "sizeCurve": [{ "t": 0, "value": 1 }, { "t": 1, "value": 0.16 }],
+      "alphaCurve": [{ "t": 0, "value": 1 }, { "t": 0.54, "value": 0.8 }, { "t": 1, "value": 0 }]
+    },
     "flame": {
       "kind": "sprite",
       "texture": {

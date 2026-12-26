@@ -1,9 +1,13 @@
 import { expect, test } from 'vitest';
-import type { SceneDocument } from '@aether/scene';
+import { migrateVfxAsset, resolveVfxBindings, type SceneDocument } from '@aether/scene';
+import { VfxPool } from '@aether/runtime';
 import { PlaySession, type ArenaMove } from '../src';
 import { lookAt, mat4, multiply, orbitEye, perspective } from '@aether/core';
 import { visibleImpacts } from '../src/presentation/combat-ink';
+import { ArenaVfxPlanner } from '../src/presentation/vfx-planner';
 import stormgate from '../../../assets/scenes/act1/stormgate-horde.scene.json';
+import motionVfx from '../../../assets/vfx/comic-motion.vfx.json';
+import enemyVfx from '../../../assets/vfx/comic-enemies.vfx.json';
 
 function stageFrustum(doc: SceneDocument) {
   const node = doc.nodes.find(n => n.id === doc.entryCamera)!, camera = node.components.find(c => c.kind === 'Camera')!;
@@ -33,7 +37,9 @@ test('零号潮闸正式场景自动驶入战斗、选天赋、连招与真实�
   expect([...types].sort()).toEqual(['E-01', 'E-02', 'E-03', 'E-04']);
   expect(arena.request('ultimate')).toBe(false);
   const seen = new Set<ArenaMove>();
-  let demonstratedSlowMotion = false, largestUltimate = 0, first = null, draftCount = 0, wasChoosing = false;
+  let demonstratedSlowMotion = false, largestUltimate = 0, first = null;
+  let decalCursor = 0;
+  const groundEvents = new Set<string>();
   for (let i = 0; i < 1000; i++) {
     play.advance(1 / 30);
     const cast = arena.casts.at(-1);
@@ -43,15 +49,22 @@ test('零号潮闸正式场景自动驶入战斗、选天赋、连招与真实�
       first ??= cast;
     }
     demonstratedSlowMotion ||= arena.timeScale < 1;
-    if (world.progress!.choosing && !wasChoosing) draftCount++;
-    wasChoosing = world.progress!.choosing;
+    expect(world.progress!.choosing).toBe(false);
+    if (cast) for (const fact of world.decalEvents.after(decalCursor)) {
+      if (fact.event !== 'arena-' + cast.move || fact.tick !== cast.tick) continue;
+      expect(cast.ground?.point).toEqual(fact.point);
+      expect(cast.ground?.normal[1]).toBeGreaterThan(.9);
+      groundEvents.add(fact.event);
+    }
+    decalCursor = world.decalEvents.latest;
   }
   expect([...seen]).toEqual(expect.arrayContaining(['first', 'second', 'finisher', 'ultimate']));
   expect(first?.hits).toBeGreaterThan(0);
   expect(largestUltimate).toBeGreaterThan(0);
   expect(world.progress!.stacks.size).toBeGreaterThan(0);
   expect(demonstratedSlowMotion).toBe(true);
-  expect(draftCount).toBeLessThanOrEqual(3);
+  expect(arena.lastTalent).toMatchObject({ name: expect.any(String), tick: expect.any(Number) });
+  expect([...groundEvents]).toEqual(expect.arrayContaining(['arena-first','arena-second','arena-finisher','arena-ultimate']));
   expect(world.tick).toBeGreaterThan(820);
   expect(Math.hypot(world.player()!.x, world.player()!.z)).toBeGreaterThan(.25);
   expect(world.countNpc()).toBeGreaterThanOrEqual(1000);
@@ -87,4 +100,49 @@ test('接管后以同一真实会话移动和释放技能，自动序列不继�
   expect(world.player()!.z).toBeGreaterThan(from.z+.2);
   expect(arena.casts.map(c => c.move)).toEqual(['first']);
   expect(world.outcome).toBe('running');
+
+  const progress = world.progress!;
+  progress.kills = progress.rules.firstChoiceKills - 1;
+  const target = world.view().find(e => e.kind === 'npc')!;
+  world.applyDamage(target.id, target.hp, world.playerEntityId);
+  expect(progress.choices).toHaveLength(3);
+  const frozen = world.tick; play.advance(1/30);
+  expect(world.tick).toBe(frozen);
+  expect(arena.lastTalent).toBeNull();
+  expect(world.chooseTalent(progress.choices[0]!.id)).toBe(true);
+  play.advance(1/30);
+  expect(world.tick).toBeGreaterThan(frozen);
+});
+
+test('正式场景碎闸的余焰和暖光留在落点；暂停不衰减，推进至过期后回收', () => {
+  const play = new PlaySession({ seed: 7 });
+  const doc = stormgate as SceneDocument;
+  expect(play.play(doc).ok).toBe(true);
+  const world = play.runtime!, pool = new VfxPool(), planner = new ArenaVfxPlanner(pool);
+  const { bindings } = resolveVfxBindings(doc);
+  const motion = migrateVfxAsset(motionVfx), enemies = migrateVfxAsset(enemyVfx);
+  for (const key of ['arena.finisher','arena.afterfire','arena.ground-embers']) {
+    const { effectKey, resource } = bindings[key]!;
+    const asset = resource.guid === motion.id ? motion : enemies;
+    planner.bindings.set(key, asset.effects[effectKey]!);
+  }
+  let prior = world.tick;
+  const update = () => { pool.advance((world.tick - prior)*world.fixedStep); prior = world.tick; planner.update(world); return planner.light(world); };
+  for (let i = 0; i < 160 && !world.arena!.casts.some(c => c.move === 'finisher'); i++) { play.advance(1/30); update(); }
+  const cast = world.arena!.casts.find(c => c.move === 'finisher')!;
+  expect(cast.ground).toBeTruthy();
+  expect(planner.snapshot().residue.filter(p => p.key.includes(':flame:'))).toHaveLength(2);
+  world.arena!.takeControl();
+  for (let i = 0; i < 32 && planner.snapshot().light?.source !== 'afterfire'; i++) { play.advance(1/30); update(); }
+  const light = planner.snapshot().light!;
+  const [x,y,z] = cast.ground!.point;
+  expect(light).toMatchObject({ source:'afterfire', position:[x,y+1.23,z] });
+  const paused = planner.snapshot();
+  play.pause();
+  play.advance(5); update();
+  expect(planner.snapshot()).toEqual(paused);
+  play.resume();
+  for (let i = 0; i < 120 && planner.snapshot().residue.length > 0; i++) { world.setInput(1,0); play.advance(1/30); update(); }
+  expect(planner.snapshot().residue).toEqual([]);
+  expect(planner.snapshot().light).toBeNull();
 });

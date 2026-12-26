@@ -971,7 +971,7 @@ export class RuntimeSession {
     }));
     if (this.kindOf[targetSlot] === 1 && sourceSlot === this.playerId) {
       if (this.resolvingArenaMove !== 'ultimate' && weapon?.damageKind !== 'burn') this.arena?.charge(died);
-      if (died) this.progress?.recordKill();
+      if (died) { this.progress?.recordKill(); this.settleArenaTalent(); }
     }
     if (died) this.retireNpc(targetSlot);
     // 玩家死亡 = 本局失败终态（docs/23 §2.5）：事件当场发、世界本 step 后冻结。
@@ -1061,8 +1061,17 @@ export class RuntimeSession {
 
   advanceArenaClock(dt: number): number {
     if (!this.arena) return dt;
-    const progress = this.progress;
-    return this.arena.advance(dt, progress?.choosing ? progress.choices.map(c => c.id) : [], id => this.chooseTalent(id));
+    this.settleArenaTalent();
+    return this.arena.advance(dt);
+  }
+
+  private settleArenaTalent(): void {
+    const arena = this.arena, progress = this.progress;
+    if (!arena?.auto || !progress?.choosing || this.outcome !== 'running') return;
+    // Switching back to demo also settles an outstanding earned draft; paid offers still wait for the player.
+    for (let reward = progress.chooseEarned(arena.talentChoiceIndex); reward; reward = progress.chooseEarned(arena.talentChoiceIndex)) {
+      arena.lastTalent = { ...reward, tick: this.tick };
+    }
   }
 
   private steerArena(): void {
@@ -1105,6 +1114,10 @@ export class RuntimeSession {
     const t = this.table, p = this.playerId, x = t.posX[p]!, y = t.posY[p]!, z = t.posZ[p]!, yaw = t.yaw[p]!;
     const origin: Vec3 = [x, y, z], traceOrigin: Vec3 = [x, y + .8, z];
     const fx = Math.cos(yaw), fz = Math.sin(yaw), cone = Math.cos(skill.arcDeg * Math.PI / 360);
+    const offset = move === 'first' || move === 'second' ? skill.radiusM * .34 : 0;
+    const surface = nearestSolidContact([x + fx * offset, y + 1.6, z + fz * offset], [0, -1, 0], this.liveSolids, 3.2);
+    const ground = surface && surface.normal[1] > .4 ? { point: surface.point, normal: surface.normal } : null;
+    if (ground) this.decalEvents.append(this.runId, { event: `arena-${move}`, tick: this.tick, point: ground.point, yaw });
     const selected: { id: number; dist2: number }[] = [];
     for (let i = 0; i < t.capacity; i++) {
       if (this.kindOf[i] !== 1 || !t.isAlive(i) || t.health[i]! <= 0 || Math.abs(y - t.posY[i]!) > 2) continue;
@@ -1128,7 +1141,7 @@ export class RuntimeSession {
     }
     this.resolvingArenaMove = undefined;
     t.health[p] = Math.min(t.maxHp[p]!, t.health[p]! + dealt * leech);
-    return { origin, yaw, radius: skill.radiusM, hits: selected.length, kills, damage: dealt };
+    return { origin, yaw, radius: skill.radiusM, ground, hits: selected.length, kills, damage: dealt };
   }
 
   /** 推进一个固定步。**不读墙钟**，浏览器宿主要自己用累加器调度 */

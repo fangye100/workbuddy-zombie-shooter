@@ -1,6 +1,7 @@
 import type { ArenaRules, ArenaSkill, Vec3 } from '@aether/scene';
 
 export type ArenaMove = 'first' | 'second' | 'finisher' | 'ultimate';
+export type ArenaGroundEvent = `arena-${ArenaMove}`;
 export interface ArenaCast {
   move: ArenaMove;
   sequence: number;
@@ -8,6 +9,7 @@ export interface ArenaCast {
   origin: Vec3;
   yaw: number;
   radius: number;
+  ground: { point: Vec3; normal: Vec3 } | null;
   hits: number;
   kills: number;
   /** Total HP actually removed, so the aggregate excludes overkill. */
@@ -29,9 +31,9 @@ export class ArenaCombat {
   private sequence = 0;
   private slowLeft = 0;
   private focusLeft = 0;
-  private choiceElapsed = 0;
   private impactDone = false;
   readonly casts: ArenaCast[] = [];
+  lastTalent: { name: string; stacks: number; tick: number } | null = null;
 
   constructor(readonly rules: ArenaRules, private readonly fixedStep: number) { this.auto = rules.autoDemonstrate; }
 
@@ -40,8 +42,9 @@ export class ArenaCombat {
   get focusReady(): boolean { return this.focusLeft <= 0; }
   get casting(): boolean { return this.pending !== null; }
 
-  takeControl(): void { if (this.auto) { this.auto = false; this.queued = null; this.choiceElapsed = 0; } }
+  takeControl(): void { if (this.auto) { this.auto = false; this.queued = null; } }
   toggleDemo(): void { if (this.auto) this.takeControl(); else this.auto = true; }
+  get talentChoiceIndex(): number { return this.sequence; }
 
   request(key: 'combo' | 'ultimate'): boolean {
     if (key === 'ultimate' && !this.ultimateReady) return false;
@@ -56,15 +59,11 @@ export class ArenaCombat {
     return true;
   }
 
-  /** Slow motion and automatic draft delay use real Play time; pausing advances neither. */
-  advance(dt: number, choices: readonly string[], choose: (id: string) => boolean): number {
+  /** Slow motion uses real Play time; pausing does not spend it. */
+  advance(dt: number): number {
     const scaled = dt - Math.min(dt, this.slowLeft) * (1 - this.rules.slowScale);
     this.slowLeft = Math.max(0, this.slowLeft - dt);
     this.focusLeft = Math.max(0, this.focusLeft - dt);
-    if (this.auto && choices.length) {
-      this.choiceElapsed += dt;
-      if (this.choiceElapsed >= 1.05 && choose(choices[this.sequence % choices.length]!)) this.choiceElapsed = 0;
-    } else this.choiceElapsed = 0;
     return scaled;
   }
 

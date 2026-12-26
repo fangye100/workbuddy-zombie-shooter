@@ -1279,6 +1279,14 @@
                 "guid": "as_vfx_comic_motion"
               },
               "effectKey": "sparks"
+            },
+            "arena.afterfire": {
+              "resource": { "path": "assets/vfx/comic-motion.vfx.json", "guid": "as_vfx_comic_motion" },
+              "effectKey": "arena-afterfire"
+            },
+            "arena.ground-embers": {
+              "resource": { "path": "assets/vfx/comic-motion.vfx.json", "guid": "as_vfx_comic_motion" },
+              "effectKey": "arena-ground-embers"
             }
           }
         },
@@ -1290,6 +1298,30 @@
           "groundProbeM": 0.6,
           "surfaceSnapM": 0.45,
           "rules": [
+            {
+              "id": "arena_first", "event": "arena-first", "pattern": "crack", "color": "#16393b",
+              "size": [2.8, 0.95], "opacity": 0.92, "ttlSec": 6, "fadeSec": 2, "maxAlive": 6,
+              "cooldownSec": 0, "normalOffset": 0.018,
+              "style": { "coverage": 0.92, "edgeWidth": 0.095, "irregularity": 0.66, "detail": 0.64 }
+            },
+            {
+              "id": "arena_second", "event": "arena-second", "pattern": "crack", "color": "#253344",
+              "size": [3.4, 1.5], "opacity": 0.94, "ttlSec": 7, "fadeSec": 2, "maxAlive": 6,
+              "cooldownSec": 0, "normalOffset": 0.019,
+              "style": { "coverage": 0.94, "edgeWidth": 0.1, "irregularity": 0.82, "detail": 0.88 }
+            },
+            {
+              "id": "arena_finisher", "event": "arena-finisher", "pattern": "crack", "color": "#251c29",
+              "size": [5.5, 4.1], "opacity": 0.96, "ttlSec": 10, "fadeSec": 3, "maxAlive": 5,
+              "cooldownSec": 0, "normalOffset": 0.02,
+              "style": { "coverage": 0.96, "edgeWidth": 0.09, "irregularity": 0.79, "detail": 0.92 }
+            },
+            {
+              "id": "arena_ultimate", "event": "arena-ultimate", "pattern": "scorch", "color": "#281817",
+              "size": [7.9, 6.8], "opacity": 0.97, "ttlSec": 13, "fadeSec": 4, "maxAlive": 3,
+              "cooldownSec": 0, "normalOffset": 0.022,
+              "style": { "coverage": 0.93, "edgeWidth": 0.1, "irregularity": 0.86, "detail": 0.81 }
+            },
             {
               "id": "bullet",
               "event": "weapon-solid-impact",
