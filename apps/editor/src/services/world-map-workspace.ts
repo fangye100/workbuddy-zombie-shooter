@@ -421,6 +421,8 @@ export class WorldMapWorkspace {
         const manual = new Set(grid.constraints?.manualOnly);
         (grid.constraints ??= {}).manualOnly = units.filter(u =>
           weights.has(u.id) ? manual.has(u.id) : u.manualByDefault).map(u => u.id);
+        const dressing = this.current?.map.dressing;
+        if (dressing) for (const unit of grid.units) if (!checked.has(unit.id)) delete dressing.slots[unit.id];
         grid.units = units;
         grid.placements = retained;
         this.change(true);

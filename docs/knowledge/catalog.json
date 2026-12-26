@@ -11,7 +11,7 @@
       "authority": "guide",
       "status": "current",
       "topics": ["stormgate", "roguelite", "crowd", "climate", "vfx", "play"],
-      "read": "自动 Play 入口、连招/成长、场景布景与气候、原网格像素及帧率证据边界",
+      "read": "自动 Play 入口、连招与成长、场景布景和气候、程序化道路道具、原网格像素及帧率证据边界",
       "sourceRefs": ["scene-schema", "zombie-game-entry", "render-frame-uniforms"]
     },
     {
@@ -55,7 +55,7 @@
       "authority": "guide",
       "status": "current",
       "topics": ["world", "map", "wfc", "editor", "blender", "navigation", "expedition", "survival", "crowd", "mcp"],
-      "read": "可选城区制作、跨区接口、WFC 约束、实例预算、Blender 单元、港湾行动与千人生存测试。含 v27 兼容边界、MCP 操作和分阶段桌面验收。",
+      "read": "可选城区制作、跨区接口、WFC 约束、实例预算、Blender 单元、程序化路肩、港湾行动与千人生存测试。含 v27 兼容边界、MCP 操作和分阶段桌面验收。",
       "sourceRefs": ["project-rules", "architecture-policy", "scene-schema", "asset-metadata"]
     },
     {

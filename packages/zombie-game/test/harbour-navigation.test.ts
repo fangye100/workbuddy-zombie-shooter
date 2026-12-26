@@ -133,6 +133,28 @@ it('首载布局可用原种子再生，广场、球场、桥和高楼巷都在�
   }
 });
 
+it('正式港湾路肩含五类资产，换种子可生成新布置且局部重排保护框外', () => {
+  const owner = source.nodes.find(n => n.id === 'nd_harbour_district')!;
+  const map = structuredClone(owner.components.find(c => c.kind === 'WorldMap')!);
+  const props = (m: WorldMapComponent) => projectWorldMap(owner.id, m).filter(n => n.category === '地图路肩');
+  const before = props(map);
+  expect(new Set(before.map(n => n.name))).toEqual(new Set(['barrel-blue','barrel-rust','bin','lamp','barrier','car','wreck','pavement-a','pavement-b']));
+  const first = map.grid.placements;
+  const region = { x: 3, z: 4, width: 6, height: 6 };
+  map.grid.seed = 787;
+  const partial = solveWorldMap(map.grid, { region });
+  if (!partial.ok) throw new Error(partial.message);
+  map.grid.placements = partial.placements;
+  const after = props(map), stable = new Set(first.filter(p => p.locked || p.x < 3 || p.x >= 9 || p.z < 4 || p.z >= 10).map(p => p.id));
+  const outside = (rows: typeof before) => rows.filter(n => [...stable].some(id => n.parent === ('nd_map_'+owner.id.length+'_'+owner.id+'_'+id.length+'_'+id)));
+  expect(outside(before).length).toBeGreaterThan(5);
+  expect(outside(after)).toEqual(outside(before));
+  expect(props(map)).toEqual(after);
+  expect(after).not.toEqual(before);
+  delete map.dressing;
+  expect(props(map)).toEqual([]);
+});
+
 it('港湾两区 100 个种子经实际关卡加载、碰撞扫掠和导航烘焙，出生净空且关键点有绕路', () => {
   const layouts = new Map<string, Set<string>>();
   for (let seed = 0; seed < 100; seed++) {

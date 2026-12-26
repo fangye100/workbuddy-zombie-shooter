@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_roadside_wreck",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": false,
+    "maxSubMeshes": 1
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "wreck.glb",
+    "status": "authored",
+    "provenance": "tools/art/generate-roadside.mjs"
+  },
+  "updatedAt": "2026-12-26T00:00:00.000Z",
+  "sourceHash": "sha256:2af1a2ce418bf3aeebc1d1c6866ef50b18f6fd6733ed9c47a926bce60be9bdda"
+}

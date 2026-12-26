@@ -63,6 +63,11 @@ export interface WorldMapLink {
   target: NodeId;
   to: WorldMapPort;
 }
+export interface WorldMapDressing {
+  /** Dimensions in the native unit frame. Variants refer to these reusable models. */
+  models: Record<string, { asset: AssetRef; radius: number; collider?: Vec3 }>;
+  slots: Record<string, { position: Vec3; yaw: number; jitter: number; chance: number; variants: string[] }[]>;
+}
 export interface WorldMapComponent {
   kind: 'WorldMap';
   enabled: boolean;
@@ -71,6 +76,8 @@ export interface WorldMapComponent {
   grid: WorldMapGrid;
   links: WorldMapLink[];
   generated: NodeId[];
+  /** Older layouts without a recipe project identically. */
+  dressing?: WorldMapDressing;
 }
 
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -78,6 +85,31 @@ const text = (v: unknown): v is string => typeof v === 'string' && v.trim().leng
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const integer = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
 const vector = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+const validMapModel = (ref: AssetRef | undefined): boolean => {
+  const path = ref?.path;
+  return text(path) && path.startsWith('assets/') && path.toLowerCase().endsWith('.glb')
+    && !/[%?#:\\]/.test(path) && path.split('/').every(p => p && p !== '.' && p !== '..') && text(ref?.guid);
+};
+
+function validDressing(value: unknown, units: readonly WorldMapUnit[]): boolean {
+  if (!record(value) || !record(value.models) || !record(value.slots)) return false;
+  const { models, slots } = value as unknown as WorldMapDressing;
+  const entries = Object.entries(models);
+  if (!entries.length || entries.length > 24 || entries.some(([id, p]) => !/^[a-z0-9_-]{1,32}$/.test(id) || !p
+    || !validMapModel(p.asset) || !positive(p.radius) || p.radius > 5 || (p.collider !== undefined
+      && (!vector(p.collider) || !p.collider.every(positive) || Math.hypot(p.collider[0], p.collider[2]) > p.radius || p.collider[1] > 4)))) return false;
+  const byId = new Map(units.map(unit => [unit.id, unit]));
+  return Object.entries(slots).every(([id, spots]) => {
+    const unit = byId.get(id);
+    return unit && Array.isArray(spots) && spots.length <= 8 && spots.every(s => s && vector(s.position)
+      && Math.abs(s.position[1]) <= 8 && Number.isFinite(s.yaw) && Math.abs(s.yaw) <= 360
+      && Number.isFinite(s.jitter) && s.jitter >= 0 && s.jitter <= 1.5
+      && Number.isFinite(s.chance) && s.chance > 0 && s.chance <= 1
+      && Array.isArray(s.variants) && s.variants.length > 0 && s.variants.length <= 24
+      && s.variants.every(k => Object.hasOwn(models, k) && [0,2].every(i =>
+        Math.abs(s.position[i]!) + models[k]!.radius + s.jitter <= unit.cellSize * (i === 0 ? unit.width : unit.height) / 2)));
+  });
+}
 
 function dimensions(w: unknown, h: unknown): boolean {
   return integer(w, 64) && integer(h, 64) && w * h > 0 && w * h <= 1024;
@@ -184,6 +216,7 @@ export function validateWorldMapComponent(map: WorldMapComponent): string[] {
   if (!text(map.worldId) || !positive(map.cellSize) || typeof map.enabled !== 'boolean') errors.push('世界 ID、格宽或启用状态无效');
   if (!Array.isArray(map.generated) || !map.generated.every(text) || new Set(map.generated).size !== map.generated.length) errors.push('生成节点 ID 列表无效');
   if (!Array.isArray(map.links)) errors.push('缺少跨区连接列表');
+  if (!errors.length && map.dressing !== undefined && !validDressing(map.dressing, map.grid.units)) errors.push('路肩装饰模型、槽位或边界非法');
   if (!errors.length) {
     const representable = (n: number) => Number.isFinite(Math.fround(n)) && Math.fround(n) > 0;
     if (!representable(map.cellSize * Math.max(map.grid.width, map.grid.height))) errors.push('地图尺寸超出投影范围');

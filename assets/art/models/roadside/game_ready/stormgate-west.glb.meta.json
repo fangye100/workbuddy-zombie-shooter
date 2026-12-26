@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_roadside_stormgate_west",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": false,
+    "maxSubMeshes": 1
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "stormgate-west.glb",
+    "status": "authored",
+    "provenance": "tools/art/generate-roadside.mjs"
+  },
+  "updatedAt": "2026-12-26T00:00:00.000Z",
+  "sourceHash": "sha256:406a6a5aa6d6e28937f6dbcf787abf7f3dfefc24de695cb31ca726d498dbb727"
+}

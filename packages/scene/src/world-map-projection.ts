@@ -1,6 +1,6 @@
 import { staticBudgetError } from './static-budget';
 import type { NodeId, SceneNode, TransformData } from './document';
-import type { WorldMapComponent } from './world-map';
+import type { WorldMapComponent, WorldMapPlacement, WorldMapUnit } from './world-map';
 import { rotateWorldMapUnit } from './world-map-geometry';
 import { canonicalJson } from './retarget-meta';
 
@@ -20,6 +20,43 @@ export function worldMapInstanceKeys(nodes: readonly SceneNode[]): Map<NodeId, s
 export function sceneMeshBudgetError(nodes: readonly SceneNode[]): string | null {
   const instances = worldMapInstanceKeys(nodes);
   return staticBudgetError(nodes.filter(n => n.components.some(c => c.kind === 'MeshRenderer')).map(n => instances.get(n.id)));
+}
+
+/** Recomputed at author projection only. Identical placements keep identical dressing on local reflow. */
+function roadDressing(id: NodeId, map: WorldMapComponent, unit: WorldMapUnit, p: WorldMapPlacement): SceneNode[] {
+  const recipe = map.dressing, slots = recipe?.slots[unit.id];
+  if (!recipe || !slots?.length) return [];
+  const result: SceneNode[] = [], occupied: { x: number; z: number; hx: number; hz: number }[] = [];
+  let state = 2166136261;
+  for (const char of id + ':' + p.unitId + ':' + p.rotation) state = Math.imul(state ^ char.charCodeAt(0), 16777619);
+  const random = () => {
+    let n = state = (state + 0x6d2b79f5) | 0;
+    n = Math.imul(n ^ n >>> 15, n | 1); n ^= n + Math.imul(n ^ n >>> 7, n | 61);
+    return ((n ^ n >>> 14) >>> 0) / 4294967296;
+  };
+  slots.forEach((s, i) => {
+    const roll = random(), pick = s.variants[Math.floor(random() * s.variants.length)]!, model = recipe.models[pick]!;
+    const [sx,y,sz] = s.position, x = sx + (random() * 2 - 1) * s.jitter, z = sz + (random() * 2 - 1) * s.jitter;
+    const rad = (s.yaw + (random() * 2 - 1) * s.jitter * 35) * Math.PI / 360;
+    if (roll >= s.chance) return;
+    if (model.collider) {
+      const [a,b,c] = model.collider, sin = Math.abs(Math.sin(rad*2)), cos = Math.abs(Math.cos(rad*2));
+      const hx = Number((a*cos+c*sin).toFixed(9)), hz = Number((a*sin+c*cos).toFixed(9));
+      const intersects = (px: number, pz: number, rx: number, rz: number) => Math.abs(px-x) < hx+rx && Math.abs(pz-z) < hz+rz;
+      if (occupied.some(o => intersects(o.x,o.z,o.hx,o.hz)) || unit.colliders.some(o =>
+        o.center[1]+o.halfExtents[1] > y+.08 && o.center[1]-o.halfExtents[1] < y+2*b
+        && intersects(o.center[0],o.center[2],o.halfExtents[0],o.halfExtents[2]))) return;
+      occupied.push({x,z,hx,hz});
+    }
+    const nodeId = id + '_dress_' + i;
+    result.push({ id:nodeId,parent:id,name:pick,visible:map.enabled,pickable:true,category:'地图路肩',prefab:null,
+      transform:{position:[x,y,z],rotation:[0,Number(Math.sin(rad).toFixed(12)),0,Number(Math.cos(rad).toFixed(12))],scale:[1,1,1]},
+      components:[{kind:'MeshRenderer',enabled:map.enabled,visible:true,layer:0,importScale:1,materials:[],source:{type:'asset',ref:{...model.asset}}}] });
+    if (model.collider) result.push({ id:nodeId+'_box',parent:nodeId,name:pick+' · 碰撞',visible:true,pickable:false,category:'地图碰撞',prefab:null,
+      transform:{position:[0,model.collider[1],0],rotation:[0,0,0,1],scale:[1,1,1]},
+      components:[{kind:'Collider',enabled:map.enabled,isTrigger:false,layer:0,shape:{type:'box',halfExtents:[...model.collider]}}] });
+  });
+  return result;
 }
 
 /** 单元几何以占地底面中心为原点，城区原点为西北首格中心。 */
@@ -57,6 +94,7 @@ export function projectWorldMap(owner: NodeId, map: WorldMapComponent): SceneNod
           shape: { type: 'box', halfExtents: [...box.halfExtents] } }],
       });
     }
+    result.push(...roadDressing(id, map, unit, p));
   }
   return result;
 }

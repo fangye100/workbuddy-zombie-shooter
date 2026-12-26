@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_roadside_stormgate_quay",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": false,
+    "maxSubMeshes": 1
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "stormgate-quay.glb",
+    "status": "authored",
+    "provenance": "tools/art/generate-roadside.mjs"
+  },
+  "updatedAt": "2026-12-26T00:00:00.000Z",
+  "sourceHash": "sha256:86e1444aeb8c91c5751102c817562ecdc480c5f89d011ac4c1ab3f231e78d037"
+}

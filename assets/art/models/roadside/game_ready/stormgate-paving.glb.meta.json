@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_roadside_stormgate_paving",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": false,
+    "maxSubMeshes": 1
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "stormgate-paving.glb",
+    "status": "authored",
+    "provenance": "tools/art/generate-roadside.mjs"
+  },
+  "updatedAt": "2026-12-26T00:00:00.000Z",
+  "sourceHash": "sha256:db84f07d76298a085b087a1acdf0ecbc47ad00534d98f7435292f8dda059c2c7"
+}

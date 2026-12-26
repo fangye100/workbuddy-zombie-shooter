@@ -1,0 +1,226 @@
+/** 可复现的道路道具与潮闸布景。复用既有 GLB 写入和普通场景资源装载。 */
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import {authoredGlb,pngRgb} from '../level/authored-glb.mjs';
+
+const root=fileURLToPath(new URL('../../',import.meta.url)),dir='assets/art/models/roadside/game_ready';
+const read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
+const check=process.argv.includes('--check');
+function put(p,bytes){
+  const file=path.join(root,p);
+  if(fs.existsSync(file)&&fs.readFileSync(file).equals(Buffer.from(bytes)))return;
+  if(check)throw new Error('生成结果不一致 · '+p);
+  fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,bytes);
+}
+const digest=bytes=>'sha256:'+createHash('sha256').update(bytes).digest('hex');
+const hash=(x,y)=>{let h=Math.imul(x+1619,0x1b873593)^Math.imul(y+31337,0x85ebca6b);h=Math.imul(h^(h>>>15),0xc2b2ae35);return ((h^(h>>>13))>>>0)/4294967296;};
+const colors=[
+  [178,66,42],[45,137,126],[230,166,47],[48,56,69],[103,160,176],[25,29,38],[116,134,142],[222,232,182],
+  [37,74,67],[117,121,101],[68,73,80],[100,111,120],[155,165,155],[119,76,48],[174,69,52],[36,37,43],
+];
+const atlas=pngRgb(256,256,(x,y)=>{
+  const i=(x>>6)+4*(y>>6),u=x%64,v=y%64,grit=(hash(x,y)-.5)*(i===10||i===11?29:19);
+  const scrapes=hash(x>>3,y>>1)>.88&&(u+v*3)%27<2;
+  const crack=Math.abs(v-(23+5*Math.sin(u*.19)+3*Math.sin(u*.55)))<1+hash(x>>3,y>>2)*.8;
+  const branch=u>27&&Math.abs(v-23+(u-27)*.43+2*Math.sin(u*.56))<.8;
+  const chip=hash(x>>2,y>>2)>.76&&(u<4+hash(x,y)*8||v>52||scrapes);
+  const stain=Math.hypot((u-42)/21,(v-42)/15)+hash(x>>2,y>>2)*.35<.93;
+  const contrast=grit+(scrapes?12:0)-(stain?16:0)-([10,11,15].includes(i)&&(crack||branch)?30:0);
+  const base=chip&&[0,1,2,8,14].includes(i)?[119,89,64]:colors[i];
+  return base.map(c=>c+contrast);
+});
+const M={rust:0,green:1,yellow:2,steel:3,glass:4,tire:5,metal:6,lamp:7,darkGreen:8,concrete:9,road:10,slab:11,white:12,char:13,red:14,ash:15};
+const mesh=()=>({p:[],n:[],uv:[],ix:[]});
+function face(g,points,tile,span){
+  const [a,b,c]=points,u=b.map((v,i)=>v-a[i]),v=c.map((w,i)=>w-a[i]);
+  const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n);
+  if(l<1e-8)return;
+  const axes=[0,1,2].filter(i=>i!==n.reduce((m,w,i)=>Math.abs(w)>Math.abs(n[m])?i:m,0));
+  const lo=axes.map(i=>span?.[0][i]??Math.min(...points.map(p=>p[i]))),hi=axes.map(i=>span?.[1][i]??Math.max(...points.map(p=>p[i]))),start=g.p.length/3;
+  for(const p of points){g.p.push(...p);g.n.push(...n.map(x=>x/l));
+    g.uv.push(...axes.map((i,k)=>((k===0?tile%4:tile>>2)+(4+56*(p[i]-lo[k])/Math.max(.000001,hi[k]-lo[k]))/64)/4));}
+  for(let i=1;i+1<points.length;i++)g.ix.push(start,start+i,start+i+1);
+}
+function form(g,lo,hi,tile){
+  const at=j=>typeof tile==='number'?tile:tile[j]??tile[0];
+  face(g,lo,at(0));face(g,[...hi].reverse(),at(1));
+  for(let i=0;i<lo.length;i++){const j=(i+1)%lo.length;face(g,[lo[i],hi[i],hi[j],lo[j]],at(i+2));}
+}
+const footprint=(x,y,z,w,d)=>[[x-w/2,y,z-d/2],[x+w/2,y,z-d/2],[x+w/2,y,z+d/2],[x-w/2,y,z+d/2]];
+function box(g,x,y,z,w,h,d,m){form(g,footprint(x,y,z,w,d),footprint(x,y+h,z,w,d),m);}
+function rings(g,profile,origin,segments,tile,axis='y'){
+  const ring=([h,r])=>Array.from({length:segments},(_,i)=>{
+    const angle=2*Math.PI*i/segments,a=r*Math.cos(angle),b=r*Math.sin(angle);
+    return (axis==='x'?[h,-a,b]:[a,h,b]).map((v,i)=>v+origin[i]);
+  });
+  const rows=profile.map(ring);
+  face(g,rows[0],tile[0]);face(g,[...rows.at(-1)].reverse(),tile.at(-1));
+  for(let r=0;r+1<rows.length;r++)for(let i=0;i<segments;i++){
+    const j=(i+1)%segments;face(g,[rows[r][i],rows[r+1][i],rows[r+1][j],rows[r][j]],tile[r%tile.length]);
+  }
+}
+function merge(g,source,x,y,z,yaw){
+  const start=g.p.length/3,c=Math.cos(yaw),s=Math.sin(yaw);
+  for(let i=0;i<source.p.length;i+=3){const [a,b,d]=source.p.slice(i,i+3),[nx,ny,nz]=source.n.slice(i,i+3);
+    g.p.push(x+a*c+d*s,y+b,z+d*c-a*s);g.n.push(nx*c+nz*s,ny,nz*c-nx*s);}
+  g.uv.push(...source.uv);g.ix.push(...source.ix.map(i=>i+start));
+}
+function barrel(g,m){
+  rings(g,[[0,.32],[.05,.40],[.13,.39],[.29,.405],[.33,.43],[.39,.43],[.43,.392],[.65,.39],[.68,.42],[.75,.42],[.79,.38],[.91,.38],[.98,.4],[1.03,.38]], [0,0,0],14,[m,M.steel,m,m,M.metal,m,m,m,M.steel,m,m,M.metal,m]);
+  rings(g,[[0,.086],[.05,.086]],[.12,1.03,.11],8,[M.steel,M.metal]);
+  face(g,[[-.04,.62,.391],[.1,.74,.38],[.25,.61,.33],[.11,.47,.377]],M.lamp);
+}
+function bin(g){
+  form(g,footprint(0,.15,0,.78,.61),footprint(0,1.02,0,1.03,.78),[M.darkGreen,M.steel,M.green,M.green,M.darkGreen,M.green]);
+  form(g,footprint(0,1.02,0,1.08,.82),footprint(0,1.12,-.035,1.1,.83),M.steel);
+  for(const x of [-.23,0,.23])box(g,x,1.12,-.03,.055,.045,.66,M.metal);
+  for(const x of [-.35,.35]){rings(g,[[-.09,.13],[.09,.13]],[x,.13,.27],10,[M.tire],'x');box(g,x,.25,-.17,.08,.71,.058,M.metal);}
+  box(g,0,.72,-.405,.32,.18,.025,M.white);box(g,0,1.11,-.47,.33,.07,.14,M.tire);
+}
+function light(g){
+  rings(g,[[0,.23],[.11,.23],[.14,.17],[.52,.13],[.59,.095],[3.15,.062]],[0,0,0],10,[M.concrete,M.metal,M.steel,M.steel,M.metal]);
+  box(g,0,2.99,.29,.105,.11,.64,M.steel);
+  form(g,footprint(0,2.97,.74,.46,.80),footprint(0,3.12,.72,.36,.72),[M.lamp,M.steel,M.metal,M.steel,M.steel,M.steel]);
+  box(g,0,.31,-.16,.21,.22,.04,M.yellow);
+}
+function barrier(g){
+  form(g,footprint(0,0,0,1.83,.71),footprint(0,.78,0,1.74,.3),[M.concrete,M.slab,M.concrete,M.concrete,M.concrete,M.concrete]);
+  for(let i=0;i<4;i++){
+    const x=-.79+i*.42;
+    face(g,[[x,.12,.326],[x+.20,.12,.326],[x+.35,.70,.173],[x+.16,.70,.173]],i%2?M.steel:M.yellow);
+    face(g,[[x,.12,-.326],[x+.20,.12,-.326],[x+.35,.70,-.173],[x+.16,.70,-.173]].reverse(),i%2?M.steel:M.yellow);
+  }
+  box(g,-.63,.78,0,.16,.14,.11,M.rust);box(g,.62,.78,0,.16,.14,.11,M.rust);
+}
+function auto(g,wreck){
+  const deck=footprint(0,.35,0,1.83,4.22),belt=footprint(0,.87,0,1.91,3.85);
+  if(wreck){belt[0]=[-.68,1.2,-1.82];belt[1]=[.78,.56,-1.47];deck[1]=[.67,.21,-1.6];}
+  form(g,deck,belt,[M.steel,wreck?M.ash:M.red,wreck?M.ash:M.red,M.red,M.red,M.rust]);
+  const sill=[[-.83,.88,-.84],[.83,.88,-.84],[.86,.85,1.12],[-.86,.85,1.12]];
+  const roof=wreck?[[-.63,1.02,-.27],[.64,1.56,-.44],[.69,1.53,.75],[-.68,1.25,.69]]:footprint(0,1.53,.19,1.42,1.28);
+  if(!wreck)form(g,sill,roof,[M.darkGreen,M.red,M.glass,M.glass,M.glass,M.glass]);
+  else {
+    face(g,[...roof].reverse(),M.ash);face(g,[sill[2],roof[2],roof[3],sill[3]],M.glass);
+    face(g,[sill[1],roof[1],roof[2],sill[2]],M.ash);face(g,[sill[0],roof[0],[-.34,1.02,-.34]],M.glass);
+    face(g,[[.55,.96,-.72],roof[1],[.17,1.18,-.6]],M.glass);
+    box(g,-.39,.87,-.39,.35,.36,.45,M.char);box(g,.39,.87,-.39,.35,.37,.45,M.char);
+    face(g,[[.78,.56,-1.48],[-.67,1.2,-1.81],[-.39,.89,-.87],[.58,1.21,-.91]],M.char);
+    box(g,.25,.11,-1.9,.75,.14,.18,M.ash);
+  }
+  for(const z of [-1.29,1.24])for(const x of [-.9,.9]){
+    if(wreck&&x>0&&z<0){rings(g,[[-.06,.18],[.09,.18]],[x*.78,.25,z],10,[M.char,M.steel],'x');continue;}
+    rings(g,[[-.14,.31],[-.11,.36],[.10,.36],[.14,.31]],[x,.36,z],12,[M.tire],'x');
+    rings(g,[[x>0?.141:-.17,.19],[x>0?.17:-.141,.19]],[x,.36,z],10,[wreck?M.char:M.metal],'x');
+  }
+  for(const x of [-.62,.62]){
+    if(!wreck||x<0)box(g,x,wreck?.66:.68,wreck?-1.94:-2.115,.32,.16,.08,wreck?M.char:M.lamp);
+    box(g,x,.59,2.095,.34,.18,.055,M.rust);
+  }
+  if(!wreck)box(g,0,.38,-2.15,1.56,.15,.16,M.metal);
+  box(g,0,.36,2.11,1.64,.12,.08,wreck?M.ash:M.steel);
+}
+function patina(g,seed){
+  const loop=Array.from({length:11},(_,i)=>{const t=i*Math.PI*2/11,r=.67+.33*hash(i,seed);return [1.87*r*Math.cos(t),.003,1.03*r*Math.sin(t)];});
+  for(let i=0;i<loop.length;i++)face(g,[[0,.003,0],loop[(i+1)%loop.length],loop[i]],seed%2?M.road:M.ash,[[-1.87,0,-1.03],[1.87,0,1.03]]);
+  for(let i=0;i<9;i++){
+    const x=(hash(i,seed+57)-.5)*3.4,z=(hash(i,seed+98)-.5)*1.8;
+    form(g,[[x-.14,.004,z-.06],[x+.13,.004,z-.09],[x+.09,.004,z+.14]],[[x-.13,.016,z-.06],[x+.10,.012,z-.07],[x+.06,.012,z+.09]],M.slab);
+  }
+}
+
+const kit={};
+function prefab(id,label,radius,collider,build){const g=mesh();build(g);kit[id]={g,label,radius,collider};}
+prefab('barrel-rust','锈红油桶',.47,[.33,.5,.32],g=>barrel(g,M.rust));
+prefab('barrel-blue','褪色蓝油桶',.47,[.33,.5,.32],g=>barrel(g,M.green));
+prefab('bin','铰盖垃圾桶',.76,[.53,.53,.47],bin);
+prefab('lamp','倾雨路灯',1.17,[.18,1.56,.18],light);
+prefab('barrier','掉漆混凝土路障',1.05,[.92,.39,.36],barrier);
+prefab('car','完好旧车',2.42,[1.06,.78,2.13],g=>auto(g,false));
+prefab('wreck','撞毁旧车',2.42,[1.06,.78,2.13],g=>auto(g,true));
+prefab('pavement-a','松脱修补沥青',2,undefined,g=>patina(g,7));
+prefab('pavement-b','龟裂焦化沥青',2,undefined,g=>patina(g,12));
+
+function asset(id,label,g){
+  const ref={path:dir+'/'+id+'.glb',guid:'as_roadside_'+id.replaceAll('-','_')};
+  const bytes=authoredGlb(label,g.p,g.n,g.uv,g.ix,atlas),side=ref.path+'.meta.json';
+  const meta=fs.existsSync(path.join(root,side))?read(side):{schemaVersion:1,guid:ref.guid,kind:'gltf',
+    importer:{normalizeHeightM:null,weldTolerance:.0001,upAxisFlip:false,aoBakeFloor:null,splitSubMeshes:false,maxSubMeshes:1},
+    bindings:[],rig:null,animations:null,userData:{status:'authored',provenance:'tools/art/generate-roadside.mjs'},updatedAt:'2026-12-26T00:00:00.000Z'};
+  if(meta.guid!==ref.guid)throw new Error('已有 GUID 与程序化道具身份不符 · '+ref.path);
+  meta.userData={variant:'game_ready',file:id+'.glb',...meta.userData};
+  meta.sourceHash=digest(bytes);
+  put(ref.path,bytes);put(side,JSON.stringify(meta,null,2)+'\n');
+  return ref;
+}
+
+const models=Object.fromEntries(Object.entries(kit).map(([id,{g,label,radius,collider}])=>[id,{asset:asset(id,label,g),radius,...(collider?{collider}:{})}]));
+const prop=(x,y,z,yaw,jitter,chance,...variants)=>({position:[x,y,z],yaw,jitter,chance,variants});
+const asphalt=['pavement-a','pavement-b'];
+export const harbourRoadside={models,slots:{
+  straight:[prop(-1.82,.025,1.8,0,.06,.9,'car','wreck'),prop(2.23,.025,-3,165,.23,.86,'lamp','lamp','barrier'),
+    prop(2.23,.025,2.9,15,.17,.88,'bin','barrel-blue','barrel-rust'),prop(.4,.018,-2,17,.55,.94,...asphalt)],
+  corner:[prop(4.6,.025,2.22,0,.18,.91,'barrier','bin','barrel-rust','lamp'),prop(1,.018,-1.85,30,.58,.94,...asphalt)],
+}};
+
+const groups=[
+  ['west','西侧车道 · 撞毁车与漏油桶',[[-24.2,21.6,76,'wreck'],[-36.5,-8,-10,'barrel-blue'],[-37.05,-9.1,31,'barrel-rust'],[-36,-12,12,'lamp'],[-36.4,-5.9,40,'bin'],[-22.8,20.7,12,'pavement-b'],[-27,-13,-35,'pavement-a'],[-26.5,21,23,'barrier']]],
+  ['east','东侧闸道 · 路灯与弃置障碍',[[36.7,-12,-20,'car'],[35.7,-8,29,'lamp'],[35.7,-12,-36,'pavement-a'],[28,21.3,15,'barrier'],[29.7,21.9,13,'bin'],[25.7,-22.5,-70,'barrel-rust'],[27.5,-23,38,'barrel-blue'],[27.2,20.1,22,'pavement-b']]],
+  ['quay','北侧闸沿 · 断续路缘和泥污',[[6,-20.7,-31,'pavement-a'],[-4.5,-21.8,9,'pavement-b'],[-11,-22.4,58,'barrier'],[11,-22.5,66,'barrier'],[-7.2,-21.3,11,'barrel-blue'],[7.8,-21.8,-45,'bin'],[-10,-23,-5,'lamp'],[10,-23,195,'lamp']]],
+  ['paving','旧通行带 · 沥青补丁与碎边',[[3.5,13.9,16,'pavement-a'],[6.1,15.5,32,'pavement-b'],[-14.4,8.4,-56,'pavement-a'],[-12.1,7.5,33,'pavement-b'],[17.8,-11.5,8,'pavement-a'],[9.6,-1.9,46,'pavement-a'],[-10,-14.2,64,'pavement-b'],[12.6,9.4,-26,'pavement-b']]],
+];
+function stormgate(){
+  const scene='assets/scenes/act1/stormgate-horde.scene.json',doc=read(scene),nodes=[];
+  for(const [key,label,placements] of groups){
+    const g=mesh(),group='nd_storm_roadside_'+key;
+    for(const [i,[x,z,deg,id]] of placements.entries()){
+      const model=kit[id];
+      merge(g,model.g,x,id.startsWith('pavement')?.012:0,z,deg*Math.PI/180);
+      if(!model.collider)continue;
+      const [hx,hy,hz]=model.collider,half=deg*Math.PI/360;
+      nodes.push({id:group+'_'+i+'_box',name:model.label+' · 碰撞',parent:null,
+        transform:{position:[x,hy,z],rotation:[0,Math.sin(half),0,Math.cos(half)],scale:[1,1,1]},visible:true,pickable:false,prefab:null,
+        components:[{kind:'Collider',enabled:true,isTrigger:false,layer:4,shape:{type:'box',halfExtents:[hx,hy,hz]}}]});
+    }
+    // 导入器以 X/Z 包围盒中心和 Y 底面为原点，把烘焙空间平移回场景作者坐标。
+    const ranges=[0,1,2].map(i=>{const coords=g.p.filter((_,j)=>j%3===i);return[Math.min(...coords),Math.max(...coords)];});
+    const position=ranges.map(([lo,hi],i)=>i===1?lo:(lo+hi)/2),ref=asset('stormgate-'+key,label,g);
+    nodes.push({id:group,name:label,parent:null,transform:{position,rotation:[0,0,0,1],scale:[1,1,1]},visible:true,pickable:true,prefab:null,
+      components:[{kind:'MeshRenderer',enabled:true,source:{type:'asset',ref},materials:[],visible:true,layer:0,importScale:1}]});
+    if(!doc.dependencies.includes(ref.path))doc.dependencies.push(ref.path);
+  }
+  const raw=fs.readFileSync(path.join(root,scene),'utf8');
+  const start=raw.indexOf('  "dependencies": ['),end=raw.indexOf('\n  ],',start)+5;
+  if(start<0||end<5)throw new Error('未找到潮闸依赖和节点段');
+  const deps='  "dependencies": '+JSON.stringify(doc.dependencies,null,2).replaceAll('\n','\n  ');
+  const lines=(raw.slice(0,start)+deps+','+raw.slice(end)).trimEnd().split('\n');
+  const last=lines.filter(s=>!s.startsWith('    {"id":"nd_storm_roadside_'));
+  if(last.pop()!=='}'||last.pop()!=='  ]')throw new Error('潮闸节点格式异常');
+  if(!last.at(-1).endsWith(','))last[last.length-1]+=',';
+  put(scene,[...last,nodes.map(n=>'    '+JSON.stringify(n)).join(',\n'),'  ]','}',''].join('\n'));
+}
+
+async function harbour(){
+  const file='assets/scenes/act1/harbour-district.scene.json',doc=read(file);
+  const {outputFiles}=await build({entryPoints:['packages/scene/src/world-map-projection.ts'],absWorkingDir:root,bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
+  const {projectWorldMap}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
+  const owners=doc.nodes.flatMap(n=>n.components.filter(c=>c.kind==='WorldMap').map(map=>[n.id,map]));
+  for(const [id,map] of owners){
+    // Never replace existing cell meshes/colliders, manual nodes or locked landmarks in this authoring pass.
+    const previous=new Set(map.generated.filter(n=>/_dress_[0-9]+(?:_box)?$/.test(n)));
+    if(!map.dressing||process.argv.includes('--apply-recipe'))map.dressing=harbourRoadside;
+    const generated=projectWorldMap(id,map);
+    doc.nodes=doc.nodes.filter(n=>!previous.has(n.id));
+    doc.nodes.push(...generated.filter(n=>/_dress_[0-9]+(?:_box)?$/.test(n.id)));
+    map.generated=generated.map(n=>n.id);
+  }
+  for(const [,map] of owners)for(const {asset} of Object.values(map.dressing.models))if(!doc.dependencies.includes(asset.path))doc.dependencies.push(asset.path);
+  put(file,JSON.stringify(doc,null,2)+'\n');
+}
+
+if(!process.argv.includes('--assets-only')){
+  stormgate();
+  await harbour();
+}

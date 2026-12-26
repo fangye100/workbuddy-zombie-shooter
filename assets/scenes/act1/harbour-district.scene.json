@@ -142,7 +142,16 @@
     "assets/art/models/harbour-district/game_ready/basketball.glb",
     "assets/art/models/harbour-district/game_ready/futsal.glb",
     "assets/art/models/harbour-district/game_ready/towers.glb",
-    "assets/art/models/harbour-district/game_ready/bridge.glb"
+    "assets/art/models/harbour-district/game_ready/bridge.glb",
+    "assets/art/models/roadside/game_ready/barrel-rust.glb",
+    "assets/art/models/roadside/game_ready/barrel-blue.glb",
+    "assets/art/models/roadside/game_ready/bin.glb",
+    "assets/art/models/roadside/game_ready/lamp.glb",
+    "assets/art/models/roadside/game_ready/barrier.glb",
+    "assets/art/models/roadside/game_ready/car.glb",
+    "assets/art/models/roadside/game_ready/wreck.glb",
+    "assets/art/models/roadside/game_ready/pavement-a.glb",
+    "assets/art/models/roadside/game_ready/pavement-b.glb"
   ],
   "nodes": [
     {
@@ -6512,6 +6521,7 @@
             "nd_map_19_nd_harbour_district_5_p_9_0_box_1",
             "nd_map_19_nd_harbour_district_5_p_9_0_box_2",
             "nd_map_19_nd_harbour_district_5_p_9_0_box_3",
+            "nd_map_19_nd_harbour_district_5_p_9_0_dress_3",
             "nd_map_19_nd_harbour_district_6_p_10_0",
             "nd_map_19_nd_harbour_district_6_p_10_0_box_0",
             "nd_map_19_nd_harbour_district_6_p_10_0_box_1",
@@ -6558,6 +6568,9 @@
             "nd_map_19_nd_harbour_district_6_p_11_1_box_0",
             "nd_map_19_nd_harbour_district_6_p_11_1_box_1",
             "nd_map_19_nd_harbour_district_6_p_11_1_box_2",
+            "nd_map_19_nd_harbour_district_6_p_11_1_dress_0",
+            "nd_map_19_nd_harbour_district_6_p_11_1_dress_0_box",
+            "nd_map_19_nd_harbour_district_6_p_11_1_dress_1",
             "nd_map_19_nd_harbour_district_5_p_0_2",
             "nd_map_19_nd_harbour_district_5_p_0_2_box_0",
             "nd_map_19_nd_harbour_district_5_p_1_2",
@@ -6585,6 +6598,7 @@
             "nd_map_19_nd_harbour_district_5_p_5_2_box_0",
             "nd_map_19_nd_harbour_district_5_p_5_2_box_1",
             "nd_map_19_nd_harbour_district_5_p_5_2_box_2",
+            "nd_map_19_nd_harbour_district_5_p_5_2_dress_1",
             "nd_map_19_nd_harbour_district_5_p_6_2",
             "nd_map_19_nd_harbour_district_5_p_6_2_box_0",
             "nd_map_19_nd_harbour_district_5_p_6_2_box_1",
@@ -6594,20 +6608,42 @@
             "nd_map_19_nd_harbour_district_5_p_8_2_box_1",
             "nd_map_19_nd_harbour_district_5_p_8_2_box_2",
             "nd_map_19_nd_harbour_district_5_p_8_2_box_3",
+            "nd_map_19_nd_harbour_district_5_p_8_2_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_8_2_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_8_2_dress_1",
+            "nd_map_19_nd_harbour_district_5_p_8_2_dress_1_box",
+            "nd_map_19_nd_harbour_district_5_p_8_2_dress_2",
+            "nd_map_19_nd_harbour_district_5_p_8_2_dress_2_box",
+            "nd_map_19_nd_harbour_district_5_p_8_2_dress_3",
             "nd_map_19_nd_harbour_district_5_p_9_2",
             "nd_map_19_nd_harbour_district_5_p_9_2_box_0",
             "nd_map_19_nd_harbour_district_5_p_9_2_box_1",
             "nd_map_19_nd_harbour_district_5_p_9_2_box_2",
+            "nd_map_19_nd_harbour_district_5_p_9_2_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_9_2_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_9_2_dress_1",
             "nd_map_19_nd_harbour_district_6_p_10_2",
             "nd_map_19_nd_harbour_district_6_p_10_2_box_0",
             "nd_map_19_nd_harbour_district_6_p_10_2_box_1",
             "nd_map_19_nd_harbour_district_6_p_10_2_box_2",
             "nd_map_19_nd_harbour_district_6_p_10_2_box_3",
+            "nd_map_19_nd_harbour_district_6_p_10_2_dress_0",
+            "nd_map_19_nd_harbour_district_6_p_10_2_dress_0_box",
+            "nd_map_19_nd_harbour_district_6_p_10_2_dress_2",
+            "nd_map_19_nd_harbour_district_6_p_10_2_dress_2_box",
+            "nd_map_19_nd_harbour_district_6_p_10_2_dress_3",
             "nd_map_19_nd_harbour_district_6_p_11_2",
             "nd_map_19_nd_harbour_district_6_p_11_2_box_0",
             "nd_map_19_nd_harbour_district_6_p_11_2_box_1",
             "nd_map_19_nd_harbour_district_6_p_11_2_box_2",
             "nd_map_19_nd_harbour_district_6_p_11_2_box_3",
+            "nd_map_19_nd_harbour_district_6_p_11_2_dress_0",
+            "nd_map_19_nd_harbour_district_6_p_11_2_dress_0_box",
+            "nd_map_19_nd_harbour_district_6_p_11_2_dress_1",
+            "nd_map_19_nd_harbour_district_6_p_11_2_dress_1_box",
+            "nd_map_19_nd_harbour_district_6_p_11_2_dress_2",
+            "nd_map_19_nd_harbour_district_6_p_11_2_dress_2_box",
+            "nd_map_19_nd_harbour_district_6_p_11_2_dress_3",
             "nd_map_19_nd_harbour_district_5_p_0_3",
             "nd_map_19_nd_harbour_district_5_p_0_3_box_0",
             "nd_map_19_nd_harbour_district_5_p_1_3",
@@ -6685,6 +6721,9 @@
             "nd_map_19_nd_harbour_district_5_p_0_5_box_0",
             "nd_map_19_nd_harbour_district_5_p_0_5_box_1",
             "nd_map_19_nd_harbour_district_5_p_0_5_box_2",
+            "nd_map_19_nd_harbour_district_5_p_0_5_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_0_5_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_0_5_dress_1",
             "nd_map_19_nd_harbour_district_5_p_1_5",
             "nd_map_19_nd_harbour_district_5_p_1_5_box_0",
             "nd_map_19_nd_harbour_district_5_p_1_5_box_1",
@@ -6703,6 +6742,9 @@
             "nd_map_19_nd_harbour_district_5_p_4_5_box_0",
             "nd_map_19_nd_harbour_district_5_p_4_5_box_1",
             "nd_map_19_nd_harbour_district_5_p_4_5_box_2",
+            "nd_map_19_nd_harbour_district_5_p_4_5_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_4_5_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_4_5_dress_1",
             "nd_map_19_nd_harbour_district_5_p_5_5",
             "nd_map_19_nd_harbour_district_5_p_5_5_box_0",
             "nd_map_19_nd_harbour_district_5_p_5_5_box_1",
@@ -6723,6 +6765,9 @@
             "nd_map_19_nd_harbour_district_6_p_10_5_box_0",
             "nd_map_19_nd_harbour_district_6_p_10_5_box_1",
             "nd_map_19_nd_harbour_district_6_p_10_5_box_2",
+            "nd_map_19_nd_harbour_district_6_p_10_5_dress_0",
+            "nd_map_19_nd_harbour_district_6_p_10_5_dress_0_box",
+            "nd_map_19_nd_harbour_district_6_p_10_5_dress_1",
             "nd_map_19_nd_harbour_district_6_p_11_5",
             "nd_map_19_nd_harbour_district_6_p_11_5_box_0",
             "nd_map_19_nd_harbour_district_6_p_11_5_box_1",
@@ -6735,10 +6780,16 @@
             "nd_map_19_nd_harbour_district_5_p_1_6_box_0",
             "nd_map_19_nd_harbour_district_5_p_1_6_box_1",
             "nd_map_19_nd_harbour_district_5_p_1_6_box_2",
+            "nd_map_19_nd_harbour_district_5_p_1_6_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_1_6_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_1_6_dress_1",
             "nd_map_19_nd_harbour_district_5_p_4_6",
             "nd_map_19_nd_harbour_district_5_p_4_6_box_0",
             "nd_map_19_nd_harbour_district_5_p_4_6_box_1",
             "nd_map_19_nd_harbour_district_5_p_4_6_box_2",
+            "nd_map_19_nd_harbour_district_5_p_4_6_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_4_6_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_4_6_dress_1",
             "nd_map_19_nd_harbour_district_5_p_5_6",
             "nd_map_19_nd_harbour_district_5_p_5_6_box_0",
             "nd_map_19_nd_harbour_district_5_p_6_6",
@@ -6764,6 +6815,9 @@
             "nd_map_19_nd_harbour_district_5_p_0_7_box_0",
             "nd_map_19_nd_harbour_district_5_p_0_7_box_1",
             "nd_map_19_nd_harbour_district_5_p_0_7_box_2",
+            "nd_map_19_nd_harbour_district_5_p_0_7_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_0_7_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_0_7_dress_1",
             "nd_map_19_nd_harbour_district_5_p_1_7",
             "nd_map_19_nd_harbour_district_5_p_1_7_box_0",
             "nd_map_19_nd_harbour_district_5_p_1_7_box_1",
@@ -6783,6 +6837,9 @@
             "nd_map_19_nd_harbour_district_5_p_5_7_box_0",
             "nd_map_19_nd_harbour_district_5_p_5_7_box_1",
             "nd_map_19_nd_harbour_district_5_p_5_7_box_2",
+            "nd_map_19_nd_harbour_district_5_p_5_7_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_5_7_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_5_7_dress_1",
             "nd_map_19_nd_harbour_district_5_p_6_7",
             "nd_map_19_nd_harbour_district_5_p_6_7_box_0",
             "nd_map_19_nd_harbour_district_5_p_6_7_box_1",
@@ -6801,6 +6858,9 @@
             "nd_map_19_nd_harbour_district_6_p_10_7_box_0",
             "nd_map_19_nd_harbour_district_6_p_10_7_box_1",
             "nd_map_19_nd_harbour_district_6_p_10_7_box_2",
+            "nd_map_19_nd_harbour_district_6_p_10_7_dress_0",
+            "nd_map_19_nd_harbour_district_6_p_10_7_dress_0_box",
+            "nd_map_19_nd_harbour_district_6_p_10_7_dress_1",
             "nd_map_19_nd_harbour_district_6_p_11_7",
             "nd_map_19_nd_harbour_district_6_p_11_7_box_0",
             "nd_map_19_nd_harbour_district_6_p_11_7_box_1",
@@ -6861,6 +6921,9 @@
             "nd_map_19_nd_harbour_district_5_p_4_9_box_0",
             "nd_map_19_nd_harbour_district_5_p_4_9_box_1",
             "nd_map_19_nd_harbour_district_5_p_4_9_box_2",
+            "nd_map_19_nd_harbour_district_5_p_4_9_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_4_9_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_4_9_dress_1",
             "nd_map_19_nd_harbour_district_5_p_5_9",
             "nd_map_19_nd_harbour_district_5_p_5_9_box_0",
             "nd_map_19_nd_harbour_district_5_p_5_9_box_1",
@@ -6873,6 +6936,11 @@
             "nd_map_19_nd_harbour_district_5_p_7_9_box_1",
             "nd_map_19_nd_harbour_district_5_p_7_9_box_2",
             "nd_map_19_nd_harbour_district_5_p_7_9_box_3",
+            "nd_map_19_nd_harbour_district_5_p_7_9_dress_0",
+            "nd_map_19_nd_harbour_district_5_p_7_9_dress_0_box",
+            "nd_map_19_nd_harbour_district_5_p_7_9_dress_2",
+            "nd_map_19_nd_harbour_district_5_p_7_9_dress_2_box",
+            "nd_map_19_nd_harbour_district_5_p_7_9_dress_3",
             "nd_map_19_nd_harbour_district_5_p_8_9",
             "nd_map_19_nd_harbour_district_5_p_8_9_box_0",
             "nd_map_19_nd_harbour_district_5_p_8_9_box_1",
@@ -6949,7 +7017,203 @@
             "nd_map_19_nd_harbour_district_7_p_10_11_box_0",
             "nd_map_19_nd_harbour_district_7_p_11_11",
             "nd_map_19_nd_harbour_district_7_p_11_11_box_0"
-          ]
+          ],
+          "dressing": {
+            "models": {
+              "barrel-rust": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/barrel-rust.glb",
+                  "guid": "as_roadside_barrel_rust"
+                },
+                "radius": 0.47,
+                "collider": [
+                  0.33,
+                  0.5,
+                  0.32
+                ]
+              },
+              "barrel-blue": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/barrel-blue.glb",
+                  "guid": "as_roadside_barrel_blue"
+                },
+                "radius": 0.47,
+                "collider": [
+                  0.33,
+                  0.5,
+                  0.32
+                ]
+              },
+              "bin": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/bin.glb",
+                  "guid": "as_roadside_bin"
+                },
+                "radius": 0.76,
+                "collider": [
+                  0.53,
+                  0.53,
+                  0.47
+                ]
+              },
+              "lamp": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/lamp.glb",
+                  "guid": "as_roadside_lamp"
+                },
+                "radius": 1.17,
+                "collider": [
+                  0.18,
+                  1.56,
+                  0.18
+                ]
+              },
+              "barrier": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/barrier.glb",
+                  "guid": "as_roadside_barrier"
+                },
+                "radius": 1.05,
+                "collider": [
+                  0.92,
+                  0.39,
+                  0.36
+                ]
+              },
+              "car": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/car.glb",
+                  "guid": "as_roadside_car"
+                },
+                "radius": 2.42,
+                "collider": [
+                  1.06,
+                  0.78,
+                  2.13
+                ]
+              },
+              "wreck": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/wreck.glb",
+                  "guid": "as_roadside_wreck"
+                },
+                "radius": 2.42,
+                "collider": [
+                  1.06,
+                  0.78,
+                  2.13
+                ]
+              },
+              "pavement-a": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+                  "guid": "as_roadside_pavement_a"
+                },
+                "radius": 2
+              },
+              "pavement-b": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+                  "guid": "as_roadside_pavement_b"
+                },
+                "radius": 2
+              }
+            },
+            "slots": {
+              "straight": [
+                {
+                  "position": [
+                    -1.82,
+                    0.025,
+                    1.8
+                  ],
+                  "yaw": 0,
+                  "jitter": 0.06,
+                  "chance": 0.9,
+                  "variants": [
+                    "car",
+                    "wreck"
+                  ]
+                },
+                {
+                  "position": [
+                    2.23,
+                    0.025,
+                    -3
+                  ],
+                  "yaw": 165,
+                  "jitter": 0.23,
+                  "chance": 0.86,
+                  "variants": [
+                    "lamp",
+                    "lamp",
+                    "barrier"
+                  ]
+                },
+                {
+                  "position": [
+                    2.23,
+                    0.025,
+                    2.9
+                  ],
+                  "yaw": 15,
+                  "jitter": 0.17,
+                  "chance": 0.88,
+                  "variants": [
+                    "bin",
+                    "barrel-blue",
+                    "barrel-rust"
+                  ]
+                },
+                {
+                  "position": [
+                    0.4,
+                    0.018,
+                    -2
+                  ],
+                  "yaw": 17,
+                  "jitter": 0.55,
+                  "chance": 0.94,
+                  "variants": [
+                    "pavement-a",
+                    "pavement-b"
+                  ]
+                }
+              ],
+              "corner": [
+                {
+                  "position": [
+                    4.6,
+                    0.025,
+                    2.22
+                  ],
+                  "yaw": 0,
+                  "jitter": 0.18,
+                  "chance": 0.91,
+                  "variants": [
+                    "barrier",
+                    "bin",
+                    "barrel-rust",
+                    "lamp"
+                  ]
+                },
+                {
+                  "position": [
+                    1,
+                    0.018,
+                    -1.85
+                  ],
+                  "yaw": 30,
+                  "jitter": 0.58,
+                  "chance": 0.94,
+                  "variants": [
+                    "pavement-a",
+                    "pavement-b"
+                  ]
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -31465,6 +31729,9 @@
             "nd_map_21_nd_harbour_industrial_5_p_0_0_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_0_0_box_1",
             "nd_map_21_nd_harbour_industrial_5_p_0_0_box_2",
+            "nd_map_21_nd_harbour_industrial_5_p_0_0_dress_0",
+            "nd_map_21_nd_harbour_industrial_5_p_0_0_dress_0_box",
+            "nd_map_21_nd_harbour_industrial_5_p_0_0_dress_1",
             "nd_map_21_nd_harbour_industrial_5_p_1_0",
             "nd_map_21_nd_harbour_industrial_5_p_1_0_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_1_0_box_1",
@@ -31488,6 +31755,9 @@
             "nd_map_21_nd_harbour_industrial_5_p_1_1_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_1_1_box_1",
             "nd_map_21_nd_harbour_industrial_5_p_1_1_box_2",
+            "nd_map_21_nd_harbour_industrial_5_p_1_1_dress_0",
+            "nd_map_21_nd_harbour_industrial_5_p_1_1_dress_0_box",
+            "nd_map_21_nd_harbour_industrial_5_p_1_1_dress_1",
             "nd_map_21_nd_harbour_industrial_5_p_2_1",
             "nd_map_21_nd_harbour_industrial_5_p_2_1_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_2_1_box_1",
@@ -31495,6 +31765,9 @@
             "nd_map_21_nd_harbour_industrial_5_p_3_1_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_3_1_box_1",
             "nd_map_21_nd_harbour_industrial_5_p_3_1_box_2",
+            "nd_map_21_nd_harbour_industrial_5_p_3_1_dress_0",
+            "nd_map_21_nd_harbour_industrial_5_p_3_1_dress_0_box",
+            "nd_map_21_nd_harbour_industrial_5_p_3_1_dress_1",
             "nd_map_21_nd_harbour_industrial_5_p_4_1",
             "nd_map_21_nd_harbour_industrial_5_p_4_1_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_4_1_box_1",
@@ -31508,6 +31781,11 @@
             "nd_map_21_nd_harbour_industrial_5_p_1_2_box_1",
             "nd_map_21_nd_harbour_industrial_5_p_1_2_box_2",
             "nd_map_21_nd_harbour_industrial_5_p_1_2_box_3",
+            "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_0",
+            "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_0_box",
+            "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_2",
+            "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_2_box",
+            "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_3",
             "nd_map_21_nd_harbour_industrial_5_p_2_2",
             "nd_map_21_nd_harbour_industrial_5_p_2_2_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_2_2_box_1",
@@ -31517,6 +31795,11 @@
             "nd_map_21_nd_harbour_industrial_5_p_3_2_box_1",
             "nd_map_21_nd_harbour_industrial_5_p_3_2_box_2",
             "nd_map_21_nd_harbour_industrial_5_p_3_2_box_3",
+            "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_1",
+            "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_1_box",
+            "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_2",
+            "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_2_box",
+            "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_3",
             "nd_map_21_nd_harbour_industrial_5_p_4_2",
             "nd_map_21_nd_harbour_industrial_5_p_4_2_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_4_2_box_1",
@@ -31528,6 +31811,9 @@
             "nd_map_21_nd_harbour_industrial_5_p_1_3_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_1_3_box_1",
             "nd_map_21_nd_harbour_industrial_5_p_1_3_box_2",
+            "nd_map_21_nd_harbour_industrial_5_p_1_3_dress_0",
+            "nd_map_21_nd_harbour_industrial_5_p_1_3_dress_0_box",
+            "nd_map_21_nd_harbour_industrial_5_p_1_3_dress_1",
             "nd_map_21_nd_harbour_industrial_5_p_2_3",
             "nd_map_21_nd_harbour_industrial_5_p_2_3_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_2_3_box_1",
@@ -31537,6 +31823,13 @@
             "nd_map_21_nd_harbour_industrial_5_p_3_3_box_1",
             "nd_map_21_nd_harbour_industrial_5_p_3_3_box_2",
             "nd_map_21_nd_harbour_industrial_5_p_3_3_box_3",
+            "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_0",
+            "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_0_box",
+            "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_1",
+            "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_1_box",
+            "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_2",
+            "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_2_box",
+            "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_3",
             "nd_map_21_nd_harbour_industrial_5_p_4_3",
             "nd_map_21_nd_harbour_industrial_5_p_4_3_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_4_3_box_1",
@@ -31557,8 +31850,207 @@
             "nd_map_21_nd_harbour_industrial_5_p_4_4",
             "nd_map_21_nd_harbour_industrial_5_p_4_4_box_0",
             "nd_map_21_nd_harbour_industrial_5_p_4_4_box_1",
-            "nd_map_21_nd_harbour_industrial_5_p_4_4_box_2"
-          ]
+            "nd_map_21_nd_harbour_industrial_5_p_4_4_box_2",
+            "nd_map_21_nd_harbour_industrial_5_p_4_4_dress_0",
+            "nd_map_21_nd_harbour_industrial_5_p_4_4_dress_0_box",
+            "nd_map_21_nd_harbour_industrial_5_p_4_4_dress_1"
+          ],
+          "dressing": {
+            "models": {
+              "barrel-rust": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/barrel-rust.glb",
+                  "guid": "as_roadside_barrel_rust"
+                },
+                "radius": 0.47,
+                "collider": [
+                  0.33,
+                  0.5,
+                  0.32
+                ]
+              },
+              "barrel-blue": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/barrel-blue.glb",
+                  "guid": "as_roadside_barrel_blue"
+                },
+                "radius": 0.47,
+                "collider": [
+                  0.33,
+                  0.5,
+                  0.32
+                ]
+              },
+              "bin": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/bin.glb",
+                  "guid": "as_roadside_bin"
+                },
+                "radius": 0.76,
+                "collider": [
+                  0.53,
+                  0.53,
+                  0.47
+                ]
+              },
+              "lamp": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/lamp.glb",
+                  "guid": "as_roadside_lamp"
+                },
+                "radius": 1.17,
+                "collider": [
+                  0.18,
+                  1.56,
+                  0.18
+                ]
+              },
+              "barrier": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/barrier.glb",
+                  "guid": "as_roadside_barrier"
+                },
+                "radius": 1.05,
+                "collider": [
+                  0.92,
+                  0.39,
+                  0.36
+                ]
+              },
+              "car": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/car.glb",
+                  "guid": "as_roadside_car"
+                },
+                "radius": 2.42,
+                "collider": [
+                  1.06,
+                  0.78,
+                  2.13
+                ]
+              },
+              "wreck": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/wreck.glb",
+                  "guid": "as_roadside_wreck"
+                },
+                "radius": 2.42,
+                "collider": [
+                  1.06,
+                  0.78,
+                  2.13
+                ]
+              },
+              "pavement-a": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+                  "guid": "as_roadside_pavement_a"
+                },
+                "radius": 2
+              },
+              "pavement-b": {
+                "asset": {
+                  "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+                  "guid": "as_roadside_pavement_b"
+                },
+                "radius": 2
+              }
+            },
+            "slots": {
+              "straight": [
+                {
+                  "position": [
+                    -1.82,
+                    0.025,
+                    1.8
+                  ],
+                  "yaw": 0,
+                  "jitter": 0.06,
+                  "chance": 0.9,
+                  "variants": [
+                    "car",
+                    "wreck"
+                  ]
+                },
+                {
+                  "position": [
+                    2.23,
+                    0.025,
+                    -3
+                  ],
+                  "yaw": 165,
+                  "jitter": 0.23,
+                  "chance": 0.86,
+                  "variants": [
+                    "lamp",
+                    "lamp",
+                    "barrier"
+                  ]
+                },
+                {
+                  "position": [
+                    2.23,
+                    0.025,
+                    2.9
+                  ],
+                  "yaw": 15,
+                  "jitter": 0.17,
+                  "chance": 0.88,
+                  "variants": [
+                    "bin",
+                    "barrel-blue",
+                    "barrel-rust"
+                  ]
+                },
+                {
+                  "position": [
+                    0.4,
+                    0.018,
+                    -2
+                  ],
+                  "yaw": 17,
+                  "jitter": 0.55,
+                  "chance": 0.94,
+                  "variants": [
+                    "pavement-a",
+                    "pavement-b"
+                  ]
+                }
+              ],
+              "corner": [
+                {
+                  "position": [
+                    4.6,
+                    0.025,
+                    2.22
+                  ],
+                  "yaw": 0,
+                  "jitter": 0.18,
+                  "chance": 0.91,
+                  "variants": [
+                    "barrier",
+                    "bin",
+                    "barrel-rust",
+                    "lamp"
+                  ]
+                },
+                {
+                  "position": [
+                    1,
+                    0.018,
+                    -1.85
+                  ],
+                  "yaw": 30,
+                  "jitter": 0.58,
+                  "chance": 0.94,
+                  "variants": [
+                    "pavement-a",
+                    "pavement-b"
+                  ]
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -43585,6 +44077,3977 @@
           "formation": {
             "columns": 13,
             "spacingM": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_9_0_dress_3",
+      "parent": "nd_map_19_nd_harbour_district_5_p_9_0",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.20326191277708858,
+          0.018,
+          -2.347415537294
+        ],
+        "rotation": [
+          0,
+          0.302287106772,
+          0,
+          0.953216924461
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_1_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_1",
+      "name": "barrier",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.731956226360053,
+          0.025,
+          2.096259259320796
+        ],
+        "rotation": [
+          0,
+          0.044631544604,
+          0,
+          0.999003516123
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrier.glb",
+              "guid": "as_roadside_barrier"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_1_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_1_dress_0",
+      "name": "barrier · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.39,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.92,
+              0.39,
+              0.36
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_1_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_1",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.7582930296659469,
+          0.018,
+          -1.6463392778206618
+        ],
+        "rotation": [
+          0,
+          0.37626176174,
+          0,
+          0.926513403385
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_5_2_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_5_2",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          1.3666086451429873,
+          0.018,
+          -1.5519984975550325
+        ],
+        "rotation": [
+          0,
+          0.104728406612,
+          0,
+          0.994500860155
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_8_2_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_8_2",
+      "name": "wreck",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          -1.8309237251151353,
+          0.025,
+          1.8291288323141635
+        ],
+        "rotation": [
+          0,
+          -0.009206826854,
+          0,
+          0.999957616271
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/wreck.glb",
+              "guid": "as_roadside_wreck"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_8_2_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_8_2_dress_0",
+      "name": "wreck · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.78,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              1.06,
+              0.78,
+              2.13
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_8_2_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_8_2",
+      "name": "lamp",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.036722683138214,
+          0.025,
+          -2.8399658575840294
+        ],
+        "rotation": [
+          0,
+          0.990389198755,
+          0,
+          0.138308477649
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/lamp.glb",
+              "guid": "as_roadside_lamp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_8_2_dress_1_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_8_2_dress_1",
+      "name": "lamp · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          1.56,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.18,
+              1.56,
+              0.18
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_8_2_dress_2",
+      "parent": "nd_map_19_nd_harbour_district_5_p_8_2",
+      "name": "barrel-blue",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.1978846710501236,
+          0.025,
+          2.993257003799081
+        ],
+        "rotation": [
+          0,
+          0.120612342364,
+          0,
+          0.992699684129
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrel-blue.glb",
+              "guid": "as_roadside_barrel_blue"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_8_2_dress_2_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_8_2_dress_2",
+      "name": "barrel-blue · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.33,
+              0.5,
+              0.32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_8_2_dress_3",
+      "parent": "nd_map_19_nd_harbour_district_5_p_8_2",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.5807728553190827,
+          0.018,
+          -1.4765552947763352
+        ],
+        "rotation": [
+          0,
+          0.228371153343,
+          0,
+          0.973574145261
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_9_2_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_9_2",
+      "name": "lamp",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.566411184333265,
+          0.025,
+          2.3925216591171923
+        ],
+        "rotation": [
+          0,
+          -0.035236914969,
+          0,
+          0.999378987083
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/lamp.glb",
+              "guid": "as_roadside_lamp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_9_2_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_9_2_dress_0",
+      "name": "lamp · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          1.56,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.18,
+              1.56,
+              0.18
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_9_2_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_9_2",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.550669205505401,
+          0.018,
+          -1.9269170041196049
+        ],
+        "rotation": [
+          0,
+          0.196025870014,
+          0,
+          0.980598724395
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_2_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_2",
+      "name": "car",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          -1.8597104152664543,
+          0.025,
+          1.7819164016190916
+        ],
+        "rotation": [
+          0,
+          0.006072305979,
+          0,
+          0.99998156338
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/car.glb",
+              "guid": "as_roadside_car"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_2_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_2_dress_0",
+      "name": "car · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.78,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              1.06,
+              0.78,
+              2.13
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_2_dress_2",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_2",
+      "name": "barrel-blue",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.345811234731227,
+          0.025,
+          3.0390196125162765
+        ],
+        "rotation": [
+          0,
+          0.158796186796,
+          0,
+          0.987311385055
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrel-blue.glb",
+              "guid": "as_roadside_barrel_blue"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_2_dress_2_box",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_2_dress_2",
+      "name": "barrel-blue · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.33,
+              0.5,
+              0.32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_2_dress_3",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_2",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.8145249486900867,
+          0.018,
+          -2.5169293676503
+        ],
+        "rotation": [
+          0,
+          0.299779943089,
+          0,
+          0.954008378224
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_2_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_2",
+      "name": "car",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          -1.832876565447077,
+          0.025,
+          1.7921742881275713
+        ],
+        "rotation": [
+          0,
+          0.005296918182,
+          0,
+          0.99998597123
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/car.glb",
+              "guid": "as_roadside_car"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_2_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_2_dress_0",
+      "name": "car · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.78,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              1.06,
+              0.78,
+              2.13
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_2_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_2",
+      "name": "lamp",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.3461116184387354,
+          0.025,
+          -2.8011951031535864
+        ],
+        "rotation": [
+          0,
+          0.986489509449,
+          0,
+          0.163824441851
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/lamp.glb",
+              "guid": "as_roadside_lamp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_2_dress_1_box",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_2_dress_1",
+      "name": "lamp · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          1.56,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.18,
+              1.56,
+              0.18
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_2_dress_2",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_2",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.2771909709926694,
+          0.025,
+          2.907453019665554
+        ],
+        "rotation": [
+          0,
+          0.120986626366,
+          0,
+          0.992654137271
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_2_dress_2_box",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_2_dress_2",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_11_2_dress_3",
+      "parent": "nd_map_19_nd_harbour_district_6_p_11_2",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.3208317100303248,
+          0.018,
+          -2.3306944923242554
+        ],
+        "rotation": [
+          0,
+          0.208350766426,
+          0,
+          0.978054169323
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_0_5_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_0_5",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.558990801209584,
+          0.025,
+          2.1695379272662105
+        ],
+        "rotation": [
+          0,
+          -0.053065891812,
+          0,
+          0.998591012941
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_0_5_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_0_5_dress_0",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_0_5_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_0_5",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          1.4136337522044777,
+          0.018,
+          -1.3796036033704877
+        ],
+        "rotation": [
+          0,
+          0.18454626792,
+          0,
+          0.98282382704
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_5_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_5",
+      "name": "barrel-rust",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.460599375357851,
+          0.025,
+          2.272306917719543
+        ],
+        "rotation": [
+          0,
+          -0.049870347606,
+          0,
+          0.998755700074
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrel-rust.glb",
+              "guid": "as_roadside_barrel_rust"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_5_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_5_dress_0",
+      "name": "barrel-rust · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.33,
+              0.5,
+              0.32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_5_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_5",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          1.3910087208915503,
+          0.018,
+          -1.3383715696167202
+        ],
+        "rotation": [
+          0,
+          0.148695046968,
+          0,
+          0.988883098757
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_5_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_5",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.527118303682655,
+          0.025,
+          2.2936147230863573
+        ],
+        "rotation": [
+          0,
+          0.025506225857,
+          0,
+          0.999674663299
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_5_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_5_dress_0",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_5_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_5",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.9465664072614163,
+          0.018,
+          -1.9741644228901716
+        ],
+        "rotation": [
+          0,
+          0.271259871117,
+          0,
+          0.962506146641
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_1_6_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_1_6",
+      "name": "lamp",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.566842560404911,
+          0.025,
+          2.1109634008817375
+        ],
+        "rotation": [
+          0,
+          -0.010506748606,
+          0,
+          0.999944802593
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/lamp.glb",
+              "guid": "as_roadside_lamp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_1_6_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_1_6_dress_0",
+      "name": "lamp · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          1.56,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.18,
+              1.56,
+              0.18
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_1_6_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_1_6",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          1.0539132611174136,
+          0.018,
+          -1.765303531549871
+        ],
+        "rotation": [
+          0,
+          0.287201365583,
+          0,
+          0.957870229001
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_6_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_6",
+      "name": "barrier",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.5938185947667804,
+          0.025,
+          2.263282254924998
+        ],
+        "rotation": [
+          0,
+          0.039261426502,
+          0,
+          0.999228972953
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrier.glb",
+              "guid": "as_roadside_barrier"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_6_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_6_dress_0",
+      "name": "barrier · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.39,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.92,
+              0.39,
+              0.36
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_6_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_6",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          1.3601815150585026,
+          0.018,
+          -1.8211953812465072
+        ],
+        "rotation": [
+          0,
+          0.327833878908,
+          0,
+          0.944735385089
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_0_7_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_0_7",
+      "name": "barrier",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.642628155592829,
+          0.025,
+          2.080442309807986
+        ],
+        "rotation": [
+          0,
+          0.032913528216,
+          0,
+          0.999458203058
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrier.glb",
+              "guid": "as_roadside_barrier"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_0_7_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_0_7_dress_0",
+      "name": "barrier · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.39,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.92,
+              0.39,
+              0.36
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_0_7_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_0_7",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.9547589192725718,
+          0.018,
+          -1.7254922290798278
+        ],
+        "rotation": [
+          0,
+          0.347799375787,
+          0,
+          0.937568981037
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_5_7_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_5_7",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.569507140852511,
+          0.025,
+          2.0467964968644083
+        ],
+        "rotation": [
+          0,
+          0.032710239287,
+          0,
+          0.999464876945
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_5_7_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_5_7_dress_0",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_5_7_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_5_7",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.6692141415644437,
+          0.018,
+          -1.5419369868747892
+        ],
+        "rotation": [
+          0,
+          0.085477865005,
+          0,
+          0.996340069752
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_7_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_7",
+      "name": "lamp",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.446134609384462,
+          0.025,
+          2.2863720986712726
+        ],
+        "rotation": [
+          0,
+          0.010748099704,
+          0,
+          0.999942237508
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/lamp.glb",
+              "guid": "as_roadside_lamp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_7_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_7_dress_0",
+      "name": "lamp · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          1.56,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.18,
+              1.56,
+              0.18
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_6_p_10_7_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_6_p_10_7",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          1.3006286313012243,
+          0.018,
+          -2.141976027647033
+        ],
+        "rotation": [
+          0,
+          0.417455402195,
+          0,
+          0.908697412332
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_9_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_9",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.421846625218167,
+          0.025,
+          2.323455904349685
+        ],
+        "rotation": [
+          0,
+          -0.045523534979,
+          0,
+          0.998963266473
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_9_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_9_dress_0",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_4_9_dress_1",
+      "parent": "nd_map_19_nd_harbour_district_5_p_4_9",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.660090800654143,
+          0.018,
+          -1.7876129696983845
+        ],
+        "rotation": [
+          0,
+          0.37857481324,
+          0,
+          0.925570694642
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_7_9_dress_0",
+      "parent": "nd_map_19_nd_harbour_district_5_p_7_9",
+      "name": "wreck",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          -1.8494767533801497,
+          0.025,
+          1.8275788699742408
+        ],
+        "rotation": [
+          0,
+          -0.008480435302,
+          0,
+          0.999964040462
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/wreck.glb",
+              "guid": "as_roadside_wreck"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_7_9_dress_0_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_7_9_dress_0",
+      "name": "wreck · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.78,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              1.06,
+              0.78,
+              2.13
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_7_9_dress_2",
+      "parent": "nd_map_19_nd_harbour_district_5_p_7_9",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.3073213123437015,
+          0.025,
+          2.97214837173
+        ],
+        "rotation": [
+          0,
+          0.08189043665,
+          0,
+          0.996641337887
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_7_9_dress_2_box",
+      "parent": "nd_map_19_nd_harbour_district_5_p_7_9_dress_2",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_19_nd_harbour_district_5_p_7_9_dress_3",
+      "parent": "nd_map_19_nd_harbour_district_5_p_7_9",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          -0.04854925167746843,
+          0.018,
+          -1.957068342436105
+        ],
+        "rotation": [
+          0,
+          0.288791049289,
+          0,
+          0.957392150506
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_0_0_dress_0",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_0_0",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.644474103301763,
+          0.025,
+          2.190270482786
+        ],
+        "rotation": [
+          0,
+          -0.001061364612,
+          0,
+          0.999999436752
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_0_0_dress_0_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_0_0_dress_0",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_0_0_dress_1",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_0_0",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.4894609802309424,
+          0.018,
+          -1.7503832338005305
+        ],
+        "rotation": [
+          0,
+          0.346330276506,
+          0,
+          0.938112647594
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_1_dress_0",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_1",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.621357892351225,
+          0.025,
+          2.2686926414072515
+        ],
+        "rotation": [
+          0,
+          -0.038981826382,
+          0,
+          0.999239919745
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_1_dress_0_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_1_dress_0",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_1_dress_1",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_1",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          1.4992079713847488,
+          0.018,
+          -2.214693097304553
+        ],
+        "rotation": [
+          0,
+          0.285067850325,
+          0,
+          0.958507339936
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_1_dress_0",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_1",
+      "name": "barrier",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.606181439263746,
+          0.025,
+          2.2051480943709616
+        ],
+        "rotation": [
+          0,
+          -0.038616475427,
+          0,
+          0.999254105734
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrier.glb",
+              "guid": "as_roadside_barrier"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_1_dress_0_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_1_dress_0",
+      "name": "barrier · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.39,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.92,
+              0.39,
+              0.36
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_1_dress_1",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_1",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.7817461906094104,
+          0.018,
+          -1.7841029261145742
+        ],
+        "rotation": [
+          0,
+          0.12559657137,
+          0,
+          0.992081398505
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_0",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_2",
+      "name": "car",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          -1.7951319488789887,
+          0.025,
+          1.8587871077936142
+        ],
+        "rotation": [
+          0,
+          0.008493394172,
+          0,
+          0.999963930477
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/car.glb",
+              "guid": "as_roadside_car"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_0_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_0",
+      "name": "car · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.78,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              1.06,
+              0.78,
+              2.13
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_2",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_2",
+      "name": "barrel-rust",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.305009714378975,
+          0.025,
+          2.9647485471516846
+        ],
+        "rotation": [
+          0,
+          0.173017184126,
+          0,
+          0.984918805789
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrel-rust.glb",
+              "guid": "as_roadside_barrel_rust"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_2_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_2",
+      "name": "barrel-rust · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.33,
+              0.5,
+              0.32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_2_dress_3",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_2",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.49325683023780587,
+          0.018,
+          -1.56798532535322
+        ],
+        "rotation": [
+          0,
+          0.040833707593,
+          0,
+          0.999165956348
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_1",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_2",
+      "name": "lamp",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.1657197348354384,
+          0.025,
+          -3.1141878720093517
+        ],
+        "rotation": [
+          0,
+          0.982355980212,
+          0,
+          0.187020662341
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/lamp.glb",
+              "guid": "as_roadside_lamp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_1_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_1",
+      "name": "lamp · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          1.56,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.18,
+              1.56,
+              0.18
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_2",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_2",
+      "name": "bin",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.1027101465361193,
+          0.025,
+          2.927185216047801
+        ],
+        "rotation": [
+          0,
+          0.115965854698,
+          0,
+          0.993253200621
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/bin.glb",
+              "guid": "as_roadside_bin"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_2_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_2",
+      "name": "bin · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.53,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.53,
+              0.53,
+              0.47
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_2_dress_3",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_2",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          -0.10530250065494329,
+          0.018,
+          -1.7401484140893444
+        ],
+        "rotation": [
+          0,
+          0.170560760202,
+          0,
+          0.98534716069
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_3_dress_0",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_3",
+      "name": "lamp",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.728748184433207,
+          0.025,
+          2.2769926135707648
+        ],
+        "rotation": [
+          0,
+          0.037173201504,
+          0,
+          0.999308837692
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/lamp.glb",
+              "guid": "as_roadside_lamp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_3_dress_0_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_3_dress_0",
+      "name": "lamp · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          1.56,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.18,
+              1.56,
+              0.18
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_1_3_dress_1",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_1_3",
+      "name": "pavement-a",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          1.5558344151079653,
+          0.018,
+          -1.9074383705016227
+        ],
+        "rotation": [
+          0,
+          0.11895381421,
+          0,
+          0.992899788541
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-a.glb",
+              "guid": "as_roadside_pavement_a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_0",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_3",
+      "name": "wreck",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          -1.779817156754434,
+          0.025,
+          1.7894253133703024
+        ],
+        "rotation": [
+          0,
+          0.002905569331,
+          0,
+          0.999995778825
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/wreck.glb",
+              "guid": "as_roadside_wreck"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_0_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_0",
+      "name": "wreck · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.78,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              1.06,
+              0.78,
+              2.13
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_1",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_3",
+      "name": "barrier",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.0105602751346305,
+          0.025,
+          -2.9680323488637805
+        ],
+        "rotation": [
+          0,
+          0.985758611734,
+          0,
+          0.168166463339
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrier.glb",
+              "guid": "as_roadside_barrier"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_1_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_1",
+      "name": "barrier · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.39,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.92,
+              0.39,
+              0.36
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_2",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_3",
+      "name": "barrel-blue",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          2.2173455213801936,
+          0.025,
+          2.9717364473920314
+        ],
+        "rotation": [
+          0,
+          0.096264892225,
+          0,
+          0.995355750737
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrel-blue.glb",
+              "guid": "as_roadside_barrel_blue"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_2_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_2",
+      "name": "barrel-blue · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.33,
+              0.5,
+              0.32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_3_3_dress_3",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_3_3",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.4795369461877272,
+          0.018,
+          -1.9833560885395856
+        ],
+        "rotation": [
+          0,
+          0.174879829253,
+          0,
+          0.984589785302
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_4_4_dress_0",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_4_4",
+      "name": "barrel-rust",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          4.472870963895693,
+          0.025,
+          2.2369225724134596
+        ],
+        "rotation": [
+          0,
+          0.019680280324,
+          0,
+          0.999806324528
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/barrel-rust.glb",
+              "guid": "as_roadside_barrel_rust"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_4_4_dress_0_box",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_4_4_dress_0",
+      "name": "barrel-rust · 碰撞",
+      "visible": true,
+      "pickable": false,
+      "category": "地图碰撞",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0,
+          0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "Collider",
+          "enabled": true,
+          "isTrigger": false,
+          "layer": 0,
+          "shape": {
+            "type": "box",
+            "halfExtents": [
+              0.33,
+              0.5,
+              0.32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nd_map_21_nd_harbour_industrial_5_p_4_4_dress_1",
+      "parent": "nd_map_21_nd_harbour_industrial_5_p_4_4",
+      "name": "pavement-b",
+      "visible": true,
+      "pickable": true,
+      "category": "地图路肩",
+      "prefab": null,
+      "transform": {
+        "position": [
+          0.9640156452637165,
+          0.018,
+          -1.3188367016334088
+        ],
+        "rotation": [
+          0,
+          0.396589897423,
+          0,
+          0.917995889567
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "layer": 0,
+          "importScale": 1,
+          "materials": [],
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/pavement-b.glb",
+              "guid": "as_roadside_pavement_b"
+            }
           }
         }
       ]

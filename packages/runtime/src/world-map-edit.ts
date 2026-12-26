@@ -11,6 +11,7 @@ function mapPaths(nodes: SceneNode[]): Set<string> {
     for (const component of node.components) {
       if (component.kind === 'WorldMap') {
         for (const unit of component.grid.units) paths.add(unit.model.path);
+        for (const prop of Object.values(component.dressing?.models ?? {})) paths.add(prop.asset.path);
       }
     }
   }
