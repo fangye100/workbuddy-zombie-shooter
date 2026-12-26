@@ -403,7 +403,7 @@ Inspector 就画不出控件（不知道 `count` 该是 slider 还是文本框�
 | `MAX_OBJECTS` | **64** | `frame-uniforms.ts:23` | 变换 uniform 槽位上限 = **场景静态物件上限** |
 | `MAX_MATERIAL_SLOTS` | 256 | `frame-uniforms.ts:22` | 材质槽位（逐子网格分配） |
 | `SLOT_BYTES` | 256 | `frame-uniforms.ts:19` | minUniformBufferOffsetAlignment |
-| `LIGHTS_FLOATS` | 68 | `packages/render/src/frame-uniforms.ts` | 17×vec4 → 1 分阶主光 + 1 场景/技能点光 + 随玩家补光与头肩配色 + 可选侧向环境光 |
+| `LIGHTS_FLOATS` | 72 | `packages/render/src/frame-uniforms.ts` | 18×vec4 → 1 分阶主光 + 1 场景/技能点光 + 随玩家补光及专属配色 + 可选侧向环境光 |
 
 **推论（写死在架构里）**：
 1. 场景里的**静态物件**最多 64 个（含地面）。超出必须报错，不能静默丢物体。

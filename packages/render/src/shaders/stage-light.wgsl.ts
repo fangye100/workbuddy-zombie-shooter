@@ -18,6 +18,7 @@ struct Lights {
   washLight : vec4f,
   portraitLit : vec4f,
   portraitShade : vec4f,
+  portraitCoat : vec4f,
 };
 
 fn lightWashZone(light : Lights, position : vec3f) -> f32 {
@@ -47,14 +48,30 @@ fn focusContribution(light : Lights, position : vec3f, normal : vec3f, albedo : 
 }
 
 // Key a real shaded plane on the hero's upper silhouette; the opposite side stays blue-ink.
-fn portraitPlanes(light : Lights, position : vec3f, normal : vec3f, view : vec3f, restY : f32,
+fn portraitPlanes(light : Lights, position : vec3f, normal : vec3f, view : vec3f, rest : vec3f,
     attachment : bool, albedo : vec3f, color : vec3f) -> vec3f {
   let dir = normalize(light.focusLight.xyz - position + vec3f(.001));
-  let headShoulder = smoothstep(light.portraitShade.a - .16, light.portraitShade.a + .18, restY);
-  let crest = select(headShoulder, .85, attachment);
   let key = smoothstep(-.23, .69, dot(normal, dir));
   let pigment = clamp(luma(albedo)*3.1, 0.0, 1.0);
   let hem = (1.0 - clamp(dot(normal, view), 0.0, 1.0));
+  if (!attachment && light.portraitCoat.a > .5) {
+    // Rest-space masks follow the actual skin through twisting, recoil and locomotion.
+    // Upper back and shoulder caps remain visible even from a near-overhead camera.
+    let height = rest.y - light.portraitShade.a;
+    let side = abs(rest.x);
+    let lapel = smoothstep(-.40, -.33, height) * (1.0-smoothstep(.225, .285, side));
+    let armPlate = smoothstep(-.02, .04, height) * (1.0-smoothstep(.365, .425, side));
+    let cap = smoothstep(.13, .19, height) * smoothstep(.115, .15, side) * (1.0-smoothstep(.315, .355, side));
+    let hood = smoothstep(.235, .30, height) * (1.0-smoothstep(.125, .155, side));
+    let plate = max(lapel, armPlate);
+    let ivory = max(hood, cap);
+    let enamel = mix(mix(light.portraitShade.rgb, light.portraitCoat.rgb, plate), light.portraitLit.rgb, ivory);
+    let value = (.52 + .57*key) * (.79 + .21*pigment);
+    let edge = light.portraitLit.rgb * (.075 * key * hem * hem * max(plate, ivory));
+    return mix(color, enamel * value + color * .14 + edge, light.portraitLit.a);
+  }
+  let headShoulder = smoothstep(light.portraitShade.a - .16, light.portraitShade.a + .18, rest.y);
+  let crest = select(headShoulder, .85, attachment);
   let facing = color * mix(.66, 1.0, key) + light.portraitShade.rgb * (.18 * (1.0-key));
   let warm = light.portraitLit.rgb * ((.18 + .53*key) * (.28 + .72*crest) * (.73 + .27*pigment) + hem*hem*key*.10);
   return mix(color, facing + warm, light.portraitLit.a);

@@ -231,7 +231,8 @@ ${instanceInputs}  @builtin(instance_index) ii : u32,
   out.cap = vec4f(0.0);
   if(!noActorParts) { out.cap = vec4f(vertexColor.rgb, select(0.0, 1.0, (u32(i.anim.z) & 8u) != 0u && vertexColor.a < -0.5)); }
   if((u32(i.anim.z) & 16u) != 0u) {
-    out.cap = vec4f(position.y + select(i.scale.y*.88, 0.0, (u32(i.anim.z) & 1u) != 0u), 0.0, 0.0, -1.0);
+    let rest = position + vec3f(0.0, select(i.scale.y*.88, 0.0, (u32(i.anim.z) & 1u) != 0u), 0.0);
+    out.cap = vec4f(rest, -1.0);
   }
   out.clip = partClip(i, vertexColor.a, frame.viewProj * vec4f(world.position, 1.0));
   return out;
@@ -327,7 +328,7 @@ fn fs_main(in : VSOut) -> FragOut {
   var color = applyLightWash(lights, in.worldPos, N, albedo, keyTerm + fillTerm + ambTerm + rimTermColor)
     + pointTerm + focusContribution(lights, in.worldPos, N, albedo, .55);
   if(lights.portraitLit.a > .001 && in.cap.a < -.5) {
-    color = portraitPlanes(lights, in.worldPos, N, V, in.cap.r, false, albedo, color);
+    color = portraitPlanes(lights, in.worldPos, N, V, in.cap.xyz, false, albedo, color);
   }
   if(!omitTransientSurface) {
     color=burnSurface(color,N,V,in.local,in.effects.y);

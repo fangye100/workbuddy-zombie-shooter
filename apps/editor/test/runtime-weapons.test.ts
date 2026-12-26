@@ -66,13 +66,16 @@ describe('真实武器 loader、同帧绘制与 Stop 边界',()=>{
   if(mode==='missing')names[names.indexOf('Hips')]='Other';else names[names.indexOf('Spine')]='mixamorig:Hips';
   f.service.sync(f.session.runtime);expect(f.object.skinState!.bodyIk!.attachment).toBeUndefined();expect(f.service.frameFor(f.doc.playerStart!,4)).toBeUndefined();expect(f.service.summary().diagnostics.join()).toContain('WEAPON_HOLD_SLOT');f.service.stop();f.session.stop();
  });
- it('模型promise已完成仍保留legacy；同帧有效骨/IK输出后才显示，Stop ledger归零',async()=>{
+ it.each([1,1.8])('同帧骨/IK输出使模型和部件按玩家视觉比例 %s 一同挂载，Stop账目归零',async(scale)=>{
   const f=setup();await settle();expect(f.service.summary().pending).toBe(0);expect(f.service.view().visible).toBe(false);expect(f.factory).toHaveBeenCalledTimes(2);
   expect(f.session.ledger.pending).toBe(14);f.service.sync(f.session.runtime);
   const frame=f.service.frameFor(f.doc.playerStart!,5)!;evalJointMatrices(f.object.skinState!,new Float32Array((f.object.skeleton!.joints.length+1)*16),frame);
-  const actor=mat4();composeQuat(actor,0,0,0,f.object.quat,1);f.service.afterPose(f.doc.playerStart!,actor,frame);
+  f.object.scale=scale;
+  const actor=mat4();composeQuat(actor,0,0,0,f.object.quat,scale);f.service.afterPose(f.doc.playerStart!,actor,frame);
   expect(f.service.view()).toMatchObject({visible:true,frameStamp:5,weaponId:'pistol'});expect(f.draws.every(d=>d.draw.visible)).toBe(true);
   const child=f.service.summary().attachmentDraws[0]!;expect(child.frameStamp).toBe(5);expect(child.removed).toBe(false);expect(child.worldMatrix).toHaveLength(16);
+  expect(Math.hypot(...f.matrices[0]!.slice(0,3))).toBeCloseTo(scale);
+  expect(Math.hypot(...child.worldMatrix.slice(0,3))).toBeCloseTo(scale);
   child.worldMatrix[12]=999;expect(f.service.summary().attachmentDraws[0]!.worldMatrix[12]).not.toBe(999);
   expect(child.worldCorners).toHaveLength(8);expect(child.worldCorners.flat().every(Number.isFinite)).toBe(true);
   child.worldCorners[0]![0]=999;expect(f.service.summary().attachmentDraws[0]!.worldCorners[0]![0]).not.toBe(999);

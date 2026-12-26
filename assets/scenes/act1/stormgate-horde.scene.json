@@ -85,7 +85,7 @@
       "color": "#ffdbab",
       "intensity": 3.45,
       "range": 7.4,
-      "portrait": { "lit": "#ffe6c7", "shade": "#243348", "strength": 0.92, "shoulderM": 1.17 }
+      "portrait": { "lit": "#fff0d8", "shade": "#222842", "coat": "#f12851", "strength": 0.96, "shoulderM": 1.27 }
     },
     "directionalWash": {
       "azimuth": 112,
@@ -320,9 +320,9 @@
           1
         ],
         "scale": [
-          1.12,
-          1.12,
-          1.12
+          1.8,
+          1.8,
+          1.8
         ]
       },
       "visible": true,

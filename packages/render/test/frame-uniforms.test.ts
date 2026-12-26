@@ -123,7 +123,7 @@ function frameInput(over: Partial<FrameUniformInput> = {}): FrameUniformInput {
 describe('frame-uniforms · 布局常量', () => {
   it('三个 block 的 float 数与 renderer-core 建 buffer 时用的尺寸一致', () => {
     // 改 WGSL 加字段就必须同步改这里；单测兜住「改了一边忘另一边」
-    expect(LIGHTS_FLOATS).toBe(68);
+    expect(LIGHTS_FLOATS).toBe(72);
     expect(TOON_FLOATS).toBe(28);
     expect(POST_FLOATS).toBe(44);
     expect(SLOT_FLOATS).toBe(64);
@@ -196,7 +196,7 @@ describe('packLights', () => {
   it('主角补光独立于技能点光和日夜，并在切换场景时清除附加光', () => {
     const d = new Float32Array(LIGHTS_FLOATS);
     const playerLight = { position: [2, 3, 4] as const, color: '#ffdbab', intensity: 3.5, range: 7.5,
-      portrait: { lit: '#ffe6c7', shade: '#243348', strength: .875, shoulderM: 1.125 } };
+      portrait: { lit: '#ffe6c7', shade: '#243348', coat: '#f12851', strength: .875, shoulderM: 1.125 } };
     const directionalWash = { azimuth: 90, centerM: -4, featherM: 18, shadeColor: '#315480', shadeStrength: .7,
       lightColor: '#ffb573', dayStrength: .75, nightStrength: .25 };
     packLights(d, { ...LIGHTS, playerLight, directionalWash, daylight: 1 }, 0);
@@ -208,8 +208,10 @@ describe('packLights', () => {
     expect(d[47]).toBe(3.5);
     expect(d[59]).toBe(.25);
     expect([d[63], d[67]]).toEqual([.875, 1.125]);
+    expect(Array.from(d.slice(68, 71))).toEqual(hexToLinear(playerLight.portrait.coat).map(x => expect.closeTo(x, 6)));
+    expect(d[71]).toBe(1);
     packLights(d, LIGHTS, 2);
-    expect([d[47], d[55], d[59], d[63]]).toEqual([0, 0, 0, 0]);
+    expect([d[47], d[55], d[59], d[63], d[71]]).toEqual([0, 0, 0, 0, 0]);
   });
 });
 

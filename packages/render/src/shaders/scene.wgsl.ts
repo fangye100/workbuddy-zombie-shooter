@@ -120,7 +120,7 @@ struct VSOut {
   // 蒙皮调试用：权重 + 主影响关节 index（debugMode 9 取色）
   @location(4) skin : vec4f,
   @location(5) skinIdx : vec4f,
-  @location(6) restY : f32,
+  @location(6) restPosition : vec3f,
 };
 
 struct FragOut {
@@ -176,7 +176,7 @@ fn project_main(v: SceneVertex, model: mat4x4f) -> VSOut {
   out.vcolor = v.color;
   out.skin = v.weights;
   out.skinIdx = vec4f(f32(v.joints.x), f32(v.joints.y), f32(v.joints.z), f32(v.joints.w));
-  out.restY = v.position.y;
+  out.restPosition = v.position;
   out.clip = frame.viewProj * vec4f(worldPos, 1.0);
   return out;
 }
@@ -216,7 +216,7 @@ fn project_outline(v: SceneVertex, model: mat4x4f) -> VSOut {
   out.vcolor = v.color;
   out.skin = v.weights;
   out.skinIdx = vec4f(f32(v.joints.x), f32(v.joints.y), f32(v.joints.z), f32(v.joints.w));
-  out.restY = v.position.y;
+  out.restPosition = v.position;
   out.clip = frame.viewProj * vec4f(expanded, 1.0);
   return out;
 }
@@ -315,7 +315,7 @@ fn fs_main(in : VSOut) -> FragOut {
   var color = applyLightWash(lights, in.worldPos, N, albedo, (keyTerm + fillTerm + ambTerm) * ao + rimTermColor)
     + (pointTerm + focusContribution(lights, in.worldPos, N, albedo, focusGain)) * ao + emissive;
   if (lights.portraitLit.a > .001 && mat.surface.w > .5) {
-    color = portraitPlanes(lights, in.worldPos, N, V, in.restY, mat.surface.w > 1.5, albedo, color);
+    color = portraitPlanes(lights, in.worldPos, N, V, in.restPosition, mat.surface.w > 1.5, albedo, color);
   }
   if (abs(mat.flags.w) > 0.0) { color = wetPaving(in.worldPos, V, albedo, color); }
   color = applyFog(color, in.worldPos);

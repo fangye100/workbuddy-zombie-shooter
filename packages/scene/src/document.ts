@@ -741,7 +741,7 @@ export interface EnvironmentData {
   playerLight?: {
     offset: Vec3; color: ColorHex; intensity: number; range: number;
     /** 玩家原网格的局部头肩受光色，起点以标准化模型的离地米数计。 */
-    portrait?: { lit: ColorHex; shade: ColorHex; strength: number; shoulderM: number };
+    portrait?: { lit: ColorHex; shade: ColorHex; coat?: ColorHex; strength: number; shoulderM: number };
   };
   /** 沿世界横向渐变的主光通道，零点和半宽以米计。 */
   directionalWash?: {
@@ -1331,6 +1331,7 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
     }
     const portrait = playerLight?.portrait;
     if (portrait !== undefined && (!portrait || !colorHex(portrait.lit) || !colorHex(portrait.shade)
+      || (portrait.coat !== undefined && !colorHex(portrait.coat))
       || !within(portrait.strength, 0, 1) || !within(portrait.shoulderM, .25, 3))) {
       err('/environment/playerLight/portrait', 'E_PLAYER_PORTRAIT', '玩家头肩受光需要有效的明暗色、强度和模型高度');
     }

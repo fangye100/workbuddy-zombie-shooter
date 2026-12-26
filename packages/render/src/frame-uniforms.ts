@@ -25,7 +25,7 @@ export const MAX_MATERIAL_SLOTS = STATIC_MATERIAL_SLOTS;
 export const MAX_OBJECTS = STATIC_TRANSFORM_SLOTS;
 
 export const FRAME_FLOATS = 24; // 96 B
-export const LIGHTS_FLOATS = 68; // 272 B
+export const LIGHTS_FLOATS = 72; // 288 B
 export const TOON_FLOATS = 28; // 112 B
 export const POST_FLOATS = 44; // 176 B
 
@@ -238,6 +238,10 @@ export function packLights(dst: Float32Array, p: LightPackParams, time: number):
     dst.set(hexToLinear(portrait.shade), 64);
     dst[67] = portrait.shoulderM;
   } else dst[63] = 0;
+  if (portrait?.coat) {
+    dst.set(hexToLinear(portrait.coat), 68);
+    dst[71] = 1;
+  } else dst[71] = 0;
 }
 
 /** Toon 分阶 block（28 floats）：阈值 / 染色 / 描边 / 墨色 / debug */
