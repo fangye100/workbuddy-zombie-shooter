@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "guid": "as_roadside_stormgate_lock",
+  "kind": "gltf",
+  "importer": {
+    "normalizeHeightM": null,
+    "weldTolerance": 0.0001,
+    "upAxisFlip": false,
+    "aoBakeFloor": null,
+    "splitSubMeshes": false,
+    "maxSubMeshes": 1
+  },
+  "bindings": [],
+  "rig": null,
+  "animations": null,
+  "userData": {
+    "variant": "game_ready",
+    "file": "stormgate-lock.glb",
+    "status": "authored",
+    "provenance": "tools/art/generate-roadside.mjs"
+  },
+  "updatedAt": "2026-12-26T00:00:00.000Z",
+  "sourceHash": "sha256:24f0760f928cf31c641035edbb0fad567c3cd6b53a1db8e926a2a1dfc779f8b4"
+}

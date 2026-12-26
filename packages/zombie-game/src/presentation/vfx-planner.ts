@@ -7,16 +7,16 @@ import type { ArenaCast, ArenaMove } from '../arena-combat';
 export {weaponMarkerWorld} from '../weapon-marker';
 import {weaponMarkerWorld} from '../weapon-marker';
 
-const arenaColors: Record<ArenaMove, string> = { first: '#71f7ff', second: '#c78dff', finisher: '#ff9348', ultimate: '#fbe5ff' };
+const arenaColors: Record<ArenaMove, string> = { first: '#81e9df', second: '#b4b4ff', finisher: '#f2a45d', ultimate: '#fff1d7' };
 export const arenaMoveName: Record<ArenaMove, string> = { first: '潮刃', second: '回潮', finisher: '碎闸', ultimate: '雷暴过载' };
 
 /** Store moves in world space. Light illuminates the static and dynamic scene; sprites are its visible shape. */
 export function arenaFlash(cast: ArenaCast | undefined, tick: number, fixedStep: number) {
   if (!cast) return null;
-  const life = cast.move === 'ultimate' ? .82 : .37, age = Math.max(0, tick - cast.tick - 1) * fixedStep;
+  const life = cast.move === 'ultimate' ? .72 : .37, age = Math.max(0, tick - cast.tick - 1) * fixedStep;
   if (age < 0 || age >= life) return null;
   const [x, y, z] = cast.origin, reach = cast.move === 'first' || cast.move === 'second' ? cast.radius * .28 : 0;
-  return { color: arenaColors[cast.move], intensity: (cast.move === 'ultimate' ? 13 : 7) * (1 - age / life) ** 2, source: 'cast' as const,
+  return { color: arenaColors[cast.move], intensity: (cast.move === 'ultimate' ? 11.5 : 6.1) * (1 - age / life) ** 2, source: 'cast' as const,
     range: 3 + cast.radius * .94, position: [x + Math.cos(cast.yaw) * reach, y + 3.1, z + Math.sin(cast.yaw) * reach] as [number, number, number] };
 }
 
@@ -61,21 +61,23 @@ export class ArenaVfxPlanner {
       const send = (layer: string, id: string, position: VfxPoint, scale: number, t: number, velocity?: VfxPoint, direction = forward) => {
         const e = this.bindings.get('arena.' + layer);
         if (!e || age >= e.duration) return;
-        this.pool.upsert({ key: [this.run, 'arena', c.sequence, id].join(':'), effect: { ...e, size: [scale * e.size[0], scale * e.size[1]], color: layer === 'mist' ? e.color : saturation },
+        const color = layer === 'mist' ? e.color : c.move === 'ultimate' && (layer === 'ring' || layer === 'spark') ? '#f6a850' : saturation;
+        this.pool.upsert({ key: [this.run, 'arena', c.sequence, id].join(':'), effect: { ...e, size: [scale * e.size[0], scale * e.size[1]], color },
           position, normal: [0, 1, 0], direction, ...(velocity ? { velocity } : {}), seed: c.sequence * 37 + t, priority: 3 }, age);
       };
       const reach = !wide ? c.radius * .28 : 0;
-      send(c.move, 'core', [x + forward[0] * reach, y + .34, z + forward[2] * reach], c.radius * (wide ? 2.04 : 1.64), 0);
-      if (wide) send('ring', 'inner', [x, y + .18, z], c.radius * 1.88, 1);
+      const coreScale = c.move === 'ultimate' ? .91 : wide ? 1.35 : 1.5;
+      send(c.move, 'core', [x + forward[0] * reach, y + .34, z + forward[2] * reach], c.radius * coreScale, 0);
+      if (wide) send('ring', 'wave', [x, y + .18, z], c.radius * 1.82, 1);
       if (c.move === 'ultimate') {
-        send('pillar', 'pillar', [x, y + 4.9, z], 4, 2);
-        send('mist', 'mist', [x, y + 1.7, z], c.radius * .76, 3, [0, 1.8, 0]);
+        send('pillar', 'pillar', [x, y + 4.35, z], 2.65, 2);
+        send('mist', 'mist', [x-forward[0]*c.radius*.48, y + .9, z-forward[2]*c.radius*.48], c.radius * .33, 3, [-forward[0]*2,1.25,-forward[2]*2]);
       }
       const count = c.move === 'ultimate' ? 18 : wide ? 11 : 6;
       for (let i = 0; i < count; i++) {
         const angle = c.yaw + (wide ? i / count * 2 * Math.PI : (i / (count - 1) - .5) * 1.7);
         const dx = Math.cos(angle), dz = Math.sin(angle), step = .21 + (i % 3) * .13;
-        send('spark', 'spark-' + i, [x + dx * c.radius * step, y + .72 + (i % 4) * .26, z + dz * c.radius * step], wide ? 1.4 : .86,
+        send('spark', 'spark-' + i, [x + dx * c.radius * step, y + .72 + (i % 4) * .26, z + dz * c.radius * step], wide ? 1.03 : .76,
           4 + i, [dx * c.radius * .95, 1.3 + (i % 4) * .5, dz * c.radius * .95]);
       }
       this.groundResidue(c, age);

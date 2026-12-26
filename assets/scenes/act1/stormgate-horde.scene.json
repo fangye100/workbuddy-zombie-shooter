@@ -5,34 +5,34 @@
   "act": null,
   "environment": {
     "ambient": {
-      "color": "#94acc6",
-      "intensity": 0.4
+      "color": "#9bb4ab",
+      "intensity": 0.43
     },
     "hemisphere": {
-      "sky": "#9bbcea",
-      "skyIntensity": 0.54,
-      "ground": "#606887",
-      "groundIntensity": 0.32
+      "sky": "#a0cec6",
+      "skyIntensity": 0.49,
+      "ground": "#8a7368",
+      "groundIntensity": 0.27
     },
     "fog": {
-      "color": "#7d8fa9",
-      "density": 0.004,
+      "color": "#374c55",
+      "density": 0.0031,
       "heightFalloff": 0.1,
-      "edgeStrength": 0.15
+      "edgeStrength": 0.07
     },
     "rim": {
-      "color": "#a3dfff",
-      "intensity": 0.39,
-      "power": 2.8,
-      "topBias": 0.45
+      "color": "#a1d4ce",
+      "intensity": 0.19,
+      "power": 3.4,
+      "topBias": 0.54
     },
-    "exposure": 1.02,
+    "exposure": 0.95,
     "postOverride": null,
     "sky": {
-      "zenith": "#486798",
-      "horizon": "#9bb3d3",
-      "ground": "#385466",
-      "cloud": "#c5d1e7",
+      "zenith": "#233b4b",
+      "horizon": "#677e83",
+      "ground": "#283d45",
+      "cloud": "#8b9e9e",
       "cloudCoverage": 0.37,
       "cloudScale": 3.4,
       "cloudSpeed": 0.011,
@@ -47,25 +47,25 @@
         "path": "assets/art/textures/SKY-01/SKY-01.png",
         "guid": "as_16127080dcc6"
       },
-      "textureMix": 0.18,
+      "textureMix": 0.12,
       "textureYaw": 40
     },
     "comic": {
       "tonemapMode": 2,
-      "contactShadowOpacity": 0.34,
-      "outlineWidth": 1.48,
-      "inkColor": "#111421",
-      "shadowMult": 0.72,
-      "shadowMix": 0.27,
-      "shadowTint": "#233957",
-      "litSat": 1.08,
-      "halftoneStrength": 0.07,
+      "contactShadowOpacity": 0.44,
+      "outlineWidth": 0.82,
+      "inkColor": "#20292b",
+      "shadowMult": 0.66,
+      "shadowMix": 0.22,
+      "shadowTint": "#273a43",
+      "litSat": 1,
+      "halftoneStrength": 0.019,
       "halftoneSize": 5,
-      "vignette": 0.13
+      "vignette": 0.22
     },
     "climate": {
       "dayLengthSec": 48,
-      "startHour": 15,
+      "startHour": 16.3,
       "weatherPeriodSec": 30,
       "rain": [
         0.09,
@@ -73,7 +73,10 @@
       ],
       "wetSurface": "nd_co_ground",
       "pavingSizeM": 3.25,
-      "reflection": 0.9
+      "reflection": 0.72,
+      "rainContrast": 0.46,
+      "coating": "texture",
+      "sunTint": "#ffe3ba"
     }
   },
   "editorCamera": {
@@ -132,7 +135,9 @@
     "assets/art/models/roadside/game_ready/stormgate-west.glb",
     "assets/art/models/roadside/game_ready/stormgate-east.glb",
     "assets/art/models/roadside/game_ready/stormgate-quay.glb",
-    "assets/art/models/roadside/game_ready/stormgate-paving.glb"
+    "assets/art/models/roadside/game_ready/stormgate-paving.glb",
+    "assets/art/models/roadside/game_ready/stormgate-deck.glb",
+    "assets/art/models/roadside/game_ready/stormgate-lock.glb"
   ],
   "meta": {
     "createdAt": "2026-12-26T00:00:00.000Z",
@@ -170,7 +175,7 @@
           "kind": "Light",
           "enabled": true,
           "type": "directional",
-          "color": "#c7e4ff",
+          "color": "#ffe1b6",
           "intensity": 1.29,
           "range": 0,
           "spotAngle": 0,
@@ -331,9 +336,11 @@
                   "albedo": "#ffffff",
                   "roughness": 0.85,
                   "metallic": 0,
-                  "outlineScale": 0.55,
-                  "halftoneScale": 0.1,
-                  "specMix": 0
+                  "outlineScale": 1.58,
+                  "halftoneScale": 0,
+                  "specMix": 0,
+                  "emissiveStrength": 0.225,
+                  "emissiveColor": "#f5c28d"
                 }
               }
             }
@@ -1128,14 +1135,14 @@
                 "path": "assets/vfx/comic-enemies.vfx.json",
                 "guid": "as_vfx_comic_enemies"
               },
-              "effectKey": "acid-land"
+              "effectKey": "arena-acid-land"
             },
             "enemy.acid.pool": {
               "resource": {
                 "path": "assets/vfx/comic-enemies.vfx.json",
                 "guid": "as_vfx_comic_enemies"
               },
-              "effectKey": "acid-pool"
+              "effectKey": "arena-acid-pool"
             },
             "enemy.acid.blocked": {
               "resource": {
@@ -1374,12 +1381,12 @@
               "id": "acid",
               "event": "acid-land",
               "pattern": "acid",
-              "color": "#91bc38",
+              "color": "#66724d",
               "size": [
                 2.4,
                 2.4
               ],
-              "opacity": 0.84,
+              "opacity": 0.34,
               "ttlSec": 7,
               "fadeSec": 2,
               "maxAlive": 32,
@@ -1427,12 +1434,11 @@
           "kind": "MeshRenderer",
           "enabled": true,
           "source": {
-            "type": "builtin",
-            "shape": "plane",
-            "params": [
-              128,
-              1
-            ]
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/stormgate-deck.glb",
+              "guid": "as_roadside_stormgate_deck"
+            }
           },
           "materials": [
             {
@@ -1448,12 +1454,12 @@
                 },
                 "patch": {
                   "albedo": "#566779",
-                  "roughness": 0.84,
+                  "roughness": 0.92,
                   "metallic": 0,
                   "emissiveColor": "#566779",
                   "emissiveStrength": 0,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0.5,
+                  "halftoneScale": 0,
+                  "outlineScale": 0,
                   "specMix": 0
                 }
               }
@@ -3316,47 +3322,6 @@
       "pickable": false,
       "components": [
         {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              3.4,
-              3.6,
-              3.3
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#33496a",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#33496a",
-                  "emissiveStrength": 0,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0.5,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        },
-        {
           "kind": "Collider",
           "enabled": true,
           "isTrigger": false,
@@ -3395,51 +3360,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              3.8,
-              0.3,
-              3.65
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#45ddd7",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#45ddd7",
-                  "emissiveStrength": 2.8,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -3464,51 +3387,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              0.25,
-              2.8,
-              0.08
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#80fff1",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#80fff1",
-                  "emissiveStrength": 2.6,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -3630,11 +3511,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#74e6dc",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#74e6dc",
-                  "emissiveStrength": 1.15,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.2645,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -3699,11 +3580,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#ef8d42",
+                  "albedo": "#b48955",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#ef8d42",
-                  "emissiveStrength": 1.95,
+                  "emissiveColor": "#b48955",
+                  "emissiveStrength": 0.4485,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -3768,11 +3649,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#45a0c0",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#45a0c0",
-                  "emissiveStrength": 1.15,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.2645,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -3837,11 +3718,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#45a0c0",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#45a0c0",
-                  "emissiveStrength": 1.15,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.2645,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -3906,11 +3787,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#5bd4e7",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#5bd4e7",
-                  "emissiveStrength": 1.6,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.36800000000000005,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -3975,11 +3856,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#ef8d42",
+                  "albedo": "#b48955",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#ef8d42",
-                  "emissiveStrength": 1.95,
+                  "emissiveColor": "#b48955",
+                  "emissiveStrength": 0.4485,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4044,11 +3925,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#5bd4e7",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#5bd4e7",
-                  "emissiveStrength": 1.6,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.36800000000000005,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4113,11 +3994,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#5bd4e7",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#5bd4e7",
-                  "emissiveStrength": 1.6,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.36800000000000005,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4158,47 +4039,6 @@
       "pickable": false,
       "components": [
         {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              3.4,
-              3.6,
-              3.3
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#33496a",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#33496a",
-                  "emissiveStrength": 0,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0.5,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        },
-        {
           "kind": "Collider",
           "enabled": true,
           "isTrigger": false,
@@ -4237,51 +4077,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              3.8,
-              0.3,
-              3.65
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#45ddd7",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#45ddd7",
-                  "emissiveStrength": 2.8,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -4306,51 +4104,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              0.25,
-              2.8,
-              0.08
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#80fff1",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#80fff1",
-                  "emissiveStrength": 2.6,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -4472,11 +4228,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#74e6dc",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#74e6dc",
-                  "emissiveStrength": 1.15,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.2645,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4541,11 +4297,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#ef8d42",
+                  "albedo": "#b48955",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#ef8d42",
-                  "emissiveStrength": 1.95,
+                  "emissiveColor": "#b48955",
+                  "emissiveStrength": 0.4485,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4610,11 +4366,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#45a0c0",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#45a0c0",
-                  "emissiveStrength": 1.15,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.2645,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4679,11 +4435,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#45a0c0",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#45a0c0",
-                  "emissiveStrength": 1.15,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.2645,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4748,11 +4504,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#5bd4e7",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#5bd4e7",
-                  "emissiveStrength": 1.6,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.36800000000000005,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4817,11 +4573,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#ef8d42",
+                  "albedo": "#b48955",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#ef8d42",
-                  "emissiveStrength": 1.95,
+                  "emissiveColor": "#b48955",
+                  "emissiveStrength": 0.4485,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4886,11 +4642,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#5bd4e7",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#5bd4e7",
-                  "emissiveStrength": 1.6,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.36800000000000005,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -4955,11 +4711,11 @@
                   "id": "s1"
                 },
                 "patch": {
-                  "albedo": "#5bd4e7",
+                  "albedo": "#477b79",
                   "roughness": 0.84,
                   "metallic": 0,
-                  "emissiveColor": "#5bd4e7",
-                  "emissiveStrength": 1.6,
+                  "emissiveColor": "#477b79",
+                  "emissiveStrength": 0.36800000000000005,
                   "halftoneScale": 0.1,
                   "outlineScale": 0,
                   "specMix": 0
@@ -5000,47 +4756,6 @@
       "pickable": false,
       "components": [
         {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              28.6,
-              1.08,
-              2.9
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#334b69",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#334b69",
-                  "emissiveStrength": 0,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0.5,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        },
-        {
           "kind": "Collider",
           "enabled": true,
           "isTrigger": false,
@@ -5079,51 +4794,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              25,
-              0.11,
-              0.13
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#6bf9eb",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#6bf9eb",
-                  "emissiveStrength": 2.35,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5148,51 +4821,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              8.1,
-              0.44,
-              2.5
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#1d263d",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#1d263d",
-                  "emissiveStrength": 0,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0.5,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5217,51 +4848,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              1.28,
-              0.04,
-              0.127
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#72fff5",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#72fff5",
-                  "emissiveStrength": 3.15,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5286,51 +4875,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              0.127,
-              0.04,
-              1.4
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#72fff5",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#72fff5",
-                  "emissiveStrength": 3.15,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5355,51 +4902,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              1.28,
-              0.04,
-              0.127
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#72fff5",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#72fff5",
-                  "emissiveStrength": 3.15,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5424,51 +4929,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              0.127,
-              0.04,
-              1.4
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#72fff5",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#72fff5",
-                  "emissiveStrength": 3.15,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5493,51 +4956,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              1.28,
-              0.04,
-              0.127
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#72fff5",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#72fff5",
-                  "emissiveStrength": 3.15,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5562,51 +4983,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              0.127,
-              0.04,
-              1.4
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#72fff5",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#72fff5",
-                  "emissiveStrength": 3.15,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5631,51 +5010,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              1.28,
-              0.04,
-              0.127
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#72fff5",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#72fff5",
-                  "emissiveStrength": 3.15,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5700,51 +5037,9 @@
           1
         ]
       },
-      "visible": true,
+      "visible": false,
       "pickable": false,
-      "components": [
-        {
-          "kind": "MeshRenderer",
-          "enabled": true,
-          "source": {
-            "type": "builtin",
-            "shape": "box",
-            "params": [
-              0.127,
-              0.04,
-              1.4
-            ]
-          },
-          "materials": [
-            {
-              "match": {
-                "by": "index",
-                "value": 0
-              },
-              "material": {
-                "type": "override",
-                "base": {
-                  "type": "shared",
-                  "id": "s1"
-                },
-                "patch": {
-                  "albedo": "#72fff5",
-                  "roughness": 0.84,
-                  "metallic": 0,
-                  "emissiveColor": "#72fff5",
-                  "emissiveStrength": 3.15,
-                  "halftoneScale": 0.1,
-                  "outlineScale": 0,
-                  "specMix": 0
-                }
-              }
-            }
-          ],
-          "visible": true,
-          "layer": 4,
-          "importScale": 1
-        }
-      ],
+      "components": [],
       "prefab": null
     },
     {
@@ -5753,9 +5048,9 @@
       "parent": null,
       "transform": {
         "position": [
-          -21.5,
+          -23,
           0,
-          -25.8
+          -23
         ],
         "rotation": [
           0,
@@ -5818,9 +5113,9 @@
       "parent": null,
       "transform": {
         "position": [
-          23.8,
+          24,
           0,
-          -22.1
+          -19
         ],
         "rotation": [
           0,
@@ -5883,9 +5178,9 @@
       "parent": null,
       "transform": {
         "position": [
-          25,
+          29,
           0,
-          -26.8
+          -21
         ],
         "rotation": [
           0,
@@ -5948,9 +5243,9 @@
       "parent": null,
       "transform": {
         "position": [
-          -25,
+          -30,
           0,
-          -16.9
+          -16
         ],
         "rotation": [
           0,
@@ -6007,50 +5302,93 @@
       ],
       "prefab": null
     },
-    {"id":"nd_storm_wave_00","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-31.06,0,-14.12],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_01","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-23.34,0,-13.901],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_02","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-15.62,0,-13.847],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_03","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-7.9,0,-14],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_04","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-0.18,0,-14.244],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_05","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[7.54,0,-14.394],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_06","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[15.26,0,-14.336],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_07","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[22.98,0,-14.115],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_08","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[30.7,0,-13.898],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_09","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-30.7,0,-6.473],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_10","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-22.98,0,-6.318],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_11","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-15.26,0,-6.369],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_12","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-7.54,0,-6.587],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_13","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[0.18,0,-6.808],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_14","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[7.9,0,-6.863],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_15","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[15.62,0,-6.712],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_16","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[23.34,0,-6.469],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_17","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[31.06,0,-6.317],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_18","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-31.06,0,1.153],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_19","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-23.34,0,1.215],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_20","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-15.62,0,1.069],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_21","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-7.9,0,0.825],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_22","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[7.54,0,0.717],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_23","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[15.26,0,0.935],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_24","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[22.98,0,1.156],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_25","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[30.7,0,1.214],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_26","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-30.7,0,8.739],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_27","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-22.98,0,8.697],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_28","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-15.26,0,8.483],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_29","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-7.54,0,8.259],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_30","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[0.18,0,8.195],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_31","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[7.9,0,8.339],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_32","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[15.62,0,8.582],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_33","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[23.34,0,8.741],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_34","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[31.06,0,8.694],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_35","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-31.06,0,16.277],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_36","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-23.34,0,16.138],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_37","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-15.62,0,15.894],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_38","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-7.9,0,15.731],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_39","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-0.18,0,15.771],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_40","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[7.54,0,15.985],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_41","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[15.26,0,16.209],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_42","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[22.98,0,16.276],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
-    {"id":"nd_storm_wave_43","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[30.7,0,16.133],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
+    {
+      "id": "nd_storm_lock_art",
+      "name": "零号潮闸 · 压铸闸体与双活塞",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0,
+          -22
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "pickable": false,
+      "components": [
+        {
+          "kind": "MeshRenderer",
+          "enabled": true,
+          "visible": true,
+          "source": {
+            "type": "asset",
+            "ref": {
+              "path": "assets/art/models/roadside/game_ready/stormgate-lock.glb",
+              "guid": "as_roadside_stormgate_lock"
+            }
+          },
+          "materials": [],
+          "layer": 0,
+          "importScale": 1
+        }
+      ],
+      "prefab": null
+    },
+    {"id":"nd_storm_wave_00","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-31.238,0,-14.448],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-6.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_01","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-23.523,0,-14.433],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_02","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-15.804,0,-14.381],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_03","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-8.08,0,-14.334],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_04","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-0.355,0,-14.252],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_05","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[7.369,0,-14.073],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1.6,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_06","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[15.088,0,-13.807],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_07","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[22.802,0,-13.578],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_08","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[30.517,0,-13.557],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2.6,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_09","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-30.898,0,-6.814],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_10","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-23.175,0,-6.855],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_11","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-15.456,0,-6.898],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_12","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-7.74,0,-6.908],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_13","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-0.024,0,-6.8],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_14","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[7.695,0,-6.529],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_15","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[15.418,0,-6.178],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_16","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[23.142,0,-5.937],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_17","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[30.865,0,-5.989],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_18","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-31.018,0,0.825],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_19","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-23.296,0,0.683],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_20","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-15.581,0,0.535],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0.3999999999999999,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_21","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-7.87,0,0.491],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-6.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_22","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[7.566,0,1.038],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_23","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[15.294,0,1.464],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":6.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_24","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[23.022,0,1.693],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-0.3999999999999999,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_25","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[30.744,0,1.555],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-3,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_26","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-30.473,0,8.398],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_27","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-22.754,0,8.16],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_28","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-15.035,0,7.954],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_29","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-7.317,0,7.938],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_30","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[0.402,0,8.203],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_31","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[8.124,0,8.673],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_32","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[15.846,0,9.116],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_33","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[23.567,0,9.273],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5.4,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_34","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[31.286,0,9.022],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":3,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_35","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-30.942,0,15.949],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1.6,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_36","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[-23.218,0,15.606],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2.6,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_37","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[-15.49,0,15.36],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":0,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_38","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[-7.765,0,15.397],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-4,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_39","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[-0.047,0,15.763],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":1.6,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_40","name":"飞扑 · 25","parent":"nd_co_room","transform":{"position":[7.667,0,16.306],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-1,"jitterM":0.1}}]},
+    {"id":"nd_storm_wave_41","name":"蚀液 · 25","parent":"nd_co_room","transform":{"position":[15.38,0,16.738],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-5,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_42","name":"重装 · 25","parent":"nd_co_room","transform":{"position":[23.098,0,16.813],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-04","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":2,"jitterM":0.075}}]},
+    {"id":"nd_storm_wave_43","name":"走尸 · 25","parent":"nd_co_room","transform":{"position":[30.822,0,16.474],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":25,"wave":1,"trigger":"room-enter","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.32,"staggerRows":true,"yawDeg":-2,"jitterM":0.1}}]},
     {"id":"nd_storm_entry_0_0","name":"西补位 · E-01","parent":"nd_co_room","transform":{"position":[-42.3,0,-14.25],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-01","count":20,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
     {"id":"nd_storm_entry_0_1","name":"西补位 · E-02","parent":"nd_co_room","transform":{"position":[-42.3,0,-4.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-02","count":20,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},
     {"id":"nd_storm_entry_0_2","name":"西补位 · E-03","parent":"nd_co_room","transform":{"position":[-42.3,0,4.75],"rotation":[0,0,0,1],"scale":[1,1,1]},"visible":true,"pickable":false,"prefab":null,"components":[{"kind":"SpawnPoint","enabled":true,"characterId":"E-03","count":20,"wave":1,"trigger":"timer","delaySec":0,"radius":0,"prefab":null,"formation":{"columns":5,"spacingM":1.23,"staggerRows":true,"jitterM":0.05}}]},

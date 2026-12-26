@@ -82,7 +82,7 @@ export class CombatOverlay {
       c.fillStyle = '#e74c3d55'; c.strokeStyle = '#ffce5b'; c.lineWidth = 3; c.fill(); c.stroke();
       const p = point([danger.x, danger.y + 0.2, danger.z]); c.font = 'bold 16px sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff6e2'; c.fillText(g(`撤离！${Math.max(0, danger.remaining).toFixed(1)}s`), p.x, p.y);
     }
-    for (const effect of runtime.enemyAttacks.effects) {if(!CombatOverlay.gpuEnemyReady(effect.id))drawEnemyAttack(c,point,effect,(runtime.tick-effect.startTick)*runtime.fixedStep);drawEnemyDanger(c,point,effect);}
+    for (const effect of runtime.enemyAttacks.effects) {if(!CombatOverlay.gpuEnemyReady(effect.id))drawEnemyAttack(c,point,effect,(runtime.tick-effect.startTick)*runtime.fixedStep,!!arena);drawEnemyDanger(c,point,effect,!!arena);}
     for (const e of visibleImpacts(runtime.combatEvents,runtime.runId,runtime.tick,runtime.fixedStep,!!arena)) {
       const age = (runtime.tick - e.tick) * runtime.fixedStep;
       const p = point([e.x!, (e.y??0)+1.2, e.z!]); if (p.behind) continue;
@@ -90,12 +90,13 @@ export class CombatOverlay {
     }
     if (arena) {
       const slot = runtime.playerEntityId;
-      const player = point([table.posX[slot]!, table.posY[slot]! + .45, table.posZ[slot]!]);
-      if (!player.behind) drawArenaReticle(c, player.x, player.y, arena.casting);
+      const x=table.posX[slot]!, y=table.posY[slot]!+.05, z=table.posZ[slot]!, yaw=table.yaw[slot]!;
+      const player=point([x,y,z]), facing=point([x+Math.cos(yaw),y,z+Math.sin(yaw)]);
+      if (!player.behind) drawArenaReticle(c,player.x,player.y,Math.atan2(facing.y-player.y,facing.x-player.x),arena.casting);
       const cast = arena.casts.at(-1);
       if (cast) {
         const p = point(cast.origin);
-        if (!p.behind) drawArenaImpact(c, p.x, p.y, (runtime.tick - cast.tick) * runtime.fixedStep, cast, rect.width, rect.height);
+        if (!p.behind) drawArenaImpact(c, p.x, p.y, (runtime.tick - cast.tick) * runtime.fixedStep, cast, rect.width, rect.height, player.x);
       }
     }
   }

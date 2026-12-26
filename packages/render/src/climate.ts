@@ -36,7 +36,7 @@ export function sampleClimate(env: EnvironmentData, seconds: number): ClimateFra
   const daylight = smooth((height + .20) / .61), dusk = (1 - smooth(Math.abs(height) * 2.1)) * (1 - rain * .42);
   const keyElevation = Math.max(3, Math.asin(height * .89) * 180 / Math.PI);
   const keyAzimuth = 175 + hourAngle * 180 / Math.PI;
-  const sunTint = color('#b6cefb', color('#e6f7ff', '#ffad70', dusk), daylight);
+  const sunTint = color('#b6cefb', color(rule.sunTint ?? '#e6f7ff', '#ffad70', dusk), daylight);
   const horizon = color('#283653', color(env.sky?.horizon ?? '#9dceea', '#ee9e76', dusk * .65), daylight);
   const sky = env.sky;
   const az = keyAzimuth * Math.PI / 180, elevation = keyElevation * Math.PI / 180;

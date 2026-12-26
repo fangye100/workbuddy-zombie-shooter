@@ -219,10 +219,12 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 .hud-tools:has(.game-toolbar > details[open]) .hud-radar,
 .game-toolbar:has(> details[open]) > :not(details[open]) { visibility: hidden; }
 
-.arena-hud { --surface: #101c2de8; --edge: #48b9db70; }
-.arena-hud .hud-status { max-width: min(290px, 100%); border-left: 3px solid #60e5e7; }
-.arena-hud .hud-life strong { color: #a1ffff; letter-spacing: .04em; }
-.arena-hud .hud-objective { color: #b2c9eb; letter-spacing: .09em; font-size: .82em; }
+.arena-hud { --surface: #121c21ed; --edge: #a5aeaf49; --gold: #edbc83; --aqua: #a1c1bc; }
+.arena-hud .hud-status { max-width: min(265px, 100%); border-left: 2px solid #c49160; border-radius: 5px; }
+.arena-hud .hud-life strong { color: #f3d5ab; letter-spacing: .06em; }
+.arena-hud .hud-objective { color: #b4c5c4; letter-spacing: .09em; font-size: .82em; }
+.arena-hud .hud-life progress::-webkit-progress-value { background: #db8668; }
+.arena-hud .game-toolbar :is(button,summary) { border-radius: 6px; }
 .arena-skills {
   position: absolute;
   bottom: calc(5px + var(--bottom-space));
@@ -233,18 +235,18 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
   gap: 6px;
   padding: 8px 10px;
   border: 1px solid var(--edge);
-  border-radius: 13px;
-  color: #d7faff;
+  border-radius: 6px;
+  color: #f0d7b5;
   background: var(--surface);
   text-align: center;
 }
 .arena-skills strong { font-size: .86em; letter-spacing: .08em; }
 .arena-skills[data-slow="true"] { border-color: #ffe593; color: #ffe593; }
 .arena-skills progress { width: 100%; height: 5px; appearance: none; overflow: hidden; border-radius: 7px; }
-.arena-skills progress::-webkit-progress-bar { background: #243352; }
-.arena-skills progress::-webkit-progress-value { background: linear-gradient(90deg, #53e9ed, #b584ff, #fff29d); }
+.arena-skills progress::-webkit-progress-bar { background: #2c3b3c; }
+.arena-skills progress::-webkit-progress-value { background: linear-gradient(90deg, #5fafa6, #bc9967, #ffe3b2); }
 .arena-skills > div { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
-.arena-skills button { min-height: 32px; padding: 5px 8px; font-size: 12px; background: #203450; }
+.arena-skills button { min-height: 32px; padding: 5px 8px; font-size: 12px; background: #25353a; }
 .arena-skills button:disabled { opacity: .5; }
 .game-toolbar > details[open] {
   position: absolute;
@@ -372,6 +374,8 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
   width: min(460px, 100%);
 }
 .game-hud[data-overlay="pause"] .hud-dialog > details[open] { order: 1; flex-basis: 100%; }
+.arena-hud[data-overlay="pause"] .hud-dialog { top: auto; bottom: var(--bottom-space); border-color: var(--edge); background: var(--surface); }
+.arena-hud[data-overlay="pause"] .hud-resume { background: #29383a; color: #f5d6a8; border-color: #a88c61; }
 .game-hud .hud-resume { flex: none; }
 .run-settlement { gap: var(--gap); color: var(--muted); }
 .run-settlement strong { color: #fff; }

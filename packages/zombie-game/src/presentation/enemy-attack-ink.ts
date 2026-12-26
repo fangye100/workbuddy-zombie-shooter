@@ -13,7 +13,12 @@ function ring(c:CanvasRenderingContext2D,project:Project,x:number,z:number,r:num
 export function drawAttackCue(c:CanvasRenderingContext2D,p:Project,a:AttackStats,x:number,z:number,yaw:number,remaining:number,target?:AttackPoint,y=0,compact=false):void {
   const kind=a.kind??'melee';const origin=p([x,y+1.4,z]);if(origin.behind)return;
   c.save();const progress=Math.max(0,Math.min(1,1-Math.max(0,remaining)/Math.max(.01,a.windupSec)));
-  if(kind==='acid' && target){ring(c,p,target[0],target[2],a.poolRadiusM!,'#85dd3930','#bded5c',target[1]);line(c,origin,{x:origin.x,y:origin.y-10},'#bded5c',6);}
+  if(kind==='acid' && target){
+    if(compact)c.setLineDash([3,6]);
+    ring(c,p,target[0],target[2],a.poolRadiusM!,compact?'#00000000':'#85dd3930',compact?'#acbd77':'#bded5c',target[1]);
+    if(compact)c.setLineDash([]);
+    line(c,origin,{x:origin.x,y:origin.y-10},compact?'#a9b874':'#bded5c',compact?2:6);
+  }
   else if((kind==='pounce' || kind==='charge') && target){const end=p(target);if(!end.behind){
     const from=p([x,y+.1,z]);c.setLineDash(compact?[4,6]:[6,5]);
     if(compact){c.globalAlpha=.4+.46*progress;line(c,from,{x:from.x+(end.x-from.x)*.67,y:from.y+(end.y-from.y)*.67},'#ffc663',1.2);}
@@ -25,7 +30,7 @@ export function drawAttackCue(c:CanvasRenderingContext2D,p:Project,a:AttackStats
   c.globalAlpha=.5+.5*progress;c.beginPath();c.arc(origin.x,origin.y,compact?3+progress*5:5+progress*9,0,Math.PI*2);c.fillStyle=kind==='acid'?'#b8f05f':kind==='explode'?'#ff5b43':'#ffc531';c.strokeStyle=INK;c.lineWidth=2;c.fill();c.stroke();
   c.restore();
 }
-export function drawEnemyAttack(c:CanvasRenderingContext2D,p:Project,e:EnemyAttackEffect,age:number):void {
+export function drawEnemyAttack(c:CanvasRenderingContext2D,p:Project,e:EnemyAttackEffect,age:number,compact=false):void {
   const q=p(e.position);if(q.behind)return;c.save();c.lineCap='round';
   if(e.kind==='acid'){
     if(e.blocked){c.globalAlpha=Math.max(0,1-age/e.duration);c.fillStyle='#b8ef4e';c.beginPath();c.arc(q.x,q.y,13,0,Math.PI*2);c.fill();}
@@ -35,8 +40,9 @@ export function drawEnemyAttack(c:CanvasRenderingContext2D,p:Project,e:EnemyAtta
       line(c,a,q,'#86dd39',7);c.fillStyle='#d5ff86';c.strokeStyle=INK;c.lineWidth=3;c.beginPath();c.arc(q.x,q.y,8,0,Math.PI*2);c.fill();c.stroke();
       for(let i=0;i<3;i++){c.fillStyle='#a9ed51';c.beginPath();c.arc(q.x-10-i*6,q.y+5+i*3,3-i*.5,0,Math.PI*2);c.fill();}
     }else{
-      const fade=Math.min(1,(e.duration-age)*2);c.globalAlpha=fade;ring(c,p,e.to[0],e.to[2],e.radius,'#6cae3770','#c7f06a',e.to[1]);
-      for(let i=0;i<7;i++){const angle=i*2.4+age*.35;const b=p([e.to[0]+Math.cos(angle)*e.radius*.65,e.to[1]+.12,e.to[2]+Math.sin(angle)*e.radius*.65]);c.beginPath();c.arc(b.x,b.y,3+Math.sin(age*4+i)*1.5,0,Math.PI*2);c.fillStyle='#bcf570';c.fill();}
+      const fade=Math.min(1,(e.duration-age)*2);c.globalAlpha=fade;
+      if(!compact)ring(c,p,e.to[0],e.to[2],e.radius,'#6cae3770','#c7f06a',e.to[1]);
+      for(let i=0;i<(compact?3:7);i++){const angle=i*2.4+age*.35;const b=p([e.to[0]+Math.cos(angle)*e.radius*.65,e.to[1]+.12,e.to[2]+Math.sin(angle)*e.radius*.65]);c.beginPath();c.arc(b.x,b.y,(compact?1.5:3)+Math.sin(age*4+i),0,Math.PI*2);c.fillStyle=compact?'#8ca663':'#bcf570';c.fill();}
     }
   }else if(e.kind==='pounce' || e.kind==='charge'){
     const a=p(e.from);c.globalAlpha=.8;line(c,a,q,e.kind==='charge'?'#ffc531':'#fff6e2',3);
@@ -52,6 +58,11 @@ export function drawEnemyAttack(c:CanvasRenderingContext2D,p:Project,e:EnemyAtta
 }
 
 /** Hazard readability is independent from decorative GPU capacity and texture availability. */
-export function drawEnemyDanger(c:CanvasRenderingContext2D,p:Project,e:EnemyAttackEffect):void {
- if(e.kind==='acid' && e.phase==='pool' && !e.blocked){c.save();ring(c,p,e.position[0],e.position[2],e.radius,'#00000000','#d9ff83');c.restore();}
+export function drawEnemyDanger(c:CanvasRenderingContext2D,p:Project,e:EnemyAttackEffect,compact=false):void {
+ if(e.kind==='acid' && e.phase==='pool' && !e.blocked){
+  c.save();
+  if(compact)c.setLineDash([9,4,2,4]);
+  ring(c,p,e.position[0],e.position[2],e.radius,'#00000000',compact?'#aac16fbd':'#d9ff83');
+  c.restore();
+ }
 }

@@ -2421,7 +2421,7 @@ export class LabRenderer {
         ...(climate && { keyAzimuth: climate.keyAzimuth, keyElevation: climate.keyElevation, keyColor: climate.keyColor,
           keyIntensity: p.keyIntensity * climate.sun, fillSkyColor: climate.fillSkyColor, ambientColor: climate.ambientColor,
           fogColor: climate.fogColor, fogDensity: p.fogDensity * climate.fog, exposure: p.exposure * climate.exposure,
-          wetness: climate.wetness, reflection: paving?.reflection, rain: climate.rain, rainTime: atmosphere!.seconds }),
+          wetness: climate.wetness, reflection: paving?.reflection, rain: climate.rain * (paving?.rainContrast ?? 1), rainTime: atmosphere!.seconds }),
         ...(flash && { pointEnabled: true, pointColor: flash.color, pointIntensity: flash.intensity, pointRange: flash.range, pointPosition: flash.position }),
       } : p,
       time,
@@ -2440,7 +2440,7 @@ export class LabRenderer {
         if (slot >= MAX_MATERIAL_SLOTS) break; // 槽位预算见 applySubMeshes，这里是最后防线
         const m = this.resolveMaterial(o.subMeshes[s]!);
         this.resolvedBySlot[slot] = m;
-        const pavingSize = paving && paving.wetSurface === o.nodeId ? paving.pavingSizeM : 0;
+        const pavingSize = paving && paving.wetSurface === o.nodeId ? paving.pavingSizeM * (paving.coating === 'texture' ? -1 : 1) : 0;
         if (this.uniformSources.materialChanged(slot, m, o.useTex, pavingSize)) {
           const base = slot * SLOT_FLOATS;
           packMaterial(this.materialData, base, m);

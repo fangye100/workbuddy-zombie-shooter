@@ -4,6 +4,68 @@
   "name": "漫画敌人 · 酸液 / 自爆 / 突扑",
   "status": "accepted",
   "effects": {
+    "arena-acid-pool": {
+      "kind": "sprite",
+      "texture": {
+        "path": "assets/vfx/comic-acid-pool.svg",
+        "guid": "as_vfx_comic_acid_pool"
+      },
+      "frames": 3,
+      "duration": 0.6,
+      "size": [
+        1,
+        1
+      ],
+      "color": "#9aab75",
+      "blend": "alpha",
+      "orientation": "surface",
+      "loop": true,
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 0.22
+        },
+        {
+          "t": 0.7,
+          "value": 0.14300000000000002
+        },
+        {
+          "t": 1,
+          "value": 0.22
+        }
+      ]
+    },
+    "arena-acid-land": {
+      "kind": "sprite",
+      "texture": {
+        "path": "assets/vfx/comic-acid-pool.svg",
+        "guid": "as_vfx_comic_acid_pool"
+      },
+      "frames": 3,
+      "duration": 0.26,
+      "size": [
+        1.2,
+        1.2
+      ],
+      "color": "#bdc68b",
+      "blend": "alpha",
+      "orientation": "surface",
+      "loop": false,
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 0.38
+        },
+        {
+          "t": 0.7,
+          "value": 0.24700000000000003
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    },
     "acid-flight": {
       "kind": "sprite",
       "texture": {

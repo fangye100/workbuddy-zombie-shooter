@@ -143,9 +143,9 @@ prefab('wreck','撞毁旧车',2.42,[1.06,.78,2.13],g=>auto(g,true));
 prefab('pavement-a','松脱修补沥青',2,undefined,g=>patina(g,7));
 prefab('pavement-b','龟裂焦化沥青',2,undefined,g=>patina(g,12));
 
-function asset(id,label,g){
+function asset(id,label,g,texture=atlas){
   const ref={path:dir+'/'+id+'.glb',guid:'as_roadside_'+id.replaceAll('-','_')};
-  const bytes=authoredGlb(label,g.p,g.n,g.uv,g.ix,atlas),side=ref.path+'.meta.json';
+  const bytes=authoredGlb(label,g.p,g.n,g.uv,g.ix,texture),side=ref.path+'.meta.json';
   const meta=fs.existsSync(path.join(root,side))?read(side):{schemaVersion:1,guid:ref.guid,kind:'gltf',
     importer:{normalizeHeightM:null,weldTolerance:.0001,upAxisFlip:false,aoBakeFloor:null,splitSubMeshes:false,maxSubMeshes:1},
     bindings:[],rig:null,animations:null,userData:{status:'authored',provenance:'tools/art/generate-roadside.mjs'},updatedAt:'2026-12-26T00:00:00.000Z'};
@@ -171,6 +171,60 @@ const groups=[
   ['quay','北侧闸沿 · 断续路缘和泥污',[[6,-20.7,-31,'pavement-a'],[-4.5,-21.8,9,'pavement-b'],[-11,-22.4,58,'barrier'],[11,-22.5,66,'barrier'],[-7.2,-21.3,11,'barrel-blue'],[7.8,-21.8,-45,'bin'],[-10,-23,-5,'lamp'],[10,-23,195,'lamp']]],
   ['paving','旧通行带 · 沥青补丁与碎边',[[3.5,13.9,16,'pavement-a'],[6.1,15.5,32,'pavement-b'],[-14.4,8.4,-56,'pavement-a'],[-12.1,7.5,33,'pavement-b'],[17.8,-11.5,8,'pavement-a'],[9.6,-1.9,46,'pavement-a'],[-10,-14.2,64,'pavement-b'],[12.6,9.4,-26,'pavement-b']]],
 ];
+function stormgateStage(){
+  const g=mesh();
+  // One low bevelled iron assembly. The original three collision nodes remain authoritative.
+  for(const x of [-16,16]){
+    form(g,footprint(x,0,-22,3.4,3.4),footprint(x,3.6,-22,2.7,2.6),[M.darkGreen,M.steel,M.darkGreen,M.darkGreen,M.steel,M.darkGreen]);
+    form(g,footprint(x,3.57,-22,2.9,2.8),footprint(x,4.05,-22,1.9,2),M.steel);
+    box(g,x,.65,-20.62,1.6,1.85,.25,M.concrete);
+    for(const dx of [-.36,.36]) rings(g,[[0,.17],[.32,.19],[.39,.11],[1.56,.11]],[x+dx,.95,-20.43],8,[M.rust,M.steel,M.metal,M.darkGreen]);
+    for(const s of [-1,1]) box(g,x+s*.91,3.73,-21.2,.18,.075,.23,M.yellow);
+  }
+  form(g,footprint(0,1.66,-22,28.9,2.9),footprint(0,3.23,-22,28.4,2.35),[M.steel,M.darkGreen,M.ash,M.concrete,M.ash,M.concrete]);
+  box(g,0,3.17,-21.32,27.7,.21,.88,M.steel);
+  for(let i=-6;i<=6;i++)if(Math.abs(i)>1){
+    box(g,i*1.78,3.39,-21.31,.7,.035,.52,M.concrete);
+    box(g,i*1.78,2.62,-20.46,.47,.09,.07,M.glass);
+  }
+  box(g,0,3.39,-21.5,6.65,.065,1.83,M.ash);
+  for(const x of [-1.05,1.05]){
+    for(const s of [-1,1]) {
+      box(g,x,3.46,-21.5+s*.53,1.16,.025,.11,M.white);
+      box(g,x+s*.53,3.46,-21.5,.11,.025,1.03,M.white);
+    }
+  }
+  const centerZ=-22,shifted=mesh();merge(shifted,g,0,0,-centerZ,0);
+  asset('stormgate-lock','零号潮闸 · 压铸闸体',shifted);
+
+  const n=1024;
+  const deck=pngRgb(n,n,(i,j)=>{
+    const x=(i+.5)*128/n-64,z=(j+.5)*128/n-64;
+    const grain=hash(i,j),clamp=(v)=>Math.max(0,Math.min(1,v));
+    const noise=Math.sin(x*.138+z*.39)+.72*Math.sin(x*.46-z*.14)+.34*Math.sin(x*.66+z*.58);
+    // Warm service-light paths and a cold salt strip lead to the beam and its two pistons.
+    const warm=.74*Math.exp(-((x+23.0)**2/37+(z-17)**2/73))+.51*Math.exp(-((x-16)**2/28+(z+17)**2/58));
+    const cold=Math.exp(-((x-4)**2/396+(z+18)**2/40))*.48;
+    const lane=Math.abs(x-.15*z-1.2*Math.sin(z*.087));
+    const apron=clamp((13.3-lane)/10)*clamp((24-z)/5)*clamp((z+26)/5);
+    const scar=Math.abs(z+2.1+.85*Math.sin(x*.31)+.45*Math.sin(x*.93))<.08+grain*.17;
+    const drain=Math.abs(lane-(12.2+.58*Math.sin(z*.17)))<.21 && z>-23 && z<15;
+    const lanePaint=Math.abs(lane-(10.8+.36*Math.sin(z*.12)))<.125 && Math.abs((z+41)%5.5-2)>1.3 && z>-21 && z<14;
+    const quay=Math.abs(z+19.35+.42*Math.sin(x*.25))<.24 && Math.abs(x)<28;
+    const hazard=quay && Math.abs(x)>7 && Math.sin((x+z)*5)>-.1;
+    const gap=Math.abs(z-16.3-.48*Math.sin(x*.31))<.15 && Math.abs(x)<29;
+    const water=clamp((-z-23)/5)+clamp((Math.abs(x)-35)/7)*.75;
+    const coarse=(hash(i>>2,j>>2)-.5)*10+noise*3.6+(grain-.5)*9;
+    const gully=(drain?(hash(i>>1,j>>1)>.35?-16:1):0)+(scar?-13:0)+(gap?-8:0);
+    const patch=noise>.63?4.8:noise<-.75?-5:0;
+    const shade=coarse+gully+patch+apron*9-water*12;
+    const paint=(lanePaint?1:0)+(hazard?.83:quay?.34:0);
+    return [44+shade+24*warm+3*cold+(grain>.18?paint*60:0),61+shade+10*warm+18*cold+(grain>.18?paint*38:0),65+shade+22*cold+(grain>.18?paint*13:0)];
+  });
+  const plane=mesh();plane.p=[-64,0,-64,-64,0,64,64,0,64,64,0,-64];plane.n=[0,1,0,0,1,0,0,1,0,0,1,0];
+  plane.uv=[0,0,0,1,1,1,1,0];plane.ix=[0,1,2,0,2,3];
+  asset('stormgate-deck','潮浸检修道 · 防滑沥青与排水',plane,deck);
+}
 function stormgate(){
   const scene='assets/scenes/act1/stormgate-horde.scene.json',doc=read(scene),nodes=[];
   for(const [key,label,placements] of groups){
@@ -221,6 +275,7 @@ async function harbour(){
 }
 
 if(!process.argv.includes('--assets-only')){
+  stormgateStage();
   stormgate();
   await harbour();
 }

@@ -1,7 +1,8 @@
 import {describe,it,expect,vi} from 'vitest';import raw from '../../../assets/scenes/sandbox/procedural-decal-whitebox.scene.json';
-import {RuntimeDecals} from '../src/services/runtime-decals';import {loadLevelRuntime,RuntimeSession} from '@aether/zombie-game';import {createPlane,type SceneDocument} from '@aether/scene';import type {LabRenderer} from '../src/renderer';
+import {RuntimeDecals} from '../src/services/runtime-decals';import {loadLevelRuntime,RuntimeSession} from '@aether/zombie-game';import {parseGlb,type SceneDocument} from '@aether/scene';import type {LabRenderer} from '../src/renderer';
 import combatRaw from '../../../assets/scenes/sandbox/combat-decal-whitebox.scene.json';import {composeQuat} from '@aether/core';
 import stormgate from '../../../assets/scenes/act1/stormgate-horde.scene.json';
+const decks=import.meta.glob('../../../assets/art/models/roadside/game_ready/stormgate-deck.glb',{query:'?bytes',import:'default'}) as Record<string,()=>Promise<Uint8Array<ArrayBuffer>>>;
 describe('运行贴花宿主生命周期',()=>{
   it('真实命中与伤害经过可见几何适配器，静态作者隔离，隐藏接收物拒绝，clear不重放',()=>{
     const doc=structuredClone(combatRaw) as unknown as SceneDocument,before=JSON.stringify(doc);
@@ -30,14 +31,14 @@ describe('运行贴花宿主生命周期',()=>{
     rt.run(20);host.sync(rt);expect(host.snapshot().count).toBe(0);host.command('clear',id);expect(host.snapshot().time).toBeCloseTo(rt.tick*rt.fixedStep);
     rt.reset();host.start(rt);expect(()=>host.command('emit',id,input)).toThrow('代次');host.stop();expect(clear).toHaveBeenCalledTimes(1);expect(host.snapshot().count).toBe(0);expect(host.snapshot().runId).toBeNull();expect(JSON.stringify(doc)).toBe(before);
   });
-  it('潮闸真实潮刃投到可见地坪，斩痕沿出招方向并停在原处',()=>{
+  it('潮闸真实潮刃投到可见地坪，斩痕沿出招方向并停在原处',async()=>{
     const doc=stormgate as SceneDocument,node=doc.nodes.find(n=>n.id==='nd_co_ground')!;
     const source=node.components.find(c=>c.kind==='MeshRenderer')!.source;
-    if(source.type!=='builtin')throw new Error('预期潮闸地坪为正式内置平面');
-    const [size,subdivisions]=source.params!;
-    const mesh=createPlane(size!,subdivisions);
+    if(source.type!=='asset')throw new Error('预期潮闸地坪为正式贴图资产');
+    const bytes=await decks['../../../'+source.ref.path]!(),{mesh,image}=parseGlb(bytes.slice().buffer,null,'y');
+    expect(image).not.toBeNull();
     const ground={nodeId:node.id,pos:node.transform.position,quat:node.transform.rotation,scale:node.transform.scale[0],visible:true,removed:false,background:false,
-      localMin:[-size!/2,0,-size!/2],localMax:[size!/2,0,size!/2],mesh,subMeshes:[{visible:true,indexStart:0,indexCount:mesh.indices.length}]};
+      localMin:[-64,0,-64],localMax:[64,0,64],mesh,subMeshes:[{visible:true,indexStart:0,indexCount:mesh.indices.length}]};
     const r={getDocument:()=>doc,state:{objects:[ground]},setRuntimeDecals:vi.fn(),core:{decalSnapshot:()=>({})}} as unknown as LabRenderer;
     const rt=new RuntimeSession({desc:loadLevelRuntime(doc).desc!,seed:7}),host=new RuntimeDecals(r);host.start(rt);
     rt.arena!.takeControl();const p=rt.player()!;rt.setAim(p.x+5,p.z+5);rt.arena!.request('combo');rt.run(20);host.sync(rt);

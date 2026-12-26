@@ -77,16 +77,24 @@ fn pavingHash(p: vec2f) -> f32 {
 
 // Only the authored wet-surface material takes this branch. No extra draw or lookup texture.
 fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f) -> vec3f {
-  let p = position.xz / max(.1, mat.flags.w);
+  let p = position.xz / max(.1, abs(mat.flags.w));
   let cell = floor(p);
   let uv = fract(p);
   let seams = smoothstep(.012, .031, min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y)));
   let stone = pavingHash(cell);
   let grain = pavingHash(floor(position.xz * 14.0));
   let scuff = pavingHash(floor(position.xz * vec2f(1.4, 5.6)));
-  let pavement = (.83 + stone * .24 + grain * .13 - smoothstep(.88, .98, scuff) * .12) * mix(.63, 1.0, seams);
-  let puddle = smoothstep(.07, .28, min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y)))
+  var pavement = (.83 + stone * .24 + grain * .13 - smoothstep(.88, .98, scuff) * .12) * mix(.63, 1.0, seams);
+  var puddle = smoothstep(.07, .28, min(min(uv.x, 1.0-uv.x), min(uv.y, 1.0-uv.y)))
     * smoothstep(.37, .73, stone + lights.rimParams.z * .28);
+  var glossScale = 1.0;
+  if (mat.flags.w < 0.0) {
+    // The texture already contains distress and lane paint. Break puddle edges independently of its UVs.
+    let drift = sin(position.x * .22 + position.z * .91) * .35 + sin(position.x * 1.01 - position.z * .16) * .22;
+    puddle = smoothstep(.08, .41, drift + grain * .19);
+    pavement = 1.0;
+    glossScale = .38;
+  }
   let film = lights.rimParams.z * lights.rimParams.w * mix(.21, 1.0, puddle);
   let ripple = sin(position.x * 7.9 + position.z * 11.0 - frame.cameraPos.w * 5.1) * .11
     + sin(position.x * 15.1 - position.z * 8.0 + frame.cameraPos.w * 3.3) * .06;
@@ -95,7 +103,7 @@ fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f) -> vec3f {
   let sky = mix(lights.fillGround.rgb, lights.fillSky.rgb, clamp(reflected.y, 0.0, 1.0));
   let fresnel = .16 + .6 * pow(1.0 - max(0.0, dot(n, view)), 3.0);
   let sun = pow(max(0.0, dot(reflected, normalize(lights.keyDir.xyz))), 21.0) * lights.keyDir.w;
-  var gloss = sky * fresnel + lights.keyColor.rgb * sun * 1.3;
+  var gloss = (sky * fresnel + lights.keyColor.rgb * sun * 1.3) * glossScale;
   if (lights.pointColor.a > .001) {
     let delta = lights.pointLight.xyz - position;
     let len = max(.001, length(delta));
@@ -304,7 +312,7 @@ fn fs_main(in : VSOut) -> FragOut {
   let ao = mix(1.0, clamp(in.vcolor.g, 0.0, 1.0), 0.85);
 
   var color = (keyTerm + fillTerm + ambTerm + pointTerm) * ao + rimTermColor + emissive;
-  if (mat.flags.w > 0.0) { color = wetPaving(in.worldPos, V, albedo, color); }
+  if (abs(mat.flags.w) > 0.0) { color = wetPaving(in.worldPos, V, albedo, color); }
   color = applyFog(color, in.worldPos);
 
   if (debugMode < 0.5) {

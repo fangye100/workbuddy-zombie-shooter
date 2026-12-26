@@ -771,6 +771,10 @@ export interface ClimateData {
   wetSurface: NodeId;
   pavingSizeM: number;
   reflection: number;
+  /** Art controls. Weather still drives the same wetness and rain cycle. */
+  rainContrast?: number;
+  coating?: 'texture';
+  sunTint?: ColorHex;
 }
 
 export function defaultEnvironment(): EnvironmentData {
@@ -1293,7 +1297,11 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
       || !within(climate.startHour, 0, 24) || !within(climate.weatherPeriodSec, 6, 86400)
       || !Array.isArray(climate.rain) || climate.rain.length !== 2 || !climate.rain.every(n => within(n, 0, 1))
       || climate.rain[1] < climate.rain[0] || !within(climate.pavingSizeM, .5, 20)
-      || !within(climate.reflection, 0, 1) || !d.nodes?.some(n => n?.id === climate.wetSurface
+      || !within(climate.reflection, 0, 1)
+      || (climate.rainContrast !== undefined && !within(climate.rainContrast, 0.05, 1))
+      || (climate.coating !== undefined && climate.coating !== 'texture')
+      || (climate.sunTint !== undefined && (typeof climate.sunTint !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(climate.sunTint)))
+      || !d.nodes?.some(n => n?.id === climate.wetSurface
         && n.components?.some(c => c.kind === 'MeshRenderer' && c.enabled)))) {
       err('/environment/climate', 'E_CLIMATE', '日夜、雨势、湿地参数非法或湿地接收节点无启用网格');
     }
