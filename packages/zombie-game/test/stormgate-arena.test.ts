@@ -206,8 +206,19 @@ test('雷暴过载的实体命中和首光立即生效，压力波与第二次�
   step(9);
   expect(layers()).toEqual(expect.arrayContaining(['wave', 'arc-0', 'arc-3']));
   expect(layers()).not.toContain('core');
+  expect(layers().some(key=>key?.startsWith('rubble-') || key?.startsWith('dust-'))).toBe(false);
   expect(residue()).toEqual([]);
   const middle = planner.snapshot().light;
+  step(14);
+  const moved = pool.active.filter(sameCast);
+  const rubble = moved.filter(p=>p.key.includes(':rubble-'));
+  const dust = moved.filter(p=>p.key.includes(':dust-'));
+  expect(rubble).toHaveLength(4);
+  expect(dust).toHaveLength(3);
+  expect(rubble.every(p=>p.effect.blend==='alpha' && p.position[1] > hit.origin[1]+.5)).toBe(true);
+  expect(Math.min(...rubble.map(p=>Math.hypot(p.velocity![0],p.velocity![2]))))
+    .toBeGreaterThan(Math.max(...dust.map(p=>Math.hypot(p.velocity![0],p.velocity![2]))));
+  expect(dust.every(p=>p.effect.blend==='alpha' && !!p.effect.softParticle)).toBe(true);
   const late = step(25);
   expect(layers()).not.toContain('wave');
   expect(layers()).toContain('peripheral-mist');

@@ -116,6 +116,32 @@ function pressureWave(hue, fraction, broken) {
   };
 }
 
+/** A filled pressure face with a rolling bright crest, copper flank and an uneven torn underside. */
+function pressureWall(frame) {
+  return (x,y)=>{
+    const radius=Math.hypot(x,y*1.035);
+    if(radius<.38 || radius>.97)return transparent;
+    const a=Math.atan2(y*1.035,x), clock=frame*.61;
+    const surge=Math.sin(a*4+.42+clock)*.034+Math.sin(a*9-.78-clock)*.020;
+    const fold=.5+.5*Math.cos(a*7+1.1-Math.sin(a*3+clock)*.71+clock);
+    const front=.846+surge+Math.sin(a*17+clock)*.012;
+    const distance=front-radius;
+    const width=.145+fold*.137+Math.sin(a*3+.39)*.031;
+    const crest=ramp(-.022,.026,distance)*(1-ramp(.065,.123,distance));
+    const face=ramp(.012,.069,distance)*(1-ramp(width*.65,width,distance));
+    const turbulence=.5+.5*Math.cos(a*13+distance*24+Math.sin(a*5-clock)*.80);
+    const crack=ramp(.22,.48,turbulence);
+    const gaps=ramp(-.73,-.23,Math.sin(a*5.0-.38+clock*.35))*(.52+fold*.48);
+    const slit=(1-ramp(.05,.14,Math.abs(distance-width*(.45+.13*Math.sin(a*6-clock)))))
+      * (1-crack)*(.22+.34*frame);
+    const energy=(crest*(.64+.28*gaps)+face*(.30+.44*gaps)*(1-slit))*(1-frame*.095);
+    const molten=ramp(.1,.87,crest*(.52+.71*fold));
+    const copper=[207,92,33], glow=[255,206,138];
+    const colour=copper.map((value,k)=>mix(value,glow[k],molten) * (.77+.23*crack));
+    return [...colour,clamp(energy)];
+  };
+}
+
 function finisher(frame) {
   const fault = stroke([[[-.72,.11],[-.36,.18],[-.17,-.07],[.095,-.02],[.26,-.21],[.61,-.15],[.89,-.31]],
     [[-.17,-.07],[-.08,-.29],[-.17,-.50]],[[.26,-.21],[.42,-.42],[.70,-.56]]]);
@@ -140,6 +166,36 @@ function glowingChip(frame) {
   return (x,y)=>light(paths(x,y),.09-frame*.012,warm,.90);
 }
 
+function brokenChunk(frame){
+  return (x,y)=>{
+    const u=x+(frame-.5)*y*.16,v=y-(frame-.5)*x*.12;
+    const edge=Math.min(.66-Math.abs(u),.58-Math.abs(v+.05),.68-Math.abs(.84*u+.49*v),.57-Math.abs(.74*v-.31*u));
+    const body=ramp(-.036,.067,edge);
+    if(body<=0)return transparent;
+    const face=ramp(-.28,.05,-v-u*.52);
+    const gleam=(1-ramp(.025,.15,edge))*ramp(-.45,.06,-v-u*.3);
+    const fault=(1-ramp(.02,.09,Math.abs(v-.34*u-.025)))*ramp(-.13,.45,u);
+    const root=[94,67,57], chest=[225,150,84];
+    return [...root.map((c,i)=>mix(mix(c,chest[i],face),white[i],gleam*.78)*(1-fault*.40)),body];
+  };
+}
+
+function rollingDust(){
+  return (x,y)=>{
+    const crown=(u,v,rx,ry)=>1-ramp(.2,1.0,Math.hypot((x-u)/rx,(y-v)/ry));
+    const bend=.12*Math.sin(x*8.8)-.13*x;
+    const head=crown(-.38,bend-.13,.52,.55)*.96;
+    const middle=crown(.11,bend+.08,.64,.52)*.76;
+    const tail=crown(.49,bend+.20,.46,.32)*.52;
+    const body=clamp(head+middle*.78+tail*.76);
+    const tear=ramp(-.69,.52,Math.sin(x*13+y*8+Math.sin(x*7-y*9)*1.47)
+      + .32*Math.sin(x*26-y*12+Math.sin(x*11+y*15)));
+    const face=clamp(.55-y*.56 + head*.33);
+    const soil=[88,78,69], glow=[202,157,115];
+    return [...soil.map((c,k)=>mix(c,glow[k],face)),body*(.43+.19*tear)];
+  };
+}
+
 const effect = (draw, duration, size, orientation='surface', extra={})=>({ draw,duration,size,orientation,...extra });
 const recipe = {
   'tide-edge': effect(sweep(aqua),.37,[1.14,.98]),
@@ -149,17 +205,22 @@ const recipe = {
   'lightning': effect(thunderBeam,.245,[.93,2.62],'camera',{
     flow:{strength:0,speed:1}, softParticle:{fadeDistance:.19,bias:.005},
   }),
-  'pressure-wave': effect(pressureWave(warm,.81,false),.56,[1,1]),
+  'pressure-wave': effect(pressureWall,.56,[1,1]),
   'flame-tongue': effect(emberFlame,2.65,[2.12,3.32],'camera',{
     color:'#ffb45f',flow:{strength:.10,speed:1.4},softParticle:{fadeDistance:.38,bias:.015},
     sizeCurve:[{t:0,value:.53},{t:.21,value:1},{t:.65,value:.82},{t:1,value:.21}],
   }),
-  'hot-fragments': effect(glowingChip,.52,[1.0,1.07],'camera',{flow:{strength:0,speed:1}}),
+  'hot-fragments': effect(brokenChunk,.45,[.89,.82],'camera',{frames:2,flow:{strength:0,speed:1}}),
   'embers': effect(glowingChip,1.1,[.62,.75],'camera',{
     flow:{strength:0,speed:1}, sizeCurve:[{t:0,value:1},{t:1,value:.18}],
   }),
   'pounce-contact': effect(pressureWave([194,137,79],.72,true),.3,[1,1]),
   'return-sweep': effect(reverseCut,.40,[1.18,1.05],'surface',{frames:2}),
+  'rolling-dust': effect(rollingDust,.61,[1.82,.94],'camera',{
+    frames:1,blend:'alpha',softParticle:{fadeDistance:.39,bias:.012},flow:{strength:.17,speed:1.63},
+    sizeCurve:[{t:0,value:.58},{t:.31,value:1.0},{t:1,value:1.28}],
+    alphaCurve:[{t:0,value:.66},{t:.20,value:1},{t:.60,value:.78},{t:1,value:0}],
+  }),
 };
 const columns = Object.values(recipe).reduce((n,e)=>n+(e.frames??3),0), cell = 128;
 const texture = {path:'assets/art/textures/stormgate-combat.png',guid:'as_vfx_stormgate_combat_strip'};
@@ -174,6 +235,10 @@ for(const [key,{draw,frames=3,...definition}] of Object.entries(recipe)){
   };
   for(let frame=0;frame<frames;frame++) paint.push(draw(frame));
 }
+effects['airborne-rubble']={
+  ...effects['hot-fragments'],duration:.67,blend:'alpha',color:'#bac3cd',
+  alphaCurve:[{t:0,value:.96},{t:.63,value:.87},{t:1,value:0}],
+};
 const atlas=pngRgba(cell*columns,cell,(x,y)=>{
   const u=(x%cell+.5)*2/cell-1, v=(y+.5)*2/cell-1;
   const [r,g,b,a]=paint[Math.floor(x/cell)](u,v);

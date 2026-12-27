@@ -80,10 +80,12 @@ export class ArenaVfxPlanner {
         const due = arenaStageTick(c, delay, step);
         return due > previous && due <= tick ? (tick - due) * step : -1;
       };
+      const ultimate = c.move === 'ultimate', wide = c.move === 'finisher' || ultimate;
       const strike = ageSince(0), pressure = ageSince(score.pressure), residue = ageSince(score.residue);
-      if (strike < 0 && pressure < 0 && residue < 0) continue;
+      const fallout = wide ? ageSince(score.pressure + .11) : -1;
+      if (strike < 0 && pressure < 0 && fallout < 0 && residue < 0) continue;
       const [x, y, z] = c.origin, forward: VfxPoint = [Math.cos(c.yaw), 0, Math.sin(c.yaw)];
-      const saturation = arenaColors[c.move], ultimate = c.move === 'ultimate', wide = c.move === 'finisher' || ultimate;
+      const saturation = arenaColors[c.move];
       const send = (age: number, layer: string, id: string, position: VfxPoint, scale: number, t: number, opts?: {
         velocity?: VfxPoint; direction?: VfxPoint; color?: string; sizeCurve?: VfxEffectDefinition['sizeCurve'];
       }) => {
@@ -108,7 +110,7 @@ export class ArenaVfxPlanner {
       if (pressure >= 0) {
         if (wide) {
           const wave = this.bindings.has('arena.shock') ? 'shock' : 'ring';
-          send(pressure, wave, 'wave', [x, y + .37, z], c.radius * (ultimate ? 2.46 : 1.98), 2, {
+          send(pressure, wave, 'wave', [x, y + .45, z], c.radius * (ultimate ? 2.46 : 1.98), 2, {
             sizeCurve: [{ t: 0, value: .45 }, { t: .40, value: .78 }, { t: 1, value: 1.12 }],
           });
         }
@@ -119,14 +121,34 @@ export class ArenaVfxPlanner {
             color: i % 2 ? '#bacaff' : '#c5ebff', direction: [-dz,0,dx], velocity: [dx*c.radius*.9,.46,dz*c.radius*.9],
           });
         }
-        const count = ultimate ? 9 : wide ? 8 : c.move === 'second' ? 6 : 5;
+        const count = ultimate || c.move === 'second' ? 6 : 5;
         for (let i = 0; i < count; i++) {
           const angle = c.yaw + (wide ? i / count * 2*Math.PI : (i / (count - 1) - .5) * 1.7);
           const dx = Math.cos(angle), dz = Math.sin(angle), spread = (ultimate ? .49 : wide ? .34 : .50) + (i % 3) * .13;
           const height = ultimate ? .60 + (i % 3) * .22 : .32 + (i % 3) * .14;
+          const speed = c.radius * (wide ? .91 + (i%3)*.26 : .91);
           send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + height + (wide ? 0 : 1.06), z + dz * c.radius * spread],
             (wide ? 1.11 : .78) * (.82 + (i % 4)*.18),
-            8 + i, { color: ultimate ? '#ffe0b8' : saturation, velocity: [dx * c.radius * .91, 1.6 + (i % 3) * .8, dz * c.radius * .91] });
+            8 + i, { color: ultimate ? '#ffe0b8' : saturation, velocity: [dx*speed, 1.6 + (i % 3) * .8, dz*speed] });
+        }
+      }
+      if (fallout >= 0) {
+        // The fast crest gets a head start; loose slabs and low dust follow at different speeds.
+        const fragments = ultimate ? 4 : 3;
+        for (let i = 0; i < fragments; i++) {
+          const angle = c.yaw + .61 + i/fragments*Math.PI*2 + (i%2 ? .21 : -.11);
+          const dx=Math.cos(angle), dz=Math.sin(angle), spread=c.radius*(.36+i%3*.105);
+          const speed=c.radius*(.48 + i%3*.22);
+          send(fallout, 'rubble', 'rubble-' + i, [x+dx*spread,y+.74+i%3*.22,z+dz*spread], 1.23+i%3*.27,
+            24+i, { velocity:[dx*speed,1.10+i%3*.62,dz*speed] });
+        }
+        const plumes = ultimate ? 3 : 2;
+        for (let i = 0; i < plumes; i++) {
+          const angle = c.yaw + .29 + i/plumes*Math.PI*2 + (i%2 ? -.31 : .18);
+          const dx=Math.cos(angle),dz=Math.sin(angle), spread=c.radius*(.55+i%2*.11);
+          const speed=c.radius*(.27 + i%2*.09);
+          send(fallout, 'dust', 'dust-' + i, [x+dx*spread,y+.42 + i%2*.21,z+dz*spread], c.radius*(.26+.05*(i%2)),
+            30+i, { velocity:[dx*speed,.65,dz*speed] });
         }
       }
       if (residue >= 0) {

@@ -1766,6 +1766,14 @@
               },
               "effectKey": "hot-fragments"
             },
+            "arena.rubble": {
+              "resource": { "path": "assets/vfx/stormgate-combat.vfx.json", "guid": "as_vfx_stormgate_combat" },
+              "effectKey": "airborne-rubble"
+            },
+            "arena.dust": {
+              "resource": { "path": "assets/vfx/stormgate-combat.vfx.json", "guid": "as_vfx_stormgate_combat" },
+              "effectKey": "rolling-dust"
+            },
             "arena.afterfire": {
               "resource": { "path": "assets/vfx/stormgate-combat.vfx.json", "guid": "as_vfx_stormgate_combat" },
               "effectKey": "flame-tongue"
@@ -1804,9 +1812,15 @@
             },
             {
               "id": "arena_ultimate", "event": "arena-ultimate", "pattern": "scorch", "color": "#796250",
-              "size": [7.9, 6.8], "opacity": 0.51, "ttlSec": 13, "fadeSec": 4, "maxAlive": 3,
+              "size": [8.3, 5.8], "opacity": 0.49, "ttlSec": 13, "fadeSec": 4, "maxAlive": 3,
               "cooldownSec": 0, "normalOffset": 0.022,
               "style": { "coverage": 0.78, "edgeWidth": 0.1, "irregularity": 0.86, "detail": 0.81 }
+            },
+            {
+              "id": "arena_overload_fault", "event": "arena-ultimate", "pattern": "crack", "color": "#6c5146",
+              "size": [8.8, 2.85], "opacity": 0.57, "ttlSec": 11, "fadeSec": 4, "maxAlive": 3,
+              "cooldownSec": 0, "normalOffset": 0.024,
+              "style": { "coverage": 0.87, "edgeWidth": 0.092, "irregularity": 0.94, "detail": 0.91 }
             },
             {
               "id": "bullet",

@@ -282,7 +282,7 @@
         "path": "assets/art/textures/stormgate-combat.png",
         "guid": "as_vfx_stormgate_combat_strip"
       },
-      "frames": 3,
+      "frames": 2,
       "frameWindow": [
         21,
         32
@@ -303,10 +303,10 @@
           "value": 0
         }
       ],
-      "duration": 0.52,
+      "duration": 0.45,
       "size": [
-        1,
-        1.07
+        0.89,
+        0.82
       ],
       "orientation": "camera",
       "flow": {
@@ -322,7 +322,7 @@
       },
       "frames": 3,
       "frameWindow": [
-        24,
+        23,
         32
       ],
       "blend": "additive",
@@ -370,7 +370,7 @@
       },
       "frames": 3,
       "frameWindow": [
-        27,
+        26,
         32
       ],
       "blend": "additive",
@@ -404,7 +404,7 @@
       },
       "frames": 2,
       "frameWindow": [
-        30,
+        29,
         32
       ],
       "blend": "additive",
@@ -429,6 +429,104 @@
         1.05
       ],
       "orientation": "surface"
+    },
+    "rolling-dust": {
+      "kind": "sprite",
+      "texture": {
+        "path": "assets/art/textures/stormgate-combat.png",
+        "guid": "as_vfx_stormgate_combat_strip"
+      },
+      "frames": 1,
+      "frameWindow": [
+        31,
+        32
+      ],
+      "blend": "alpha",
+      "color": "#ffffff",
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 0.66
+        },
+        {
+          "t": 0.2,
+          "value": 1
+        },
+        {
+          "t": 0.6,
+          "value": 0.78
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ],
+      "duration": 0.61,
+      "size": [
+        1.82,
+        0.94
+      ],
+      "orientation": "camera",
+      "softParticle": {
+        "fadeDistance": 0.39,
+        "bias": 0.012
+      },
+      "flow": {
+        "strength": 0.17,
+        "speed": 1.63
+      },
+      "sizeCurve": [
+        {
+          "t": 0,
+          "value": 0.58
+        },
+        {
+          "t": 0.31,
+          "value": 1
+        },
+        {
+          "t": 1,
+          "value": 1.28
+        }
+      ]
+    },
+    "airborne-rubble": {
+      "kind": "sprite",
+      "texture": {
+        "path": "assets/art/textures/stormgate-combat.png",
+        "guid": "as_vfx_stormgate_combat_strip"
+      },
+      "frames": 2,
+      "frameWindow": [
+        21,
+        32
+      ],
+      "blend": "alpha",
+      "color": "#bac3cd",
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 0.96
+        },
+        {
+          "t": 0.63,
+          "value": 0.87
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ],
+      "duration": 0.67,
+      "size": [
+        0.89,
+        0.82
+      ],
+      "orientation": "camera",
+      "flow": {
+        "strength": 0,
+        "speed": 1
+      }
     }
   }
 }
