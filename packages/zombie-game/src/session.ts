@@ -816,7 +816,7 @@ export class RuntimeSession {
       nextSec: Math.max(0, (state.due - this.tickCount) * this.fixedStep) } : null;
   }
 
-  /** 存活实体的视图。CLI 指标、渲染 Bridge、断言都从这里取 */
+  /** 独立的存活实体快照，调用者可以保留。 */
   view(): EntityView[] {
     const out: EntityView[] = [];
     for (let i = 0; i < this.table.capacity; i++) {
@@ -824,6 +824,16 @@ export class RuntimeSession {
       out.push(this.viewAt(i));
     }
     return out;
+  }
+
+  /** 将存活视图写入表现层自己的槽位缓冲；闲置行保留以便复用，仅 alive 行有效。 */
+  writeLiveViews(rows: (EntityView | undefined)[]): void {
+    for (let i = 0; i < this.table.capacity; i++) {
+      const row = rows[i];
+      if (this.table.isAlive(i)) rows[i] = this.viewAt(i, row);
+      else if (row) row.alive = false;
+    }
+    if (rows.length > this.table.capacity) rows.length = this.table.capacity;
   }
 
   /**
@@ -847,7 +857,7 @@ export class RuntimeSession {
   }
 
   /** 单槽位视图（view() 与 player() 共用，避免两处构造逻辑漂移） */
-  private viewAt(i: number): EntityView {
+  private viewAt(i: number, row?: EntityView): EntityView {
     const table = this.table;
     const stats = this.defIdToStats.get(table.defId[i]!);
     const generation = table.generation[i]!;
@@ -856,32 +866,42 @@ export class RuntimeSession {
     const bossSource = this.desc.runRules?.bossAttack?.source;
     const isBossSource = bossSource && source === bossSource;
     const slam = isBossSource ? this.enemyAttacks.effects.find(e => e.kind === 'slam' && e.source === i && e.generation === generation) : null;
-    const cue = isBossSource && this.danger ? { state: 'slam' as const, phase: 1-this.danger.remaining/Math.max(.001,this.danger.duration) }
-      : slam ? { state: 'slam_recover' as const, phase: (this.tickCount-slam.startTick)*this.fixedStep/Math.max(.001,slam.duration) } : null;
+    const cueState = isBossSource && this.danger ? 'slam' : slam ? 'slam_recover' : null;
+    const cuePhase = isBossSource && this.danger ? 1-this.danger.remaining/Math.max(.001,this.danger.duration)
+      : slam ? (this.tickCount-slam.startTick)*this.fixedStep/Math.max(.001,slam.duration) : 0;
     const detachedPart = this.npcParts.part(i, generation);
-    return {
-      id: i,
-      generation,
-      runId: this.runId,
-      characterId: stats?.id ?? '?',
-      kind: this.kindOf[i] === 0 ? 'player' : 'npc',
-      x: table.posX[i]!,
-      y: table.posY[i]!,
-      z: table.posZ[i]!,
-      yaw: table.yaw[i]!,
-      alive: true,
-      sourceNodeId: source ?? null,
-      targetId: table.targetEntity[i]!,
-      behavior,
-      ...(cue ? { motionCue: { state: cue.state, phase: Math.max(0,Math.min(1,cue.phase)) } } : undefined),
-      behaviorPhase: behavior===BEHAVIOR_WINDUP ? Math.max(0,Math.min(1,1-table.windupRemain[i]!/Math.max(.001,this.npcWindupDuration[i]!)))
-        : behavior===BEHAVIOR_RECOVER ? Math.max(0,Math.min(1,(this.tickCount*this.fixedStep-this.npcRecoveryStartedAt[i]!)/Math.max(.001,this.npcRecoveryUntil[i]!-this.npcRecoveryStartedAt[i]!))) : 0,
-      hp: table.health[i]!,
-      maxHp: table.maxHp[i]!,
-      hitFlash: table.hitFlash[i]!,
-      ...(detachedPart === undefined ? undefined : { detachedPart }),
-      lodTier: table.lodTier[i]!,
+    const view: EntityView = row ?? {
+      id: i, generation: 0, runId: 0, characterId: '', kind: 'npc',
+      x: 0, y: 0, z: 0, yaw: 0, alive: true, sourceNodeId: null, targetId: -1,
+      behavior: 0, behaviorPhase: 0, hp: 0, maxHp: 0, hitFlash: 0, lodTier: 0,
     };
+    view.id = i;
+    view.generation = generation;
+    view.runId = this.runId;
+    view.characterId = stats?.id ?? '?';
+    view.kind = this.kindOf[i] === 0 ? 'player' : 'npc';
+    view.x = table.posX[i]!;
+    view.y = table.posY[i]!;
+    view.z = table.posZ[i]!;
+    view.yaw = table.yaw[i]!;
+    view.alive = true;
+    view.sourceNodeId = source ?? null;
+    view.targetId = table.targetEntity[i]!;
+    view.behavior = behavior;
+    if (cueState) {
+      const phase = Math.max(0, Math.min(1, cuePhase));
+      if (view.motionCue) { view.motionCue.state = cueState; view.motionCue.phase = phase; }
+      else view.motionCue = { state: cueState, phase };
+    } else if (view.motionCue) delete view.motionCue;
+    view.behaviorPhase = behavior===BEHAVIOR_WINDUP ? Math.max(0,Math.min(1,1-table.windupRemain[i]!/Math.max(.001,this.npcWindupDuration[i]!)))
+      : behavior===BEHAVIOR_RECOVER ? Math.max(0,Math.min(1,(this.tickCount*this.fixedStep-this.npcRecoveryStartedAt[i]!)/Math.max(.001,this.npcRecoveryUntil[i]!-this.npcRecoveryStartedAt[i]!))) : 0;
+    view.hp = table.health[i]!;
+    view.maxHp = table.maxHp[i]!;
+    view.hitFlash = table.hitFlash[i]!;
+    if (detachedPart !== undefined) view.detachedPart = detachedPart;
+    else if (view.detachedPart !== undefined) delete view.detachedPart;
+    view.lodTier = table.lodTier[i]!;
+    return view;
   }
 
   /**

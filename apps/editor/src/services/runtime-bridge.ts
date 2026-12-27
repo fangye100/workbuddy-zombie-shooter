@@ -40,6 +40,7 @@ export interface PresentedNpcPose {
 
 interface PresentedNpcPoseRow extends PresentedNpcPose {
   snapshot?: PresentedNpcPose | undefined;
+  packed: number;
 }
 
 /**
@@ -148,12 +149,19 @@ export class RuntimeBridge {
   readonly instanceStride = DYNAMIC_INSTANCE_FLOATS;
   private readonly poseTransitions = new PalettePoseTransitions();
   private readonly npcMotion = new NpcMotionPresentation();
+  private liveRows: (EntityView | undefined)[] = [];
+  private previousRows: (EntityView | undefined)[] = [];
+  private readonly presentedEntities: EntityView[] = [];
+  private readonly poseKeys = new Set<string>();
+  private playerPoseKey: string | null = null;
+  private packed = 0;
+  private readonly burningGenerations: number[] = [];
   /** WU-07：每个 NPC 身份最近一次呈现的姿态行（杀死瞬间读取 = 最后可见姿态）。 */
   private readonly lastPoses = new Map<string, PresentedNpcPoseRow>();
   private partGeometry: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null = null;
 
   bindNpcPartGeometry(parts: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null): void { this.partGeometry = parts; }
-  private gait = new Map<string, { x: number; z: number; clip: string; cycles: number }>();
+  private gait = new Map<string, { x: number; z: number; clip: string; cycles: number; packed: number }>();
   private presentedPlayerSource: string | null = null;
   private playerPortrait = false;
   get presentedPlayerNodeId(): string | null { return this.presentedPlayerSource; }
@@ -271,6 +279,12 @@ export class RuntimeBridge {
     this.poseTransitions.clear();
     this.npcMotion.clear();
     this.lastPoses.clear();
+    this.poseKeys.clear();
+    this.playerPoseKey = null;
+    this.liveRows.length = 0;
+    this.previousRows.length = 0;
+    this.presentedEntities.length = 0;
+    this.burningGenerations.length = 0;
     for (const s of this.slots.values()) s.entities.length = 0;
     if (session === null) {
       this.presentedPlayerSource = null;
@@ -449,20 +463,23 @@ export class RuntimeBridge {
    * 改体型即换 key，core 侧按需上传一次，之后每帧只重传实例数组）。
    */
   private rebuildSlots(): void {
-    // 只清实体列表，**不 clear() slots**：网格（vertices/indices）缓存要留着，
-    // 否则每帧都要重新 createCapsule —— 那 500 只僵尸的 CPU 开销就全在造网格上了
-    for (const s of this.slots.values()) s.entities.length = 0;
+    // 复用各批次的网格、实例及实体行；只重置写入游标。
+    for (const s of this.slots.values()) s.count = 0;
     if (this.session === null) return;
-    const view = this.npcMotion.frames(this.session.view(), this.session.combatEvents, this.session.tick, this.session.fixedStep, this.session.runId);
+    const currentRows = this.liveRows;
+    this.liveRows = this.previousRows;
+    this.previousRows = currentRows;
+    this.session.writeLiveViews(currentRows);
     // 动画相位的两个输入（M3）：tick 与固定步长都来自会话 —— 纯数据，
     // 不读墙钟，Node 与浏览器逐位一致（docs/20 §5「动画相位 = f(tick)」）
     const tick = this.session.tick;
     const fixedStep = this.session.fixedStep;
-    const gaitKeys = new Set<string>();
-    const poseKeys = new Set<string>();
+    this.npcMotion.framesInto(currentRows, this.session.combatEvents, tick, fixedStep, this.session.runId, this.presentedEntities);
+    const packed = ++this.packed;
+    let playerPoseKey: string | null = null;
     let debugSeen = false;
 
-    for (const e of view) {
+    for (const e of this.presentedEntities) {
       if (e.kind === 'player' && this.presentedPlayerSource !== null && e.sourceNodeId === this.presentedPlayerSource) continue;
       // P4 M4 降级：远处（Proxy）实体一律退胶囊 —— 真模型批次的实例数与顶点量
       // 是 200 只压测能不能跑的决定项，而 60m 外的僵尸玩家根本分辨不出模型。
@@ -510,13 +527,18 @@ export class RuntimeBridge {
         }
         this.slots.set(key, slot);
       }
-      slot.entities.push(e);
+      slot.entities[slot.count++] = e;
     }
 
-    const burning=new Set((this.session.weaponCombat?.burning??[]).map(s=>`${s.id}:${s.generation}`));
+    const burning = this.session.weaponCombat?.burning;
+    if (burning?.length) {
+      this.burningGenerations.fill(-1);
+      for (const status of burning) this.burningGenerations[status.id] = status.generation;
+    }
     const time = tick * fixedStep;
     for (const slot of this.slots.values()) {
-      const n = slot.entities.length;
+      const n = slot.count;
+      slot.entities.length = n;
       if (slot.instances.length < n * F) slot.instances = new Float32Array(n * F);
       const inst = slot.instances;
       const sel = this.selected;
@@ -558,7 +580,7 @@ export class RuntimeBridge {
         let frameCount = 0;
         let phase01 = 0;
         inst[o + 16] = 1; inst[o + 17] = 0; inst[o + 18] = e.kind==='npc'?pulse:flash;
-        inst[o + 19] = burning.size !== 0 && e.alive && burning.has(`${e.id}:${e.generation}`) ? time+1 : 0;
+        inst[o + 19] = burning?.length && e.alive && this.burningGenerations[e.id] === e.generation ? time+1 : 0;
         if (actor !== null) {
           // Anchored actors can acquire a chase target while their authored speed
           // remains zero. Their idle motion uses time, not a frozen walking gait.
@@ -578,16 +600,14 @@ export class RuntimeBridge {
           const nominal = clip ? actor.motion?.states[clip.name]?.nominalSpeedMps : undefined;
           const poseKey = this.npcMotion.key(e);
           if (clip && nominal && clip.durationSec > 0 && playerMotion?.phase == null) {
-            gaitKeys.add(poseKey);
             const previous = this.gait.get(poseKey);
             const cycles = previous?.clip === clip.name ? previous.cycles + Math.hypot(e.x - previous.x, e.z - previous.z) / (nominal * clip.durationSec) : phase01;
-            if (previous) { previous.x = e.x; previous.z = e.z; previous.clip = clip.name; previous.cycles = cycles; }
-            else this.gait.set(poseKey, { x: e.x, z: e.z, clip: clip.name, cycles });
+            if (previous) { previous.x = e.x; previous.z = e.z; previous.clip = clip.name; previous.cycles = cycles; previous.packed = packed; }
+            else this.gait.set(poseKey, { x: e.x, z: e.z, clip: clip.name, cycles, packed });
             phase01 = cycles % 1;
           }
           poseIdx = clip !== null ? poseIndexAt(actor.palette, clipIdx, phase01) : actor.restPose;
           frameCount = clip !== null ? clip.frameCount : 0;
-          poseKeys.add(poseKey);
           const transition = this.poseTransitions.sample(poseKey, actor.palette, clipIdx, poseIdx,
             time, actor.motion?.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC);
           // WU-07：记录该身份本帧呈现的姿态行（快照在 kill 消费时按需混合读取）。
@@ -596,11 +616,14 @@ export class RuntimeBridge {
             if (pose) {
               pose.characterId = e.characterId; pose.actor = actor; pose.poseIndex = poseIdx; pose.from = transition.from;
               pose.weight = Math.fround(transition.weight); pose.position[0] = inst[o]!; pose.position[1] = inst[o+1]!;
-              pose.position[2] = inst[o+2]!; pose.yaw = inst[o+3]!; pose.tick = tick; pose.snapshot = undefined;
+              pose.position[2] = inst[o+2]!; pose.yaw = inst[o+3]!; pose.tick = tick; pose.snapshot = undefined; pose.packed = packed;
             } else {
+              this.poseKeys.add(poseKey);
               this.lastPoses.set(poseKey, { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: Math.fround(transition.weight),
-                position: [inst[o]!,inst[o+1]!,inst[o+2]!], yaw: inst[o+3]!, tick });
+                position: [inst[o]!,inst[o+1]!,inst[o+2]!], yaw: inst[o+3]!, tick, packed });
             }
+          } else {
+            playerPoseKey = poseKey;
           }
           inst[o + 16] = transition.weight;
           if (transition.from) {
@@ -633,13 +656,21 @@ export class RuntimeBridge {
           deliver(this.debugSink, structuredClone(this.debugLast));
         }
       }
-      slot.count = n;
       if (n > 0) slot.instanceRevision++;
     }
     this.presentedTick = tick;
-    for (const key of this.gait.keys()) if (!gaitKeys.has(key)) this.gait.delete(key);
-    this.poseTransitions.prune(poseKeys);
-    for (const key of this.lastPoses.keys()) if (!poseKeys.has(key)) this.lastPoses.delete(key);
+    this.gait.forEach((gait, key) => { if (gait.packed !== packed) this.gait.delete(key); });
+    this.lastPoses.forEach((pose, key) => {
+      if (pose.packed === packed) return;
+      this.lastPoses.delete(key);
+      this.poseKeys.delete(key);
+    });
+    if (this.playerPoseKey !== playerPoseKey) {
+      if (this.playerPoseKey !== null) this.poseKeys.delete(this.playerPoseKey);
+      if (playerPoseKey !== null) this.poseKeys.add(playerPoseKey);
+      this.playerPoseKey = playerPoseKey;
+    }
+    this.poseTransitions.prune(this.poseKeys);
     if (this.debugSink && !debugSeen) { this.debugLast = null; deliver(this.debugSink, null); }
   }
 }

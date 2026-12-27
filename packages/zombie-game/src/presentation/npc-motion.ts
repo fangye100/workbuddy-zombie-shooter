@@ -7,13 +7,12 @@ const impactSeconds = (hit: RecentHit) => hit.arenaCast === 'ultimate' ? .24 : h
 export class NpcMotionPresentation {
   private run = -1;
   private cursor = 0;
-  private previous = new Map<number, EntityView>();
-  private current = new Map<number, EntityView>();
+  private previous: readonly (EntityView | undefined)[] = [];
   private hits = new Map<string, RecentHit & { variant: string }>();
   private impacts = new Map<string, RecentHit>();
   private deaths = new Map<string, { tick: number; entity: EntityView }>();
   private readonly liveKeys: { generation: number; key: string }[] = [];
-  clear(): void { this.run = -1; this.cursor = 0; this.previous.clear(); this.current.clear(); this.hits.clear(); this.impacts.clear(); this.deaths.clear(); this.liveKeys.length = 0; }
+  clear(): void { this.run = -1; this.cursor = 0; this.previous = []; this.hits.clear(); this.impacts.clear(); this.deaths.clear(); this.liveKeys.length = 0; }
   /** 当前存活槽位的标识跨帧复用，旧代尸体与新代角色仍可同时呈现。 */
   key(entity: EntityView): string {
     if (entity.runId !== this.run || !entity.alive) return identity(entity);
@@ -24,39 +23,49 @@ export class NpcMotionPresentation {
     return key;
   }
   frames(live: readonly EntityView[], events: readonly CombatEvent[], tick: number, step: number, run: number): EntityView[] {
+    const indexed: (EntityView | undefined)[] = [];
+    for (const entity of live) indexed[entity.id] = entity;
+    this.advance(indexed, events, tick, step, run);
+    const frames = live.slice();
+    for (const dead of this.deaths.values()) frames.push(dead.entity);
+    return frames;
+  }
+  /** `live` 按槽位索引，调用者轮换两份缓冲，保留上次活体数据供死亡事件回退。 */
+  framesInto(live: readonly (EntityView | undefined)[], events: readonly CombatEvent[], tick: number, step: number, run: number, out: EntityView[]): void {
+    this.advance(live, events, tick, step, run);
+    let count = 0;
+    for (const entity of live) if (entity?.alive) out[count++] = entity;
+    for (const dead of this.deaths.values()) out[count++] = dead.entity;
+    out.length = count;
+  }
+  private advance(current: readonly (EntityView | undefined)[], events: readonly CombatEvent[], tick: number, step: number, run: number): void {
     if (run !== this.run || events.length < this.cursor) { this.clear(); this.run = run; }
-    const current = this.current;
-    current.clear();
-    for (const e of live) if (e.kind === 'npc') current.set(e.id, e);
     for (; this.cursor < events.length; this.cursor++) {
       const ev = events[this.cursor]!;
       if (ev.runId !== run) continue;
       const key = `${ev.runId}:${ev.slot}:${ev.generation}`;
-      const liveEntity = current.get(ev.slot);
-      const entity = ev.defeated ?? (liveEntity?.generation === ev.generation && liveEntity.runId === ev.runId
-        ? liveEntity : this.previous.get(ev.slot));
+      const liveEntity = current[ev.slot], previous = this.previous[ev.slot];
+      const entity = ev.defeated ?? (liveEntity?.alive && liveEntity.kind === 'npc' && liveEntity.generation === ev.generation && liveEntity.runId === ev.runId
+        ? liveEntity : previous?.alive ? previous : undefined);
       // A player damage event or an unobserved target cannot create a corpse.
       if (!entity || entity.kind !== 'npc' || entity.runId !== ev.runId || entity.id !== ev.slot || entity.generation !== ev.generation) continue;
       if(ev.damageKind!=='burn')this.impacts.set(key,ev);
       if (ev.type === 'damage') this.hits.set(key, { tick: ev.tick, slot: ev.slot, generation: ev.generation, variant: (ev.slot + ev.tick) % 2 ? 'hit_b' : 'hit' });
       else {
         this.hits.delete(key);
-        this.deaths.set(key, { tick: ev.tick, entity: { ...entity, x: ev.x ?? entity.x, z: ev.z ?? entity.z, alive: false, hp: 0, hitFlash: 0 } });
+        const corpse = { ...entity, x: ev.x ?? entity.x, z: ev.z ?? entity.z, alive: false, hp: 0, hitFlash: 0 };
+        if (entity.motionCue) corpse.motionCue = { ...entity.motionCue };
+        this.deaths.set(key, { tick: ev.tick, entity: corpse });
         if (this.deaths.size > 32) this.deaths.delete(this.deaths.keys().next().value!);
       }
     }
-    for (const [key, hit] of this.hits) if ((tick - hit.tick) * step >= .3 || !this.isCurrent(hit)) this.hits.delete(key);
+    for (const [key, hit] of this.hits) if ((tick - hit.tick) * step >= .3 || !this.isCurrent(current[hit.slot], hit)) this.hits.delete(key);
     for (const [key, dead] of this.deaths) if ((tick - dead.tick) * step >= 3.3) this.deaths.delete(key);
-    for (const [key, hit] of this.impacts) if ((tick-hit.tick)*step>=impactSeconds(hit) || (!this.isCurrent(hit) && !this.deaths.has(key))) this.impacts.delete(key);
-    this.current = this.previous;
+    for (const [key, hit] of this.impacts) if ((tick-hit.tick)*step>=impactSeconds(hit) || (!this.isCurrent(current[hit.slot], hit) && !this.deaths.has(key))) this.impacts.delete(key);
     this.previous = current;
-    const frames = live.slice();
-    for (const dead of this.deaths.values()) frames.push(dead.entity);
-    return frames;
   }
-  private isCurrent(hit: RecentHit): boolean {
-    const entity = this.current.get(hit.slot);
-    return entity?.generation === hit.generation && entity.runId === this.run;
+  private isCurrent(entity: EntityView | undefined, hit: RecentHit): boolean {
+    return !!entity?.alive && entity.kind === 'npc' && entity.generation === hit.generation && entity.runId === this.run;
   }
   cue(entity: EntityView, tick: number, step: number): NpcMotionCue | null {
     if (entity.kind !== 'npc') return null;

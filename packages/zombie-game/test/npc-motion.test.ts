@@ -46,3 +46,24 @@ it('同一 tick 中生成又死亡的 NPC 使用击杀快照，玩家死亡不�
  p.clear();expect(p.frames([], [{...event('kill'),defeated:{...npc,generation:2}}],1,1/30,2)).toEqual([]);
  p.clear();expect(p.frames([], [{...event('kill'),defeated:{...npc,runId:3}}],1,1/30,2)).toEqual([]);
 });
+
+it('双缓冲覆盖旧的活体行时，死亡尾部仍保留上一代的姿态数据', () => {
+  const presentation = new NpcMotionPresentation();
+  const previous: (EntityView | undefined)[] = [], current: (EntityView | undefined)[] = [];
+  const out: EntityView[] = [];
+  const original: EntityView = { ...npc, motionCue: { state: 'slam', phase: .7 } };
+  previous[npc.id] = original;
+  presentation.framesInto(previous, [], 0, 1 / 30, npc.runId, out);
+  const replacement = { ...npc, generation: npc.generation + 1 };
+  current[npc.id] = replacement;
+  const events = [event('kill')];
+  presentation.framesInto(current, events, 1, 1 / 30, npc.runId, out);
+  expect(out).toHaveLength(2);
+  expect(out[0]).toBe(replacement);
+  const corpse = out[1]!;
+  original.generation = replacement.generation;
+  original.motionCue!.phase = .2;
+  presentation.framesInto(previous, events, 2, 1 / 30, npc.runId, out);
+  expect(corpse).toMatchObject({ generation: npc.generation, alive: false, motionCue: { state: 'slam', phase: .7 } });
+  expect(out[1]).toBe(corpse);
+});

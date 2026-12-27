@@ -5,7 +5,7 @@ import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PLAYER_PORTRAIT, poseIndexAt, type Bak
 import { lookupCharacterStats } from '@aether/content';
 import { PlaySession } from '@aether/zombie-game';
 import type { SceneDocument } from '@aether/scene';
-import type { RuntimeSession } from '@aether/zombie-game';
+import type { CombatEvent, EntityView, RuntimeSession } from '@aether/zombie-game';
 
 /**
  * WU-3 的渲染桥接测试。
@@ -84,6 +84,31 @@ describe('RuntimeBridge —— 挂接与摘下', () => {
     bridge.refresh();
     const after = bridge.batches()!.flatMap((b) => [...b.instances.slice(0, DYNAMIC_INSTANCE_FLOATS)].slice(0, 3));
     expect(after).not.toEqual(before);
+  });
+
+  it('槽位复用后保留击杀快照和死亡表现，并独立呈现新一代', () => {
+    const { bridge, play } = animatedBridge();
+    const runtime = play.runtime!;
+    const original = bridge.entities.find(e => e.characterId === 'E-01')!;
+    const position = [original.x, original.y, original.z];
+    const count = bridge.batches()!.find(batch => batch.meshId === 'actor:E-01')!.count;
+    runtime.applyDamage(original.id, original.hp);
+    const defeated = runtime.combatEvents.at(-1)!.defeated!;
+    expect(runtime.debugSpawn('E-01', original.x + 1, original.z, 1)).toBe(1);
+    for (let i = 0; i < 3; i++) bridge.refresh();
+    const replacement = bridge.entities.find(e => e.id === original.id)!;
+    expect(replacement.generation).not.toBe(original.generation);
+    expect([original.x, original.y, original.z]).toEqual(position);
+    expect(original.hp).toBeGreaterThan(0);
+    expect(defeated).toMatchObject({ id: original.id, generation: original.generation, runId: original.runId, x: original.x });
+    expect(bridge.batches()!.find(batch => batch.meshId === 'actor:E-01')!.count).toBe(count + 1);
+    expect(bridge.presentedNpcPose(original)?.position[0]).toBeCloseTo(original.x);
+    expect(bridge.presentedNpcPose(replacement)?.position[0]).toBeCloseTo(replacement.x);
+    expect(bridge.suppressDeath(original)).toBe(true);
+    bridge.refresh();
+    expect(bridge.batches()!.find(batch => batch.meshId === 'actor:E-01')!.count).toBe(count);
+    expect(bridge.presentedNpcPose(original)).toBeNull();
+    expect(bridge.presentedNpcPose(replacement)).not.toBeNull();
   });
 });
 
@@ -411,6 +436,16 @@ function animatedBridge(): { bridge: RuntimeBridge; play: PlaySession; actor: Ac
   return { bridge, play, actor };
 }
 
+function paletteRuntime(entities: EntityView[]) {
+  return {
+    runId: entities[0]!.runId, tick: 0, fixedStep: 1 / 30, combatEvents: [] as CombatEvent[],
+    writeLiveViews(rows: (EntityView | undefined)[]) {
+      rows.length = 0;
+      for (const entity of entities) rows[entity.id] = { ...entity };
+    },
+  };
+}
+
 describe('RuntimeBridge pose transition packing', () => {
   it('packs the authored idle fallback and weapon phase for pistol equip when only idle and walk exist', () => {
     const { play } = started();
@@ -427,8 +462,11 @@ describe('RuntimeBridge pose transition packing', () => {
     expect(weapon.phase).toBeGreaterThan(0);
 
     // Use the moving behavior input from the audited palette path explicitly.
-    const view = runtime.view.bind(runtime);
-    const moving = vi.spyOn(runtime, 'view').mockImplementation(() => view().map(entity => entity.kind === 'player' ? { ...entity, behavior: 1 } : entity));
+    const writeViews = runtime.writeLiveViews.bind(runtime);
+    const moving = vi.spyOn(runtime, 'writeLiveViews').mockImplementation(rows => {
+      writeViews(rows);
+      rows[player.id]!.behavior = 1;
+    });
     const bridge = new RuntimeBridge({ get: id => id === player.characterId ? actor : null });
     try {
       bridge.attach(runtime);
@@ -448,11 +486,12 @@ describe('RuntimeBridge pose transition packing', () => {
     const f=animatedBridge(),base=f.bridge.entities.find(e=>e.characterId==='E-01')!;
     f.actor.clips[0]!.name='hit';f.actor.clips[1]!.name='hit_b';
     const entity={...base,behavior:1};
-    const runtime={runId:base.runId,tick:0,fixedStep:1/30,view:()=>[entity],combatEvents:[]} as unknown as RuntimeSession;
-    const bridge=new RuntimeBridge({get:()=>f.actor});bridge.attach(runtime);
+    const runtime = paletteRuntime([entity]);
+    const bridge=new RuntimeBridge({get:()=>f.actor});bridge.attach(runtime as unknown as RuntimeSession);
     const damageTick=base.id%2===0?1:0;
-    (runtime.combatEvents as unknown as object[]).push({type:'damage',tick:damageTick,slot:base.id,generation:base.generation,runId:base.runId});
-    (runtime as unknown as {tick:number}).tick=damageTick+1;bridge.refresh();
+    runtime.combatEvents.push({ type: 'damage', tick: damageTick, slot: base.id, generation: base.generation, runId: base.runId,
+      characterId: base.characterId, amount: 1, hpAfter: base.hp - 1, sourceSlot: -1, sourceGeneration: -1 });
+    runtime.tick=damageTick+1;bridge.refresh();
     bridge.watchDebug({kind:'entity',id:base.id,generation:base.generation,runId:base.runId},()=>{});
     expect(bridge.debugSnapshot()?.decision).toMatchObject({requested:'hit_b',actual:'hit_b',source:'combat-event',fallback:null});
     f.actor.clips[1]!.name='walk';bridge.refresh();
@@ -461,15 +500,15 @@ describe('RuntimeBridge pose transition packing', () => {
   it('reports the selected GPU entity clip, phase and transition weight from the packed pipeline', () => {
     const f = animatedBridge(), base = f.bridge.entities.find(e => e.characterId === 'E-01')!;
     const entities = [{ ...base, behavior: 0 }];
-    const runtime = { combatEvents: [], runId: base.runId, tick: 0, fixedStep: 1 / 30, view: () => entities } as unknown as RuntimeSession;
-    const bridge = new RuntimeBridge({ get: () => f.actor }); bridge.attach(runtime);
+    const runtime = paletteRuntime(entities);
+    const bridge = new RuntimeBridge({ get: () => f.actor }); bridge.attach(runtime as unknown as RuntimeSession);
     bridge.watchDebug({ kind: 'entity', id: base.id, generation: base.generation, runId: base.runId }, () => {});
     entities[0]!.behavior = 1; bridge.refresh();
     const snapshot = bridge.debugSnapshot()!, packed = bridge.batches()![0]!.instances;
     expect(snapshot.pipeline).toBe('gpu-palette'); expect(snapshot.clip!.name).toBe('walk');
     expect(snapshot.clip!.phase).toBeCloseTo(packed[13]!, 6); expect(snapshot.transition!.weight).toBe(packed[16]);
     expect(snapshot.transition).toMatchObject({ from: 'idle', to: 'walk', source: 'palette-matrix-snapshot' });
-    (runtime as unknown as { tick: number }).tick = 3; bridge.refresh();
+    runtime.tick = 3; bridge.refresh();
     expect(bridge.debugSnapshot()!.transition!.weight).toBeCloseTo(bridge.batches()![0]!.instances[16]!, 6);
     expect(bridge.debugSnapshot()!.ik.status).toBe('unsupported');
   });
@@ -477,32 +516,33 @@ describe('RuntimeBridge pose transition packing', () => {
     const f=animatedBridge(), actor=f.actor, base=f.bridge.entities.find(e=>e.characterId==='E-01')!;
     for (let p=0;p<31;p++) for (let j=0;j<3;j++) actor.palette.data[p*48+j*16+12]=p;
     const entities=[{...base,id:100,behavior:0},{...base,id:101,behavior:0}];
-    const rt={combatEvents:[],tick:0,fixedStep:1/30,view:()=>entities} as unknown as RuntimeSession;
-    const bridge=new RuntimeBridge({get:()=>actor}); bridge.attach(rt);
+    const rt = paletteRuntime(entities);
+    const bridge=new RuntimeBridge({get:()=>actor}); bridge.attach(rt as unknown as RuntimeSession);
     const first=bridge.batches()![0]!.instances.slice();
-    entities[0]!.behavior=1; bridge.refresh();
+    entities[1]!.behavior=1; bridge.refresh();
     let batch=bridge.batches()![0]!;
-    expect(batch.instances[16]).toBe(0); expect(batch.instances[20+16]).toBe(1);
-    expect(batch.poseTransitions!.data[12]).toBe(first[11]);
+    expect(batch.instances[16]).toBe(1); expect(batch.instances[20+16]).toBe(0);
+    expect(batch.poseTransitions!.data[48+12]).toBe(first[20+11]);
     const data=batch.poseTransitions!.data, revision=batch.poseTransitions!.revision;
     bridge.refresh(); expect(bridge.batches()![0]!.poseTransitions!.data).toBe(data);
     expect(bridge.batches()![0]!.poseTransitions!.revision).toBe(revision);
-    (rt as {tick:number}).tick=3; bridge.refresh(); batch=bridge.batches()![0]!;
-    expect(batch.instances[16]).toBeCloseTo(.5);
-    const displayed=batch.poseTransitions!.data[12]!*.5+batch.instances[11]!*.5;
-    entities[0]!.behavior=0; bridge.refresh(); batch=bridge.batches()![0]!;
-    expect(batch.instances[16]).toBe(0); expect(batch.poseTransitions!.data[12]).toBeCloseTo(displayed);
-    entities.reverse(); bridge.refresh(); batch=bridge.batches()![0]!;
+    rt.tick=3; bridge.refresh(); batch=bridge.batches()![0]!;
+    expect(batch.instances[20+16]).toBeCloseTo(.5);
+    const displayed=batch.poseTransitions!.data[48+12]!*.5+batch.instances[20+11]!*.5;
+    entities[1]!.behavior=0; bridge.refresh(); batch=bridge.batches()![0]!;
     expect(batch.instances[20+16]).toBe(0); expect(batch.poseTransitions!.data[48+12]).toBeCloseTo(displayed);
-    expect(batch.poseTransitions!.changedRanges).toEqual([48,96]);
-    (rt as {tick:number}).tick=10; bridge.refresh(); expect(bridge.batches()![0]!.instances[20+16]).toBe(1);
+    entities.shift(); bridge.refresh(); batch=bridge.batches()![0]!;
+    expect(batch.count).toBe(1);
+    expect(batch.instances[16]).toBe(0); expect(batch.poseTransitions!.data[12]).toBeCloseTo(displayed);
+    expect(batch.poseTransitions!.changedRanges).toEqual([0,48]);
+    rt.tick=10; bridge.refresh(); expect(bridge.batches()![0]!.instances[16]).toBe(1);
     bridge.attach(null); expect(bridge.batches()).toBeNull();
   });
   it('honors zero transition duration without allocating pose snapshots', () => {
     const f=animatedBridge(),actor=f.actor,base=f.bridge.entities.find(e=>e.characterId==='E-01')!;
     actor.motion={key:'instant',clips:[],states:{},presets:{},reports:[],transitionSec:0};
-    const entities=[{...base,behavior:0}],rt={combatEvents:[],tick:0,fixedStep:1/30,view:()=>entities} as unknown as RuntimeSession;
-    const bridge=new RuntimeBridge({get:()=>actor}); bridge.attach(rt); entities[0]!.behavior=1; bridge.refresh();
+    const entities=[{...base,behavior:0}],rt=paletteRuntime(entities);
+    const bridge=new RuntimeBridge({get:()=>actor}); bridge.attach(rt as unknown as RuntimeSession); entities[0]!.behavior=1; bridge.refresh();
     expect(bridge.batches()![0]!.instances[16]).toBe(1); expect(bridge.batches()![0]!.poseTransitions).toBeUndefined();
   });
 });
