@@ -105,9 +105,10 @@ function frameProfilerViewer() {
   };
   function gpu(f) {
     const passes = id('passes');
-    passes.replaceChildren(f.passes.length ? table(['序号', '类型', 'Pass', 'GPU ms', '操作数'], f.passes.map(p => [p.passIndex, p.kind, button(p.label, () => {
+    const passShare = n => Number.isFinite(n) && Number.isFinite(f.gpuMs) && f.gpuMs > 0 ? (n / f.gpuMs * 100).toFixed(1) + '%' : '—';
+    passes.replaceChildren(f.passes.length ? table(['序号', '类型', 'Pass', 'GPU ms', '占已计时 Pass 合计', '操作数'], f.passes.map(p => [p.passIndex, p.kind, button(p.label, () => {
       gpuSelection = [p.passIndex, null]; gpu(f);
-    }), ms(p.ms), p.events.length])) : make('p', '此回调没有主画布 GPU Pass 记录。'));
+    }), ms(p.ms), passShare(p.ms), p.events.length])) : make('p', '此回调没有主画布 GPU Pass 记录。'));
     const active = f.passes.find(p => p.passIndex === gpuSelection?.[0]) ?? f.passes[0];
     id('events').replaceChildren(); id('target').replaceChildren();
     if (!active) return;
@@ -172,8 +173,12 @@ function frameProfilerViewer() {
     if (f.longFrames.length) id('neighbours').append(make('pre', JSON.stringify(f.longFrames, null, 2)));
     const marks = new Map();
     for (const [i, frame] of frames.entries()) if (frame.cast && (!i || frame.cast.sequence !== frames[i - 1].cast?.sequence)) marks.set(i, frame);
-    const slow = [...frames.keys()].filter(i => Number.isFinite(frames[i].intervalMs)).sort((a, b) => frames[b].intervalMs - frames[a].intervalMs).slice(0, 8);
-    id('slow-frames').replaceChildren(...slow.map(i => button('#' + frames[i].frameId + ' · ' + ms(frames[i].intervalMs) + ' ms', () => choose(i))));
+    const topFrames = (container, field) => {
+      const slow = [...frames.keys()].filter(i => Number.isFinite(frames[i][field])).sort((a, b) => frames[b][field] - frames[a][field]).slice(0, 8);
+      id(container).replaceChildren(...slow.map(i => button('#' + frames[i].frameId + ' · ' + ms(frames[i][field]) + ' ms', () => choose(i))));
+    };
+    topFrames('slow-frames', 'intervalMs');
+    topFrames('cpu-peaks', 'cpuMs');
     id('cast-frames').replaceChildren(...[...marks].map(([i, frame]) => button('#' + frame.frameId + ' · ' + move(frame), () => choose(i))));
     const d = comparison === null ? null : frames[comparison];
     id('pinned').textContent = d ? '已固定比较帧 #' + d.frameId : '未固定比较帧';
@@ -225,9 +230,9 @@ const styles = `
 const content = `
 <header><div class="eyebrow">AETHER / PLAY FRAME CAPTURE</div><h1>Aether 帧分析器</h1><p id="intro"></p><p id="runtime-warning" class="warning"></p><p><a href="./capture.json" download>原始录制 capture.json</a></p></header>
 <main><section><h2>抓帧与读数</h2><p>在项目目录执行 <code>pnpm run verify:frame-profiler</code>，打开输出的 <code>index.html</code>。自己操作游戏时加 <code>--manual</code>，在测试窗口用 F8 开始／结束；潮闸 Q 接三段连招，能量满按 F 放大招。使用“技能结算”按钮定位施放附近的帧，前后翻帧看特效延续。</p><p class="hint">正常段保留原画质和游戏负载。CDP 记录主线程 JS，Worker、GPU 并行执行及 compositor 不在 CPU 样点内；探针本身会带来开销。GPU 数值是同帧实际命令编码器 Pass 的时间戳差，合计可能只含部分 Pass，不等于显示器呈现时间。</p><div id="sections" class="toolbar"></div></section>
-<section><h2>时间线</h2><p><span class="a">■ 帧间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 最近技能发生变化</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">尚无结算</option></select></div><div><strong>最慢帧（按帧间隔）</strong><div class="chips" id="slow-frames"></div></div><div><strong>技能结算附近</strong><div class="chips" id="cast-frames"></div></div><p id="status" class="hint"></p></section>
+<section><h2>时间线</h2><p><span class="a">■ 帧间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 最近技能发生变化</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">尚无结算</option></select></div><div><strong>最慢帧（按帧间隔）</strong><div class="chips" id="slow-frames"></div></div><div><strong>CPU 峰值帧（按回调墙钟耗时）</strong><div class="chips" id="cpu-peaks"></div></div><div><strong>技能结算附近</strong><div class="chips" id="cast-frames"></div></div><p id="status" class="hint"></p></section>
 <section><h2 id="frame-title">帧明细</h2><div id="metrics" class="metrics"></div><div id="difference" class="scroll"></div><div id="neighbours"></div></section>
 <section><h2>CPU · 主线程调用栈</h2><p class="hint">Self 是栈顶，Total 含子调用；同一函数递归在一个样点只计一次 Total。占比以本回调有效样点为分母。约 ms 是此样点前段与回调窗口的交集估计，不能替代逐调用测时；源码行是函数定义位置（有内联源映射时还原），并非逐样点执行语句。</p><label class="toolbar">筛函数或源码 <input id="cpu-filter" placeholder="例如 update / renderer.ts"></label><div class="details-grid"><div class="scroll" id="functions"></div><div class="scroll" id="stacks"></div></div></section>
-<section><h2>GPU · Pass 与命令序列</h2><p class="hint">选择 Pass，再点绘制对象或批次。直接绘制报告索引／顶点和实例数；间接和预载 bundle 使用 GPU 缓冲中的数量，界面以 — 表示未知。GPU 没有给每条 draw 的原生时钟，测目标请用下方生成的对照命令。</p><div id="passes" class="scroll"></div><label class="toolbar">筛当前 Pass 事件 <input id="gpu-filter" placeholder="例如 object: / mesh: / drawIndexed"></label><div class="scroll" id="events"></div><div id="target"></div></section>
+<section><h2>GPU · Pass 与命令序列</h2><p class="hint">GPU 占比以所选帧已计时的 GPU Pass 耗时合计为分母；缺少时间戳或合计为零时显示 —。</p><p class="hint">选择 Pass，再点绘制对象或批次。直接绘制报告索引／顶点和实例数；间接和预载 bundle 使用 GPU 缓冲中的数量，界面以 — 表示未知。GPU 没有给每条 draw 的原生时钟，测目标请用下方生成的对照命令。</p><div id="passes" class="scroll"></div><label class="toolbar">筛当前 Pass 事件 <input id="gpu-filter" placeholder="例如 object: / mesh: / drawIndexed"></label><div class="scroll" id="events"></div><div id="target"></div></section>
 <section><h2>GPU · 目标绘制 A/B</h2><p class="hint">A 有目标、B 仅跳过目标 GPU 绘制，按 ABBA 交错。表格比较同一 Pass 和目标命令形状的相邻帧；P10/P90 是差值的观测分布，不是置信区间。移除绘制会改变深度、过绘和后续输入，帧间的角色、贴花、技能等仍可能变化；差值表示该场景下跳过绘制的影响，不能按实例均摊，也不等于独立对象或单次 draw 的固有耗时。</p><div id="ab"></div></section></main>
 `;
