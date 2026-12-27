@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { migrateVfxAsset, resolveVfxBindings, type SceneDocument } from '@aether/scene';
 import { DiscCollisionWorld, VfxPool } from '@aether/runtime';
-import { PlaySession, type ArenaMove } from '../src';
+import { PlaySession, type ArenaCast, type ArenaMove } from '../src';
 import { lookAt, mat4, multiply, orbitEye, perspective } from '@aether/core';
 import { visibleImpacts } from '../src/presentation/combat-ink';
-import { ArenaVfxPlanner } from '../src/presentation/vfx-planner';
+import { ArenaVfxPlanner, arenaFlash } from '../src/presentation/vfx-planner';
+import { arenaScore, arenaStageTick } from '../src/arena-score';
 import stormgate from '../../../assets/scenes/act1/stormgate-horde.scene.json';
 import stormgateVfx from '../../../assets/vfx/stormgate-combat.vfx.json';
 import softVfx from '../../../assets/vfx/comic-gameplay-soft.vfx.json';
@@ -168,6 +169,26 @@ test('绘制余量使用过载场景的真实慢动作比例，暂停与恢复�
   expect(play.presentationOffset).toBe(0);
   expect(play.play(doc).ok).toBe(true);
   expect(play.presentationOffset).toBe(0);
+  play.stop();
+});
+
+test('暂停恢复后合成的绘制余量不能舍入到尚未完成的固定步', () => {
+  const play = new PlaySession({ seed: 7 });
+  expect(play.play(stormgate as SceneDocument).ok).toBe(true);
+  const dt = play.fixedStep * (1 - 1e-10);
+  expect(play.advance(dt)).toBe(0);
+  const previous = play.presentationOffset;
+  play.pause();
+  play.resume();
+  expect(play.presentationOffset).toBe(previous);
+  expect(play.advance(dt)).toBe(0);
+  expect(play.tick).toBe(0);
+  expect(play.presentationOffset).toBeGreaterThanOrEqual(previous);
+  expect(play.presentationOffset).toBeLessThan(play.fixedStep);
+  const cast:ArenaCast={move:'ultimate',sequence:1,tick:83,origin:[0,0,0],yaw:0,radius:11.5,ground:null,hits:34,kills:24,damage:100};
+  const pressureTick = arenaStageTick(cast, arenaScore.ultimate.pressure, play.fixedStep);
+  expect(arenaFlash(cast, pressureTick - 1, play.fixedStep, play.presentationOffset)).toBeNull();
+  expect(arenaFlash(cast, pressureTick, play.fixedStep)).toMatchObject({color:'#8dceff',intensity:2.5});
   play.stop();
 });
 

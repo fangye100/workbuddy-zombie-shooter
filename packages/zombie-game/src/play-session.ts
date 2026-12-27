@@ -316,8 +316,10 @@ export class PlaySession {
       if (this.session.tick !== beforeTick) this.presentationFloor = this.presentationRemainder = 0;
       if (this.session.outcome === 'running' && !this.session.progress?.choosing) {
         // 恢复的第一拍从已显示的相位继续，直到下一个真实固定步归零余量。
-        const phase = Math.min(1 - 1e-9, this.accumulator / step);
-        this.presentationRemainder = this.presentationFloor + phase * (step - this.presentationFloor);
+        const phase = Math.min(1, this.accumulator / step);
+        const remainder = this.presentationFloor + phase * (step - this.presentationFloor);
+        // 合成后的余量也可能舍入到整步，不能在事实提交前进入下一相位。
+        this.presentationRemainder = Math.min(remainder, step - Math.max(step * 1e-9, Number.MIN_VALUE));
       }
     }
     return n;
