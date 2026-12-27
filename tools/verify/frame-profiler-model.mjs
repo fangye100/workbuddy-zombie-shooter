@@ -1,0 +1,180 @@
+/** Offline join and statistics; all original browser values are kept in capture.json. */
+export function calibratedOrigin(clocks) {
+  if (clocks.length < 2) throw Error('需要录制前后两次 CPU 时钟校准');
+  for (const clock of clocks) {
+    const { before, after, timeOriginBefore, timeOriginAfter, navigationStartUs, timestampUs } = clock;
+    const monotonicPageMs = (timestampUs - navigationStartUs) / 1000;
+    if (![before, after, timeOriginBefore, timeOriginAfter, navigationStartUs, timestampUs].every(Number.isFinite) ||
+        timeOriginBefore !== timeOriginAfter || timeOriginBefore !== clocks[0].timeOriginBefore || before > after ||
+        monotonicPageMs < before - 1 || monotonicPageMs > after + 1 || Math.abs(navigationStartUs - clocks[0].navigationStartUs) > 100) {
+      throw Error('CPU profile 单调时钟无法与页面回调对齐');
+    }
+  }
+  return clocks[0].navigationStartUs;
+}
+
+function decodeMappings(map) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let source = 0, originalLine = 0, originalColumn = 0, name = 0;
+  return map.mappings.split(';').map(line => {
+    let column = 0;
+    return line.split(',').filter(Boolean).map(segment => {
+      let value = 0, place = 1;
+      const fields = [];
+      for (const char of segment) {
+        const digit = alphabet.indexOf(char);
+        if (digit < 0) throw Error('无效的 Source Map VLQ');
+        value += (digit & 31) * place;
+        if (digit & 32) place *= 32;
+        else { fields.push(value & 1 ? -Math.floor(value / 2) : Math.floor(value / 2)); value = 0; place = 1; }
+      }
+      column += fields[0];
+      if (fields.length < 4) return { column };
+      source += fields[1]; originalLine += fields[2]; originalColumn += fields[3];
+      if (fields.length > 4) name += fields[4];
+      return { column, source, originalLine, originalColumn, name: fields.length > 4 ? name : undefined };
+    });
+  });
+}
+
+/** CDP Debugger.scriptParsed supplies Vite's inline map. No per-script network calls. */
+export function locateProfileNodes(nodes, scripts) {
+  const maps = new Map(), locations = {};
+  for (const node of nodes) {
+    const f = node.callFrame;
+    const raw = { name: f.functionName || '(匿名)', url: f.url || '', line: f.lineNumber >= 0 ? f.lineNumber + 1 : null,
+      column: f.columnNumber >= 0 ? f.columnNumber + 1 : null, mapped: false };
+    const script = scripts[f.scriptId];
+    if (!maps.has(f.scriptId)) {
+      let decoded = null;
+      try {
+        const [head, body] = script?.sourceMapURL?.startsWith('data:') ? script.sourceMapURL.split(/,(.*)/s) : [];
+        if (body) {
+          const map = JSON.parse(head.includes(';base64') ? Buffer.from(body, 'base64').toString() : decodeURIComponent(body));
+          if (map.version === 3 && map.mappings) decoded = { map, lines: decodeMappings(map) };
+        }
+      } catch { /* Raw CDP location remains available if map parsing fails. */ }
+      maps.set(f.scriptId, decoded);
+    }
+    const decoded = maps.get(f.scriptId), line = decoded?.lines[f.lineNumber];
+    const pos = line?.findLast(x => x.column <= f.columnNumber);
+    if (pos?.source !== undefined) {
+      const source = decoded.map.sources[pos.source];
+      if (source) {
+        let url = source;
+        try { url = new URL(source, decoded.map.sourceRoot ? new URL(decoded.map.sourceRoot.replace(/\/?$/, '/'), script.url) : script.url).href; } catch { /* Retain relative path. */ }
+        locations[node.id] = { name: f.functionName || decoded.map.names?.[pos.name] || '(匿名)', url,
+          line: pos.originalLine + 1, column: pos.originalColumn + 1, mapped: true, generated: raw };
+        continue;
+      }
+    }
+    locations[node.id] = raw;
+  }
+  return locations;
+}
+
+export function joinProfile(section) {
+  const { profile, page, clocks } = section;
+  const locations = section.locations ?? {};
+  const originUs = calibratedOrigin(clocks);
+  const nodes = new Map(profile.nodes.map(n => [n.id, n]));
+  const parent = new Map(profile.nodes.flatMap(n => (n.children ?? []).map(child => [child, n.id])));
+  const byId = new Map(page.gpu.map(gpu => [gpu.frameId, gpu]));
+  const stackLocations = {};
+  const stackFor = leaf => stackLocations[leaf] ??= (() => {
+    const stack = [];
+    for (let id = leaf; nodes.has(id); id = parent.get(id)) stack.push(id);
+    return stack.reverse();
+  })();
+  const frames = page.frames.map(frame => {
+    const gpu = byId.get(frame.frameId), passMs = new Map(gpu?.samples?.map(p => [p.passIndex, p.ms]));
+    const longFrames = (page.longFrames ?? []).filter(row => row.startTime < frame.callbackEnd && row.startTime + row.duration > frame.callbackStart);
+    return { ...frame, passes: frame.passes.map(pass => ({ ...pass, ms: passMs.get(pass.passIndex) ?? null })),
+      gpuMs: gpu?.totalMs ?? null, cpuSamples: 0, cpuEstimateMs: 0, functions: [], stacks: [], longFrames };
+  });
+  const rows = frames.map(() => ({ functions: new Map(), stacks: new Map() }));
+  const fnKey = id => {
+    const f = locations[id] ?? nodes.get(id)?.callFrame;
+    return String(f?.name ?? f?.functionName) + '\u0000' + String(f?.url) + ':' + (f?.line ?? f?.lineNumber) + ':' + (f?.column ?? f?.columnNumber);
+  };
+  let cursor = 0, absoluteUs = profile.startTime;
+  const ids = profile.samples ?? [], deltas = profile.timeDeltas ?? [];
+  if (ids.length !== deltas.length || !Number.isFinite(absoluteUs) || deltas.some(d => !Number.isFinite(d) || d < 0)) throw Error('CPU profile 样本时钟缺失或不完整');
+  for (const [i, leaf] of ids.entries()) {
+    const from = (absoluteUs - originUs) / 1000;
+    absoluteUs += deltas[i];
+    const time = (absoluteUs - originUs) / 1000;
+    while (cursor < frames.length && time >= frames[cursor].callbackEnd) cursor++;
+    const frame = frames[cursor];
+    if (!frame || time < frame.callbackStart || !nodes.has(leaf)) continue;
+    const weight = Math.max(0, time - Math.max(from, frame.callbackStart));
+    frame.cpuSamples++; frame.cpuEstimateMs += weight;
+    const { functions, stacks } = rows[cursor];
+    const stack = stackFor(leaf), stackRow = stacks.get(leaf) ?? { leaf, samples: 0, estimateMs: 0 };
+    stackRow.samples++; stackRow.estimateMs += weight; stacks.set(leaf, stackRow);
+    const seen = new Set();
+    for (const id of stack) {
+      const key = fnKey(id), row = functions.get(key) ?? { id, selfSamples: 0, totalSamples: 0, selfMs: 0, totalMs: 0 };
+      if (!seen.has(key)) { row.totalSamples++; row.totalMs += weight; seen.add(key); }
+      if (id === leaf) { row.selfSamples++; row.selfMs += weight; }
+      functions.set(key, row);
+    }
+  }
+  for (const [i, frame] of frames.entries()) {
+    const { functions, stacks } = rows[i];
+    frame.functions = [...functions.values()].sort((a, b) => b.selfMs - a.selfMs || b.totalMs - a.totalMs || b.totalSamples - a.totalSamples);
+    frame.stacks = [...stacks.values()].sort((a, b) => b.estimateMs - a.estimateMs || b.samples - a.samples);
+  }
+  return { frames, locations, stackLocations, originUs, profileSamples: ids.length };
+}
+
+const quantile = (values, percentile) => {
+  const sorted = [...values].sort((a, b) => a - b), idx = (sorted.length - 1) * percentile;
+  const low = Math.floor(idx), high = Math.ceil(idx);
+  return sorted.length ? sorted[low] + (sorted[high] - sorted[low]) * (idx - low) : null;
+};
+
+/** Adjacent AB / BA pairs from ABBA blocks. Compare a pass occurrence only if the selected draw signature matches. */
+export function compareGpuTarget(frames, target) {
+  const groups = new Map(), pairs = [];
+  let hits = 0, misses = 0, skippedDraws = 0, incompatible = 0;
+  const inspect = frame => {
+    const occurrences = new Map(), selected = new Map();
+    for (const pass of frame.passes) {
+      const name = pass.kind + ':' + pass.label, ordinal = (occurrences.get(name) ?? 0) + 1;
+      occurrences.set(name, ordinal);
+      const draws = pass.events.filter(e => e.target?.key === target);
+      if (!draws.length) continue;
+      const key = name + ' #' + ordinal;
+      selected.set(key, { pass, draws: draws.length, skipped: draws.filter(d => d.skipped).length,
+        signature: JSON.stringify(draws.map(d => [d.op, d.pipeline, d.subMesh, d.count, d.instances, d.args, d.bundles?.length, d.indirectBuffer])) });
+    }
+    if (selected.size) hits++; else misses++;
+    for (const item of selected.values()) skippedDraws += item.skipped;
+    return selected;
+  };
+  const selected = frames.map(inspect);
+  for (let i = 0; i + 1 < frames.length; i += 2) {
+    const flip = frames[i].variant === 'B', ai = i + Number(flip), bi = i + Number(!flip), a = frames[ai], b = frames[bi];
+    if (a.variant !== 'A' || b.variant !== 'B' || Math.abs(a.frameId - b.frameId) !== 1 ||
+        [a, b].some(f => !f.visible || !f.focused || f.state !== 'playing' || !f.mainEncoderSubmitted) ||
+        String(a.raster) !== String(b.raster) || a.outcome !== b.outcome) { incompatible++; continue; }
+    for (const key of new Set([...selected[ai].keys(), ...selected[bi].keys()])) {
+      const ap = selected[ai].get(key), bp = selected[bi].get(key);
+      if (!ap || !bp || !Number.isFinite(ap.pass.ms) || !Number.isFinite(bp.pass.ms) || ap.signature !== bp.signature || ap.skipped || bp.skipped !== bp.draws) { incompatible++; continue; }
+      const row = { pass: key, aFrame: a.frameId, bFrame: b.frameId, direction: flip ? 'BA' : 'AB',
+        aMs: ap.pass.ms, bMs: bp.pass.ms, deltaMs: ap.pass.ms - bp.pass.ms };
+      pairs.push(row);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+  }
+  const passes = [...groups.entries()].map(([pass, rows]) => {
+    const ds = rows.map(r => r.deltaMs), p10 = quantile(ds, .1), median = quantile(ds, .5), p90 = quantile(ds, .9);
+    const ab = rows.filter(r => r.direction === 'AB'), ba = rows.filter(r => r.direction === 'BA');
+    return { pass, pairs: ds.length, median, p10, p90, ab: ab.length, ba: ba.length,
+      aP50: quantile(rows.map(r => r.aMs), .5), bP50: quantile(rows.map(r => r.bMs), .5),
+      verdict: ds.length < 8 || !ab.length || !ba.length ? 'insufficient' : p10 <= 0 && p90 >= 0 ? 'overlaps-zero' : 'observed' };
+  });
+  return { target, hitFrames: hits, missedFrames: misses, skippedDraws, incompatible, pairs, passes };
+}

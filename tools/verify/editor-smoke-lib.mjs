@@ -307,7 +307,7 @@ export function editorSessionFlags({cdpPort,headed,appUrl,windowSize='1280,800',
   return flags;
 }
 
-export async function launchEditorSession({ chromePath, cdpPort, headed, appUrl, windowSize = '1280,800', windowPosition = null, grantClipboard = false, userDataDir='.workbuddy/tmp/chrome-profile', ignoreCertificateErrors=appUrl.startsWith('https://'), setupTimeoutMs=0, reuseBrowser=false }) {
+export async function launchEditorSession({ chromePath, cdpPort, headed, appUrl, windowSize = '1280,800', windowPosition = null, grantClipboard = false, userDataDir='.workbuddy/tmp/chrome-profile', ignoreCertificateErrors=appUrl.startsWith('https://'), setupTimeoutMs=0, reuseBrowser=false, isolatedContext=reuseBrowser }) {
   if (reuseBrowser && !headed) throw Error('复用项目测试 Chrome 时须带 --headed');
   console.log(`${reuseBrowser ? '复用' : '启动'} ${headed ? 'headed' : 'headless'} Chrome（WebGPU）→ ${appUrl}`);
   const flags=reuseBrowser ? [] : editorSessionFlags({cdpPort,headed,appUrl,windowSize,windowPosition,userDataDir,ignoreCertificateErrors});
@@ -323,7 +323,7 @@ export async function launchEditorSession({ chromePath, cdpPort, headed, appUrl,
   });
   const cdp = new Cdp(ws, undefined, { testAppUrl: appUrl });
   const target = { url: 'about:blank' };
-  if (reuseBrowser) {
+  if (isolatedContext) {
     const { browserContextId } = await cdp.send('Target.createBrowserContext', { disposeOnDetach: true });
     const [left, top] = (windowPosition ?? DEFAULT_HEADED_WINDOW_POSITION).split(',').map(Number);
     const [width, height] = windowSize.split(',').map(Number);
@@ -341,7 +341,7 @@ export async function launchEditorSession({ chromePath, cdpPort, headed, appUrl,
   cdp.sessionId = (await cdp.send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
-  return { chrome, cdp, ws, targetId, flags };
+  return { chrome, cdp, ws, targetId, flags, browserContextId: target.browserContextId };
   };
   return await (setupTimeoutMs>0?Promise.race([connect(),new Promise((_,reject)=>{setupTimer=setTimeout(()=>reject(new Error('Chrome/CDP setup timeout')),setupTimeoutMs);})]):connect());
   } catch(error) { setupWs?.close();chrome?.kill();throw error; }

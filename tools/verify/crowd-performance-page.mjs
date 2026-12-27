@@ -3,7 +3,7 @@
  * Never import this in the product. GPU timings are timestamp-query pass durations,
  * not queue completion latency. CPU samples exclude profiling serialization.
  */
-export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, recordCanvasSubmissions = false) {
+export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, recordCanvasSubmissions = false, detailed = false) {
   const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0, trace };
   // Available before any hooks are installed, including when editor boot fails.
   perf.dispose = async () => {
@@ -22,12 +22,18 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
   window.requestAnimationFrame = function (callback) {
     if (!callback.toString().includes('renderer.render(')) return raf.call(window, callback);
     return raf.call(window, now => {
+      if (detailed && !perf.active) return callback(now);
       const last = clocks.get(callback); clocks.set(callback, now);
       const start = performance.now(), frameId = ++nextFrameId;
       perf.current = { frameId };
+      if (detailed) perf.frameProfiler?.startFrame(perf.current);
       callback(now);
       if (perf.active) {
-        const cpuMs = performance.now() - start, intervalMs = last === undefined ? null : now - last;
+        const end = performance.now(), cpuMs = end - start, intervalMs = last === undefined ? null : now - last;
+        if (detailed) {
+          Object.assign(perf.current, { callbackStart: start, callbackEnd: end });
+          perf.frameProfiler?.endFrame(perf.current);
+        }
         perf.frames.push({ now, intervalMs, cpuMs, ...perf.current,
           visible: document.visibilityState === 'visible', focused: document.hasFocus(), tick: window.__editor?.playCtl.tick });
         if (trace && intervalMs >= 49.95) performance.mark('crowd:frame:' + frameId, { startTime: start });
@@ -89,16 +95,20 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
     });
   }
   if (!gpuTimestamps) return;
-  const encoders = new WeakMap(), commands = new WeakMap();
+  const commands = new WeakMap(), pending = new Set();
+  if (detailed) perf.drainGpu = () => Promise.all([...pending]);
   const create = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit;
   GPUDevice.prototype.createCommandEncoder = function (descriptor) {
     const encoder = create.call(this, descriptor);
-    if (!perf.active || !perf.inMainDraw || !perf.current?.frameId || !this.features.has('timestamp-query')) return encoder;
+    if (!perf.active || !perf.inMainDraw || !perf.current?.frameId || detailed && descriptor?.label !== 'frame') return encoder;
+    const inspect = detailed && perf.frameProfiler;
+    if (!this.features.has('timestamp-query') && !inspect) return encoder;
     let pool = perf.pools.find(p => p.device === this && !p.busy);
-    if (!pool && perf.pools.length < 4) {
-      pool = { device: this, busy: false, queries: this.createQuerySet({ type: 'timestamp', count: 32 }),
-        resolve: this.createBuffer({ size: 256, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
-        read: this.createBuffer({ size: 256, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) };
+    const queryCount = detailed ? 256 : 32;
+    if (!pool && perf.pools.length < (detailed ? 8 : 4) && this.features.has('timestamp-query')) {
+      pool = { device: this, busy: false, queries: this.createQuerySet({ type: 'timestamp', count: queryCount }),
+        resolve: this.createBuffer({ size: queryCount * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+        read: this.createBuffer({ size: queryCount * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) };
       perf.pools.push(pool);
       const ownedPool = pool;
       ownedPool.release = () => {
@@ -110,22 +120,32 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
       };
       window.__editor.playCtl.session.registerResource('crowd-performance-query-readback', ownedPool.release);
     }
-    if (!pool) { perf.droppedGpu++; return encoder; }
-    pool.busy = true;
-    const capture = { pool, labels: [], generation: perf.generation, frameId: perf.current.frameId };
-    encoders.set(encoder, capture);
-    const begin = encoder.beginRenderPass.bind(encoder), finish = encoder.finish.bind(encoder);
-    encoder.beginRenderPass = desc => {
-      const index = capture.labels.length * 2;
-      if (index >= 32) return begin(desc);
-      capture.labels.push(desc.label ?? 'unnamed');
-      return begin({ ...desc, timestampWrites: { querySet: pool.queries, beginningOfPassWriteIndex: index, endOfPassWriteIndex: index + 1 } });
+    if (!pool) { perf.droppedGpu++; if (!inspect) return encoder; }
+    else pool.busy = true;
+    const capture = { pool, labels: [], indices: [], generation: perf.generation, frameId: perf.current.frameId };
+    const finish = encoder.finish.bind(encoder);
+    const wrapPass = (method, kind) => {
+      const begin = encoder[method].bind(encoder);
+      encoder[method] = (desc = {}) => {
+        const passIndex = capture.labels.length, index = capture.indices.length * 2;
+        if (!inspect && index >= queryCount) return begin(desc);
+        capture.labels.push(desc.label ?? 'unnamed');
+        const timed = pool && index < queryCount && !desc.timestampWrites;
+        if (timed) capture.indices.push(passIndex);
+        const pass = begin(timed ? { ...desc, timestampWrites: { querySet: pool.queries, beginningOfPassWriteIndex: index, endOfPassWriteIndex: index + 1 } } : desc);
+        return inspect ? inspect.recordPass(pass, kind, desc.label ?? 'unnamed', passIndex) : pass;
+      };
     };
+    wrapPass('beginRenderPass', 'render');
+    if (inspect) wrapPass('beginComputePass', 'compute');
     encoder.finish = desc => {
-      const count = capture.labels.length * 2;
-      if (count) { encoder.resolveQuerySet(pool.queries, 0, count, pool.resolve, 0); encoder.copyBufferToBuffer(pool.resolve, 0, pool.read, 0, count * 8); }
-      else pool.busy = false;
-      const command = finish(desc); if (count) commands.set(command, capture); return command;
+      const count = capture.indices.length * 2;
+      if (count) {
+        encoder.resolveQuerySet(pool.queries, 0, count, pool.resolve, 0);
+        encoder.copyBufferToBuffer(pool.resolve, 0, pool.read, 0, count * 8);
+      }
+      if (pool && !capture.indices.length) pool.busy = false;
+      const command = finish(desc); if (inspect || capture.indices.length) commands.set(command, capture); return command;
     };
     return encoder;
   };
@@ -133,13 +153,21 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
     const list = [...buffers]; submit.call(this, list);
     for (const command of list) {
       const capture = commands.get(command); if (!capture) continue;
-      const { pool, labels, generation, frameId } = capture;
-      void pool.read.mapAsync(GPUMapMode.READ).then(() => {
-        const ns = new BigUint64Array(pool.read.getMappedRange()), passes = {};
-        for (let i = 0; i < labels.length; i++) passes[labels[i]] = (passes[labels[i]] ?? 0) + Number(ns[i * 2 + 1] - ns[i * 2]) / 1e6;
+      const { pool, labels, indices, generation, frameId } = capture;
+      if (detailed && perf.current?.frameId === frameId) perf.current.mainEncoderSubmitted = true;
+      if (!indices.length) continue;
+      const readback = pool.read.mapAsync(GPUMapMode.READ).then(() => {
+        const ns = new BigUint64Array(pool.read.getMappedRange()), passes = Object.create(null), samples = [];
+        for (const [query, i] of indices.entries()) {
+          if (ns[query * 2 + 1] < ns[query * 2]) continue;
+          const ms = Number(ns[query * 2 + 1] - ns[query * 2]) / 1e6;
+          passes[labels[i]] = (passes[labels[i]] ?? 0) + ms;
+          if (detailed) samples.push({ passIndex: i, ms });
+        }
         pool.read.unmap();
-        if (generation === perf.generation) perf.gpu.push({ frameId, passes, totalMs: Object.values(passes).reduce((a, b) => a + b, 0) });
-      }).catch(error => { if (!pool.released && generation === perf.generation) perf.errors.push(String(error)); }).finally(() => { pool.busy = false; });
+        if (generation === perf.generation) perf.gpu.push({ frameId, passes, totalMs: Object.values(passes).reduce((a, b) => a + b, 0), ...(detailed ? { samples } : {}) });
+      }).catch(error => { if (!pool.released && generation === perf.generation) perf.errors.push(String(error)); }).finally(() => { pool.busy = false; pending.delete(readback); });
+      if (detailed) pending.add(readback);
     }
   };
   perf.restores.push(() => { GPUDevice.prototype.createCommandEncoder = create; GPUQueue.prototype.submit = submit; });

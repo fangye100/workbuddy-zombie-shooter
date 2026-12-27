@@ -53,6 +53,7 @@ ID 不依赖文档编号：项目有两份 `39-*` 和两份 `40-*` 文档。引�
 | 引擎通用对象池 | [对象池契约](architecture/object-pool.md) | Core生命周期、角色/请求/贴花/投射物适配、异常及回归边界 |
 | 贴花对象池与间接绘制 | [性能契约与复测](render/decal-performance.md) | CPU固定槽复用、A/B切换、稳定GPU压缩、真实硬件测量与限制 |
 | 浏览器或 GPU 验收 | [浏览器入口](browser-verification.md)、项目浏览器/GPU 规则 | 有界面目标检出环境及运行证据，不能只用构建代替 |
+| Play 帧分析 | [CPU 调用栈与 WebGPU 绘制](render/frame-profiler.md) | 一键或手动录制，逐帧查看调用栈、Pass、绘制批次和目标 GPU 对照 |
 | Agent 通过 MCP 编辑 | [编辑器 MCP](../tools/mcp-editor/README.md) | `editor_workflow` → 明确选择实例 → 当前 schema/revision |
 | 历史决策和事故证据 | 目录中 `historical` 项 | `docs/review`、`docs/evidence`、`.workbuddy/memory`；复用前核对源码 |
 

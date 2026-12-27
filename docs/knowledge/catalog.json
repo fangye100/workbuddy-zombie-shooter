@@ -4,6 +4,28 @@
   "scope": "Published repository documents, source contracts and tracked WorkBuddy history. Historical status is not current acceptance.",
   "entries": [
     {
+      "id": "play-frame-profiler",
+      "path": "docs/render/frame-profiler.md",
+      "title": "Play 抓帧：CPU 调用栈与 WebGPU 绘制",
+      "role": "validation",
+      "authority": "guide",
+      "status": "current",
+      "topics": ["play", "performance", "profiling", "gpu"],
+      "read": "从正式 Play 一键或手动抓帧，查看 CPU 调用栈、WebGPU Pass 和真实绘制批次，实测目标绘制对照",
+      "sourceRefs": ["project-rules", "play-frame-profiler-entry"]
+    },
+    {
+      "id": "play-frame-profiler-entry",
+      "path": "tools/verify/frame-profiler.mjs",
+      "title": "Play 帧分析录制入口",
+      "role": "validation",
+      "authority": "source",
+      "status": "current",
+      "topics": ["play", "profiling", "gpu"],
+      "read": "独立开发工具进程、浏览器隔离、CPU/GPU 时钟采集、录制产物和 Stop 约定",
+      "sourceRefs": []
+    },
+    {
       "id": "play-audio",
       "path": "docs/architecture/play-audio.md",
       "title": "正式 Play 音频、天气和战斗分层",
