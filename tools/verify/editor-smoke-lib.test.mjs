@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {waitForEditorReady,reloadEditor,readSceneExpectation,readLodSmokeFixture,isHardwareGpu,Cdp,editorSessionFlags,testSceneUrl} from './editor-smoke-lib.mjs';
+import {randomUUID} from 'node:crypto';
+import {tmpdir} from 'node:os';
+import {waitForEditorReady,reloadEditor,readSceneExpectation,readLodSmokeFixture,isHardwareGpu,Cdp,editorSessionFlags,testSceneUrl,launchEditorSession} from './editor-smoke-lib.mjs';
 import path from 'node:path';
 
 test('合并后保留专属profile与严格TLS选项，headed不启用软件GPU',()=>{
@@ -20,6 +22,19 @@ test('headed 默认锁定 DISPLAY1 且显式坐标优先，headless 不加窗口
   assert.ok(!headless.some(f=>f.startsWith('--window-position=')));
   const headlessOverride=editorSessionFlags({cdpPort:9343,headed:false,appUrl:'https://test/',windowPosition:'3840,120'});
   assert.ok(!headlessOverride.some(f=>f.startsWith('--window-position=')));
+});
+
+test('Chrome 路径不存在时在 CDP 轮询前拒绝，调用方仍可执行清理', async ({mock}) => {
+  const fetch=mock.method(globalThis,'fetch',async()=>{throw new Error('不应轮询 CDP');});
+  const chromePath=path.join(tmpdir(),randomUUID(),'chrome.exe');
+  let cleaned=false;
+  await assert.rejects(async()=>{
+    try {
+      await launchEditorSession({chromePath,cdpPort:9473,headed:true,appUrl:'https://test/',setupTimeoutMs:100});
+    } finally { cleaned=true; }
+  },{code:'ENOENT'});
+  assert.equal(cleaned,true);
+  assert.equal(fetch.mock.callCount(),0);
 });
 
 const state=()=>({timeOrigin:2,url:'https://test/?scene=fixture',fatal:null,source:{url:'/fixture.scene.json'},pending:0,frames:60,fpsReady:true,assets:true,preview:true,width:600,height:300});

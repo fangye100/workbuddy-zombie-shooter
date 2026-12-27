@@ -8,6 +8,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
@@ -314,6 +315,7 @@ export async function launchEditorSession({ chromePath, cdpPort, headed, appUrl,
   const chrome = reuseBrowser ? null : spawn(chromePath, [...flags, 'about:blank'], { stdio: 'ignore' });
   let setupWs,setupTimer;
   try {
+  if (chrome) await once(chrome, 'spawn');
   const connect=async()=>{
   const ver = await cdpTargets(cdpPort);
   const ws = new WebSocket(ver.webSocketDebuggerUrl);setupWs=ws;
