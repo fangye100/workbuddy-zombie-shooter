@@ -303,9 +303,14 @@ async function boot(): Promise<void> {
   let viewNavigationControl:ViewNavigationControl|null=null;
   const runtimeDecals=new RuntimeDecals(renderer);
   const adapter = gpu.device.adapterInfo;
-  // 只启用已实测的 Android 硬件路径；选择与移动碎片策略无关。
+  // Android 原网格路径与移动碎片策略独立。
   const submitCrowdBeforeStep = /Android/i.test(navigator.userAgent) && adapter.vendor === 'qualcomm'
     && adapter.architecture === 'adreno-7xx' && !adapter.isFallbackAdapter;
+  const desktopCrowdSubmission = /Windows NT/i.test(navigator.userAgent) && adapter.vendor === 'nvidia'
+    && adapter.architecture === 'lovelace' && !adapter.isFallbackAdapter
+    && new URLSearchParams(location.search).get('game') === '1';
+  let desktopCrowdDemoRun: number | null = null;
+  let unsubmittedCrowdTick: number | null = null;
   const playCtl = new PlayController(renderer, bridge, {
     mobileDebris: usesMobileDebris(navigator),
     weapons:weaponModels,
@@ -412,6 +417,14 @@ async function boot(): Promise<void> {
   actorLib.setRequestHandler(id => actorPreloader.request(id));
   let playAuthorParams: LabParams | null = null;
   let stopFractureAuthor=()=>{};
+  function configureDesktopCrowdSubmission(): void {
+    const runtime = playCtl.session.runtime;
+    desktopCrowdDemoRun = desktopCrowdSubmission && renderer.getDocument()?.playNpcMeshes === 'original'
+      && runtime?.arena?.rules.autoDemonstrate
+      && runtime.countNpc() >= 1000 ? runtime.runId : null;
+    unsubmittedCrowdTick = null;
+  }
+
   function startPlay(actorsPrepared = false): boolean {
     if (authorProjectionBusy || worldMapWorkspace.busy) { editorMenu.message('场景正在更新，请稍后再播放'); return false; }
     if (particleWorkspace.saving) { editorMenu.message('粒子资产正在保存，请稍后再播放'); return false; }
@@ -450,6 +463,7 @@ async function boot(): Promise<void> {
       const cached = actorLib.paletteParts();
       if (cached.length) renderer.core.setDynamicPaletteParts(cached);
       if (!actorsPrepared) kickActorPreload();
+      configureDesktopCrowdSubmission();
     } else {
       editorMenu.message(`${t('无法启动')}：${playCtl.error ?? t('场景装载失败')}`);
     }
@@ -481,6 +495,7 @@ async function boot(): Promise<void> {
     flushExpedition();
     runTransfer.restart();
     playCtl.reset();
+    configureDesktopCrowdSubmission();
     const progress = playCtl.session.runtime?.progress;
     if (progress) {
       try { progress.setUnlocked(runProfile.read(progress.rules.campaign).unlocked); }
@@ -1898,6 +1913,7 @@ async function boot(): Promise<void> {
     clearPlayKeys();
     const src = bridge.selectedEntity?.sourceNodeId ?? null;
     playCtl.stop();
+    desktopCrowdDemoRun = unsubmittedCrowdTick = null;
     if (playAuthorParams) { Object.assign(panel.params, playAuthorParams); playAuthorParams = null; }
     if (clearRun) runTransfer.restart();
     if (spawnStore) { applySceneEnvironment(spawnStore.document.environment); panel.syncAll(); }
@@ -4466,9 +4482,15 @@ async function boot(): Promise<void> {
     }
     // 高负载原网格 Play 先提交上一步已同步的画面，GPU 可与本回调的模拟重叠。
     // 输入仍在原回调消费，命中和碰撞使用同一个固定步；新增的延迟只是呈现一帧。
-    const stepAfterDraw = submitCrowdBeforeStep && playCtl.state === 'playing' && !playCtl.observing
+    const frameRuntime = playCtl.session.runtime;
+    const desktopCrowdFrame = desktopCrowdDemoRun !== null && frameRuntime?.runId === desktopCrowdDemoRun;
+    // 接管时先呈现上一回调推进的 tick。没有新增固定步的回调结束后恢复手动顺序。
+    const desktopAfterDraw = desktopCrowdFrame && (unsubmittedCrowdTick === frameRuntime.tick
+      || (frameRuntime.arena?.auto && document.body.classList.contains('game-view')));
+    const stepAfterDraw = (submitCrowdBeforeStep || desktopAfterDraw) && playCtl.state === 'playing' && !playCtl.observing
       && !playCtl.preparingMobileDebris && !playCtl.preparingFractureVfx
       && renderer.getDocument()?.playNpcMeshes === 'original';
+    unsubmittedCrowdTick = null;
     if (!stepAfterDraw) playCtl.update(dt);
     const playRuntime = playCtl.session.runtime;
     if (climateRun !== (playRuntime?.runId ?? -1)) {
@@ -4533,7 +4555,11 @@ async function boot(): Promise<void> {
     gameHud.updateFeedback(playCtl.session.runtime, combatViewport);
     if (stepAfterDraw) {
       // 叠层使用刚提交的相机、武器可见性与 VFX 状态。声音仍在开火所在回调消费。
+      const renderedTick = playRuntime?.tick;
       playCtl.update(dt);
+      if (desktopCrowdFrame && playRuntime && playRuntime.runId === desktopCrowdDemoRun && playRuntime.tick !== renderedTick) {
+        unsubmittedCrowdTick = playRuntime.tick;
+      }
       gameAudio.update(playCtl.session,camera.yaw,renderer.climateFrame?.rain ?? 0);
     }
     animationDebugPanel.update(now);
