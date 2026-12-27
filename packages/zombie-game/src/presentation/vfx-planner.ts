@@ -34,6 +34,21 @@ type ArenaLight = NonNullable<ReturnType<typeof arenaFlash>> | {
   source: 'afterfire'; sequence: number; color: string; intensity: number; range: number; position: [number, number, number];
 };
 
+/** At the delayed burst, use the actual hit side to orient the debris fans. */
+function impactHeading(runtime: RuntimeSession, cast: ArenaCast): number {
+  let x=0,z=0;
+  const events=runtime.combatEvents;
+  for(let i=events.length-1;i>=Math.max(0,events.length-96);i--){
+    const hit=events[i]!;
+    if(hit.tick<cast.tick)break;
+    if(hit.tick!==cast.tick || hit.arenaCast!==cast.move || hit.x===undefined || hit.z===undefined)continue;
+    const dx=hit.x-cast.origin[0],dz=hit.z-cast.origin[2];
+    const weight=Math.min(1,hit.amount/52)/Math.max(1,Math.hypot(dx,dz));
+    x+=dx*weight;z+=dz*weight;
+  }
+  return x*x+z*z>.25 ? Math.atan2(z,x) : cast.yaw;
+}
+
 export class ArenaVfxPlanner {
   readonly bindings = new Map<string, VfxEffectDefinition>();
   private lastTick = -1;
@@ -98,9 +113,10 @@ export class ArenaVfxPlanner {
           ...(opts?.velocity ? { velocity: opts.velocity } : {}), seed: c.sequence * 37 + t, priority: 3 }, age);
       };
       if (strike >= 0) {
-        const reach = !wide ? c.radius * .31 : 0, scale = c.radius * (ultimate ? .78 : wide ? 1.38 : 1.51);
-        // The first two blade silhouettes reach over nearby heads. The fins of the finishing fracture stay low.
-        const bladeHeight = wide ? (ultimate ? .76 : .58) : (c.move === 'first' ? 2.22 : 2.48);
+        const reach = c.radius * (ultimate ? 0 : wide ? .21 : .31);
+        const scale = c.radius * (ultimate ? .78 : wide ? 1.48 : 1.51);
+        // The finishing blade crests over the front rank; the actual fault still follows the ground hit.
+        const bladeHeight = ultimate ? .76 : c.move === 'second' ? 2.48 : c.move === 'first' ? 2.22 : 2.35;
         const rise: VfxPoint = [0,c.move === 'first' ? 1.7 : .94,0];
         send(strike, c.move, 'core', [x + forward[0] * reach, y + bladeHeight, z + forward[2] * reach], scale, 0,
           wide ? undefined : { velocity: rise });
@@ -110,7 +126,7 @@ export class ArenaVfxPlanner {
       if (pressure >= 0) {
         if (wide) {
           const wave = this.bindings.has('arena.shock') ? 'shock' : 'ring';
-          send(pressure, wave, 'wave', [x, y + .45, z], c.radius * (ultimate ? 2.46 : 1.98), 2, {
+          send(pressure, wave, 'wave', [x, y + .97, z], c.radius * (ultimate ? 2.58 : 2.12), 2, {
             sizeCurve: [{ t: 0, value: .45 }, { t: .40, value: .78 }, { t: 1, value: 1.12 }],
           });
         }
@@ -123,31 +139,33 @@ export class ArenaVfxPlanner {
         }
         const count = ultimate || c.move === 'second' ? 6 : 5;
         for (let i = 0; i < count; i++) {
-          const angle = c.yaw + (wide ? i / count * 2*Math.PI : (i / (count - 1) - .5) * 1.7);
-          const dx = Math.cos(angle), dz = Math.sin(angle), spread = (ultimate ? .49 : wide ? .34 : .50) + (i % 3) * .13;
-          const height = ultimate ? .60 + (i % 3) * .22 : .32 + (i % 3) * .14;
-          const speed = c.radius * (wide ? .91 + (i%3)*.26 : .91);
-          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + height + (wide ? 0 : 1.06), z + dz * c.radius * spread],
-            (wide ? 1.11 : .78) * (.82 + (i % 4)*.18),
+          const sweep = wide ? (i<count-2 ? -.70+i*.51 : i===count-2 ? -1.82 : 2.30) : (i/(count-1)-.5)*1.7;
+          const angle=c.yaw+sweep, dx=Math.cos(angle),dz=Math.sin(angle);
+          const spread = (ultimate ? .60 : wide ? .43 : .50) + (i % 3) * .14;
+          const height = (wide ? 1.37 : 1.21) + (i%3)*.38;
+          const speed = c.radius * (wide ? 1.02 + (i%3)*.33 : .91);
+          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + height, z + dz * c.radius * spread],
+            (wide ? 1.64 : .78) * (.82 + (i % 4)*.21),
             8 + i, { color: ultimate ? '#ffe0b8' : saturation, velocity: [dx*speed, 1.6 + (i % 3) * .8, dz*speed] });
         }
       }
       if (fallout >= 0) {
         // The fast crest gets a head start; loose slabs and low dust follow at different speeds.
+        const hitSide=impactHeading(runtime,c);
         const fragments = ultimate ? 4 : 3;
         for (let i = 0; i < fragments; i++) {
-          const angle = c.yaw + .61 + i/fragments*Math.PI*2 + (i%2 ? .21 : -.11);
-          const dx=Math.cos(angle), dz=Math.sin(angle), spread=c.radius*(.36+i%3*.105);
-          const speed=c.radius*(.48 + i%3*.22);
-          send(fallout, 'rubble', 'rubble-' + i, [x+dx*spread,y+.74+i%3*.22,z+dz*spread], 1.23+i%3*.27,
+          const angle=hitSide+(i%2===0?1:-1)*(.36 + i*.33);
+          const dx=Math.cos(angle),dz=Math.sin(angle),spread=c.radius*(.63+i%3*.14);
+          const speed=c.radius*(.48+i%3*.24);
+          send(fallout, 'rubble', 'rubble-' + i, [x+dx*spread,y+1.48+i%3*.31,z+dz*spread], 1.61+i%3*.43,
             24+i, { velocity:[dx*speed,1.10+i%3*.62,dz*speed] });
         }
         const plumes = ultimate ? 3 : 2;
         for (let i = 0; i < plumes; i++) {
-          const angle = c.yaw + .29 + i/plumes*Math.PI*2 + (i%2 ? -.31 : .18);
-          const dx=Math.cos(angle),dz=Math.sin(angle), spread=c.radius*(.55+i%2*.11);
-          const speed=c.radius*(.27 + i%2*.09);
-          send(fallout, 'dust', 'dust-' + i, [x+dx*spread,y+.42 + i%2*.21,z+dz*spread], c.radius*(.26+.05*(i%2)),
+          const angle=hitSide+(i===0?-.71:i===1?.61:1.84);
+          const dx=Math.cos(angle),dz=Math.sin(angle),spread=c.radius*(.58 + i*.065);
+          const speed=c.radius*(.20+i%2*.10);
+          send(fallout, 'dust', 'dust-' + i, [x+dx*spread,y+.94+i%2*.27,z+dz*spread], c.radius*(.34+.06*(i%2)),
             30+i, { velocity:[dx*speed,.65,dz*speed] });
         }
       }

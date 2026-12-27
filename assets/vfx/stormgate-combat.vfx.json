@@ -305,8 +305,8 @@
       ],
       "duration": 0.45,
       "size": [
-        0.89,
-        0.82
+        1.29,
+        1.58
       ],
       "orientation": "camera",
       "flow": {
@@ -463,16 +463,16 @@
       ],
       "duration": 0.61,
       "size": [
-        1.82,
-        0.94
+        2.37,
+        1.18
       ],
       "orientation": "camera",
       "softParticle": {
-        "fadeDistance": 0.39,
+        "fadeDistance": 0.54,
         "bias": 0.012
       },
       "flow": {
-        "strength": 0.17,
+        "strength": 0.19,
         "speed": 1.63
       },
       "sizeCurve": [
@@ -502,7 +502,7 @@
         32
       ],
       "blend": "alpha",
-      "color": "#bac3cd",
+      "color": "#aeb8c4",
       "alphaCurve": [
         {
           "t": 0,
@@ -519,8 +519,8 @@
       ],
       "duration": 0.67,
       "size": [
-        0.89,
-        0.82
+        1.15,
+        1.43
       ],
       "orientation": "camera",
       "flow": {

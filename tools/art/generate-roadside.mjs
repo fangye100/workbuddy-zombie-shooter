@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {authoredGlb,pngRgb} from '../level/authored-glb.mjs';
-import {stormgateDeckTexture} from './stormgate-deck.mjs';
+import {stormgateDeckMesh,stormgateDeckTexture} from './stormgate-deck.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url)),dir='assets/art/models/roadside/game_ready';
 const read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
@@ -351,8 +351,7 @@ function stormgateStage(){
   const centerZ=-22,shifted=mesh();merge(shifted,g,0,0,-centerZ,0);
   asset('stormgate-lock','零号潮闸 · 压铸闸体',shifted,stormgateAtlas);
 
-  const plane=mesh();plane.p=[-64,0,-64,-64,0,64,64,0,64,64,0,-64];plane.n=[0,1,0,0,1,0,0,1,0,0,1,0];
-  plane.uv=[0,0,0,1,1,1,1,0];plane.ix=[0,1,2,0,2,3];
+  const plane=stormgateDeckMesh();
   asset('stormgate-deck','潮浸检修道 · 防滑沥青与排水',plane,stormgateDeckTexture(stormgateGroundContacts()));
 }
 function stormgate(){

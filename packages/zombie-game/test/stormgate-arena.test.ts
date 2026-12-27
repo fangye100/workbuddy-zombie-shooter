@@ -156,6 +156,8 @@ test('正式场景碎闸的余焰和暖光留在落点；暂停不衰减，推�
   }
   const cast = arena.casts.find(c => c.move === 'finisher')!;
   expect(cast.ground).toBeTruthy();
+  const swept = pool.active.find(p=>p.key===world.runId+':arena:'+cast.sequence+':core');
+  expect(swept!.position[1]).toBeGreaterThan(cast.origin[1]+2.05);
   expect(planner.snapshot().residue.filter(p => p.key.includes(':flame:'))).toEqual([]);
   play.pause();
   for (let i = 0; i < 15 && !planner.snapshot().residue.some(p => p.key.includes(':flame:')); i++) { play.stepOnce(); update(); }

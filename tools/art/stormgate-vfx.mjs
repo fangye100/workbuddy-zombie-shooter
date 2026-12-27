@@ -118,35 +118,54 @@ function pressureWave(hue, fraction, broken) {
 
 /** A filled pressure face with a rolling bright crest, copper flank and an uneven torn underside. */
 function pressureWall(frame) {
+  // Separate pressure fans along the impact direction. None of the geometry bridges these angular tears.
+  const faces=[
+    [-2.65,.24,.060,.130,.64],[-1.84,.19,.086,.218,.74],[-.86,.58,.184,.327,1.0],
+    [.23,.36,.158,.271,1.0],[1.14,.49,.142,.304,.96],[2.24,.36,.105,.180,.72],[3.02,.135,.042,.100,.48],
+  ];
   return (x,y)=>{
     const radius=Math.hypot(x,y*1.035);
-    if(radius<.38 || radius>.97)return transparent;
-    const a=Math.atan2(y*1.035,x), clock=frame*.61;
-    const surge=Math.sin(a*4+.42+clock)*.034+Math.sin(a*9-.78-clock)*.020;
-    const fold=.5+.5*Math.cos(a*7+1.1-Math.sin(a*3+clock)*.71+clock);
-    const front=.846+surge+Math.sin(a*17+clock)*.012;
-    const distance=front-radius;
-    const width=.145+fold*.137+Math.sin(a*3+.39)*.031;
-    const crest=ramp(-.022,.026,distance)*(1-ramp(.065,.123,distance));
-    const face=ramp(.012,.069,distance)*(1-ramp(width*.65,width,distance));
-    const turbulence=.5+.5*Math.cos(a*13+distance*24+Math.sin(a*5-clock)*.80);
-    const crack=ramp(.22,.48,turbulence);
-    const gaps=ramp(-.73,-.23,Math.sin(a*5.0-.38+clock*.35))*(.52+fold*.48);
-    const slit=(1-ramp(.05,.14,Math.abs(distance-width*(.45+.13*Math.sin(a*6-clock)))))
-      * (1-crack)*(.22+.34*frame);
-    const energy=(crest*(.64+.28*gaps)+face*(.30+.44*gaps)*(1-slit))*(1-frame*.095);
-    const molten=ramp(.1,.87,crest*(.52+.71*fold));
-    const copper=[207,92,33], glow=[255,206,138];
-    const colour=copper.map((value,k)=>mix(value,glow[k],molten) * (.77+.23*crack));
-    return [...colour,clamp(energy)];
+    if(radius<.34 || radius>.99)return transparent;
+    const a=Math.atan2(y*1.035,x);
+    for(const [axis,span,thrust,thickness,power] of faces){
+      const gap=a-axis+frame*.023;
+      const g=Math.atan2(Math.sin(gap),Math.cos(gap))/span;
+      if(Math.abs(g)>=1)continue;
+      const border=ramp(-1,-.85,g)*(1-ramp(.77,1,g));
+      const spike=1-ramp(.035,.64,Math.abs(g-.25+frame*.11));
+      const kink=1-ramp(.075,.49,Math.abs(g+.45));
+      const front=.714+thrust*spike+kink*.046+frame*.046;
+      const d=front-radius;
+      const width=thickness*(.49+.51*(1-Math.abs(g+.075))) + spike*.09;
+      const crest=ramp(-.015,.013,d)*(1-ramp(.045+spike*.02,.074+spike*.049,d));
+      const wall=ramp(.005,.056,d)*(1-ramp(width*.76,width,d));
+      const foldAt=width*(.42+.24*Math.sin(g*3.1+frame*.67));
+      const curl=(1-ramp(.012,.058,Math.abs(d-foldAt))) * ramp(-.85,-.36,g)*(1-ramp(.30,.71,g));
+      const vein=ramp(-.21,.62,Math.sin(g*(12+frame)+d*27+Math.sin(d*13)*1.75));
+      const torn = 1 - ramp(.27,.82,g)*ramp(width*.56,width*.75,d);
+      const energy=border*power*torn*(crest*.88+wall*(.31+.23*vein)+curl*.23)*(1-frame*.10);
+      const hot=ramp(.12,.91,crest*(.34+.71*spike)+curl*.37);
+      const copper=[206,86,28],glow=[255,228,174];
+      const colour=copper.map((value,k)=>mix(value,glow[k],hot)*(.87+.13*vein));
+      return [...colour,clamp(energy)];
+    }
+    return transparent;
   };
 }
 
 function finisher(frame) {
   const fault = stroke([[[-.72,.11],[-.36,.18],[-.17,-.07],[.095,-.02],[.26,-.21],[.61,-.15],[.89,-.31]],
     [[-.17,-.07],[-.08,-.29],[-.17,-.50]],[[.26,-.21],[.42,-.42],[.70,-.56]]]);
-  const shock = pressureWave(warm,.63,true)(frame);
-  return (x,y)=>brightest(shock(x,y),light(fault(x,y),.031,warm,.88-frame*.16));
+  return (x,y)=>{
+    const a=Math.atan2(y,x+.51),r=Math.hypot(x+.51,y*.95);
+    const shift=a+frame*.16;
+    const reach=ramp(-1.61,-.91,shift)*(1-ramp(.88,1.48,shift));
+    const upper=light(Math.abs(r-(.98+.21*Math.cos(shift*2)-.085*shift)),.042+.054*reach,warm,reach*.93);
+    const split=light(Math.abs(r-(.72+.20*Math.cos((shift-.48)*2.7))),.049,[235,131,83],
+      .75*ramp(-.22,.09,shift)*(1-ramp(.75,1.31,shift)));
+    const faultEdge=light(fault(x,y),.031,warm,.76-frame*.13);
+    return brightest(upper,split,faultEdge);
+  };
 }
 
 function emberFlame(frame) {
@@ -180,19 +199,40 @@ function brokenChunk(frame){
   };
 }
 
+function ejectaFan(frame) {
+  const chunk=brokenChunk(frame);
+  const chips=[
+    [-.26,-.50,.48,.23],[.27,-.64,.32,-.46],[-.48,-.07,.18,.8],[.44,-.17,.24,.56],[.04,.09,.32,-.27],
+  ];
+  const trails=stroke([[[-.24,-.53],[-.075,-.18],[.02,.69]],[[.28,-.67],[.11,-.28],[.015,.49]],
+    [[.46,-.17],[.29,.08],[.22,.78]],[[-.50,-.07],[-.24,.21],[-.10,.48]]]);
+  return (x,y)=>{
+    const sparks=light(trails(x,y),.066-frame*.018,warm,(1-ramp(.12,.77,y))*.87);
+    let fragment=transparent;
+    for(const [cx,cy,scale,angle] of chips){
+      const u=(x-cx)/scale,v=(y-cy)/scale;
+      const sn=Math.sin(angle+frame*.34),cs=Math.cos(angle+frame*.34);
+      const part=chunk(u*cs+v*sn,v*cs-u*sn);
+      if(part[3]>fragment[3])fragment=part;
+    }
+    return brightest(fragment,sparks);
+  };
+}
+
 function rollingDust(){
   return (x,y)=>{
     const crown=(u,v,rx,ry)=>1-ramp(.2,1.0,Math.hypot((x-u)/rx,(y-v)/ry));
-    const bend=.12*Math.sin(x*8.8)-.13*x;
-    const head=crown(-.38,bend-.13,.52,.55)*.96;
-    const middle=crown(.11,bend+.08,.64,.52)*.76;
-    const tail=crown(.49,bend+.20,.46,.32)*.52;
-    const body=clamp(head+middle*.78+tail*.76);
+    const bend=.14*Math.sin(x*6.5)-.13*x;
+    const head=crown(-.35,bend-.20,.56,.53)*.97;
+    const middle=crown(.15,bend-.04,.72,.51)*.83;
+    const tail=crown(.48,bend+.21,.49,.29)*.61;
+    const torn=crown(-.06,bend+.35,.25,.20)*.34;
+    const body=clamp(head+middle*.79+tail*.77-torn);
     const tear=ramp(-.69,.52,Math.sin(x*13+y*8+Math.sin(x*7-y*9)*1.47)
       + .32*Math.sin(x*26-y*12+Math.sin(x*11+y*15)));
     const face=clamp(.55-y*.56 + head*.33);
-    const soil=[88,78,69], glow=[202,157,115];
-    return [...soil.map((c,k)=>mix(c,glow[k],face)),body*(.43+.19*tear)];
+    const soil=[92,81,77], glow=[185,152,122];
+    return [...soil.map((c,k)=>mix(c,glow[k],face)),body*(.52+.28*tear)];
   };
 }
 
@@ -210,14 +250,14 @@ const recipe = {
     color:'#ffb45f',flow:{strength:.10,speed:1.4},softParticle:{fadeDistance:.38,bias:.015},
     sizeCurve:[{t:0,value:.53},{t:.21,value:1},{t:.65,value:.82},{t:1,value:.21}],
   }),
-  'hot-fragments': effect(brokenChunk,.45,[.89,.82],'camera',{frames:2,flow:{strength:0,speed:1}}),
+  'hot-fragments': effect(ejectaFan,.45,[1.29,1.58],'camera',{frames:2,flow:{strength:0,speed:1}}),
   'embers': effect(glowingChip,1.1,[.62,.75],'camera',{
     flow:{strength:0,speed:1}, sizeCurve:[{t:0,value:1},{t:1,value:.18}],
   }),
   'pounce-contact': effect(pressureWave([194,137,79],.72,true),.3,[1,1]),
   'return-sweep': effect(reverseCut,.40,[1.18,1.05],'surface',{frames:2}),
-  'rolling-dust': effect(rollingDust,.61,[1.82,.94],'camera',{
-    frames:1,blend:'alpha',softParticle:{fadeDistance:.39,bias:.012},flow:{strength:.17,speed:1.63},
+  'rolling-dust': effect(rollingDust,.61,[2.37,1.18],'camera',{
+    frames:1,blend:'alpha',softParticle:{fadeDistance:.54,bias:.012},flow:{strength:.19,speed:1.63},
     sizeCurve:[{t:0,value:.58},{t:.31,value:1.0},{t:1,value:1.28}],
     alphaCurve:[{t:0,value:.66},{t:.20,value:1},{t:.60,value:.78},{t:1,value:0}],
   }),
@@ -236,7 +276,7 @@ for(const [key,{draw,frames=3,...definition}] of Object.entries(recipe)){
   for(let frame=0;frame<frames;frame++) paint.push(draw(frame));
 }
 effects['airborne-rubble']={
-  ...effects['hot-fragments'],duration:.67,blend:'alpha',color:'#bac3cd',
+  ...effects['hot-fragments'],duration:.67,size:[1.15,1.43],blend:'alpha',color:'#aeb8c4',
   alphaCurve:[{t:0,value:.96},{t:.63,value:.87},{t:1,value:0}],
 };
 const atlas=pngRgba(cell*columns,cell,(x,y)=>{

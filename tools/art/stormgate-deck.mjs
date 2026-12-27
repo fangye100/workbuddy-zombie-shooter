@@ -6,6 +6,28 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => t * t * (3 - 2 * t);
 const smooth = (lo, hi, x) => ease(clamp((x - lo) / (hi - lo)));
 
+// Spend the existing texture's texels on the wide Play frustum, retaining coarser banks outside it.
+const deckX = [[-64,0],[-39,.048],[39,.952],[64,1]];
+const deckZ = [[-64,0],[-26,.062],[25,.938],[64,1]];
+
+function coordinate(axis,t) {
+  const end=axis.findIndex(([,uv])=>uv>=t);
+  const [lo,loUV]=axis[end-1], [hi,hiUV]=axis[end];
+  return lerp(lo,hi,(t-loUV)/(hiUV-loUV));
+}
+
+export function stormgateDeckMesh() {
+  const p=[],n=[],uv=[],ix=[];
+  for(const [x,u] of deckX)for(const [z,v] of deckZ){
+    p.push(x,0,z);n.push(0,1,0);uv.push(u,v);
+  }
+  for(let i=0;i<deckX.length-1;i++)for(let j=0;j<deckZ.length-1;j++){
+    const a=i*deckZ.length+j, b=a+deckZ.length;
+    ix.push(a,a+1,b+1,a,b+1,b);
+  }
+  return {p,n,uv,ix};
+}
+
 function hash(x, z, salt) {
   let h = Math.imul(x + 1619, 0x1b873593) ^ Math.imul(z + 31337, 0x85ebca6b) ^ salt;
   h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35);
@@ -124,38 +146,100 @@ const bayPad = trace([[-36,-11.7,1.6],[-34.8,-8.3,2.98],[-33.8,-5.1,2.8],[-32.0,
   [-30.35,-3.15,.21]],.57);
 const bayLoss = trace([[-32.6,-5.5,.24],[-33.9,-6.1,.37],[-35.0,-5.57,.1]],.19);
 
-// Old poured surface has pulled away from the crushed rock bed in separate washes.
-// The thinner inner scars cross the playable apron, and exposed material broadens toward the banks.
+// Each wash has its own broken silhouette; concave cuts leave intact peninsulas of slab.
 const delaminations = [
-  trace([[-25.0,-9.2,.25],[-22.1,-7.6,1.25],[-18.6,-6.1,1.68],[-16.6,-3.9,.79],[-13.0,-2.9,.14]],.23),
-  trace([[-19.4,4.2,.32],[-15.9,4.5,1.71],[-13.9,6.8,1.94],[-10.7,7.2,1.14],[-6.2,9.8,.63],[-3.4,10.5,.12]],.28),
-  trace([[-15.8,5.1,.23],[-14.6,6.1,1.02],[-16.8,8.0,.92],[-16.2,9.7,.64],[-18.2,10.4,.25]],.22),
-  trace([[-9.8,-10.5,.14],[-7.1,-8.8,.69],[-4.0,-8.6,1.21],[-2.9,-6.25,.84],[-.20,-4.9,.24]],.17),
-  trace([[.9,1.5,.13],[2.25,3.87,.60],[4.57,5.38,.92],[7.22,5.1,.54],[10.33,7.14,.17]],.17),
-  trace([[2.2,17.0,.15],[6.1,15.19,.69],[9.96,15.97,1.77],[13.9,14.3,1.05],[17.75,12.3,.52]],.26),
-  trace([[11.3,-13.1,.19],[14.24,-11.4,1.15],[16.8,-9.4,1.52],[15.9,-6.5,.95],[18.3,-4.2,1.10],[21.1,-2.3,.25]],.24),
-  trace([[23.2,.9,.21],[24.7,3.7,1.27],[28.4,7.2,2.13],[28.6,10.8,1.52],[31.0,12.7,1.27],[34.1,15.0,.19]],.34),
-];
+  [[-27,-10.7],[-23.1,-10.2],[-22,-8.8],[-19.1,-9.3],[-18.9,-7.3],[-16.4,-6.5],
+    [-17.2,-5.1],[-13.7,-2.7],[-18.1,-2.8],[-20.1,-4.9],[-22.1,-4.05],[-21.7,-6.0],[-25.6,-6.0]],
+  [[-21,3.6],[-17.1,2.8],[-15.9,4.65],[-13.1,3.7],[-12.5,6.0],[-9.45,5.5],[-7.3,7.3],[-5.6,10],
+    [-9.3,9.3],[-11.8,8.0],[-14.0,9.25],[-15.8,11.3],[-17.35,9.0],[-19.3,7.9],[-17.8,6.25],[-21.4,5.45]],
+  [[-14.0,-15.6],[-12.4,-17.7],[-10.8,-16.4],[-8.7,-16.9],[-7.8,-14.55],[-4.7,-13.5],
+    [-6.14,-11.2],[-9.0,-10.8],[-9.5,-13.2],[-11.7,-12.8],[-12,-14.75]],
+  [[-3.4,-15.9],[-1.4,-17.25],[.8,-15.48],[2.75,-16.61],[6.5,-14.74],[5.1,-13.5],
+    [6.35,-11.5],[3.1,-10.9],[.9,-12.3],[-1.25,-11.8],[-2.1,-13.7]],
+  [[-.8,.5],[2.4,.95],[3.2,-.6],[5.2,1.0],[5.05,3.25],[7.65,3.9],[6.1,6.1],[3.9,5.43],
+    [3.8,7.77],[1.57,6.9],[1.12,4.7],[-1.0,3.8],[-2.75,1.9]],
+  [[1.9,17.7],[3.5,14.8],[8.0,13.5],[9.2,15.2],[11.5,14.75],[12.0,12.5],[16.5,11.9],
+    [17.3,14.0],[14.6,16.2],[11.4,17.1],[11.9,19.0],[8.55,19.5],[7.0,17.5],[3.2,19.5]],
+  [[12.0,-11.5],[13.3,-13.9],[16.35,-13.5],[17.7,-11.55],[20.15,-12.35],[21.3,-9.75],
+    [19.6,-7.3],[22.88,-5.64],[21.2,-3.9],[17.7,-4.7],[16.9,-7.1],[14.4,-6.65],[14.6,-9.9]],
+  [[22.2,1.9],[25.1,.9],[26.25,3.35],[31.1,3.8],[30.9,6.72],[33.65,8.15],[32.4,11.2],[35.2,14.3],
+    [32.3,15.8],[29.35,13.7],[26.7,12.6],[28.22,10.05],[25.9,9.3],[24.25,6.3],[21.9,5.2]],
+].map((outline,i)=>jaggedCut(outline,431+i*173));
 const apronMud = [
   trace([[-28.1,11.4,1.11],[-23.3,10.7,2.88],[-18.8,9.73,3.20],[-15.6,8.2,1.61],[-12.1,9.0,.42]],1.37),
   trace([[3.3,20.1,.8],[5.8,15.4,2.72],[9.27,14.4,3.31],[12.5,12.7,2.22],[17.1,15.2,.43]],1.42),
   trace([[17.5,-14.6,.34],[18.3,-9.4,2.31],[20.4,-5.9,1.91],[22.9,-2.4,2.39],[26.2,.2,1.34],[25.7,3.8,.41]],1.07),
 ];
 
+function jaggedCut(points,seed) {
+  const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
+  const minX=Math.min(...xs)-1.65,maxX=Math.max(...xs)+1.65;
+  const minZ=Math.min(...zs)-1.65,maxZ=Math.max(...zs)+1.65;
+  const segments=points.map(([ax,az],i)=>{
+    const [bx,bz]=points[(i+1)%points.length],dx=bx-ax,dz=bz-az;
+    return {ax,az,bx,bz,dx,dz,inv:1/(dx*dx+dz*dz),lip:.13+hash(i,seed,19)*.36};
+  });
+  return (x,z,wear)=>{
+    if(x<minX||x>maxX||z<minZ||z>maxZ)return null;
+    let inside=false,distance=Infinity, lipWidth=0, light=0;
+    for(const e of segments){
+      const u=x-e.ax,v=z-e.az;
+      if((e.az>z)!==(e.bz>z)&&u<e.dx*v/e.dz)inside=!inside;
+      const t=clamp((u*e.dx+v*e.dz)*e.inv);
+      const px=u-t*e.dx,pz=v-t*e.dz,d2=px*px+pz*pz;
+      if(d2>=distance)continue;
+      distance=d2;lipWidth=e.lip;
+      light=(-e.dz*.37+e.dx*.93)*Math.sqrt(e.inv);
+    }
+    const depth=(inside?1:-1)*Math.sqrt(distance)+wear;
+    return {depth, lipWidth, light, seed};
+  };
+}
+
 function exposedLayers(x,z,chip,warp) {
-  let field=0, soil=0, base=0, rubble=0, brokenRim=0;
+  let best=null;
   for(const cut of delaminations){
-    const edge = cut(x,z,chip);
-    const outer = cut(x,z,chip-.29);
-    const deep = cut(x,z,chip+.46+warp*.31);
-    const sediment = cut(x,z,chip+.18);
-    field=Math.max(field,edge);
-    soil=Math.max(soil,sediment);
-    base=Math.max(base,deep);
-    brokenRim=Math.max(brokenRim,Math.max(0,outer-sediment));
-    rubble=Math.max(rubble,cut(x,z,chip-.92));
+    const sample=cut(x,z,chip*.53);
+    if(sample&&(!best||sample.depth>best.depth))best=sample;
   }
-  return {field,soil,base,rubble,brokenRim};
+  if(!best)return {field:0,soil:0,base:0,rubble:0,lip:0,undercut:0,seed:0};
+  const {depth,lipWidth,light,seed}=best;
+  const bevel=lipWidth*(1+warp*.45);
+  const edgeGrain=smooth(.13,.72,noise(x*2.1,z*2.5,seed+389)+warp*.33);
+  const field=smooth(-.06,.105,depth);
+  const lip=smooth(-.05,.02,depth)*(1-smooth(.035,bevel,depth))
+    * (.20+.80*smooth(-.60,.62,light))*(.30+.70*edgeGrain);
+  const undercut=smooth(bevel*.53,bevel+.06,depth)*(1-smooth(bevel+.12,bevel+.48,depth))
+    * (.58+.42*(1-edgeGrain));
+  const soil=smooth(bevel+.02,bevel+.24,depth);
+  const base=soil*smooth(.34,.75,noise(x*.54,z*.63,seed)+warp*.32);
+  return {field,soil,base,rubble:smooth(-1.48,.1,depth),lip,undercut,seed};
+}
+
+/** Irregular neighboring plates share fissures. Each plate's own slope controls its baked brightness. */
+function bedrock(x,z,seed) {
+  const angle=(seed%23)*.12,c=Math.cos(angle),s=Math.sin(angle);
+  const u=(x*c+z*s)*.63,v=(z*c-x*s)*.84;
+  const a=Math.floor(u),b=Math.floor(v);
+  let first=Infinity,second=Infinity,faceU=0,faceV=0,ix=0,iz=0;
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+    const gx=a+i,gz=b+j;
+    const dx=u-gx-.13-hash(gx,gz,seed+83)*.74;
+    const dz=v-gz-.13-hash(gx,gz,seed+161)*.74;
+    const d=dx*dx+dz*dz;
+    if(d<first){second=first;first=d;ix=gx;iz=gz;faceU=dx;faceV=dz;}
+    else if(d<second)second=d;
+  }
+  const gap=Math.sqrt(second)-Math.sqrt(first);
+  const fissure=.065+.145*hash(ix,iz,seed+133);
+  const plate=smooth(fissure*.62,fissure,gap);
+  const yaw=hash(ix,iz,seed+251)*Math.PI*2;
+  const tilt=faceU*Math.cos(yaw)+faceV*Math.sin(yaw);
+  const chipped=smooth(-.23,-.02,tilt);
+  const crown=hash(ix,iz,seed+27);
+  const hardFace=plate*(12+crown*27+chipped*17);
+  const edge=(1-smooth(fissure,fissure+.105,gap))*plate;
+  return hardFace + edge*14*chipped - (1-plate)*(13+crown*9);
 }
 
 /** Uneven stones, with a contact foot and separately lit facets. The carrier field controls density. */
@@ -218,7 +302,7 @@ export function stormgateDeckTexture(placements) {
   const dimension = 1024;
   const contacts = localContacts(placements);
   return pngRgba(dimension, dimension, (i, j) => {
-    const x = (i + .5) * 128 / dimension - 64, z = (j + .5) * 128 / dimension - 64;
+    const x=coordinate(deckX,(i+.5)/dimension),z=coordinate(deckZ,(j+.5)/dimension);
     const broad = noise(x * .075, z * .075, 42);
     const warp = noise(x * .29, z * .34, 119) - .5;
     const aggregate = noise(x * 2.4 + warp, z * 2.8 - warp, 740) - .5;
@@ -273,12 +357,13 @@ export function stormgateDeckTexture(placements) {
     const drift = driftedSilt*smooth(.07,.74,broad+warp*.93+clusters*.35)*(1-layers.field*.75);
     const outside = (layers.rubble-layers.soil) * (.16 + .33*clusters) + drift*.16;
     const gravelBed = clamp(layers.soil*(.38+.44*clusters)+outside);
-    const stones = pebbles(x,z,.46,541,gravelBed*.85) * .81
-      + pebbles(x,z,.79,677,layers.base*(.21+clusters*.31)+outside*.25);
-    const striae = Math.sin((x*.51+z*.91+warp*.91)*12.1) * 4.5
-      + (noise(x*.78,z*1.28,723)-.5)*16.0;
-    const edgeCut = (layers.field-layers.soil)*21;
-    const tornLip = layers.brokenRim * (11+clusters*12) - edgeCut;
+    const stones = pebbles(x,z,.41,541,gravelBed*.59)*.77
+      + pebbles(x,z,.88,677,gravelBed*.51+outside*.39)*1.09
+      + pebbles(x,z,1.72,883,layers.soil*(.14+clusters*.25)+outside*.14)*1.47;
+    const planes=layers.base>.015?bedrock(x,z,layers.seed)*layers.base:0;
+    const tornLip = layers.lip*(29+clusters*24) - layers.undercut*(33+clusters*14);
+    const skin = (noise(x*.32,z*.40,221)-.47)*13
+      + (clusters-.46)*(6+drift*10) - (1-smooth(.18,.49,aggregate+.40))*drift*6;
     let paint = 0;
     for (const mark of markings) paint = Math.max(paint, mark(x, z, chip * .22));
     paint *= smooth(.18, .62, broad * .6 + warp * .52 + .23) * (1 - repairCover * .83)
@@ -317,16 +402,16 @@ export function stormgateDeckTexture(placements) {
         + grit - scuff * 7 - shallowTide * 5) * (1 - quiet * .32) - 9 * tideLoss + 4 * quiet
       - dockShade - iron - slots * 24 + (grate-slots)*15 + gravel
       + bay*(8.2+aggregate*11.2) - bayLoss(x,z,chip*.21)*18 - oil*26 - dockSpill*9
-      + (tornLip + stones + striae*layers.base - drift*(4+clusters*6)) * (1 - quiet*.35) * (1-grate*.95);
+      + (tornLip + stones + planes + skin - drift*(4+clusters*6)) * (1 - quiet*.25) * (1-grate*.95);
     const depth = smooth(-24.1, -17.7, z);
     const wetness = clamp(.29 + broad * .29 + warp * .105 + tires * .22 + drains * .23 + minerals * .10
       + shallowTide * .14 - scuff * .05 - paint * .09 - quiet * .065 + rust * .13 + cobalt*.07
       + oil*.32 + dockSpill*.19 - footprint*.002
-      - layers.soil*(.17+clusters*.085) + layers.base*(.065 + smooth(.57,.76,broad)*.10)
+      - layers.soil*(.19+clusters*.085) - layers.base*.13 + layers.undercut*.24
       + drift*(.06 + smooth(.34,.75,aggregate+.33)*.16));
 
     // The dark saturated subsoil and pale split shale follow the same cut, with no color or relief on the water.
-    const sediment = (layers.soil-layers.base*.80+drift*.48) * (1-grate);
+    const sediment = (layers.soil-layers.base*.92+drift*.48) * (1-grate);
     const shale = layers.base*(1-grate);
     return [
       lerp(60 + tone + copper * 82 + paint * 63 + minerals * 16 + rust * 36 + cobalt * 5 + sediment*7 + shale*21, 19 + depth * 8 + foam * 25, water),

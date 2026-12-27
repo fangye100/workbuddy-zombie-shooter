@@ -72,7 +72,6 @@ fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f, wetness: f
   var pavement = 1.0;
   var glossScale = .38;
   var sheenStrength = puddle * .34;
-  var microSlope = vec2f(0.0);
   var ripple: f32;
   if (mat.flags.w > 0.0) {
     let p = position.xz / max(.1, mat.flags.w);
@@ -90,24 +89,15 @@ fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f, wetness: f
     ripple = sin(position.x * 7.9 + position.z * 11.0 - frame.cameraPos.w * 5.1) * .11
       + sin(position.x * 15.1 - position.z * 8.0 + frame.cameraPos.w * 3.3) * .06;
   } else {
-    // The prefiltered grain supplies rough slopes on bare stone. Standing water still reflects as a film.
-    let along = dpdx(position.xz);
-    let across = dpdy(position.xz);
-    let height = luma(road);
-    let heightX = dpdx(height);
-    let heightY = dpdy(height);
-    let area = along.x*across.y - along.y*across.x;
-    let gradient = vec2f(heightX*across.y - heightY*along.y, along.x*heightY - across.x*heightX)
-      * (area / (area*area + 1e-8));
+    // Dry stone faces are baked. Keep moving reflection inside the irregular wet pockets and cracks.
     let dry = 1.0 - smoothstep(.30, .82, puddle);
-    microSlope = clamp(gradient*-.23, vec2f(-.11), vec2f(.11)) * dry;
     glossScale *= mix(1.0, .51, dry);
     sheenStrength *= 1.0 - dry*.65;
     ripple = sin(frame.cameraPos.w * 3.7 + wetness * 19.0 + road.g * 32.0)
       * .021 * smoothstep(.54, .91, puddle);
   }
   let film = lights.rimParams.z * lights.rimParams.w * mix(.21, 1.0, puddle);
-  let n = normalize(vec3f(microSlope.x + ripple*film, 1.0, microSlope.y - .7*ripple*film));
+  let n = normalize(vec3f(ripple*film, 1.0, -.7*ripple*film));
   let reflected = reflect(-view, n);
   let sky = mix(lights.fillGround.rgb, lights.fillSky.rgb, clamp(reflected.y, 0.0, 1.0));
   let fresnel = .16 + .6 * pow(1.0 - max(0.0, dot(n, view)), 3.0);
