@@ -192,12 +192,37 @@ const yardStock = [
   [1.2,-3.8,2.9,1.6,.66,-.28],[-2.5,2.12,2.8,1.6,.41,.54],
 ];
 
-function maintenanceShed(g){
+function meshRanges(positions,start=0){
+  const ranges=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]];
+  for(let i=start;i<positions.length;i++){
+    const axis=ranges[i%3],value=positions[i];
+    axis[0]=Math.min(axis[0],value);
+    axis[1]=Math.max(axis[1],value);
+  }
+  return ranges;
+}
+
+function roadsideCollider(id,label,position,halfExtents,yaw){
+  return {id,name:label+' · 碰撞',parent:null,
+    transform:{position,rotation:[0,Math.sin(yaw/2),0,Math.cos(yaw/2)],scale:[1,1,1]},visible:true,pickable:false,prefab:null,
+    components:[{kind:'Collider',enabled:true,isTrigger:false,layer:4,shape:{type:'box',halfExtents}}]};
+}
+
+function dressingCollider(id,label,positions,start=0,x=0,z=0,yaw=0){
+  const ranges=meshRanges(positions,start);
+  const [cx,cy,cz]=ranges.map(([lo,hi])=>(lo+hi)/2);
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  return roadsideCollider(id,label,[x+cx*c+cz*s,cy,z+cz*c-cx*s],ranges.map(([lo,hi])=>(hi-lo)/2),yaw);
+}
+
+function maintenanceShed(g,nodes,group){
   // West crane service bay: short roof, bench and two work lights over a shared paved pad.
   const [x,z]=westBay;
-  for(const dx of [-2.3,2.3])for(const dz of [-3.4,3.4]) {
+  for(const [i,dx] of [-2.3,2.3].entries())for(const [j,dz] of [-3.4,3.4].entries()) {
+    const start=g.p.length;
     box(g,x+dx,.10,z+dz,.38,.20,.35,M.concrete);
     box(g,x+dx,.30,z+dz,.24,2.36,.23,M.steel);
+    nodes.push(dressingCollider(group+'_shed_post_'+i+'_'+j+'_box','检修棚柱',g.p,start));
   }
   const height=dx=>2.51+dx*.082;
   const spans=[[-3.82,-2.29,2.60],[-2.26,-.79,2.89],[-.75,1.21,2.74],
@@ -216,29 +241,34 @@ function maintenanceShed(g){
     box(g,x+2.68,2.46,z+dz,.44,.24,.69,M.steel);
     box(g,x+2.92,2.48,z+dz,.022,.14,.51,M.lamp);
   }
+  const workbench=g.p.length;
   box(g,x+2.04,.10,z+.8,.74,.83,2.27,M.char);
   box(g,x+2.02,.93,z+.8,.89,.14,2.53,M.metal);
   box(g,x+2.02,1.07,z+.78,.45,.42,.64,M.yellow);
+  nodes.push(dressingCollider(group+'_bench_box','检修工作台',g.p,workbench));
 }
 
-function debrisYard(g){
+function debrisYard(g,nodes,group){
   // East demolition yard: interrupted stacks turn into spill tracks away from the old loading pad.
   const [x,z]=eastYard;
-  for(const [dx,dz,w,d,h,yaw] of yardStock) {
+  for(const [i,[dx,dz,w,d,h,yaw]] of yardStock.entries()) {
     const stack=mesh();
     const crack=[[-.52,-.29],[-.28,-.48],[.43,-.46],[.55,.20],[.30,.47],[-.40,.40]];
     form(stack,crack.map(([u,v])=>[u*w*.86,0,v*d*.83]),
       crack.map(([u,v],j)=>[u*w+.13,h+(j%3)*.075,v*d]),[M.ash,dx<0?M.road:M.slab,M.concrete,M.steel,M.concrete,M.char]);
     for(const rail of [-.23,.28]) box(stack,rail*w,h+.13,.06,.18,.068,d*.77,rail<0?M.char:M.metal);
     merge(g,stack,x+dx,0,z+dz,yaw);
+    nodes.push(dressingCollider(group+'_scrap_'+i+'_box','拆解料堆',stack.p,0,x+dx,z+dz,yaw));
   }
   for(const [i,[at,depth,w,d,yaw]] of yardDebris().entries()){
     const fragment=mesh();
     form(fragment,footprint(0,0,0,w,d).slice(0,3),footprint(-.08,.08+d*.26,.02,w*.72,d*.75).slice(0,3),i%3?M.slab:M.char);
     merge(g,fragment,at,0,depth,yaw);
   }
+  const post=g.p.length;
   box(g,x+1.6,0,z-4.4,.45,2.9,.43,M.steel);
   box(g,x+1.49,2.64,z-4.4,.27,.30,.76,M.glass);
+  nodes.push(dressingCollider(group+'_light_post_box','拆解坪立柱',g.p,post));
 }
 
 function yardDebris(){
@@ -333,16 +363,13 @@ function stormgate(){
       const model=kit[id];
       merge(g,model.g,x,id.startsWith('pavement')?.012:0,z,deg*Math.PI/180);
       if(!model.collider)continue;
-      const [hx,hy,hz]=model.collider,half=deg*Math.PI/360;
-      nodes.push({id:group+'_'+i+'_box',name:model.label+' · 碰撞',parent:null,
-        transform:{position:[x,hy,z],rotation:[0,Math.sin(half),0,Math.cos(half)],scale:[1,1,1]},visible:true,pickable:false,prefab:null,
-        components:[{kind:'Collider',enabled:true,isTrigger:false,layer:4,shape:{type:'box',halfExtents:[hx,hy,hz]}}]});
+      nodes.push(roadsideCollider(group+'_'+i+'_box',model.label,[x,model.collider[1],z],model.collider,deg*Math.PI/180));
     }
-    if(key==='west')maintenanceShed(g);
-    if(key==='east')debrisYard(g);
+    if(key==='west')maintenanceShed(g,nodes,group);
+    if(key==='east')debrisYard(g,nodes,group);
     if(key!=='quay')brokenEdge(g,key);
     // 导入器以 X/Z 包围盒中心和 Y 底面为原点，把烘焙空间平移回场景作者坐标。
-    const ranges=[0,1,2].map(i=>{const coords=g.p.filter((_,j)=>j%3===i);return[Math.min(...coords),Math.max(...coords)];});
+    const ranges=meshRanges(g.p);
     const position=ranges.map(([lo,hi],i)=>i===1?lo:(lo+hi)/2),ref=asset('stormgate-'+key,label,g,stormgateAtlas);
     nodes.push({id:group,name:label,parent:null,transform:{position,rotation:[0,0,0,1],scale:[1,1,1]},visible:true,pickable:true,prefab:null,
       components:[{kind:'MeshRenderer',enabled:true,source:{type:'asset',ref},materials:[],visible:true,layer:0,importScale:1}]});

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { migrateVfxAsset, resolveVfxBindings, type SceneDocument } from '@aether/scene';
-import { VfxPool } from '@aether/runtime';
+import { DiscCollisionWorld, VfxPool } from '@aether/runtime';
 import { PlaySession, type ArenaMove } from '../src';
 import { lookAt, mat4, multiply, orbitEye, perspective } from '@aether/core';
 import { visibleImpacts } from '../src/presentation/combat-ink';
@@ -25,6 +25,25 @@ function stageFrustum(doc: SceneDocument) {
     return sides!==0;
   } };
 }
+
+test.each([2, 7, 31])('潮闸布景具有正式实体碰撞，种子 %i 首波完整且离开料堆与棚架', seed => {
+  const play = new PlaySession({ seed });
+  expect(play.play(stormgate as SceneDocument)).toMatchObject({ ok: true, errors: [] });
+  const world = play.runtime!;
+  const solids = world.desc.obstacles.filter(obstacle => obstacle.enabled && (obstacle.maxY ?? 1) > 0);
+  const dressing = solids.filter(obstacle =>
+    /^nd_storm_roadside_(west_(shed_post_|bench_box)|east_(scrap_|light_post_box))/.test(obstacle.nodeId));
+  expect(dressing).toHaveLength(11);
+  expect(world.desc.shotColliders.map(solid => solid.nodeId)).toEqual(expect.arrayContaining(dressing.map(obstacle => obstacle.nodeId)));
+  const collision = new DiscCollisionWorld(world.desc.nav!, solids);
+  const blocked = () => world.view().filter(entity =>
+    entity.alive && !collision.canOccupy(entity.x, entity.z, world.table.radius[entity.id]!));
+  expect(world.countNpc(), JSON.stringify(world.diagnostics())).toBe(1100);
+  expect(blocked()).toEqual([]);
+  for (let i = 0; i < 45; i++) play.advance(1 / 30);
+  expect(blocked()).toEqual([]);
+  play.stop();
+});
 
 test('零号潮闸正式场景自动驶入战斗、选天赋、连招与真实击杀大招，暂停和接管共用 Play', () => {
   const play = new PlaySession({ seed: 2 });
