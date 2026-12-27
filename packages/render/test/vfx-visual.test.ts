@@ -12,13 +12,62 @@ function vfxDevice() {
  vi.stubGlobal('GPUColorWrite',{ALL:15,ALPHA:8});
  const create=()=>({}), upload=vi.fn(), copy=vi.fn(), bind=vi.fn(create);
  const destroyed=vi.fn();
+ const createBuffer=vi.fn((d:GPUBufferDescriptor)=>({...d,destroy:vi.fn()}));
+ const createPipeline=vi.fn((d:GPURenderPipelineDescriptor)=>({label:d.label,getBindGroupLayout:create}));
  const device={
-  createBuffer:(d:GPUBufferDescriptor)=>({...d,destroy:vi.fn()}),createSampler:create,createBindGroupLayout:create,createPipelineLayout:create,
-  createShaderModule:create,createRenderPipeline:()=>({getBindGroupLayout:create}),createTexture:vi.fn(()=>({createView:create,destroy:destroyed})),createBindGroup:bind,
+  createBuffer,createSampler:create,createBindGroupLayout:create,createPipelineLayout:create,
+  createShaderModule:create,createRenderPipeline:createPipeline,createTexture:vi.fn(()=>({createView:create,destroy:destroyed})),createBindGroup:bind,
   queue:{writeBuffer:upload,copyExternalImageToTexture:copy},
  } as unknown as GPUDevice;
- return {device,upload,copy,bind,destroyed};
+ return {device,upload,copy,bind,destroyed,createBuffer,createPipeline};
 }
+
+it('预备后的首次软粒子直接绘制原管线，Stop释放预备深度缓冲',()=>{
+ const {device,createPipeline,createBuffer}=vfxDevice();
+ const instance:VfxInstance={key:'soft',position:[0,0,0],age:0,seed:0,priority:1,effect:{
+  kind:'sprite',texture:{path:'assets/vfx/a.svg',guid:'a'},frames:1,duration:1,size:[1,1],color:'#ffffff',blend:'additive',
+  softParticle:{fadeDistance:.19,bias:.005},
+ }};
+ try {
+  const pass=new VfxPass(device);
+  pass.addTexture('a',{width:16,height:16} as ImageBitmap);
+  pass.prepareSoftParticles();
+  pass.prepareSoftParticles();
+  expect(createPipeline.mock.calls.map(([desc])=>desc.label)).toEqual(['vfx-alpha','vfx-additive','vfx-soft-alpha','vfx-soft-additive']);
+  expect(pass.stats.buffers).toBe(3);
+  const draw=vi.fn(),setPipeline=vi.fn();
+  const encoder={beginRenderPass:()=>({setPipeline,setBindGroup:vi.fn(),draw,end:vi.fn()})} as unknown as GPUCommandEncoder;
+  const matrix=new Float32Array(16),view={} as GPUTextureView;
+  pass.instances=[instance];
+  expect(pass.draw(encoder,view,view,view,matrix,[3,5,10],matrix,matrix)).toBe(1);
+  expect(draw).toHaveBeenCalledWith(6,1,0,0);
+  expect(setPipeline).toHaveBeenCalledWith(expect.objectContaining({label:'vfx-soft-additive'}));
+  expect(createPipeline).toHaveBeenCalledTimes(4);
+  const depthBuffer=createBuffer.mock.results.find(({value})=>value.label==='vfx-soft-depth-projection')!.value;
+  pass.destroy();
+  pass.prepareSoftParticles();
+  expect(depthBuffer.destroy).toHaveBeenCalledOnce();
+  expect(pass.stats.buffers).toBe(0);
+  expect(createPipeline).toHaveBeenCalledTimes(4);
+ }finally{vi.unstubAllGlobals();}
+});
+
+it('软管线准备失败释放半成品，允许后续重试',()=>{
+ const {device,createPipeline,createBuffer}=vfxDevice();
+ try {
+  const pass=new VfxPass(device);
+  createPipeline.mockImplementationOnce(d=>({label:d.label,getBindGroupLayout:()=>({})}))
+   .mockImplementationOnce(()=>{throw new Error('soft pipeline unavailable');});
+  expect(()=>pass.prepareSoftParticles()).toThrow('soft pipeline unavailable');
+  expect(createBuffer.mock.results[2]!.value.destroy).toHaveBeenCalledOnce();
+  expect(pass.stats.buffers).toBe(2);
+  pass.prepareSoftParticles();
+  expect(pass.stats.buffers).toBe(3);
+  pass.destroy();
+  expect(createBuffer.mock.results[2]!.value.destroy).toHaveBeenCalledOnce();
+  expect(createBuffer.mock.results[3]!.value.destroy).toHaveBeenCalledOnce();
+ }finally{vi.unstubAllGlobals();}
+});
 
 it('rotating a default surface emitter keeps the uploaded quad tangent and nonzero',()=>{
  const {device,upload}=vfxDevice();

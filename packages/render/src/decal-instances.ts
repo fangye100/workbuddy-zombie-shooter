@@ -92,7 +92,8 @@ export class DecalFrameBuilder {
   private readonly slots:SortRow[]=Array.from({length:MAX_AUTHORED_DECALS+MAX_RUNTIME_DECALS},()=>({key:'',id:'',receiver:'',mark:null!,matrix:null!,distance:0,opacityScale:1}));
   private readonly rows:SortRow[]=[];
   private readonly views=new Map<number,Float32Array<ArrayBuffer>>();
-  private readonly compare=(a:SortRow,b:SortRow)=>a.mark.priority-b.mark.priority||b.distance-a.distance||a.key.localeCompare(b.key);
+  private readonly compareKey=new Intl.Collator().compare;
+  private readonly compare=(a:SortRow,b:SortRow)=>a.mark.priority-b.mark.priority||b.distance-a.distance||this.compareKey(a.key,b.key);
   private add(receiver:NodeId,mark:DecalMark,resolve:DecalReceiver,camera:readonly number[],opacityScale=1):void {
     const matrix=resolve(receiver);if(!matrix||mark.opacity*opacityScale<=0)return;
     const row=this.slots[this.rows.length];if(!row)throw new Error('贴花容量超限，不能静默丢弃');

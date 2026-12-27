@@ -7,6 +7,8 @@ import motion from '../../../assets/vfx/comic-motion.vfx.json';
 import motionMeta from '../../../assets/vfx/comic-motion.vfx.json.meta.json';
 import pistol from '../../../assets/vfx/comic-pistol.vfx.json';
 import pistolMeta from '../../../assets/vfx/comic-pistol.vfx.json.meta.json';
+import stormgateVfx from '../../../assets/vfx/stormgate-combat.vfx.json';
+import stormgateVfxMeta from '../../../assets/vfx/stormgate-combat.vfx.json.meta.json';
 import { PlayVfx } from '../src/services/play-vfx';
 import { readVfxTexture } from '../src/services/vfx-assets';
 
@@ -20,14 +22,22 @@ function textureDevice(){
   const create=()=>({});
   return {createBuffer:()=>({destroy:vi.fn()}),createTexture:vi.fn(()=>({destroy:vi.fn(),createView:create})),
     createSampler:create,createBindGroupLayout:create,createPipelineLayout:create,createShaderModule:create,createBindGroup:create,
-    createRenderPipeline:()=>({getBindGroupLayout:create}),queue:{copyExternalImageToTexture:vi.fn()}};
+    createRenderPipeline:vi.fn((_d:GPURenderPipelineDescriptor)=>({getBindGroupLayout:create})),queue:{copyExternalImageToTexture:vi.fn()}};
 }
 
-function formalPlay(withScene=true) {
-  const doc=scene as unknown as SceneDocument;
+function formalPlay(withScene=true,withSoftBindings=false) {
+  const doc=(withSoftBindings?structuredClone(scene):scene) as unknown as SceneDocument;
   const pistolRef={path:'assets/vfx/comic-pistol.vfx.json',guid:pistol.id};
   const ref={path:'assets/vfx/comic-motion.vfx.json',guid:motion.id};
   const sources:Record<string,unknown>={[ref.path]:motion,[ref.path+'.meta.json']:motionMeta,[pistolRef.path]:pistol,[pistolRef.path+'.meta.json']:pistolMeta};
+  if(withSoftBindings){
+    const resource={path:'assets/vfx/stormgate-combat.vfx.json',guid:stormgateVfx.id};
+    const bindings=doc.nodes.flatMap(n=>n.components).find(c=>c.kind==='VfxBindings')!;
+    bindings.bindings['arena.pillar']={resource,effectKey:'lightning'};
+    bindings.bindings['arena.dust']={resource,effectKey:'rolling-dust'};
+    sources[resource.path]=stormgateVfx;
+    sources[resource.path+'.meta.json']=stormgateVfxMeta;
+  }
   const fetch=vi.fn(async (input:string)=>{
     const path=new URL(input,'https://editor.test').searchParams.get('path')!, source=sources[path];
     return source?new Response(JSON.stringify(source)):new Response(null,{status:404});
@@ -42,6 +52,15 @@ function formalPlay(withScene=true) {
   advance(1);
   return {play,session,advance,ref,core,device};
 }
+
+it('潮闸软粒子图集加载后发布可绘绑定，同一会话只准备一次管线',async()=>{
+  const {play,device}=formalPlay(true,true);
+  try{
+    await vi.waitFor(()=>expect(play.snapshot().arena.ready).toEqual(expect.arrayContaining(['arena.pillar','arena.dust'])));
+    expect(device.createRenderPipeline.mock.calls.map(([desc])=>desc.label)).toEqual(['vfx-alpha','vfx-additive','vfx-soft-alpha','vfx-soft-additive']);
+    expect(readVfxTexture).toHaveBeenCalledWith(stormgateVfx.effects.lightning.texture);
+  }finally{play.stop();}
+});
 
 it('formal sandbox VfxEmitter consumes the migrated asset through Play, beside old single-effect consumers',async()=>{
   const {play,advance,session}=formalPlay();

@@ -56,7 +56,22 @@ export class VfxPass {
     const layout=device.createBindGroupLayout({entries:[{binding:0,visibility:GPUShaderStage.VERTEX,buffer:{type:'uniform'}},{binding:1,visibility:GPUShaderStage.VERTEX,buffer:{type:'read-only-storage'}},{binding:2,visibility:GPUShaderStage.FRAGMENT,texture:{}},{binding:3,visibility:GPUShaderStage.FRAGMENT,sampler:{}}]});
     this.layout=layout;const pipelines=createVfxSpritePipelines(device,[layout]);this.alpha=pipelines.alpha;this.additive=pipelines.additive;
   }
-  private ensureSoft(){if(this.soft)return;this.soft=new VfxSoftDepth(this.device);const pipelines=createVfxSpritePipelines(this.device,[this.layout,this.soft.layout],true);this.softAlpha=pipelines.alpha;this.softAdditive=pipelines.additive;}
+  /** Prepare once when a loaded effect declares soft particles, before its first draw. */
+  prepareSoftParticles(): void {
+    if (this.disposed || this.soft) return;
+    const depth = new VfxSoftDepth(this.device);
+    try {
+      const pipelines = createVfxSpritePipelines(this.device,[this.layout,depth.layout],true);
+      this.softAlpha = pipelines.alpha;
+      this.softAdditive = pipelines.additive;
+      this.soft = depth;
+      this.stats.buffers = this.bufferCount();
+    } catch (error) {
+      depth.destroy();
+      this.stats.destroyedBuffers++;
+      throw error;
+    }
+  }
 
   addTexture(key:string,bitmap:ImageBitmap):void {
     if(this.disposed)return;
@@ -111,7 +126,7 @@ export class VfxPass {
     if(this.decals.length)this.decal??=new VfxDecalRenderer(this.device,this.uniform,key=>this.textures.get(key));
     const projected=this.decal?.prepare(this.decals,this.receivers,view)??[];this.stats.decalInstances=this.decal?.stats.instances??0;this.stats.decalTriangles=projected.length;this.stats.decalDraws=0;this.stats.buffers=this.bufferCount();
     if(!items.length && !segments.length && !projected.length){this.drawGpu(encoder,color,aux,depth,vp,eye);return this.stats.draws;}
-    const hasSoft=items.some(p=>!!p.effect.softParticle);let softGroup:GPUBindGroup|null=null;if(hasSoft){this.ensureSoft();softGroup=this.soft!.update(depth,projection);}this.stats.softInstances=items.filter(p=>!!p.effect.softParticle).length;this.stats.softDepthRebinds=this.soft?.stats.viewChanges??0;this.stats.buffers=this.bufferCount();
+    const hasSoft=items.some(p=>!!p.effect.softParticle);let softGroup:GPUBindGroup|null=null;if(hasSoft){this.prepareSoftParticles();softGroup=this.soft!.update(depth,projection);}this.stats.softInstances=items.filter(p=>!!p.effect.softParticle).length;this.stats.softDepthRebinds=this.soft?.stats.viewChanges??0;this.stats.buffers=this.bufferCount();
     const data=new Float32Array(items.length*24);
     for(let i=0;i<items.length;i++){
       const p=items[i]!,e=p.effect,o=i*24,visual=sampleVfxVisual(p);let position:V3=visual.position;

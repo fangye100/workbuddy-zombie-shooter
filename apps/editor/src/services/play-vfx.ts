@@ -58,7 +58,7 @@ export class PlayVfx {
       task=readVfxTexture(ref).then(bitmap=>{try{if(generation===this.generation)pass.addTexture(ref.guid,bitmap);}finally{bitmap.close();}});
       textures.set(k,task);
     }return task;};
-    for(const [tag,binding] of Object.entries(bindings))void this.loadEnemy(tag,binding,generation,read,upload);
+    for(const [tag,binding] of Object.entries(bindings))void this.loadEnemy(tag,binding,generation,pass,read,upload);
     for(const weapon of session.runtime.weapons.definitions){
       const ref=weapon.presentation.vfx.resource;if(!ref)continue;
       void (async()=>{
@@ -104,7 +104,26 @@ export class PlayVfx {
       return pass;
     },message=>{if(!this.diagnostics.includes(message))this.diagnostics.push(message);});
   }
-  private async loadEnemy(tag:string,binding:VfxBinding,generation:number,read:(ref:AssetRef)=>Promise<VfxAsset>,upload:(ref:AssetRef & {guid:string})=>Promise<void>){try{const asset=await read(binding.resource),source=asset.effects[binding.effectKey],effect=source?.backend==='gpu'?cpuVfxCompatibility(source):source;if(source?.backend==='gpu' && generation===this.generation)this.diagnostics.push(`${tag}: 游戏事实使用有界CPU兼容（120/s、128粒子），compute限作者节点/预览`);if(effect?.kind==='decal')throw new Error(tag+': 投影贴花仅支持VfxDecal作者，保留原游戏表现');if(!effect)throw new Error(`VFX tag ${tag} 缺少 ${binding.effectKey}`);if(generation!==this.generation)return;await upload(effect.texture);if(generation===this.generation){if(tag.startsWith('arena.')){this.arena.bindings.set(tag,effect);return;}if(tag==='combat.damage')this.planner.damageEffect=effect;if(effect.kind==='ribbon'){if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.ribbon.bindings.set(tag,effect);else this.diagnostics.push(tag+': Ribbon不支持此游戏绑定标签，保留原表现');}else if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.diagnostics.push(tag+': 需要Ribbon效果');else{this.enemy.bindings.set(tag,effect);this.continuous.bindings.set(tag,effect);}}}catch(error){if(generation===this.generation)this.diagnostics.push(String(error));}}
+  private async loadEnemy(tag:string,binding:VfxBinding,generation:number,pass:VfxPass,read:(ref:AssetRef)=>Promise<VfxAsset>,upload:(ref:AssetRef & {guid:string})=>Promise<void>){
+    try {
+      const asset=await read(binding.resource),source=asset.effects[binding.effectKey],effect=source?.backend==='gpu'?cpuVfxCompatibility(source):source;
+      if(source?.backend==='gpu' && generation===this.generation)this.diagnostics.push(`${tag}: 游戏事实使用有界CPU兼容（120/s、128粒子），compute限作者节点/预览`);
+      if(effect?.kind==='decal')throw new Error(tag+': 投影贴花仅支持VfxDecal作者，保留原游戏表现');
+      if(!effect)throw new Error(`VFX tag ${tag} 缺少 ${binding.effectKey}`);
+      if(generation!==this.generation)return;
+      await upload(effect.texture);
+      if(generation!==this.generation)return;
+      // 与图集同一装载边界准备深度采样管线，绑定发布后本帧即可绘制。
+      if(effect.softParticle)pass.prepareSoftParticles();
+      if(tag.startsWith('arena.')){this.arena.bindings.set(tag,effect);return;}
+      if(tag==='combat.damage')this.planner.damageEffect=effect;
+      if(effect.kind==='ribbon'){
+        if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.ribbon.bindings.set(tag,effect);
+        else this.diagnostics.push(tag+': Ribbon不支持此游戏绑定标签，保留原表现');
+      }else if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.diagnostics.push(tag+': 需要Ribbon效果');
+      else{this.enemy.bindings.set(tag,effect);this.continuous.bindings.set(tag,effect);}
+    }catch(error){if(generation===this.generation)this.diagnostics.push(String(error));}
+  }
   update(session:PlaySession):void {if(!session.runtime || !this.pass)return;this.planner.update(session.runtime,p=>this.pass!.drawable(p));this.arena.update(session.runtime);this.enemy.update(session.runtime,p=>this.pass!.drawable(p));this.continuous.update(session.runtime,this.enemy.frameEvents,p=>this.pass!.drawable(p));this.ribbon.update(session.runtime,this.enemy.frameEvents,t=>this.pass!.ribbonDrawable(t));this.pass.ribbons=this.ribbonHistory.active;this.pass.instances=this.planner.pool.active;this.authored.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);this.pass.instances=this.planner.pool.active;this.fractureCompositions.recordFirstFrame(Math.max(0,session.runtime.tick-1),this.pass.instances,this.pass);this.pass.ribbons=this.ribbonHistory.active;this.decals.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);}
   stop():void {
     this.generation++;this.fractureCompositions.clear();this.fractureVfxError=null;this.companion.clear();this.pass?.destroy();if(this.pass)this.lastReleased={...this.pass.stats};
