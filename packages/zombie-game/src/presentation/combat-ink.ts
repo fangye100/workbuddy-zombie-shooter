@@ -39,9 +39,10 @@ export function arenaPointerFocus(x: number, y: number, angle: number) {
 }
 
 /** Compact cast result stays beside the effect, clear of the current direction needle. */
-export function drawArenaImpact(c: CanvasRenderingContext2D, x: number, y: number, age: number, cast: ArenaCast, width: number, height: number, playerX: number, focus?: ReturnType<typeof arenaPointerFocus>): void {
+export function drawArenaImpact(c: CanvasRenderingContext2D, x: number, y: number, tickAge: number, cast: ArenaCast, width: number, height: number, playerX: number, focus?: ReturnType<typeof arenaPointerFocus>, substepAge = 0): void {
   const start = cast.move === 'ultimate' ? .12 : .04;
-  if (cast.hits === 0 || age < start || age >= .68) return;
+  const age = tickAge + substepAge;
+  if (cast.hits === 0 || tickAge < start || age >= .68) return;
   const offset = x > width * .66 || playerX - x > 17 ? -1 : 1;
   c.save();
   c.globalAlpha = Math.min(1, (.68 - age) * 4, .5 + (age - start) * 9);

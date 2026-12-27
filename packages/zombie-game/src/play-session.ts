@@ -71,6 +71,8 @@ export class PlaySession {
   private session: RuntimeSession | null = null;
   private _state: PlayState = 'stopped';
   private accumulator = 0;
+  private presentationFloor = 0;
+  private presentationRemainder = 0;
   private diag: LoadDiagnostic[] = [];
   private errs: string[] = [];
 
@@ -153,6 +155,9 @@ export class PlaySession {
     return this.session?.tick ?? 0;
   }
 
+  /** Same scaled simulation remainder, sampled only by the arena presentation. */
+  get presentationOffset(): number { return this.presentationRemainder; }
+
   get entities(): EntityView[] {
     return this.session?.view() ?? [];
   }
@@ -177,6 +182,7 @@ export class PlaySession {
       this.session = null;
       this._state = 'stopped';
       this.accumulator = 0;
+      this.presentationFloor = this.presentationRemainder = 0;
       return { ok: false, diagnostics: this.diag, errors: this.errs };
     }
 
@@ -190,6 +196,7 @@ export class PlaySession {
     });
     this._state = 'playing';
     this.accumulator = 0;
+    this.presentationFloor = this.presentationRemainder = 0;
     this.cycles++;
     return { ok: true, diagnostics: this.diag, errors: [] };
   }
@@ -202,6 +209,7 @@ export class PlaySession {
     this._state = 'paused';
     // 丢弃已累积的时间：暂停 10 秒后恢复不该瞬间补 300 步
     this.accumulator = 0;
+    this.presentationFloor = this.presentationRemainder;
   }
 
   resume(): void {
@@ -213,7 +221,9 @@ export class PlaySession {
   /** 单步。只在 paused 下生效 —— playing 时"再走一步"没有意义，静默忽略 */
   stepOnce(): void {
     if (this._state !== 'paused' || this.session === null) return;
+    const before = this.session.tick;
     this.session.step();
+    if (this.session.tick !== before) this.presentationFloor = this.presentationRemainder = 0;
   }
 
   /** 转发玩家输入（虚拟摇杆 → 固定 tick 输入消费）。语义见 `RuntimeSession.setInput` */
@@ -240,6 +250,7 @@ export class PlaySession {
     if (this.session === null) return;
     this.session.reset();
     this.accumulator = 0;
+    this.presentationFloor = this.presentationRemainder = 0;
     // Reset 的语义是"回到初始态继续跑"，不是"停在原地"——保持当前播放状态
   }
 
@@ -257,6 +268,7 @@ export class PlaySession {
     this.session = null;
     this._state = 'stopped';
     this.accumulator = 0;
+    this.presentationFloor = this.presentationRemainder = 0;
   }
 
   /**
@@ -288,6 +300,7 @@ export class PlaySession {
     if (!(dt > 0)) return 0; // NaN / 负数 / 0 一律不推进，别把坏 dt 喂给累加器
 
     const step = this.fixedStep;
+    const beforeTick = this.session.tick;
     this.accumulator += this.session.advanceArenaClock(dt);
     let n = 0;
     while (this.accumulator >= step && n < this.maxCatchUpSteps) {
@@ -299,6 +312,14 @@ export class PlaySession {
     }
     // 追赶上限用尽：剩下的时间直接丢掉，避免下帧补得更凶
     if (this.accumulator > step * this.maxCatchUpSteps) this.accumulator = 0;
+    if (this.session.arena) {
+      if (this.session.tick !== beforeTick) this.presentationFloor = this.presentationRemainder = 0;
+      if (this.session.outcome === 'running' && !this.session.progress?.choosing) {
+        // 恢复的第一拍从已显示的相位继续，直到下一个真实固定步归零余量。
+        const phase = Math.min(1 - 1e-9, this.accumulator / step);
+        this.presentationRemainder = this.presentationFloor + phase * (step - this.presentationFloor);
+      }
+    }
     return n;
   }
 }

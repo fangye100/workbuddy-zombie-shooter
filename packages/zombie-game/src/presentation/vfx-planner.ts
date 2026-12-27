@@ -13,13 +13,13 @@ export const arenaMoveName: Record<ArenaMove, string> = { first: '潮刃', secon
 const arenaMoves = Object.keys(arenaScore) as ArenaMove[];
 
 /** Store moves in world space. Light illuminates the static and dynamic scene; sprites are its visible shape. */
-export function arenaFlash(cast: ArenaCast | undefined, tick: number, fixedStep: number) {
+export function arenaFlash(cast: ArenaCast | undefined, tick: number, fixedStep: number, offset = 0) {
   if (!cast) return null;
-  const score = arenaScore[cast.move], life = score.flashLife, age = (tick - arenaStageTick(cast, 0, fixedStep)) * fixedStep;
+  const score = arenaScore[cast.move], life = score.flashLife, age = (tick - arenaStageTick(cast, 0, fixedStep)) * fixedStep + offset;
   const [x, y, z] = cast.origin, reach = cast.move === 'first' || cast.move === 'second' ? cast.radius * .28 : 0;
   if (age < 0) return null;
   if (age >= life) {
-    const waveAge = (tick - arenaStageTick(cast, score.pressure, fixedStep)) * fixedStep;
+    const waveAge = (tick - arenaStageTick(cast, score.pressure, fixedStep)) * fixedStep + offset;
     if (cast.move !== 'ultimate' || waveAge < 0 || waveAge >= .30) return null;
     return {
       color: '#8dceff', intensity: 2.5*(1-waveAge/.30)**2, source: 'cast' as const, sequence: cast.sequence,
@@ -55,21 +55,24 @@ export class ArenaVfxPlanner {
   private bindingCount = 0;
   private readonly readyTick = new Map<ArenaMove, number>();
   private run = -1;
+  private keyPrefix = '';
   private lastLight: ArenaLight | null = null;
   constructor(private readonly pool: VfxPool) {}
 
-  light(runtime: RuntimeSession): ArenaLight | null {
+  get instancePrefix(): string { return this.keyPrefix; }
+
+  light(runtime: RuntimeSession, offset = 0): ArenaLight | null {
     const casts = runtime.arena?.casts;
     if (!casts) return this.lastLight = null;
     const tick = runtime.tick, step = runtime.fixedStep;
-    let winner: ArenaLight | null = arenaFlash(casts.at(-1), tick, step);
+    let winner: ArenaLight | null = arenaFlash(casts.at(-1), tick, step, offset);
     if (winner && winner.intensity >= 3) return this.lastLight = winner;
     const effect = this.bindings.get('arena.afterfire');
     if (effect) for (let i = casts.length - 1; i >= 0; i--) {
       const cast = casts[i]!;
       if ((tick - cast.tick - 1) * step > effect.duration + arenaScore.ultimate.residue + step) break;
       if (!cast.ground || (cast.move !== 'ultimate' && cast.move !== 'finisher')) continue;
-      const age = (tick - arenaStageTick(cast, arenaScore[cast.move].residue, step)) * step;
+      const age = (tick - arenaStageTick(cast, arenaScore[cast.move].residue, step)) * step + offset;
       if (age < 0) continue;
       if (age >= effect.duration) continue;
       const [x,y,z] = cast.ground.point;
@@ -84,7 +87,9 @@ export class ArenaVfxPlanner {
   }
   update(runtime: RuntimeSession): void {
     if (!runtime.arena) return;
-    if (this.run !== runtime.runId) { this.run = runtime.runId; this.lastTick = -1; this.readyTick.clear(); }
+    if (this.run !== runtime.runId) {
+      this.run = runtime.runId; this.keyPrefix = `${this.run}:arena:`; this.lastTick = -1; this.readyTick.clear();
+    }
     const tick = runtime.tick, step = runtime.fixedStep;
     if (tick === this.lastTick && this.bindingCount === this.bindings.size) return;
     for (const c of runtime.arena.casts) {
@@ -106,7 +111,7 @@ export class ArenaVfxPlanner {
       }) => {
         const e = this.bindings.get('arena.' + layer);
         if (!e || age >= e.duration) return;
-        this.pool.upsert({ key: [this.run, 'arena', c.sequence, id].join(':'), effect: {
+        this.pool.upsert({ key: `${this.keyPrefix}${c.sequence}:${id}`, effect: {
           ...e, size: [scale * e.size[0], scale * e.size[1]], color: opts?.color ?? e.color,
           ...(opts?.sizeCurve ? { sizeCurve: opts.sizeCurve } : {}),
         }, position, normal: c.ground?.normal ?? [0, 1, 0], direction: opts?.direction ?? forward,
@@ -187,7 +192,7 @@ export class ArenaVfxPlanner {
     const ember = this.bindings.get('arena.ground-embers');
     const add = (kind: string, index: number, effect: VfxEffectDefinition, position: VfxPoint, velocity?: VfxPoint) => {
       if (age >= effect.duration) return;
-      this.pool.upsert({ key: `${this.run}:arena:${cast.sequence}:residue:${kind}:${index}`, effect, position,
+      this.pool.upsert({ key: `${this.keyPrefix}${cast.sequence}:residue:${kind}:${index}`, effect, position,
         ...(velocity ? { velocity } : {}), seed: cast.sequence * 53 + index, priority: 3 }, age);
     };
     if (afterfire) {
@@ -214,7 +219,7 @@ export class ArenaVfxPlanner {
   }
 
   clear(): void {
-    this.bindings.clear(); this.readyTick.clear(); this.bindingCount = 0; this.lastTick = -1; this.run = -1; this.lastLight = null;
+    this.bindings.clear(); this.readyTick.clear(); this.bindingCount = 0; this.lastTick = -1; this.run = -1; this.keyPrefix = ''; this.lastLight = null;
   }
 }
 export class WeaponVfxPlanner {

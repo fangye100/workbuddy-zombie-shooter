@@ -4545,14 +4545,16 @@ async function boot(): Promise<void> {
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
     const playerSlot = playRuntime?.playerEntityId;
     const playerTable = playRuntime?.table;
+    const arenaPresentationOffset = playCtl.session.presentationOffset;
+    playCtl.vfx.sampleArena(arenaPresentationOffset);
     renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0, playRuntime ? {
-      seconds: weatherTime, flash: playCtl.vfx.arena.light(playRuntime),
+      seconds: weatherTime, flash: playCtl.vfx.arena.light(playRuntime, arenaPresentationOffset),
       player: playerTable && playerSlot !== undefined && playerTable.isAlive(playerSlot)
         ? [playerTable.posX[playerSlot]!, playerTable.posY[playerSlot]!, playerTable.posZ[playerSlot]!] : null,
     } : undefined);
     viewportFps.sample(now, renderer.core.submittedFrames);
     if (flowDebug && playCtl.session.runtime) flowDebug.render(playCtl.session.runtime, now, bridge.selectedIdentity);
-    gameHud.updateFeedback(playCtl.session.runtime, combatViewport);
+    gameHud.updateFeedback(playRuntime, combatViewport, arenaPresentationOffset);
     if (stepAfterDraw) {
       // 叠层使用刚提交的相机、武器可见性与 VFX 状态。声音仍在开火所在回调消费。
       const renderedTick = playRuntime?.tick;

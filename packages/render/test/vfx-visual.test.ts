@@ -2,6 +2,7 @@ import {it,expect,vi} from 'vitest';
 import type {VfxInstance} from '@aether/runtime';
 import {VfxPass} from '../src/vfx-pass';
 import {sampleVfxVisual} from '../src/vfx-visual';
+import * as visualSampling from '../src/vfx-visual';
 import {migrateVfxAsset} from '@aether/scene';
 import enemyEffects from '../../../assets/vfx/comic-enemies.vfx.json';
 
@@ -21,6 +22,40 @@ function vfxDevice() {
  } as unknown as GPUDevice;
  return {device,upload,copy,bind,destroyed,createBuffer,createPipeline};
 }
+
+it('按绘制余量采样 arena，每帧各精灵只采样一次并保留等深透明顺序',()=>{
+ const {device,upload}=vfxDevice();
+ const sampler=vi.spyOn(visualSampling,'sampleVfxVisual');
+ const draw=vi.fn(),setPipeline=vi.fn();
+ const encoder={beginRenderPass:()=>({setPipeline,setBindGroup:vi.fn(),draw,end:vi.fn()})} as unknown as GPUCommandEncoder;
+ try {
+  const pass=new VfxPass(device);
+  const alpha={kind:'sprite',texture:{path:'assets/vfx/a.svg',guid:'a'},frames:4,duration:1,size:[1,1],color:'#ffffff',blend:'alpha'} as const;
+  const arena:VfxInstance={key:'1:arena:2:wave',position:[1,0,0],velocity:[3,0,0],age:.249,seed:0,priority:1,
+   effect:{...alpha,size:[1,1],blend:'additive'}};
+  const regular:VfxInstance={...arena,key:'1:weapon:1',position:[4,0,0],effect:{...alpha,size:[1,1]}};
+  pass.addTexture('a',{width:16,height:16} as ImageBitmap);
+  pass.instances=[arena,regular];
+  const matrix=new Float32Array(16),view={} as GPUTextureView;
+  const render=(offset:number)=>{
+   sampler.mockClear();upload.mockClear();setPipeline.mockClear();draw.mockClear();
+   pass.setPresentationAgeOffset('1:arena:',offset);
+   expect(pass.draw(encoder,view,view,view,matrix,[3,5,10],matrix,matrix)).toBe(2);
+   expect(sampler).toHaveBeenCalledTimes(2);
+   expect(setPipeline.mock.calls.map(([p])=>p.label)).toEqual(['vfx-additive','vfx-alpha']);
+   expect(draw.mock.calls).toEqual([[6,1,0,0],[6,1,0,1]]);
+   return (upload.mock.calls.find(([buffer])=>buffer.label==='vfx-instances')![2] as Float32Array).slice();
+  };
+  const first=render(0), next=render(.01);
+  expect(next[0]).toBeGreaterThan(first[0]!);
+  expect(next[15]).toBeLessThan(first[15]!);
+  expect(next[16]).toBeGreaterThan(first[16]!);
+  expect(next.slice(24)).toEqual(first.slice(24));
+  expect(arena.age).toBe(.249);
+  expect(render(.01)).toEqual(next);
+  pass.destroy();
+ }finally{sampler.mockRestore();vi.unstubAllGlobals();}
+});
 
 it('预备后的首次软粒子直接绘制原管线，Stop释放预备深度缓冲',()=>{
  const {device,createPipeline,createBuffer}=vfxDevice();

@@ -133,6 +133,44 @@ test('接管后以同一真实会话移动和释放技能，自动序列不继�
   expect(world.tick).toBeGreaterThan(frozen);
 });
 
+test('绘制余量使用过载场景的真实慢动作比例，暂停与恢复相位连续', () => {
+  const play = new PlaySession({ seed: 7, maxCatchUpSteps: 100 });
+  const doc = stormgate as SceneDocument;
+  expect(play.play(doc).ok).toBe(true);
+  const arena = play.runtime!.arena!;
+  arena.takeControl();
+  expect(arena.focus()).toBe(true);
+  const dt = 1/100, step = play.fixedStep;
+  expect(play.advance(dt)).toBe(0);
+  expect(play.presentationOffset).toBeCloseTo(dt * arena.rules.slowScale, 12);
+  const paused = play.presentationOffset;
+  play.pause();
+  expect(play.advance(10)).toBe(0);
+  expect(play.presentationOffset).toBe(paused);
+  play.resume();
+  expect(play.presentationOffset).toBe(paused);
+  expect(play.advance(dt)).toBe(0);
+  expect(play.presentationOffset).toBeGreaterThan(paused);
+  play.pause();
+  play.stepOnce();
+  expect(play.tick).toBe(1);
+  expect(play.presentationOffset).toBe(0);
+  play.reset();
+  expect(play.runtime!.arena!.focus()).toBe(true);
+  play.runtime!.arena!.takeControl();
+  play.resume();
+  const slow = play.runtime!.arena!.rules;
+  play.advance(slow.slowSec + .025);
+  expect(play.tick * step + play.presentationOffset).toBeCloseTo(slow.slowSec * slow.slowScale + .025, 10);
+  expect(play.runtime!.arena!.timeScale).toBe(1);
+  expect(play.presentationOffset).toBeLessThan(step);
+  play.stop();
+  expect(play.presentationOffset).toBe(0);
+  expect(play.play(doc).ok).toBe(true);
+  expect(play.presentationOffset).toBe(0);
+  play.stop();
+});
+
 test('正式场景碎闸的余焰和暖光留在落点；暂停不衰减，推进至过期后回收', () => {
   const play = new PlaySession({ seed: 7 });
   const doc = stormgate as SceneDocument;
@@ -201,6 +239,12 @@ test('雷暴过载的实体命中和首光立即生效，压力波与第二次�
   expect(residue()).toEqual([]);
   const firstLight = planner.snapshot().light!;
   expect(firstLight).toMatchObject({ source: 'cast', sequence: hit.sequence });
+  const initialInstances = structuredClone(pool.active);
+  const substepLight = planner.light(world, .008)!;
+  expect(substepLight.intensity).toBeLessThan(firstLight.intensity);
+  expect(substepLight.intensity).toBeGreaterThan(6);
+  expect(planner.light(world, .012)!.intensity).toBeLessThan(substepLight.intensity);
+  expect(pool.active).toEqual(initialInstances);
   const step = (relativeTick: number) => {
     for (let i = world.tick; i < hit.tick + 1 + relativeTick; i++) play.stepOnce();
     return update();

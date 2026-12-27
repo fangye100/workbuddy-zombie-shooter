@@ -25,7 +25,7 @@ export class CombatOverlay {
     this.ctx = this.canvas.getContext('2d')!;
     document.getElementById('center')!.append(this.canvas);
   }
-  update(runtime: RuntimeSession | null, viewport?: CombatViewport): void {
+  update(runtime: RuntimeSession | null, viewport?: CombatViewport, arenaOffset = 0): void {
     if (this.canvas.hidden !== !runtime) this.canvas.hidden = !runtime;
     if (!runtime) {this.effectOrigins.clear();this.runId=-1;return;}
     if(this.runId!==runtime.runId){this.effectOrigins.clear();this.runId=runtime.runId;}
@@ -97,7 +97,7 @@ export class CombatOverlay {
       const cast = arena.casts.at(-1);
       if (cast) {
         const p = point(cast.origin);
-        if (!p.behind) drawArenaImpact(c, p.x, p.y, (runtime.tick - cast.tick) * runtime.fixedStep, cast, rect.width, rect.height, player.x, focus);
+        if (!p.behind) drawArenaImpact(c, p.x, p.y, (runtime.tick - cast.tick) * runtime.fixedStep, cast, rect.width, rect.height, player.x, focus, arenaOffset);
       }
       if (facing) drawArenaReticle(c,player.x,player.y,look);
     }

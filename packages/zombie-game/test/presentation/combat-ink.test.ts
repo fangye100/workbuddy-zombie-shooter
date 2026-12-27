@@ -47,3 +47,19 @@ it('keeps the real cast result while moving its backing outside the active direc
   expect(left + width <= focus.x - focus.radius || left >= focus.x + focus.radius || top + height <= focus.y - focus.radius || top >= focus.y + focus.radius).toBe(true);
   expect(fillText).toHaveBeenCalledWith('雷暴过载 · −3070 / 34 中 / 16 击杀', expect.any(Number), expect.any(Number));
 });
+
+it('原技能结果到达显示步后用同一步绘制余量连续移动和衰减', () => {
+  const fills: [number,number][] = [];
+  const canvas = {
+    globalAlpha: 1, save() {}, restore() {}, measureText: () => ({ width: 140 }),
+    fillRect(_x:number,y:number) { fills.push([y,this.globalAlpha]); }, fillText() {},
+  };
+  const context = canvas as unknown as CanvasRenderingContext2D;
+  const cast: ArenaCast = { move:'ultimate',tick:19,sequence:1,origin:[0,0,0],yaw:0,radius:11.5,ground:null,hits:34,kills:16,damage:3070 };
+  drawArenaImpact(context,380,380,.1,cast,1000,700,380,undefined,.026);
+  expect(fills).toHaveLength(0);
+  drawArenaImpact(context,380,380,.5,cast,1000,700,380,undefined,0);
+  drawArenaImpact(context,380,380,.5,cast,1000,700,380,undefined,.012);
+  expect(fills[1]![0]).toBeLessThan(fills[0]![0]);
+  expect(fills[1]![1]).toBeLessThan(fills[0]![1]);
+});

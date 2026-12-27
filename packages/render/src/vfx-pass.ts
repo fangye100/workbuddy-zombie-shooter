@@ -14,6 +14,10 @@ import type {RibbonTrail} from '@aether/runtime';
 
 type V3=readonly number[];
 type VfxTexture = {texture:GPUTexture;group:GPUBindGroup;width:number;height:number};
+interface SpriteDraw {
+  kind:'sprite'; instance:VfxInstance; age:number; visual:ReturnType<typeof sampleVfxVisual>;
+  depth:number; i:number; key:string; blend:VfxEffectDefinition['blend']; soft:boolean;
+}
 const MAX_TEXTURES=16, MAX_TEXTURE_SIZE=4096;
 const sub=(a:V3,b:V3)=>[a[0]!-b[0]!,a[1]!-b[1]!,a[2]!-b[2]!];
 const cross=(a:V3,b:V3)=>[a[1]!*b[2]!-a[2]!*b[1]!,a[2]!*b[0]!-a[0]!*b[2]!,a[0]!*b[1]!-a[1]!*b[0]!];
@@ -48,6 +52,8 @@ export class VfxPass {
   /** Capability seam also permits explicitly labelled validation restrictions. */
   gpuSupport=()=>VfxGpuSimulation.capability(this.device);
   instances:readonly VfxInstance[]=[];
+  private ageOffsetSeconds=0;
+  private ageOffsetPrefix='';
   readonly stats={active:0,draws:0,uploadedBytes:0,ribbonPoints:0,ribbonSegments:0,ribbonDraws:0,buffers:2,textures:0,destroyedBuffers:0,destroyedTextures:0,softInstances:0,softDepthRebinds:0,decalInstances:0,decalTriangles:0,decalDraws:0};
   constructor(private readonly device:GPUDevice,readonly capacity=256) {
     this.uniform=device.createBuffer({label:'vfx-frame',size:64,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
@@ -56,6 +62,12 @@ export class VfxPass {
     const layout=device.createBindGroupLayout({entries:[{binding:0,visibility:GPUShaderStage.VERTEX,buffer:{type:'uniform'}},{binding:1,visibility:GPUShaderStage.VERTEX,buffer:{type:'read-only-storage'}},{binding:2,visibility:GPUShaderStage.FRAGMENT,texture:{}},{binding:3,visibility:GPUShaderStage.FRAGMENT,sampler:{}}]});
     this.layout=layout;const pipelines=createVfxSpritePipelines(device,[layout]);this.alpha=pipelines.alpha;this.additive=pipelines.additive;
   }
+  /** A render sample for the current frame; instance ages and pool lifetime stay authoritative. */
+  setPresentationAgeOffset(keyPrefix:string, seconds:number):void {
+    this.ageOffsetPrefix=keyPrefix;
+    this.ageOffsetSeconds=seconds;
+  }
+
   /** Prepare once when a loaded effect declares soft particles, before its first draw. */
   prepareSoftParticles(): void {
     if (this.disposed || this.soft) return;
@@ -120,34 +132,47 @@ export class VfxPass {
     if(this.disposed)return 0;
     // Far-to-near alpha. Preserve that order; batch only consecutive compatible items.
     const depthOf=(p:V3)=>view[2]!*p[0]!+view[6]!*p[1]!+view[10]!*p[2]!+view[14]!;
-    const items=this.instances.filter(p=>this.drawable(p)).slice(0,this.capacity).sort((a,b)=>depthOf(sampleVfxVisual(a).position)-depthOf(sampleVfxVisual(b).position));
+    const items:SpriteDraw[]=[];
+    let softInstances=0;
+    for(const instance of this.instances){
+      if(items.length===this.capacity)break;
+      if(!this.drawable(instance))continue;
+      const e=instance.effect,soft=!!e.softParticle;
+      const age=this.ageOffsetSeconds && this.ageOffsetPrefix && instance.key.startsWith(this.ageOffsetPrefix)
+        ? instance.age+this.ageOffsetSeconds : instance.age;
+      const visual=sampleVfxVisual(instance,age);
+      items.push({kind:'sprite',instance,age,visual,depth:depthOf(visual.position),i:0,key:e.texture.guid,blend:e.blend,soft});
+      if(soft)softInstances++;
+    }
+    items.sort((a,b)=>a.depth-b.depth);
     if(this.ribbons.length)this.ribbon??=new VfxRibbonRenderer(this.device,this.uniform,key=>this.textures.get(key));
     const segments=this.ribbon?.prepare(this.ribbons,eye,view)??[];this.stats.ribbonPoints=this.ribbon?.stats.points??0;this.stats.ribbonSegments=segments.length;this.stats.ribbonDraws=0;this.stats.buffers=this.bufferCount();
     if(this.decals.length)this.decal??=new VfxDecalRenderer(this.device,this.uniform,key=>this.textures.get(key));
     const projected=this.decal?.prepare(this.decals,this.receivers,view)??[];this.stats.decalInstances=this.decal?.stats.instances??0;this.stats.decalTriangles=projected.length;this.stats.decalDraws=0;this.stats.buffers=this.bufferCount();
     if(!items.length && !segments.length && !projected.length){this.drawGpu(encoder,color,aux,depth,vp,eye);return this.stats.draws;}
-    const hasSoft=items.some(p=>!!p.effect.softParticle);let softGroup:GPUBindGroup|null=null;if(hasSoft){this.prepareSoftParticles();softGroup=this.soft!.update(depth,projection);}this.stats.softInstances=items.filter(p=>!!p.effect.softParticle).length;this.stats.softDepthRebinds=this.soft?.stats.viewChanges??0;this.stats.buffers=this.bufferCount();
+    const hasSoft=softInstances>0;let softGroup:GPUBindGroup|null=null;if(hasSoft){this.prepareSoftParticles();softGroup=this.soft!.update(depth,projection);}this.stats.softInstances=softInstances;this.stats.softDepthRebinds=this.soft?.stats.viewChanges??0;this.stats.buffers=this.bufferCount();
     const data=new Float32Array(items.length*24);
     for(let i=0;i<items.length;i++){
-      const p=items[i]!,e=p.effect,o=i*24,visual=sampleVfxVisual(p);let position:V3=visual.position;
+      const item=items[i]!,{instance:p,age,visual}=item,e=p.effect,o=i*24;let position:V3=visual.position;
+      item.i=i;
       const facing=unit(sub(eye,position));let right=unit(cross([0,1,0],facing)),up=unit(cross(facing,right));
       if(e.kind==='trail' && p.end){position=p.position.map((n,k)=>(n+p.end![k]!)/2);right=sub(p.end,p.position);up=scale(unit(cross(right,sub(eye,position))),e.size[1]);}
       else {
         if(p.normal && e.orientation!=='camera'){const n=unit(p.normal);right=surfaceTangent(n,p.direction);up=unit(cross(n,right));position=position.map((v,k)=>v+n[k]!*.008);}
-        else if(e.flow){const velocity=(p.velocity??[0,1,0]).map((v,k)=>v+(e.emission?.acceleration?.[k]??0)*p.age),dot=velocity.reduce((s,v,k)=>s+v*facing[k]!,0),projected=velocity.map((v,k)=>v-dot*facing[k]!);if(Math.hypot(...projected)>.0001){up=unit(projected);right=unit(cross(up,facing));}}
+        else if(e.flow){const velocity=(p.velocity??[0,1,0]).map((v,k)=>v+(e.emission?.acceleration?.[k]??0)*age),dot=velocity.reduce((s,v,k)=>s+v*facing[k]!,0),projected=velocity.map((v,k)=>v-dot*facing[k]!);if(Math.hypot(...projected)>.0001){up=unit(projected);right=unit(cross(up,facing));}}
         else {const angle=(p.seed%6283)/1000,c=Math.cos(angle),s=Math.sin(angle),r=right;right=r.map((v,k)=>v*c+up[k]!*s);up=up.map((v,k)=>v*c-r[k]!*s);}
         right=scale(right,e.size[0]*visual.size);up=scale(up,e.size[1]*visual.size);
       }
       const rgb=visual.color;
-      const progress=e.loop?(p.age%e.duration)/e.duration:p.age/e.duration;
+      const progress=e.loop?(age%e.duration)/e.duration:age/e.duration;
       const tex=this.textures.get(e.texture.guid)!,frame=(e.frameWindow?.[0]??0)+Math.min(e.frames-1,Math.floor(progress*e.frames)),columns=e.frameWindow?.[1]??e.frames;
-      const alpha=p.lifetime===undefined?Math.max(0,1-p.age/e.duration):Math.min(1,Math.max(0,(p.lifetime-p.age)/.15));
+      const alpha=p.lifetime===undefined?Math.max(0,1-age/e.duration):Math.min(1,Math.max(0,(p.lifetime-age)/.15));
       data.set([...position,0],o);data.set([...right,0],o+4);data.set([...up,0],o+8);data.set([...rgb,alpha*visual.alpha],o+12);
-      data.set([frame/columns+.5/tex.width,(frame+1)/columns-.5/tex.width,.5/tex.height,1-.5/tex.height],o+16);data.set([e.softParticle?.fadeDistance??0,e.softParticle?.bias??0,e.flow?.strength??0,e.flow?p.age*e.flow.speed+p.seed*.013:0],o+20);
+      data.set([frame/columns+.5/tex.width,(frame+1)/columns-.5/tex.width,.5/tex.height,1-.5/tex.height],o+16);data.set([e.softParticle?.fadeDistance??0,e.softParticle?.bias??0,e.flow?.strength??0,e.flow?age*e.flow.speed+p.seed*.013:0],o+20);
     }
     this.device.queue.writeBuffer(this.uniform,0,vp as Float32Array<ArrayBuffer>);if(data.length)this.device.queue.writeBuffer(this.buffer,0,data);
     const pass=encoder.beginRenderPass({label:'vfx',colorAttachments:[{view:color,loadOp:'load',storeOp:'store'},{view:aux,loadOp:'load',storeOp:'store'}],depthStencilAttachment:{view:depth,depthReadOnly:true}});
-    const order=[...items.map((p,i)=>({kind:'sprite' as const,depth:depthOf(sampleVfxVisual(p).position),i,key:p.effect.texture.guid,blend:p.effect.blend,soft:!!p.effect.softParticle})),...segments.map(s=>({kind:'ribbon' as const,depth:s.depth,segment:s,key:s.texture,blend:s.blend})),...projected.map(t=>({kind:'decal' as const,depth:t.depth,triangle:t,key:t.texture,blend:t.blend}))].sort((a,b)=>a.depth-b.depth);
+    const order=[...items,...segments.map(s=>({kind:'ribbon' as const,depth:s.depth,segment:s,key:s.texture,blend:s.blend})),...projected.map(t=>({kind:'decal' as const,depth:t.depth,triangle:t,key:t.texture,blend:t.blend}))].sort((a,b)=>a.depth-b.depth);
     for(let i=0;i<order.length;){const first=order[i]!;let end=i+1;
       if(first.kind==='sprite'){while(end<order.length){const n=order[end]!,prev=order[end-1]!;if(n.kind!=='sprite' || prev.kind!=='sprite' || n.key!==first.key || n.blend!==first.blend || n.i!==prev.i+1 || n.soft!==first.soft)break;end++;}pass.setPipeline(first.soft?(first.blend==='additive'?this.softAdditive!:this.softAlpha!):(first.blend==='additive'?this.additive:this.alpha));if(first.soft)pass.setBindGroup(1,softGroup!);pass.setBindGroup(0,this.textures.get(first.key)!.group);pass.draw(6,end-i,0,first.i);}
       else if(first.kind==='ribbon'){let count=first.segment.indexCount;while(end<order.length){const n=order[end]!;if(n.kind!=='ribbon' || n.key!==first.key || n.blend!==first.blend || n.segment.firstIndex!==first.segment.firstIndex+count)break;count+=n.segment.indexCount;end++;}this.ribbon!.draw(pass,first.segment,count);}

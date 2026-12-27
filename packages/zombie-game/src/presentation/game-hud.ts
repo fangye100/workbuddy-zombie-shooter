@@ -335,7 +335,7 @@ export class GameHud {
     this.next.disabled = this.nextBusy || this.campaignComplete || choosing;
   }
   flushExpedition(runtime: RuntimeSession | null, credited: boolean): void { this.expedition.flush(runtime, credited); }
-  updateFeedback(runtime: RuntimeSession | null, viewport?: CombatViewport): void { this.feedback?.update(runtime, viewport); }
+  updateFeedback(runtime: RuntimeSession | null, viewport?: CombatViewport, arenaOffset = 0): void { this.feedback?.update(runtime, viewport, arenaOffset); }
   private drawRadar(runtime: RuntimeSession): void {
     const c=this.radar.getContext('2d'); if(!c)return;
     c.clearRect(0,0,180,180);c.fillStyle='#171327';c.beginPath();c.arc(90,90,85,0,Math.PI*2);c.fill();

@@ -125,6 +125,8 @@ export class PlayVfx {
     }catch(error){if(generation===this.generation)this.diagnostics.push(String(error));}
   }
   update(session:PlaySession):void {if(!session.runtime || !this.pass)return;this.planner.update(session.runtime,p=>this.pass!.drawable(p));this.arena.update(session.runtime);this.enemy.update(session.runtime,p=>this.pass!.drawable(p));this.continuous.update(session.runtime,this.enemy.frameEvents,p=>this.pass!.drawable(p));this.ribbon.update(session.runtime,this.enemy.frameEvents,t=>this.pass!.ribbonDrawable(t));this.pass.ribbons=this.ribbonHistory.active;this.pass.instances=this.planner.pool.active;this.authored.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);this.pass.instances=this.planner.pool.active;this.fractureCompositions.recordFirstFrame(Math.max(0,session.runtime.tick-1),this.pass.instances,this.pass);this.pass.ribbons=this.ribbonHistory.active;this.decals.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);}
+  sampleArena(offset: number): void { this.pass?.setPresentationAgeOffset(this.arena.instancePrefix, offset); }
+
   stop():void {
     this.generation++;this.fractureCompositions.clear();this.fractureVfxError=null;this.companion.clear();this.pass?.destroy();if(this.pass)this.lastReleased={...this.pass.stats};
     if(this.core.vfx===this.pass)this.core.vfx=null;this.pass=null;this.authored.clear();this.decals.clear();this.ribbon.clear();this.continuous.clear();this.enemy.clear();this.arena.clear();this.planner.clear();this.diagnostics.length=0;CombatOverlay.gpuWeaponReady=()=>false;CombatOverlay.gpuEnemyReady=()=>false;CombatOverlay.gpuImpactReady=()=>false;
