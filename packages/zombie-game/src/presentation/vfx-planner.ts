@@ -16,8 +16,16 @@ const arenaMoves = Object.keys(arenaScore) as ArenaMove[];
 export function arenaFlash(cast: ArenaCast | undefined, tick: number, fixedStep: number) {
   if (!cast) return null;
   const score = arenaScore[cast.move], life = score.flashLife, age = (tick - arenaStageTick(cast, 0, fixedStep)) * fixedStep;
-  if (age < 0 || age >= life) return null;
   const [x, y, z] = cast.origin, reach = cast.move === 'first' || cast.move === 'second' ? cast.radius * .28 : 0;
+  if (age < 0) return null;
+  if (age >= life) {
+    const waveAge = (tick - arenaStageTick(cast, score.pressure, fixedStep)) * fixedStep;
+    if (cast.move !== 'ultimate' || waveAge < 0 || waveAge >= .30) return null;
+    return {
+      color: '#8dceff', intensity: 2.5*(1-waveAge/.30)**2, source: 'cast' as const, sequence: cast.sequence,
+      range: cast.radius*1.31, position: [x,y+2.65,z] as [number,number,number],
+    };
+  }
   return { color: arenaColors[cast.move], intensity: score.flashGain * (1 - age / life) ** 2, source: 'cast' as const, sequence: cast.sequence,
     range: 3 + cast.radius * .94, position: [x + Math.cos(cast.yaw) * reach, y + 3.1, z + Math.sin(cast.yaw) * reach] as [number, number, number] };
 }
@@ -53,7 +61,7 @@ export class ArenaVfxPlanner {
       const ultimate = cast.move === 'ultimate', peak = ultimate ? .17 : .11;
       const attack = Math.min(1, age / peak);
       const fall = 1 - Math.max(0, age - peak) / (effect.duration - peak);
-      const intensity = (ultimate ? 2.95 : 1.85) * attack * attack * fall * fall * (.95 + .05 * Math.sin(age * 33));
+      const intensity = (ultimate ? 4.35 : 2.35) * attack * attack * fall * fall * (.95 + .05 * Math.sin(age * 33));
       if (intensity > (winner?.intensity ?? 0)) winner = { source: 'afterfire', sequence: cast.sequence, color: effect.color, intensity,
         range: ultimate ? 12 : 7.2, position: [x,y+1.23,z] };
     }
@@ -82,27 +90,28 @@ export class ArenaVfxPlanner {
         const e = this.bindings.get('arena.' + layer);
         if (!e || age >= e.duration) return;
         this.pool.upsert({ key: [this.run, 'arena', c.sequence, id].join(':'), effect: {
-          ...e, size: [scale * e.size[0], scale * e.size[1]], color: opts?.color ?? (layer === 'mist' ? e.color : saturation),
+          ...e, size: [scale * e.size[0], scale * e.size[1]], color: opts?.color ?? e.color,
           ...(opts?.sizeCurve ? { sizeCurve: opts.sizeCurve } : {}),
         }, position, normal: c.ground?.normal ?? [0, 1, 0], direction: opts?.direction ?? forward,
           ...(opts?.velocity ? { velocity: opts.velocity } : {}), seed: c.sequence * 37 + t, priority: 3 }, age);
       };
       if (strike >= 0) {
-        const reach = !wide ? c.radius * .28 : 0, scale = c.radius * (ultimate ? .66 : wide ? 1.35 : 1.5);
-        send(strike, c.move, 'core', [x + forward[0] * reach, y + .34, z + forward[2] * reach], scale, 0);
-        if (ultimate) send(strike, 'pillar', 'pillar', [x + forward[0]*.92, y + 4.2, z + forward[2]*.92], 2.25, 1);
+        const reach = !wide ? c.radius * .34 : 0, scale = c.radius * (ultimate ? .78 : wide ? 1.38 : 1.42);
+        send(strike, c.move, 'core', [x + forward[0] * reach, y + (ultimate ? .76 : .58), z + forward[2] * reach], scale, 0);
+        if (ultimate) send(strike, 'pillar', 'pillar', [x + forward[0]*1.74, y + 4.34, z + forward[2]*1.74], 2.85, 1,
+          { velocity: [0,.35,0] });
       }
       if (pressure >= 0) {
         if (wide) {
           const wave = this.bindings.has('arena.shock') ? 'shock' : 'ring';
-          send(pressure, wave, 'wave', [x, y + .19, z], c.radius * (ultimate ? 1.94 : 1.72), 2, {
-            color: ultimate ? '#f4b371' : '#e4aa76', sizeCurve: [{ t: 0, value: .50 }, { t: .45, value: .88 }, { t: 1, value: 1.14 }],
+          send(pressure, wave, 'wave', [x, y + .37, z], c.radius * (ultimate ? 2.46 : 1.98), 2, {
+            sizeCurve: [{ t: 0, value: .45 }, { t: .40, value: .78 }, { t: 1, value: 1.12 }],
           });
         }
         if (ultimate) for (let i = 0; i < 4; i++) {
           const angle = c.yaw + .44 + i * Math.PI * .5, dx = Math.cos(angle), dz = Math.sin(angle);
-          send(pressure, 'second', 'arc-' + i, [x+dx*c.radius*.55, y+.27, z+dz*c.radius*.55], c.radius*.34, 3+i, {
-            color: i % 2 ? '#82cbff' : '#c5ebff', direction: [-dz,0,dx], velocity: [dx*c.radius*.9,.2,dz*c.radius*.9],
+          send(pressure, 'second', 'arc-' + i, [x+dx*c.radius*.49, y+.74, z+dz*c.radius*.49], c.radius*.49, 3+i, {
+            color: i % 2 ? '#bacaff' : '#c5ebff', direction: [-dz,0,dx], velocity: [dx*c.radius*.9,.46,dz*c.radius*.9],
           });
         }
         const count = ultimate ? 9 : wide ? 8 : c.move === 'second' ? 6 : 5;
@@ -110,8 +119,9 @@ export class ArenaVfxPlanner {
           const angle = c.yaw + (wide ? i / count * 2*Math.PI : (i / (count - 1) - .5) * 1.7);
           const dx = Math.cos(angle), dz = Math.sin(angle), spread = (ultimate ? .49 : wide ? .34 : .50) + (i % 3) * .13;
           const height = ultimate ? .60 + (i % 3) * .22 : .32 + (i % 3) * .14;
-          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + height, z + dz * c.radius * spread], wide ? .93 : .56,
-            8 + i, { color: ultimate ? '#ffbf74' : saturation, velocity: [dx * c.radius * .91, 1.2 + (i % 3) * .7, dz * c.radius * .91] });
+          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + height, z + dz * c.radius * spread],
+            (wide ? 1.11 : .78) * (.82 + (i % 4)*.18),
+            8 + i, { color: ultimate ? '#ffe0b8' : saturation, velocity: [dx * c.radius * .91, 1.6 + (i % 3) * .8, dz * c.radius * .91] });
         }
       }
       if (residue >= 0) {
@@ -138,8 +148,8 @@ export class ArenaVfxPlanner {
     if (afterfire) {
       const flames = cast.move === 'ultimate' ? 4 : 2;
       for (let i = 0; i < flames; i++) {
-        const angle = cast.yaw + 2*Math.PI*i/flames, spread = .85 + cast.radius*(i % 2 ? .14 : .09);
-        add('flame', i, afterfire, [x+Math.cos(angle)*spread,y+.51,z+Math.sin(angle)*spread], [0,.22,0]);
+        const angle = cast.yaw + 2*Math.PI*i/flames, spread = .65 + cast.radius*(i % 2 ? .26 : .19);
+        add('flame', i, afterfire, [x+Math.cos(angle)*spread,y+1.04,z+Math.sin(angle)*spread], [0,.22,0]);
       }
     }
     if (ember) for (let i = 0; i < (wide ? 4 : 2); i++) {

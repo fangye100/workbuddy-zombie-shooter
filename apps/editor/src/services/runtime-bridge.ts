@@ -547,7 +547,7 @@ export class RuntimeBridge {
         const k = sel !== null && sel.runId === e.runId
           && sel.id === e.id && sel.generation === e.generation ? 1.9 : 1;
         const pulse=this.npcMotion.impact(e,tick,fixedStep);
-        const flash = e.kind==='npc' && pulse===0 ? 0 : Math.min(1, Math.max(0, e.hitFlash / 0.15));
+        const flash = e.kind==='npc' && pulse<=0 ? 0 : Math.min(1, Math.max(0, e.hitFlash / 0.15));
         inst[o + 8] = base[0] * k * (1 - flash) + flash;
         inst[o + 9] = base[1] * k * (1 - flash) + flash * 0.82;
         inst[o + 10] = base[2] * k * (1 - flash) + flash * 0.55;

@@ -6,8 +6,7 @@ import { lookAt, mat4, multiply, orbitEye, perspective } from '@aether/core';
 import { visibleImpacts } from '../src/presentation/combat-ink';
 import { ArenaVfxPlanner } from '../src/presentation/vfx-planner';
 import stormgate from '../../../assets/scenes/act1/stormgate-horde.scene.json';
-import motionVfx from '../../../assets/vfx/comic-motion.vfx.json';
-import enemyVfx from '../../../assets/vfx/comic-enemies.vfx.json';
+import stormgateVfx from '../../../assets/vfx/stormgate-combat.vfx.json';
 import softVfx from '../../../assets/vfx/comic-gameplay-soft.vfx.json';
 
 function stageFrustum(doc: SceneDocument) {
@@ -121,11 +120,11 @@ test('正式场景碎闸的余焰和暖光留在落点；暂停不衰减，推�
   expect(play.play(doc).ok).toBe(true);
   const world = play.runtime!, pool = new VfxPool(), planner = new ArenaVfxPlanner(pool);
   const { bindings } = resolveVfxBindings(doc);
-  const motion = migrateVfxAsset(motionVfx), enemies = migrateVfxAsset(enemyVfx);
+  const combat = migrateVfxAsset(stormgateVfx);
   for (const key of ['arena.finisher','arena.afterfire','arena.ground-embers']) {
     const { effectKey, resource } = bindings[key]!;
-    const asset = resource.guid === motion.id ? motion : enemies;
-    planner.bindings.set(key, asset.effects[effectKey]!);
+    expect(resource.guid).toBe(combat.id);
+    planner.bindings.set(key, combat.effects[effectKey]!);
   }
   const arena = world.arena!;
   arena.takeControl();
@@ -160,7 +159,7 @@ test('雷暴过载的实体命中和首光立即生效，压力波与第二次�
   const doc = stormgate as SceneDocument;
   expect(play.play(doc).ok).toBe(true);
   const world = play.runtime!, pool = new VfxPool(), planner = new ArenaVfxPlanner(pool);
-  const { bindings } = resolveVfxBindings(doc), assets = [motionVfx, enemyVfx, softVfx].map(asset => migrateVfxAsset(asset));
+  const { bindings } = resolveVfxBindings(doc), assets = [stormgateVfx, softVfx].map(asset => migrateVfxAsset(asset));
   for (const [key, { effectKey, resource }] of Object.entries(bindings)) {
     if (key.startsWith('arena.')) planner.bindings.set(key, assets.find(a => a.id === resource.guid)!.effects[effectKey]!);
   }
@@ -176,6 +175,8 @@ test('雷暴过载的实体命中和首光立即生效，压力波与第二次�
   const layers = () => planner.snapshot().layers.filter(sameCast).map(p => p.key.split(':').at(-1));
   const residue = () => planner.snapshot().residue.filter(sameCast);
   expect(layers()).toEqual(['core', 'pillar']);
+  expect(pool.active.filter(sameCast).filter(p=>p.key.endsWith(':core') || p.key.endsWith(':pillar'))
+    .map(p=>[p.effect.blend,p.effect.orientation])).toEqual([['additive','surface'],['additive','camera']]);
   expect(residue()).toEqual([]);
   const firstLight = planner.snapshot().light!;
   expect(firstLight).toMatchObject({ source: 'cast', sequence: hit.sequence });

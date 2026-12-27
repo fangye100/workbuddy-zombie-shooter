@@ -99,7 +99,8 @@ fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f, wetness: f
   let sky = mix(lights.fillGround.rgb, lights.fillSky.rgb, clamp(reflected.y, 0.0, 1.0));
   let fresnel = .16 + .6 * pow(1.0 - max(0.0, dot(n, view)), 3.0);
   let sun = pow(max(0.0, dot(reflected, normalize(lights.keyDir.xyz))), 21.0) * lights.keyDir.w;
-  var gloss = (sky * fresnel + lights.keyColor.rgb * sun * 1.3) * glossScale;
+  let sunGloss = select(sun * 1.3, sun * .36, mat.flags.w < 0.0);
+  var gloss = (sky * fresnel + lights.keyColor.rgb * sunGloss) * glossScale;
   if (lights.washShade.a > .001 || lights.washLight.a > .001) {
     let zone = lightWashZone(lights, position);
     let shoulder = zone * (1.0 - zone) * 4.0;
@@ -112,6 +113,13 @@ fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f, wetness: f
     let len = max(.001, length(delta));
     let attenuation = max(0.0, 1.0 - len / max(.001, lights.pointLight.w));
     gloss += lights.pointColor.rgb * lights.pointColor.a * pow(max(0.0, dot(reflected, delta / len)), 13.0) * attenuation * attenuation;
+  }
+  if (mat.flags.w < 0.0 && lights.focusColor.a > .001) {
+    let delta = lights.focusLight.xyz - position;
+    let len = max(.001, length(delta));
+    let attenuation = max(0.0, 1.0 - len / max(.001, lights.focusLight.w));
+    gloss += lights.focusColor.rgb * (lights.focusColor.a * .52 * attenuation * attenuation)
+      * pow(max(0.0, dot(reflected, delta / len)), 7.0);
   }
   let sheen = vec3f(.015, .036, .052) * (1.0 + ripple * .3) * sheenStrength;
   return color * pavement * (1.0 - film * .24) + (gloss + sheen + road * .12) * film;
@@ -318,7 +326,7 @@ fn fs_main(in : VSOut) -> FragOut {
   // 顶点色 G 通道当作烘焙 AO
   let ao = mix(1.0, clamp(in.vcolor.g, 0.0, 1.0), 0.85);
 
-  let focusGain = select(.45, 1.15, mat.surface.w > .5);
+  let focusGain = select(select(.45, 1.15, mat.flags.w < 0.0), 1.15, mat.surface.w > .5);
   var color = applyLightWash(lights, in.worldPos, N, albedo, (keyTerm + fillTerm + ambTerm) * ao + rimTermColor)
     + (pointTerm + focusContribution(lights, in.worldPos, N, albedo, focusGain)) * ao + emissive;
   if (lights.portraitLit.a > .001 && mat.surface.w > .5) {

@@ -22,7 +22,7 @@
       "authority": "guide",
       "status": "current",
       "topics": ["stormgate", "roguelite", "crowd", "climate", "vfx", "play"],
-      "read": "自动 Play、连招成长和分时反馈、巡卫独立暖光、潮闸侧向光与气候、原网格像素及帧率证据边界",
+      "read": "自动 Play、巡卫衣甲与暖光、潮闸布景和气候、加色图集与分时连招、原网格像素及帧率证据边界",
       "sourceRefs": ["scene-schema", "zombie-game-entry", "render-frame-uniforms"]
     },
     {

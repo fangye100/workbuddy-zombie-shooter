@@ -17,6 +17,12 @@ fn burnSurface(color:vec3f,normal:vec3f,view:vec3f,local:vec3f,clock:f32)->vec3f
     +vec3f(1.5,1.15,0.3)*pow(filament,5.0)*0.55;
 }
 fn impactSurface(color:vec3f,normal:vec3f,view:vec3f,local:vec3f,pulse:f32)->vec3f {
+  // Negative pulses carry a short painted surface flash without replacing the base at the silhouette.
+  if (pulse < 0.0) {
+    let p = min(1.0,-pulse);
+    let edge = 1.0-clamp(abs(dot(normal,view)),0.0,1.0);
+    return color * (1.0 + .34*p) + vec3f(.88,.33,.10) * (p*p*(.21+.14*edge));
+  }
   let p=clamp(pulse,0.0,1.0);
   let edge=pow(1.0-clamp(abs(dot(normal,view)),0.0,1.0),2.0);
   let band=smoothstep(0.45,0.6,fract(local.y*4.5+p*1.7));

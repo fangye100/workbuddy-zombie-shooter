@@ -289,6 +289,16 @@ fn fs_main(in : VSOut) -> FragOut {
 
   var albedo = srgbToLinear(textureSample(albedoTex, albedoSampler, in.uv).rgb * in.albedo);
   if(!noActorParts) { albedo=mix(albedo,in.cap.rgb,max(0.0,in.cap.a)); }
+  if (lights.portraitCoat.a > .5 && in.cap.a >= -.5) {
+    // Suppress fine chroma transitions outside the portrait light. Mesh, depth and silhouettes stay intact.
+    let fromFocus = in.worldPos.xz - lights.focusLight.xz;
+    let distance2 = dot(fromFocus, fromFocus);
+    let far = smoothstep(lights.focusLight.w * lights.focusLight.w * .32,
+      lights.focusLight.w * lights.focusLight.w * 3.7, distance2);
+    let value = luma(albedo);
+    let backdrop = vec3f(.79, .91, 1.0) * value;
+    albedo = mix(albedo, backdrop, .40 + far * .43) * (1.0 - far * .19);
+  }
 
   // 与 scene.wgsl 同一套分阶参数，保证动态实体和静态关卡看起来是同一束光打的
   let shadowEnd = toon.params0.x;

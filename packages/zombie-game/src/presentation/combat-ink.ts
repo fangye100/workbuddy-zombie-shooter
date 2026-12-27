@@ -5,8 +5,8 @@ import { gameText as g } from './game-language';
 const INK = '#14110f';
 const PAPER = '#fff6e2';
 const GOLD = '#ffc531';
-const POINTER_BASE = 22;
-const POINTER_TIP = 46;
+const POINTER_BASE = 31;
+const POINTER_TIP = 45;
 const POINTER_EDGE = '#101923';
 const POINTER_LIGHT = '#dffaff';
 export const IMPACT_SECONDS = 0.7;
@@ -35,7 +35,7 @@ export function visibleImpacts(events: readonly CombatEvent[], runId: number, ti
 /** Screen-space footprint shared by the direction needle, result lettering and danger arcs. */
 export function arenaPointerFocus(x: number, y: number, angle: number) {
   const offset = (POINTER_BASE + POINTER_TIP) / 2;
-  return { x: x + Math.cos(angle) * offset, y: y + Math.sin(angle) * offset, radius: 21 };
+  return { x: x + Math.cos(angle) * offset, y: y + Math.sin(angle) * offset, radius: 11 };
 }
 
 /** Compact cast result stays beside the effect, clear of the current direction needle. */
@@ -68,16 +68,13 @@ export function drawArenaImpact(c: CanvasRenderingContext2D, x: number, y: numbe
   c.restore();
 }
 
-/** The foot arc and detached, two-tone compass needle sit above all combat feedback. */
+/** A detached bearing at the end of the aim vector leaves the model silhouette unobstructed. */
 export function drawArenaReticle(c: CanvasRenderingContext2D, x: number, y: number, angle: number): void {
   c.save(); c.translate(x,y); c.rotate(angle); c.lineJoin = 'round'; c.lineCap = 'round';
-  c.beginPath(); c.arc(0,0,15,2.05,4.23);
-  c.strokeStyle=POINTER_EDGE; c.lineWidth=8; c.stroke();
-  c.strokeStyle=POINTER_LIGHT; c.lineWidth=3.5; c.stroke();
-  c.beginPath(); c.moveTo(POINTER_TIP,0); c.lineTo(POINTER_BASE,-11); c.lineTo(POINTER_BASE+6,0); c.lineTo(POINTER_BASE,11); c.closePath();
-  c.strokeStyle='#b6e1ed'; c.lineWidth=8; c.stroke();
-  c.strokeStyle=POINTER_EDGE; c.lineWidth=5.5; c.stroke();
-  c.fillStyle=POINTER_LIGHT; c.fill(); c.restore();
+  c.beginPath(); c.moveTo(POINTER_BASE,-4); c.lineTo(POINTER_TIP,0); c.lineTo(POINTER_BASE,4);
+  c.strokeStyle=POINTER_EDGE; c.lineWidth=5; c.stroke();
+  c.strokeStyle=POINTER_LIGHT; c.lineWidth=2.2; c.stroke();
+  c.restore();
 }
 
 function burst(c: CanvasRenderingContext2D, x: number, y: number, radius: number, turn: number, fill: string): void {

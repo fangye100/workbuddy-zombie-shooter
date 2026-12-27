@@ -228,9 +228,8 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 .arena-skills {
   position: absolute;
   bottom: calc(5px + var(--bottom-space));
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(400px, 100%);
+  left: 0;
+  width: min(320px, 100%);
   display: grid;
   gap: 6px;
   padding: 8px 10px;
@@ -248,6 +247,10 @@ body.game-view #center { width: 100%; height: 100%; flex: 1; min-width: 0; }
 .arena-skills > div { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
 .arena-skills button { min-height: 32px; padding: 5px 8px; font-size: 12px; background: #25353a; }
 .arena-skills button:disabled { opacity: .5; }
+@container game-pane (max-width: 600px) {
+  .arena-skills { width: max-content; max-width: 100%; gap: 3px; padding: 4px 6px; }
+  .arena-skills button { padding-inline: 5px; }
+}
 .game-toolbar > details[open] {
   position: absolute;
   z-index: 2;

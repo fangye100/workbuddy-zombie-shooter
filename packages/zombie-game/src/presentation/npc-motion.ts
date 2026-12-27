@@ -2,7 +2,7 @@ import type { CombatEvent, EntityView } from '../session';
 export interface NpcMotionCue { state: string; phase: number }
 const identity = (e: { runId: number; id: number; generation: number }) => `${e.runId}:${e.id}:${e.generation}`;
 type RecentHit = Pick<CombatEvent, 'tick' | 'slot' | 'generation' | 'arenaCast'>;
-const impactSeconds = (hit: RecentHit) => hit.arenaCast === 'ultimate' ? .78 : hit.arenaCast === 'finisher' ? .58 : hit.arenaCast ? .34 : .18;
+const impactSeconds = (hit: RecentHit) => hit.arenaCast === 'ultimate' ? .24 : hit.arenaCast === 'finisher' ? .19 : hit.arenaCast ? .14 : .18;
 /** 游戏表现策略；死亡立即从模拟移除，仅保留有界渲染快照，不参与碰撞、伤害或选取。 */
 export class NpcMotionPresentation {
   private run = -1;
@@ -63,7 +63,10 @@ export class NpcMotionPresentation {
   impact(entity:EntityView,tick:number,step:number):number {
     if (this.impacts.size === 0) return 0;
     const key=identity(entity),hit=this.impacts.get(key);
-    return hit?Math.max(0,1-(tick-hit.tick)*step/impactSeconds(hit)):0;
+    if (!hit) return 0;
+    const strength = 1-(tick-hit.tick)*step/impactSeconds(hit);
+    if (strength <= 0) return 0;
+    return hit.arenaCast ? -strength : strength;
   }
   /** WU-07：碎裂成功接管后按身份移除该尸体的死亡尾部展示（失败保底 = 不调用）。 */
   suppress(entity: { runId: number; id: number; generation: number }): boolean {

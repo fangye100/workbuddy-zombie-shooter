@@ -111,6 +111,20 @@ const rightRuts = trace([[19.3, 24.5, .19], [20.1, 20.6, 1.22], [17.4, 16.9, 1.6
 const leftRuts = trace([[-27.2, 16.7, .34], [-26.6, 13.5, 1.35], [-24.1, 9.9, .96],
   [-21.7, 8.4, .36]], .76);
 const gateCenters = [-9.05, 0, 9.05];
+const ironRun = trace([[17.55,-15.6,.14],[19.8,-12.4,.75],[23.6,-9.5,.82],
+  [26.1,-6.0,.67],[30.55,-3.7,.20]], .32);
+const rustRun = trace([[18.25,-15.1,.18],[22.1,-11.35,1.12],[25.45,-9.1,1.5],
+  [27.6,-5.75,1.4],[31.7,-4.1,.87],[34.25,-1.1,.08]], .79);
+const stockyardRun = trace([[34.4,16.8,1.2],[30.7,15.0,1.8],[27.8,12.9,1.76],[25.15,10.7,1.1],[24.0,7.4,.17]], 1.05);
+
+function longGrate(x, z, cx, cz, dx, dz, length, width) {
+  const s = (x-cx)*dx+(z-cz)*dz, t = (x-cx)*dz-(z-cz)*dx;
+  const cross = Math.abs(t), along = Math.abs(s);
+  const rim = (1-smooth(width*.88,width,cross)) * (1-smooth(length-.18,length,along));
+  const space = Math.abs(s - Math.round(s/.46)*.46);
+  const slot = smooth(.092,.145,space) * (1-smooth(width*.65,width*.79,cross)) * rim;
+  return [rim,slot];
+}
 
 function poolLight(x, z, cx, cz, dx, dz, width, length) {
   const across = ((x - cx) * dz - (z - cz) * dx) / width;
@@ -174,23 +188,37 @@ export function stormgateDeckTexture() {
     paint *= smooth(.18, .62, broad * .6 + warp * .52 + .23) * (1 - repairCover * .83)
       * (1 - seam * .21) * (1 - drains * .76) * (1 - smooth(.29, .48, aggregate) * .83);
 
-    // 暖色来自两侧检修灯的落区，低对比中心保持通路和巡卫剪影。
-    const copper = (poolLight(x, z, -13.1, -2, .78, .63, 4.9, 12.6) * .87
-      + poolLight(x, z, 16.0, 14.2, .89, -.46, 4.3, 8.6) * .71
-      + poolLight(x, z, -25.4, 16.8, .69, .72, 4.6, 6.3) * .42)
+    // Ambient occlusion and reflected fixtures are tied to the shed, demolition piles and outfalls.
+    const dockShade = poolLight(x,z,-35.6,-7.6,0,1,3.25,5.25) * 22
+      + poolLight(x,z,34.0,15.2,.62,.78,3.2,6.05) * 16
+      + poolLight(x,z,-24.15,21.4,.98,.20,1.47,3.20) * 16
+      + poolLight(x,z,0,-21.9,1,0,1.72,14.9) * 18;
+    const copper = (poolLight(x, z, -28.2, -9.75, .95, .31, 2.8, 7.1) * 1.16
+      + poolLight(x, z, -27.9, -4.2, .90, -.43, 2.4, 6.8) * .85
+      + poolLight(x, z, -21.2, 17.7, .54, -.84, 3.1, 5.4) * .57)
       * (.89 + broad * .20) * (1 - quiet * .12) * (1 - exposed * .18 - shallowTide * .14);
+    const cobalt = poolLight(x,z,28.7,8.9,.82,.573,3.2,8.2) * .91
+      + poolLight(x,z,10.9,-16.2,.19,.982,2.2,3.6) * .82
+      + poolLight(x,z,-7.2,-16,.18,.984,1.5,3.9) * .44;
+    const grating = longGrate(x,z,21.3,-11.25,.77,.638,5.8,.59);
+    const mouthGrate = longGrate(x,z,26.1,-6.1,.8,.6,1.35,.66);
+    const grate = Math.max(grating[0],mouthGrate[0]), slots = Math.max(grating[1],mouthGrate[1]);
+    const iron = ironRun(x,z,chip) * (1-grate) * 10;
+    const rust = Math.max(rustRun(x,z,chip), stockyardRun(x,z,chip)*.64) * (.61 + .39 * broad);
+    const gravel = stockyardRun(x,z,chip) * (smooth(.13,.3,aggregate)*15-9);
     const tideLoss = smooth(23, 29, -z) + smooth(34, 43, Math.abs(x)) * .7;
     const tone = ((broad - .5) * 15 + warp * 4.8 + aggregate * 3.2 + grains) * (1 - quiet * .69)
       + (repair - seam * 8 - brokenEdge * 17 + brokenLip * 6 - tires * 8
-        + grit - scuff * 7 - shallowTide * 5) * (1 - quiet * .32) - 9 * tideLoss + 4 * quiet;
+        + grit - scuff * 7 - shallowTide * 5) * (1 - quiet * .32) - 9 * tideLoss + 4 * quiet
+      - dockShade - iron - slots * 24 + (grate-slots)*15 + gravel;
     const depth = smooth(-24.1, -17.7, z);
     const wetness = clamp(.29 + broad * .29 + warp * .105 + tires * .22 + drains * .23 + minerals * .10
-      + shallowTide * .14 - scuff * .05 - paint * .09 - quiet * .065);
+      + shallowTide * .14 - scuff * .05 - paint * .09 - quiet * .065 + rust * .13 + cobalt*.07);
 
     return [
-      lerp(53 + tone + copper * 59 + paint * 68 + minerals * 18, 20 + depth * 8 + foam * 25, water),
-      lerp(76 + tone + copper * 30 + paint * 48 + minerals * 27, 62 + depth * 20 + foam * 43, water),
-      lerp(92 + tone + copper * 5 + paint * 15 + minerals * 21, 87 + depth * 26 + foam * 46, water),
+      lerp(60 + tone + copper * 82 + paint * 63 + minerals * 16 + rust * 36 + cobalt * 5, 19 + depth * 8 + foam * 25, water),
+      lerp(71 + tone + copper * 43 + paint * 47 + minerals * 24 + rust * 9 + cobalt * 24, 57 + depth * 18 + foam * 43, water),
+      lerp(80 + tone + copper * 12 + paint * 16 + minerals * 19 - rust * 9 + cobalt * 41, 83 + depth * 28 + foam * 46, water),
       lerp(lerp(62, 242, wetness), 236, water),
     ];
   });

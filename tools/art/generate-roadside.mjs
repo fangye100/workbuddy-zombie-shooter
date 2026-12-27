@@ -34,6 +34,20 @@ const atlas=pngRgb(256,256,(x,y)=>{
   return base.map(c=>c+contrast);
 });
 const M={rust:0,green:1,yellow:2,steel:3,glass:4,tire:5,metal:6,lamp:7,darkGreen:8,concrete:9,road:10,slab:11,white:12,char:13,red:14,ash:15};
+const stormgateColors = [
+  [118,72,48], [60,97,94], [182,139,79], [52,66,78], [115,187,191], [26,32,39], [112,133,143], [252,196,110],
+  [32,63,68], [125,120,106], [49,58,62], [92,107,105], [178,188,177], [115,78,61], [131,68,53], [44,46,50],
+];
+const stormgateAtlas = pngRgb(256,256,(x,y)=>{
+  const tile=(x>>6)+4*(y>>6), u=x%64, v=y%64;
+  const patches=hash(x>>4,y>>4)*.62+hash(x>>2,y>>2)*.38;
+  const rough=(hash(x,y)-.5)*13+(patches-.5)*22;
+  const oxidized=[0,1,2,3,6,8,14].includes(tile);
+  const worn=oxidized && (patches>.73 || ((u+v*3)%37<2 && patches>.59));
+  const edge=Math.min(u-4,v-4,59-u,59-v);
+  const base=worn?[100,73,56]:stormgateColors[tile];
+  return base.map((value,i)=>value+rough+(edge<1 ? -9 : 0)-(v/64)*[9,11,12][i]);
+});
 const mesh=()=>({p:[],n:[],uv:[],ix:[]});
 function face(g,points,tile,span){
   const [a,b,c]=points,u=b.map((v,i)=>v-a[i]),v=c.map((w,i)=>w-a[i]);
@@ -167,10 +181,58 @@ export const harbourRoadside={models,slots:{
 }};
 
 const groups=[
-  ['west','西侧车道 · 撞毁车与漏油桶',[[-24.2,21.6,76,'wreck'],[-36.5,-8,-10,'barrel-blue'],[-37.05,-9.1,31,'barrel-rust'],[-36,-12,12,'lamp'],[-36.4,-5.9,40,'bin'],[-22.8,20.7,12,'pavement-b'],[-27,-13,-35,'pavement-a'],[-26.5,21,23,'barrier']]],
-  ['east','东侧闸道 · 路灯与弃置障碍',[[36.7,-12,-20,'car'],[35.7,-8,29,'lamp'],[35.7,-12,-36,'pavement-a'],[28,21.3,15,'barrier'],[29.7,21.9,13,'bin'],[25.7,-22.5,-70,'barrel-rust'],[27.5,-23,38,'barrel-blue'],[27.2,20.1,22,'pavement-b']]],
+  ['west','西岸 · 吊机检修棚与事故车',[[-24.2,21.6,76,'wreck'],[-36.5,-8,-10,'barrel-blue'],[-37.05,-9.1,31,'barrel-rust'],[-36,-12,12,'lamp'],[-36.4,-5.9,40,'bin'],[-22.8,20.7,12,'pavement-b'],[-27,-13,-35,'pavement-a'],[-26.5,21,23,'barrier']]],
+  ['east','东岸 · 闸叶拆解坪与残损材料',[[36.7,-12,-20,'car'],[35.7,-8,29,'lamp'],[35.7,-12,-36,'pavement-a'],[28,21.3,15,'barrier'],[29.7,21.9,13,'bin'],[25.7,-22.5,-70,'barrel-rust'],[27.5,-23,38,'barrel-blue'],[27.2,20.1,22,'pavement-b']]],
   ['quay','北侧闸沿 · 断续路缘和泥污',[[6,-20.7,-31,'pavement-a'],[-4.5,-21.8,9,'pavement-b'],[-11,-22.4,58,'barrier'],[11,-22.5,66,'barrier'],[-7.2,-21.3,11,'barrel-blue'],[7.8,-21.8,-45,'bin'],[-10,-23,-5,'lamp'],[10,-23,195,'lamp']]],
 ];
+
+function maintenanceShed(g){
+  // West crane service bay: short roof, bench and two work lights over a shared paved pad.
+  const x=-35.6, z=-7.6;
+  box(g,x,0,z,5.7,.10,8.5,M.road);
+  for(const dx of [-2.3,2.3])for(const dz of [-3.4,3.4]) {
+    box(g,x+dx,.10,z+dz,.38,.20,.35,M.concrete);
+    box(g,x+dx,.30,z+dz,.24,2.36,.23,M.steel);
+  }
+  const roof = [
+    [x-2.75,2.24,z+3.82], [x+2.72,2.74,z+3.82],
+    [x+2.72,2.74,z-3.92], [x-2.75,2.24,z-3.92],
+  ];
+  face(g,roof,M.darkGreen);
+  for(let i=0;i<7;i++){
+    const rz=z-3.55+i*1.15;
+    form(g,footprint(x,2.72,rz,5.42,.095).map(p=>[p[0],p[1]+(p[0]-x)*.09-.23,p[2]]),
+      footprint(x,2.79,rz,5.42,.095).map(p=>[p[0],p[1]+(p[0]-x)*.09-.23,p[2]]),M.steel);
+  }
+  for(const dz of [-2.21,2.59]) {
+    box(g,x+2.68,2.46,z+dz,.44,.24,.69,M.steel);
+    box(g,x+2.92,2.48,z+dz,.022,.14,.51,M.lamp);
+  }
+  box(g,x+2.04,.10,z+.8,.74,.83,2.27,M.char);
+  box(g,x+2.02,.93,z+.8,.89,.14,2.53,M.metal);
+  box(g,x+2.02,1.07,z+.78,.45,.42,.64,M.yellow);
+}
+
+function debrisYard(g){
+  // East demolition yard: interrupted stacks turn into spill tracks away from the old loading pad.
+  const x=33.7,z=14.8;
+  for(const [dx,dz,w,d,h,yaw] of [[.8,2.4,4.7,2,1.42,-.25],[-.5,.9,2.7,1.6,.78,.30],[2.5,-1.65,3.8,1.7,1.28,.13],
+    [1.2,-3.8,2.9,1.6,.83,-.28],[-2.5,2.12,2.8,1.6,.50,.54]]) {
+    const stack=mesh();
+    form(stack,footprint(0,0,0,w*.89,d*.9),footprint(.15,h,0,w,d),[M.ash,M.slab,M.concrete,M.steel,M.concrete,M.darkGreen]);
+    for(const rail of [-.23,.32]) box(stack,rail*w,h,0,.19,.085,d*.89,M.metal);
+    merge(g,stack,x+dx,0,z+dz,yaw);
+  }
+  for(let i=0;i<13;i++){
+    const dx=hash(i,171), dz=hash(i,91), at=x-1.1-dx*4.3;
+    const fragment=mesh(), w=.29+dx*.78,d=.24+dz*.51;
+    form(fragment,footprint(0,0,0,w,d).slice(0,3),footprint(-.08,.07+dz*.19,.02,w*.72,d*.75).slice(0,3),i%3?M.slab:M.char);
+    merge(g,fragment,at,0,z+dz*5.2-1.1,dx*4);
+  }
+  box(g,x+1.6,0,z-4.4,.45,2.9,.43,M.steel);
+  box(g,x+1.49,2.64,z-4.4,.27,.30,.76,M.glass);
+}
+
 function stormgateStage(){
   const g=mesh();
   // One low bevelled iron assembly. The original three collision nodes remain authoritative.
@@ -205,7 +267,7 @@ function stormgateStage(){
     }
   }
   const centerZ=-22,shifted=mesh();merge(shifted,g,0,0,-centerZ,0);
-  asset('stormgate-lock','零号潮闸 · 压铸闸体',shifted);
+  asset('stormgate-lock','零号潮闸 · 压铸闸体',shifted,stormgateAtlas);
 
   const plane=mesh();plane.p=[-64,0,-64,-64,0,64,64,0,64,64,0,-64];plane.n=[0,1,0,0,1,0,0,1,0,0,1,0];
   plane.uv=[0,0,0,1,1,1,1,0];plane.ix=[0,1,2,0,2,3];
@@ -224,9 +286,11 @@ function stormgate(){
         transform:{position:[x,hy,z],rotation:[0,Math.sin(half),0,Math.cos(half)],scale:[1,1,1]},visible:true,pickable:false,prefab:null,
         components:[{kind:'Collider',enabled:true,isTrigger:false,layer:4,shape:{type:'box',halfExtents:[hx,hy,hz]}}]});
     }
+    if(key==='west')maintenanceShed(g);
+    if(key==='east')debrisYard(g);
     // 导入器以 X/Z 包围盒中心和 Y 底面为原点，把烘焙空间平移回场景作者坐标。
     const ranges=[0,1,2].map(i=>{const coords=g.p.filter((_,j)=>j%3===i);return[Math.min(...coords),Math.max(...coords)];});
-    const position=ranges.map(([lo,hi],i)=>i===1?lo:(lo+hi)/2),ref=asset('stormgate-'+key,label,g);
+    const position=ranges.map(([lo,hi],i)=>i===1?lo:(lo+hi)/2),ref=asset('stormgate-'+key,label,g,stormgateAtlas);
     nodes.push({id:group,name:label,parent:null,transform:{position,rotation:[0,0,0,1],scale:[1,1,1]},visible:true,pickable:true,prefab:null,
       components:[{kind:'MeshRenderer',enabled:true,source:{type:'asset',ref},materials:[],visible:true,layer:0,importScale:1}]});
     if(!doc.dependencies.includes(ref.path))doc.dependencies.push(ref.path);
@@ -260,7 +324,10 @@ async function harbour(){
   put(file,JSON.stringify(doc,null,2)+'\n');
 }
 
-if(process.argv.includes('--stormgate-stage-only')){
+if(process.argv.includes('--stormgate-only')){
+  stormgateStage();
+  stormgate();
+}else if(process.argv.includes('--stormgate-stage-only')){
   stormgateStage();
 }else if(!process.argv.includes('--assets-only')){
   stormgateStage();

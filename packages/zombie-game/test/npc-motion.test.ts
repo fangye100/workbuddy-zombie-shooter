@@ -16,8 +16,9 @@ it('受击只影响表现，攻击优先；死亡不复活实体，暂停不重�
  const strike = {...event('damage'), arenaCast:'ultimate' as const};
  p.frames([npc], [strike], 1, 1/30, 2);
  expect(p.cue(npc, 1, 1/30)?.phase).toBe(0);
- expect(p.impact(npc,18,1/30)).toBeGreaterThan(.2);
- expect(p.impact(npc,25,1/30)).toBe(0);
+ expect(p.impact(npc,1,1/30)).toBe(-1);
+ expect(p.impact(npc,6,1/30)).toBeCloseTo(-.306,2);
+ expect(p.impact(npc,9,1/30)).toBe(0);
  expect(p.impact({...npc,generation:2},1,1/30)).toBe(0);
  expect(p.cue({...npc,behavior:2},1,1/30)).toBeNull();
  expect(p.cue({...npc,motionCue:{state:'slam',phase:.4}},1,1/30)).toEqual({state:'slam',phase:.4});
