@@ -848,34 +848,39 @@ export class RuntimeSession {
 
   /** 单槽位视图（view() 与 player() 共用，避免两处构造逻辑漂移） */
   private viewAt(i: number): EntityView {
-    const stats = this.defIdToStats.get(this.table.defId[i]!);
+    const table = this.table;
+    const stats = this.defIdToStats.get(table.defId[i]!);
+    const generation = table.generation[i]!;
+    const behavior = table.behavior[i]!;
+    const source = this.sourceOf[i];
     const bossSource = this.desc.runRules?.bossAttack?.source;
-    const slam = bossSource && this.sourceOf[i] === bossSource ? this.enemyAttacks.effects.find(e => e.kind === 'slam' && e.source === i && e.generation === this.table.generation[i]) : null;
-    const cue = bossSource && this.sourceOf[i] === bossSource && this.danger ? { state: 'slam' as const, phase: 1-this.danger.remaining/Math.max(.001,this.danger.duration) }
+    const isBossSource = bossSource && source === bossSource;
+    const slam = isBossSource ? this.enemyAttacks.effects.find(e => e.kind === 'slam' && e.source === i && e.generation === generation) : null;
+    const cue = isBossSource && this.danger ? { state: 'slam' as const, phase: 1-this.danger.remaining/Math.max(.001,this.danger.duration) }
       : slam ? { state: 'slam_recover' as const, phase: (this.tickCount-slam.startTick)*this.fixedStep/Math.max(.001,slam.duration) } : null;
-    const detachedPart = this.npcParts.part(i, this.table.generation[i]!);
+    const detachedPart = this.npcParts.part(i, generation);
     return {
       id: i,
-      generation: this.table.generation[i]!,
+      generation,
       runId: this.runId,
       characterId: stats?.id ?? '?',
       kind: this.kindOf[i] === 0 ? 'player' : 'npc',
-      x: this.table.posX[i]!,
-      y: this.table.posY[i]!,
-      z: this.table.posZ[i]!,
-      yaw: this.table.yaw[i]!,
+      x: table.posX[i]!,
+      y: table.posY[i]!,
+      z: table.posZ[i]!,
+      yaw: table.yaw[i]!,
       alive: true,
-      sourceNodeId: this.sourceOf[i] ?? null,
-      targetId: this.table.targetEntity[i]!,
-      behavior: this.table.behavior[i]!,
-      ...(cue ? { motionCue: { ...cue, phase: Math.max(0,Math.min(1,cue.phase)) } } : {}),
-      behaviorPhase: this.table.behavior[i]===BEHAVIOR_WINDUP ? Math.max(0,Math.min(1,1-this.table.windupRemain[i]!/Math.max(.001,this.npcWindupDuration[i]!)))
-        : this.table.behavior[i]===BEHAVIOR_RECOVER ? Math.max(0,Math.min(1,(this.tickCount*this.fixedStep-this.npcRecoveryStartedAt[i]!)/Math.max(.001,this.npcRecoveryUntil[i]!-this.npcRecoveryStartedAt[i]!))) : 0,
-      hp: this.table.health[i]!,
-      maxHp: this.table.maxHp[i]!,
-      hitFlash: this.table.hitFlash[i]!,
-      ...(detachedPart === undefined ? {} : { detachedPart }),
-      lodTier: this.table.lodTier[i]!,
+      sourceNodeId: source ?? null,
+      targetId: table.targetEntity[i]!,
+      behavior,
+      ...(cue ? { motionCue: { state: cue.state, phase: Math.max(0,Math.min(1,cue.phase)) } } : undefined),
+      behaviorPhase: behavior===BEHAVIOR_WINDUP ? Math.max(0,Math.min(1,1-table.windupRemain[i]!/Math.max(.001,this.npcWindupDuration[i]!)))
+        : behavior===BEHAVIOR_RECOVER ? Math.max(0,Math.min(1,(this.tickCount*this.fixedStep-this.npcRecoveryStartedAt[i]!)/Math.max(.001,this.npcRecoveryUntil[i]!-this.npcRecoveryStartedAt[i]!))) : 0,
+      hp: table.health[i]!,
+      maxHp: table.maxHp[i]!,
+      hitFlash: table.hitFlash[i]!,
+      ...(detachedPart === undefined ? undefined : { detachedPart }),
+      lodTier: table.lodTier[i]!,
     };
   }
 

@@ -92,6 +92,13 @@ describe('预测避让与群体接触',()=>{
     expect(hash.queryNearest(-1, 2, 1, 1, out, distances, x, z, ids, j => j !== 5)).toBe(1);
     expect(out[0]).toBe(1);
     expect(distances[0]).toBe(1);
+
+    // 已按当前距离排好的旧邻居参与平局，即使随后被挤出也不重新枚举。
+    out.set([3,2,1]); distances.fill(1);
+    const seeded = Uint8Array.of(0,1,1,1,0,0,0);
+    expect(hash.queryNearest(1,2,2,3,out,distances,x,z,ids,j=>j!==0,3,seeded)).toBe(3);
+    expect([...out]).toEqual([4,3,2]);
+    expect([...distances]).toEqual([1,1,1]);
   });
   it('连续求解遇到换位、换层、等距和缩容时，与逐步重新查找逐位一致', () => {
     const { b, s } = setup(12);

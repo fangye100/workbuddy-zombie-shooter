@@ -29,13 +29,17 @@ export class ActorHoldSlotSession {
   constructor(private readonly ports:HoldSlotPorts){}
   get dirty():boolean{return JSON.stringify(this.profiles)!==JSON.stringify(this.accepted);}
   get ready():boolean{return !!this.meta&&this.ports.context()?.actor.guid===this.loadedGuid;}
-  get editable():boolean{return this.ready&&this.ports.editable()&&!this.busy;}
+  get editable():boolean{return !this.busy&&this.ports.editable()&&this.ready;}
   get identity():string{return this.ready?`${this.loadedGuid}/${this.selected}`:'';}
   get slot():ActorHoldSlot|null {
     const w=this.ports.context()?.weapons.find(w=>w.id===this.selected);if(!w||!this.ready)return null;
     return structuredClone(this.profiles[w.model.guid!]?.slot??w.slot);
   }
-  get frame():HoldContext['frame'] {const f=this.ports.context()?.frame;return this.editable&&f?.weaponId===this.selected?f:null;}
+  get frame():HoldContext['frame'] {
+    if(!this.meta||this.busy||!this.ports.editable())return null;
+    const context=this.ports.context(),frame=context?.frame;
+    return context?.actor.guid===this.loadedGuid&&frame?.weaponId===this.selected?frame:null;
+  }
   summary(){const c=this.ports.context();return {actorGuid:this.loadedGuid,path:this.path,selected:this.selected,shown:this.shown,selectedInView:this.selectedInView,ready:this.ready,editable:this.editable,dirty:this.dirty,busy:this.busy,error:this.error,notice:this.notice,canUndo:this.past.length>0,canRedo:this.future.length>0,slot:this.slot,profiles:structuredClone(this.profiles),diagnostics:c?.diagnostics??[],weapons:c?.weapons.map(w=>({id:w.id,name:w.name,guid:w.model.guid}))??[],frame:this.frame};}
   /** 新runtime只重新投影当前资产草稿，Stop不回滚已经保存的meta。 */
   async hydrate():Promise<void> {

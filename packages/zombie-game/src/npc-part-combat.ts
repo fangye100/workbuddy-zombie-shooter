@@ -27,6 +27,7 @@ export class NpcPartCombat {
   }
 
   part(id: number, generation: number): string | undefined {
+    if (this.detached.size === 0) return undefined;
     const state = this.detached.get(id);
     return state?.generation === generation && state.phase === 'confirmed' ? state.part : undefined;
   }

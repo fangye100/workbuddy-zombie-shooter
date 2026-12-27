@@ -455,6 +455,7 @@ export class SpatialHash {
   private readonly start: Int32Array;
   private readonly cursor: Int32Array;
   private readonly items: Int32Array;
+  private readonly cellsByItem: Int32Array;
 
   constructor(minX: number, minZ: number, maxX: number, maxZ: number, cellSize: number, capacity: number) {
     if (![minX,minZ,maxX,maxZ,cellSize].every(Number.isFinite) || maxX<=minX || maxZ<=minZ || cellSize<=0
@@ -468,12 +469,16 @@ export class SpatialHash {
     this.start = new Int32Array(this.cols * this.rows + 1);
     this.cursor = new Int32Array(this.cols * this.rows);
     this.items = new Int32Array(capacity);
+    this.cellsByItem = new Int32Array(capacity);
   }
 
   /** Row-major, clamped bucket key. Used when restoring queryRange order. */
   cellOf(x: number, z: number): number {
     return this.rowOf(z) * this.cols + this.columnOf(x);
   }
+
+  /** 最近一轮 build 中的输入桶；调用方只访问该轮的活动下标。 */
+  builtCell(i: number): number { return this.cellsByItem[i]!; }
 
   private columnOf(x: number): number { return Math.max(0,Math.min(this.cols-1,Math.floor((x-this.minX)/this.cellSize))); }
   private rowOf(z: number): number { return Math.max(0,Math.min(this.rows-1,Math.floor((z-this.minZ)/this.cellSize))); }
@@ -485,47 +490,54 @@ export class SpatialHash {
     this.cursor.fill(0);
 
     for (let i = 0; i < count; i++) {
-      const slot = this.cellOf(posX[i]!, posZ[i]!) + 1;
+      const cell = this.cellOf(posX[i]!, posZ[i]!);
+      this.cellsByItem[i] = cell;
+      const slot = cell + 1;
       this.start[slot] = this.start[slot]! + 1;
     }
     for (let c = 0; c < cells; c++) {
       this.start[c + 1] = this.start[c + 1]! + this.start[c]!;
     }
     for (let i = 0; i < count; i++) {
-      const c = this.cellOf(posX[i]!, posZ[i]!);
+      const c = this.cellsByItem[i]!;
       this.items[this.start[c]! + this.cursor[c]!] = i;
       this.cursor[c] = this.cursor[c]! + 1;
     }
   }
 
   /** 逐环扩展，按下一环的距离下界停止。include 只对可能入选的候选做资格判断。
-   * 可从已按本次距离、ID 排序的有效前缀继续；调用方须在 include 中排除这些索引。
+   * 可从已按本次距离、ID 排序的有效前缀继续；调用方须在 include 或 excluded 中排除这些索引。
    * 前缀只收紧上界。未扫描区域的下界严格大于最远入选距离时才可停止，等距仍参与比较。
    */
   queryNearest(x:number,z:number,range:number,max:number,out:Int32Array,distances:Float64Array,
-    posX:Float32Array,posZ:Float32Array,ids:Int32Array,include:(index:number)=>boolean,initialCount=0): number {
+    posX:Float32Array,posZ:Float32Array,ids:Int32Array,include:(index:number)=>boolean,initialCount=0,excluded?:Uint8Array): number {
     if(max<1 || max>out.length || max>distances.length || !Number.isInteger(initialCount) || initialCount<0 || initialCount>max)throw new RangeError('Invalid nearest capacity');
-    this.nearestCandidateChecks=0;
     const cs=this.cellSize,cx=this.columnOf(x),cz=this.rowOf(z),rangeSq=range*range;
+    const {cols,rows,start,items,minX,minZ}=this;
     let n=initialCount;
+    let cutoff=n===max?Math.min(rangeSq,distances[max-1]!):rangeSq;
+    let checks=0;
     const limit=Math.ceil(range/cs)+1;
     for(let ring=0;ring<=limit;ring++) {
       const leftCol=cx-ring,rightCol=cx+ring;
-      const col0=Math.max(0,leftCol),col1=Math.min(this.cols-1,rightCol);
-      for(let row=Math.max(0,cz-ring);row<=Math.min(this.rows-1,cz+ring);row++) {
+      const col0=Math.max(0,leftCol),col1=Math.min(cols-1,rightCol);
+      const top=cz-ring,bottom=cz+ring,lastRow=Math.min(rows-1,bottom);
+      for(let row=Math.max(0,top);row<=lastRow;row++) {
         // 计数排序使同一行的相邻桶连续。上下边各扫一段，中间行仅扫仍在网格内的两端。
-        const interior=row!==cz-ring && row!==cz+ring;
+        const interior=row!==top && row!==bottom;
         const first=interior && leftCol<0 ? rightCol : col0;
-        const last=interior && rightCol>=this.cols ? leftCol : col1;
+        const last=interior && rightCol>=cols ? leftCol : col1;
         const step=interior ? 2*ring : col1-col0+1;
+        const rowStart=row*cols;
         for(let col=first;col<=last;col+=step) {
-          const start = this.start[row * this.cols + col]!;
-          const end = this.start[row * this.cols + (interior ? col : last) + 1]!;
-          this.nearestCandidateChecks += end - start;
-          for (let k = start; k < end; k++) {
-            const j = this.items[k]!;
+          const from=start[rowStart+col]!;
+          const end=start[rowStart+(interior?col:last)+1]!;
+          checks+=end-from;
+          for (let k=from;k<end;k++) {
+            const j=items[k]!;
+            if(excluded?.[j])continue;
             const d = (posX[j]! - x) ** 2 + (posZ[j]! - z) ** 2;
-            if (d > rangeSq || n === max && d > distances[n - 1]! || !include(j)) continue;
+            if (d>cutoff || !include(j)) continue;
             // 满额时覆盖最末项。等距按稳定 ID 排，查找插入位置时同步后移。
             let at = n;
             if (n === max) {
@@ -533,14 +545,16 @@ export class SpatialHash {
               if (d === distances[at] && ids[j]! >= ids[out[at]!]!) continue;
             } else n++;
             insertNearest(out, distances, ids, at, j, d);
+            if(n===max)cutoff=Math.min(rangeSq,distances[max-1]!);
           }
         }
       }
-      const covered=Math.min(x-(this.minX+(cx-ring)*cs),this.minX+(cx+ring+1)*cs-x,
-        z-(this.minZ+(cz-ring)*cs),this.minZ+(cz+ring+1)*cs-z);
-      if(covered>=0 && (covered*covered>rangeSq || n===max && covered*covered>distances[n-1]!))break;
-      if(cx-ring<=0 && cz-ring<=0 && cx+ring>=this.cols-1 && cz+ring>=this.rows-1)break;
+      const covered=Math.min(x-(minX+leftCol*cs),minX+(rightCol+1)*cs-x,
+        z-(minZ+top*cs),minZ+(bottom+1)*cs-z);
+      if(covered>=0 && covered*covered>cutoff)break;
+      if(leftCol<=0 && top<=0 && rightCol>=cols-1 && bottom>=rows-1)break;
     }
+    this.nearestCandidateChecks=checks;
     return n;
   }
 

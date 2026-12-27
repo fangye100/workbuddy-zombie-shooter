@@ -99,7 +99,7 @@ export class PredictiveCrowdSolver {
   private readonly previousCounts: Uint8Array;
   private readonly seeded: Uint8Array;
   private readonly includeNeighbor = (index: number): boolean =>
-    !this.seeded[index] && this.compatible(this.currentBuffers!,this.currentActor,index);
+    this.compatible(this.currentBuffers!,this.currentActor,index);
   private readonly metrics: AvoidanceStats={agents:0,moving:0,candidateChecks:0,velocityConstraints:0,infeasibleVelocities:0,contactPairs:0,blockedMoves:0,residualOverlapPairs:0,maxPenetrationM:0,stuckAgents:0};
 
   constructor(minX:number,minZ:number,maxX:number,maxZ:number,cellSize:number,private readonly capacity:number,
@@ -211,7 +211,7 @@ export class PredictiveCrowdSolver {
         insertNearest(this.nearest, this.distances, b.ids, count++, j, d);
       }
     }
-    const n=this.hash.queryNearest(x,z,range,max,this.nearest,this.distances,b.x,b.z,b.ids,this.includeNeighbor,count);
+    const n=this.hash.queryNearest(x,z,range,max,this.nearest,this.distances,b.x,b.z,b.ids,this.includeNeighbor,count,count?this.seeded:undefined);
     for (let k = start; k < end; k++) this.seeded[this.previousNeighbors[k]!] = 0;
     this.previousCounts[i] = n;
     for (let k = 0; k < n; k++) this.previousNeighbors[start + k] = this.nearest[k]!;
@@ -271,30 +271,32 @@ export class PredictiveCrowdSolver {
   private resolveContacts(b:AvoidanceBuffers,p:Readonly<AvoidanceOptions>,maxRadius:number,world?:CrowdMovementConstraint): void {
     let cache = this.config.stableContactGeometry && CrowdContactCandidates.supports(b.count, this.capacity, p.collisionIterations)
       ? this.contactCandidates ??= new CrowdContactCandidates(this.capacity) : undefined;
-    let ready = false;
+    let order: 'reference' | 'current' | 'rebuild' = 'rebuild';
     for(let pass=0;pass<=p.collisionIterations;pass++) {
-      if (ready && !cache!.withinMargin(b)) ready = false;
-      if (!ready) {
+      if (order !== 'rebuild') order = cache!.updateCells(b,this.hash);
+      if (order === 'rebuild') {
         this.hash.build(b.nextX,b.nextZ,b.count);
         if (cache) {
-          ready = cache.rebuild(b,p,maxRadius,this.hash,this.candidates);
-          if (!ready) cache = undefined;
+          if (cache.rebuild(b,p,maxRadius,this.hash,this.candidates)) order = 'reference';
+          else cache = undefined;
         }
       }
-      if (ready) cache!.updateCells(b,this.hash);
-      const candidates = ready ? cache!.order : this.candidates;
+      const referenceOrder=order==='reference',ready=order!=='rebuild';
+      const candidates = referenceOrder ? cache!.referenceOrder : ready ? cache!.order : this.candidates;
       this.correctionX.fill(0,0,b.count);this.correctionZ.fill(0,0,b.count);this.contacts.fill(0,0,b.count);
       let pairs=0,maxPenetration=0;
       for(let i=0;i<b.count;i++) {
         const x=b.nextX[i]!,z=b.nextZ[i]!,radius=b.radius[i]!+p.skinM;
-        const count=ready?cache!.query(i):this.hash.queryRange(x,z,radius+maxRadius,this.candidates,i);
-        for(let k=0;k<count;k++) {
+        // 重建已按当前桶和下标顺序写入，同一轮可直接遍历。
+        const start=referenceOrder?cache!.offsets[i]!:0;
+        const end=referenceOrder?cache!.offsets[i+1]!:ready?cache!.query(i):this.hash.queryRange(x,z,radius+maxRadius,this.candidates,i);
+        for(let k=start;k<end;k++) {
           const j=ready?candidates[k]! & CONTACT_INDEX_MASK:candidates[k]!;
           const dx=x-b.nextX[j]!,dz=z-b.nextZ[j]!,distanceSq=dx*dx+dz*dz;
           const combined=radius+b.radius[j]!;
           // Cheap squared-distance rejection before the height/layer check and
           // square root. Positions/radii are finite float32, squared in float64.
-          if(distanceSq>=combined*combined || !this.compatible(b,i,j))continue;
+          if(distanceSq>=combined*combined || !ready && !this.compatible(b,i,j))continue;
           const distance=Math.sqrt(distanceSq),penetration=combined-distance;
           if(penetration<=EPS)continue;
           pairs++;maxPenetration=Math.max(maxPenetration,penetration);

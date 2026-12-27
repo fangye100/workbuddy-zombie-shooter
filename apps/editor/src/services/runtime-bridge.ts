@@ -576,7 +576,7 @@ export class RuntimeBridge {
           if (playerMotion?.phase != null) phase01 = Math.min(.999, playerMotion.phase);
           if(cueIndex >= 0)phase01=cue!.phase;
           const nominal = clip ? actor.motion?.states[clip.name]?.nominalSpeedMps : undefined;
-          const poseKey = `${e.runId}:${e.id}:${e.generation}`;
+          const poseKey = this.npcMotion.key(e);
           if (clip && nominal && clip.durationSec > 0 && playerMotion?.phase == null) {
             gaitKeys.add(poseKey);
             const previous = this.gait.get(poseKey);

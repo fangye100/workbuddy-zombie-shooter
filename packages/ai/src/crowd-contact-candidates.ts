@@ -16,8 +16,8 @@ export class CrowdContactCandidates {
     return count >= MIN_ACTORS && capacity <= MAX_ACTORS && iterations > 1;
   }
 
-  private readonly offsets: Int32Array;
-  private readonly pairs: Int32Array;
+  readonly offsets: Int32Array;
+  readonly referenceOrder: Int32Array;
   private readonly cells: Uint32Array;
   private readonly baseX: Float32Array;
   private readonly baseZ: Float32Array;
@@ -25,26 +25,18 @@ export class CrowdContactCandidates {
 
   constructor(capacity: number) {
     this.offsets = new Int32Array(capacity + 1);
-    this.pairs = new Int32Array(capacity * PAIR_BUDGET_PER_ACTOR);
+    this.referenceOrder = new Int32Array(capacity * PAIR_BUDGET_PER_ACTOR);
     this.cells = new Uint32Array(capacity);
     this.baseX = new Float32Array(capacity);
     this.baseZ = new Float32Array(capacity);
     this.order = new Uint32Array(capacity);
   }
 
-  withinMargin(b: AvoidanceBuffers): boolean {
-    for (let i = 0; i < b.count; i++) {
-      const dx = b.nextX[i]! - this.baseX[i]!, dz = b.nextZ[i]! - this.baseZ[i]!;
-      if (dx * dx + dz * dz > MOTION_MARGIN_M * MOTION_MARGIN_M) return false;
-    }
-    return true;
-  }
-
   /** The caller has built the original hash for these positions. Overflow
    * invalidates the entire list; the caller uses the exact original queries. */
   rebuild(b: AvoidanceBuffers, p: Readonly<AvoidanceOptions>, maxRadius: number, hash: SpatialHash, scratch: Int32Array): boolean {
     const {nextX, nextZ, radius, layer, minY, maxY} = b;
-    const {offsets, pairs} = this;
+    const {offsets, referenceOrder} = this;
     offsets[0] = 0;
     let end = 0;
     for (let i = 0; i < b.count; i++) {
@@ -54,8 +46,8 @@ export class CrowdContactCandidates {
         const j = scratch[k]!, dx = x - nextX[j]!, dz = z - nextZ[j]!;
         const reach = rr + radius[j]! + SEARCH_MARGIN_M;
         if (dx * dx + dz * dz >= reach * reach || layer[i] !== layer[j] || maxY[i]! < minY[j]! || maxY[j]! < minY[i]!) continue;
-        if (end === pairs.length) return false;
-        pairs[end++] = j;
+        if (end === referenceOrder.length) return false;
+        referenceOrder[end++] = j;
       }
       offsets[i + 1] = end;
     }
@@ -70,18 +62,27 @@ export class CrowdContactCandidates {
     return true;
   }
 
-  updateCells(b: AvoidanceBuffers, hash: SpatialHash): void {
-    for (let i = 0; i < b.count; i++) this.cells[i] = hash.cellOf(b.nextX[i]!, b.nextZ[i]!);
+  /** 在同一轮扫描判断候选有效性和当前桶序。 */
+  updateCells(b: AvoidanceBuffers, hash: SpatialHash): 'reference' | 'current' | 'rebuild' {
+    let unchanged = true;
+    for (let i = 0; i < b.count; i++) {
+      const x=b.nextX[i]!,z=b.nextZ[i]!,dx=x-this.baseX[i]!,dz=z-this.baseZ[i]!;
+      if (dx*dx+dz*dz > MOTION_MARGIN_M*MOTION_MARGIN_M) return 'rebuild';
+      const cell = hash.cellOf(x,z);
+      this.cells[i] = cell;
+      if (cell !== hash.builtCell(i)) unchanged = false;
+    }
+    return unchanged ? 'reference' : 'current';
   }
 
   query(i: number): number {
-    const {cells, order, offsets, pairs} = this, start = offsets[i]!, end = offsets[i + 1]!;
+    const {cells, order, offsets, referenceOrder} = this, start = offsets[i]!, end = offsets[i + 1]!;
     let last = -1, needsSort = false;
     // Restore the original row-major bucket order after any crossing, then
     // stable packed index within bucket. Float64 correction addition is ordered.
     for (let k = start; k < end; k++) {
       // At most 2^18 buckets and a 12-bit input index fit in a u32.
-      const j = pairs[k]!, key = cells[j]! * MAX_ACTORS + j;
+      const j = referenceOrder[k]!, key = cells[j]! * MAX_ACTORS + j;
       order[k - start] = key;
       if (key < last) needsSort = true;
       last = key;

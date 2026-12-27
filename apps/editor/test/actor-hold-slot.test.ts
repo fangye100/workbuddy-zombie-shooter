@@ -20,10 +20,20 @@ function fixture(){
     if(hash!==sceneFingerprint(disk))return {ok:false,status:409,error:'conflict',conflict:true};
     disk={...disk,...structuredClone(patch)};return {ok:true,status:200,error:null,hash:sceneFingerprint(disk)};
   });
-  const session=new ActorHoldSlotSession({context:()=>context,editable:()=>editable,read:async()=>({ok:true,status:200,json:structuredClone(disk),error:null}),write,preview,invalidate});
-  return {session,write,preview,invalidate,get disk(){return disk;},set disk(v){disk=v;},get context(){return context;},set context(v){context=v;},set editable(v:boolean){editable=v;},set fail(v:boolean){fail=v;}};
+  const readContext=vi.fn(()=>context);
+  const session=new ActorHoldSlotSession({context:readContext,editable:()=>editable,read:async()=>({ok:true,status:200,json:structuredClone(disk),error:null}),write,preview,invalidate});
+  return {session,write,preview,invalidate,readContext,get disk(){return disk;},set disk(v){disk=v;},get context(){return context;},set context(v){context=v;},set editable(v:boolean){editable=v;},set fail(v:boolean){fail=v;}};
 }
 describe('角色持握资产草稿与保存边界',()=>{
+ it('运行时视口跳过姿态构建，暂停观察只读取当前角色姿态一次',async()=>{
+  const f=fixture();await f.session.hydrate();
+  const frame={weaponId:'a',world:identitySocket(),actorRotation:[0,0,0,1] as [number,number,number,number],scale:1};
+  f.context!.frame=frame;f.readContext.mockClear();f.editable=false;
+  expect(f.session.frame).toBeNull();expect(f.session.editable).toBe(false);expect(f.readContext).not.toHaveBeenCalled();
+  f.editable=true;
+  expect(f.session.frame).toBe(frame);expect(f.readContext).toHaveBeenCalledOnce();
+  f.context!.actor.guid='actorB';expect(f.session.frame).toBeNull();
+ });
  it('一次drag一个历史；两个武器隔离，Undo/Redo、Stop/newPlay保留草稿，Save仅patch角色块',async()=>{
   const f=fixture();await f.session.hydrate();f.session.beginDrag();f.session.edit(slot(.01),false);f.session.edit(slot(.02),false);f.session.endDrag();
   expect(f.session.dirty).toBe(true);f.session.history();expect(f.session.slot).toEqual(slot());f.session.history(true);expect(f.session.slot).toEqual(slot(.02));

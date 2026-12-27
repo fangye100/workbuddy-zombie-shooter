@@ -12,7 +12,17 @@ export class NpcMotionPresentation {
   private hits = new Map<string, RecentHit & { variant: string }>();
   private impacts = new Map<string, RecentHit>();
   private deaths = new Map<string, { tick: number; entity: EntityView }>();
-  clear(): void { this.run = -1; this.cursor = 0; this.previous.clear(); this.current.clear(); this.hits.clear(); this.impacts.clear(); this.deaths.clear(); }
+  private readonly liveKeys: { generation: number; key: string }[] = [];
+  clear(): void { this.run = -1; this.cursor = 0; this.previous.clear(); this.current.clear(); this.hits.clear(); this.impacts.clear(); this.deaths.clear(); this.liveKeys.length = 0; }
+  /** 当前存活槽位的标识跨帧复用，旧代尸体与新代角色仍可同时呈现。 */
+  key(entity: EntityView): string {
+    if (entity.runId !== this.run || !entity.alive) return identity(entity);
+    const cached = this.liveKeys[entity.id];
+    if (cached?.generation === entity.generation) return cached.key;
+    const key = identity(entity);
+    this.liveKeys[entity.id] = { generation: entity.generation, key };
+    return key;
+  }
   frames(live: readonly EntityView[], events: readonly CombatEvent[], tick: number, step: number, run: number): EntityView[] {
     if (run !== this.run || events.length < this.cursor) { this.clear(); this.run = run; }
     const current = this.current;
@@ -50,7 +60,7 @@ export class NpcMotionPresentation {
   }
   cue(entity: EntityView, tick: number, step: number): NpcMotionCue | null {
     if (entity.kind !== 'npc') return null;
-    const key = this.deaths.size || this.hits.size ? identity(entity) : '';
+    const key = this.deaths.size || this.hits.size ? this.key(entity) : '';
     const dead = this.deaths.get(key);
     if (dead) return { state: 'death', phase: Math.min(.999, Math.max(0, (tick - dead.tick) * step / 3.3)) };
     if (entity.motionCue) return { ...entity.motionCue, phase: Math.min(.999,Math.max(0,entity.motionCue.phase)) };
@@ -62,7 +72,7 @@ export class NpcMotionPresentation {
   /** Mesh flash includes the first corpse frame without interrupting its death clip. */
   impact(entity:EntityView,tick:number,step:number):number {
     if (this.impacts.size === 0) return 0;
-    const key=identity(entity),hit=this.impacts.get(key);
+    const hit=this.impacts.get(this.key(entity));
     if (!hit) return 0;
     const strength = 1-(tick-hit.tick)*step/impactSeconds(hit);
     if (strength <= 0) return 0;
