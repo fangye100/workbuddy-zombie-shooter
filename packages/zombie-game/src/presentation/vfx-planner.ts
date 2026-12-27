@@ -96,8 +96,12 @@ export class ArenaVfxPlanner {
           ...(opts?.velocity ? { velocity: opts.velocity } : {}), seed: c.sequence * 37 + t, priority: 3 }, age);
       };
       if (strike >= 0) {
-        const reach = !wide ? c.radius * .34 : 0, scale = c.radius * (ultimate ? .78 : wide ? 1.38 : 1.42);
-        send(strike, c.move, 'core', [x + forward[0] * reach, y + (ultimate ? .76 : .58), z + forward[2] * reach], scale, 0);
+        const reach = !wide ? c.radius * .31 : 0, scale = c.radius * (ultimate ? .78 : wide ? 1.38 : 1.51);
+        // The first two blade silhouettes reach over nearby heads. The fins of the finishing fracture stay low.
+        const bladeHeight = wide ? (ultimate ? .76 : .58) : (c.move === 'first' ? 2.22 : 2.48);
+        const rise: VfxPoint = [0,c.move === 'first' ? 1.7 : .94,0];
+        send(strike, c.move, 'core', [x + forward[0] * reach, y + bladeHeight, z + forward[2] * reach], scale, 0,
+          wide ? undefined : { velocity: rise });
         if (ultimate) send(strike, 'pillar', 'pillar', [x + forward[0]*1.74, y + 4.34, z + forward[2]*1.74], 2.85, 1,
           { velocity: [0,.35,0] });
       }
@@ -110,7 +114,8 @@ export class ArenaVfxPlanner {
         }
         if (ultimate) for (let i = 0; i < 4; i++) {
           const angle = c.yaw + .44 + i * Math.PI * .5, dx = Math.cos(angle), dz = Math.sin(angle);
-          send(pressure, 'second', 'arc-' + i, [x+dx*c.radius*.49, y+.74, z+dz*c.radius*.49], c.radius*.49, 3+i, {
+          const echo = this.bindings.has('arena.echo') ? 'echo' : 'second';
+          send(pressure, echo, 'arc-' + i, [x+dx*c.radius*.49, y+.74, z+dz*c.radius*.49], c.radius*.49, 3+i, {
             color: i % 2 ? '#bacaff' : '#c5ebff', direction: [-dz,0,dx], velocity: [dx*c.radius*.9,.46,dz*c.radius*.9],
           });
         }
@@ -119,7 +124,7 @@ export class ArenaVfxPlanner {
           const angle = c.yaw + (wide ? i / count * 2*Math.PI : (i / (count - 1) - .5) * 1.7);
           const dx = Math.cos(angle), dz = Math.sin(angle), spread = (ultimate ? .49 : wide ? .34 : .50) + (i % 3) * .13;
           const height = ultimate ? .60 + (i % 3) * .22 : .32 + (i % 3) * .14;
-          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + height, z + dz * c.radius * spread],
+          send(pressure, 'spark', 'spark-' + i, [x + dx * c.radius * spread, y + height + (wide ? 0 : 1.06), z + dz * c.radius * spread],
             (wide ? 1.11 : .78) * (.82 + (i % 4)*.18),
             8 + i, { color: ultimate ? '#ffe0b8' : saturation, velocity: [dx * c.radius * .91, 1.6 + (i % 3) * .8, dz * c.radius * .91] });
         }

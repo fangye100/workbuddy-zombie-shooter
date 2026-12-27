@@ -185,20 +185,28 @@ const groups=[
   ['east','东岸 · 闸叶拆解坪与残损材料',[[36.7,-12,-20,'car'],[35.7,-8,29,'lamp'],[35.7,-12,-36,'pavement-a'],[28,21.3,15,'barrier'],[29.7,21.9,13,'bin'],[25.7,-22.5,-70,'barrel-rust'],[27.5,-23,38,'barrel-blue'],[27.2,20.1,22,'pavement-b']]],
   ['quay','北侧闸沿 · 断续路缘和泥污',[[6,-20.7,-31,'pavement-a'],[-4.5,-21.8,9,'pavement-b'],[-11,-22.4,58,'barrier'],[11,-22.5,66,'barrier'],[-7.2,-21.3,11,'barrel-blue'],[7.8,-21.8,-45,'bin'],[-10,-23,-5,'lamp'],[10,-23,195,'lamp']]],
 ];
+const westBay = [-35.6,-7.6];
+const eastYard = [33.7,14.8];
+const yardStock = [
+  [.8,2.4,4.7,2,1.23,-.25],[-.5,.9,2.7,1.6,.57,.30],[2.5,-1.65,3.8,1.7,1.13,.13],
+  [1.2,-3.8,2.9,1.6,.66,-.28],[-2.5,2.12,2.8,1.6,.41,.54],
+];
 
 function maintenanceShed(g){
   // West crane service bay: short roof, bench and two work lights over a shared paved pad.
-  const x=-35.6, z=-7.6;
-  box(g,x,0,z,5.7,.10,8.5,M.road);
+  const [x,z]=westBay;
   for(const dx of [-2.3,2.3])for(const dz of [-3.4,3.4]) {
     box(g,x+dx,.10,z+dz,.38,.20,.35,M.concrete);
     box(g,x+dx,.30,z+dz,.24,2.36,.23,M.steel);
   }
-  const roof = [
-    [x-2.75,2.24,z+3.82], [x+2.72,2.74,z+3.82],
-    [x+2.72,2.74,z-3.92], [x-2.75,2.24,z-3.92],
-  ];
-  face(g,roof,M.darkGreen);
+  const height=dx=>2.51+dx*.082;
+  const spans=[[-3.82,-2.29,2.60],[-2.26,-.79,2.89],[-.75,1.21,2.74],
+    [1.28,2.03,1.29],[2.08,3.77,2.37]];
+  for(const [a,b,edge] of spans) {
+    face(g,[[x-2.7,height(-2.7),z+b],[x+edge,height(edge),z+b+.07],
+      [x+edge-.18,height(edge-.18),z+a+.16],[x-2.58,height(-2.58),z+a]],a>.90?M.steel:M.darkGreen);
+    box(g,x+edge-.14,height(edge)+.014,z+(a+b)*.5,.19,.059,(b-a)*.88,a<-2?M.yellow:M.metal);
+  }
   for(let i=0;i<7;i++){
     const rz=z-3.55+i*1.15;
     form(g,footprint(x,2.72,rz,5.42,.095).map(p=>[p[0],p[1]+(p[0]-x)*.09-.23,p[2]]),
@@ -215,22 +223,66 @@ function maintenanceShed(g){
 
 function debrisYard(g){
   // East demolition yard: interrupted stacks turn into spill tracks away from the old loading pad.
-  const x=33.7,z=14.8;
-  for(const [dx,dz,w,d,h,yaw] of [[.8,2.4,4.7,2,1.42,-.25],[-.5,.9,2.7,1.6,.78,.30],[2.5,-1.65,3.8,1.7,1.28,.13],
-    [1.2,-3.8,2.9,1.6,.83,-.28],[-2.5,2.12,2.8,1.6,.50,.54]]) {
+  const [x,z]=eastYard;
+  for(const [dx,dz,w,d,h,yaw] of yardStock) {
     const stack=mesh();
-    form(stack,footprint(0,0,0,w*.89,d*.9),footprint(.15,h,0,w,d),[M.ash,M.slab,M.concrete,M.steel,M.concrete,M.darkGreen]);
-    for(const rail of [-.23,.32]) box(stack,rail*w,h,0,.19,.085,d*.89,M.metal);
+    const crack=[[-.52,-.29],[-.28,-.48],[.43,-.46],[.55,.20],[.30,.47],[-.40,.40]];
+    form(stack,crack.map(([u,v])=>[u*w*.86,0,v*d*.83]),
+      crack.map(([u,v],j)=>[u*w+.13,h+(j%3)*.075,v*d]),[M.ash,dx<0?M.road:M.slab,M.concrete,M.steel,M.concrete,M.char]);
+    for(const rail of [-.23,.28]) box(stack,rail*w,h+.13,.06,.18,.068,d*.77,rail<0?M.char:M.metal);
     merge(g,stack,x+dx,0,z+dz,yaw);
   }
-  for(let i=0;i<13;i++){
-    const dx=hash(i,171), dz=hash(i,91), at=x-1.1-dx*4.3;
-    const fragment=mesh(), w=.29+dx*.78,d=.24+dz*.51;
-    form(fragment,footprint(0,0,0,w,d).slice(0,3),footprint(-.08,.07+dz*.19,.02,w*.72,d*.75).slice(0,3),i%3?M.slab:M.char);
-    merge(g,fragment,at,0,z+dz*5.2-1.1,dx*4);
+  for(const [i,[at,depth,w,d,yaw]] of yardDebris().entries()){
+    const fragment=mesh();
+    form(fragment,footprint(0,0,0,w,d).slice(0,3),footprint(-.08,.08+d*.26,.02,w*.72,d*.75).slice(0,3),i%3?M.slab:M.char);
+    merge(g,fragment,at,0,depth,yaw);
   }
   box(g,x+1.6,0,z-4.4,.45,2.9,.43,M.steel);
   box(g,x+1.49,2.64,z-4.4,.27,.30,.76,M.glass);
+}
+
+function yardDebris(){
+  const [x,z]=eastYard;
+  return Array.from({length:20},(_,i)=>{
+    const u=hash(i,171),v=hash(i,91);
+    return [x-1.04-u*6.7,z+v*6.1-1.7,.28+u*.75,.24+v*.62,u*4];
+  });
+}
+
+const edgeSections = {
+  west: [[-13.4,5.2,.03],[-7.9,3.8,-.04],[-2.2,5.7,.04],[3.1,2.5,.06],[9.25,4.1,-.11],[13.05,1.45,.14]],
+  east: [[-12.9,7.0,-.038],[-5.0,3.35,.02],[.25,4.65,-.06],[7.3,5.4,.035],[12.6,2.48,.16]],
+};
+
+function brokenEdge(g,key){
+  const x=key==='west'?-27:27;
+  for(const [i,[z,length,yaw]] of edgeSections[key].entries()){
+    const rail=mesh();
+    box(rail,0,0,0,.38,.12,length,M.char);
+    form(rail,footprint(0,.095,0,.30,length-.14),footprint(-.04,.26,-.06,.18,length-.30),
+      [M.road,i%3?M.steel:M.darkGreen,M.char,M.steel,M.char,M.char]);
+    box(rail,-.05,.259,-length*.17,.11,.027,length*(i%2?.39:.66),i%3?M.metal:M.rust);
+    box(rail,0,.10,length*.50-.13,.42,.05,.19,M.concrete);
+    merge(g,rail,x+(i%3-1)*.16,0,z,yaw);
+  }
+}
+
+function stormgateGroundContacts(){
+  const placements=[];
+  for(const [, ,items] of groups)for(const [x,z,yaw,id] of items){
+    if(id==='car'||id==='wreck')placements.push({x,z,yaw:yaw*Math.PI/180,w:1.34,d:2.41,vehicle:true,power:52});
+    if(id==='barrier'||id==='bin')placements.push({x,z,yaw:yaw*Math.PI/180,w:1.02,d:.53,power:32});
+  }
+  const scene=read('assets/scenes/act1/stormgate-horde.scene.json');
+  for(const node of scene.nodes.filter(n=>n.id.startsWith('nd_storm_')&&n.id.includes('_cargo'))){
+    const [x,,z]=node.transform.position,[,sy,,cy]=node.transform.rotation;
+    placements.push({x,z,yaw:2*Math.atan2(sy,cy),w:2.42,d:1.02,power:58});
+  }
+  const [wx,wz]=westBay,[ex,ez]=eastYard;
+  for(const dx of [-2.3,2.3])for(const dz of [-3.4,3.4])placements.push({x:wx+dx,z:wz+dz,w:.45,d:.47,yaw:0,power:46});
+  for(const [dx,dz,w,d,,yaw] of yardStock)placements.push({x:ex+dx,z:ez+dz,w:w*.60,d:d*.62,yaw,power:42});
+  for(const [x,z,w,d,yaw] of yardDebris())placements.push({x,z,w:w*.72,d:d*.70,yaw,power:28});
+  return placements;
 }
 
 function stormgateStage(){
@@ -271,7 +323,7 @@ function stormgateStage(){
 
   const plane=mesh();plane.p=[-64,0,-64,-64,0,64,64,0,64,64,0,-64];plane.n=[0,1,0,0,1,0,0,1,0,0,1,0];
   plane.uv=[0,0,0,1,1,1,1,0];plane.ix=[0,1,2,0,2,3];
-  asset('stormgate-deck','潮浸检修道 · 防滑沥青与排水',plane,stormgateDeckTexture());
+  asset('stormgate-deck','潮浸检修道 · 防滑沥青与排水',plane,stormgateDeckTexture(stormgateGroundContacts()));
 }
 function stormgate(){
   const scene='assets/scenes/act1/stormgate-horde.scene.json',doc=read(scene),nodes=[];
@@ -288,6 +340,7 @@ function stormgate(){
     }
     if(key==='west')maintenanceShed(g);
     if(key==='east')debrisYard(g);
+    if(key!=='quay')brokenEdge(g,key);
     // 导入器以 X/Z 包围盒中心和 Y 底面为原点，把烘焙空间平移回场景作者坐标。
     const ranges=[0,1,2].map(i=>{const coords=g.p.filter((_,j)=>j%3===i);return[Math.min(...coords),Math.max(...coords)];});
     const position=ranges.map(([lo,hi],i)=>i===1?lo:(lo+hi)/2),ref=asset('stormgate-'+key,label,g,stormgateAtlas);

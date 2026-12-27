@@ -61,25 +61,29 @@ fn portraitPlanes(light : Lights, position : vec3f, normal : vec3f, view : vec3f
     let side = abs(rest.x);
     let chest = smoothstep(-.46, -.31, height) * (1.0-smoothstep(.25, .32, side));
     let sleeves = smoothstep(-.15, -.045, height) * (1.0-smoothstep(.37, .48, side));
-    let cap = smoothstep(.01, .105, height) * smoothstep(.135, .21, side)
+    let shoulders = smoothstep(-.035, .09, height) * smoothstep(.145, .23, side)
       * (1.0-smoothstep(.39, .47, side));
     let hood = smoothstep(.175, .245, height) * (1.0-smoothstep(.12, .17, side));
-    // Dark helmet visor and split shoulder plates leave gaps even in the top-down silhouette.
-    let visor = smoothstep(.032, .091, rest.z) * (1.0-smoothstep(.30, .345, height));
-    let helmet = hood * (1.0-visor*.91);
-    let underarm = 1.0-smoothstep(.035, .065, abs(side - .165));
-    let plate = max(chest, sleeves) * (1.0-underarm*.52);
-    let ivory = max(helmet, cap);
+    // Copper is the broad surface. A broken cream stripe marks one shoulder and the leading crest.
+    let visor = smoothstep(.018, .069, rest.z) * (1.0-smoothstep(.31, .36, height));
+    let crest = hood * (1.0-visor*.97) * (1.0-smoothstep(.030,.066,abs(rest.x+.016)));
+    let stripe = shoulders * smoothstep(.255,.283,rest.x) * (1.0-smoothstep(.32,.347,rest.x));
+    let underarm = 1.0-smoothstep(.035, .073, abs(side - .168));
+    let collar = smoothstep(.108,.165,height) * (1.0-smoothstep(.180,.234,height))
+      * (1.0-smoothstep(.15,.20,side));
+    let plate = max(max(chest, sleeves), max(hood*(1.0-visor*.97),shoulders)) * (1.0-underarm*.73) * (1.0-collar*.73);
+    let ivory = max(crest*.66, stripe*.78);
     let enamel = mix(mix(light.portraitShade.rgb, light.portraitCoat.rgb, plate), light.portraitLit.rgb, ivory);
     let topFace = smoothstep(-.10, .80, normal.y);
-    let value = (.59 + .60*key + topFace*.32) * (.88 + .12*pigment);
-    let edge = light.portraitLit.rgb * (.30 * (.32 + .68*key) * hem * hem * max(plate, ivory));
-    return mix(color, enamel * value + color * .065 + edge, light.portraitLit.a);
+    let value = (.67 + .29*key + topFace*.20) * (.90 + .10*pigment);
+    let edge = mix(light.portraitCoat.rgb,light.portraitLit.rgb,.38)
+      * (.24 * (.38 + .62*key) * hem * hem * max(plate, ivory));
+    return mix(color, enamel * value + edge, light.portraitLit.a);
   }
   let headShoulder = smoothstep(light.portraitShade.a - .16, light.portraitShade.a + .18, rest.y);
   let crest = select(headShoulder, .85, attachment);
   let facing = color * mix(.66, 1.0, key) + light.portraitShade.rgb * (.18 * (1.0-key));
-  let warm = light.portraitLit.rgb * ((.20 + .57*key) * (.28 + .72*crest) * (.73 + .27*pigment) + hem*hem*key*.18);
+  let warm = light.portraitLit.rgb * ((.16 + .39*key) * (.28 + .72*crest) * (.73 + .27*pigment) + hem*hem*key*.12);
   return mix(color, facing + warm, light.portraitLit.a);
 }
 `;

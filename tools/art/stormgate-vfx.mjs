@@ -48,13 +48,28 @@ function sweep(hue, second = false) {
       const r = Math.hypot(arcX,arcY);
       const heel = ramp(-1.62,-.91,theta)*(1-ramp(.70,1.37,theta));
       const main = light(Math.abs(r - (.60 - .096*theta + .02*Math.sin(theta*5))),
-        .017+.019*heel,hue,heel);
-      const wake = light(Math.abs(r - (.49 - .10*theta)),.013,hue,
+        second ? .017+.019*heel : .034+.026*heel,hue,heel);
+      const wake = light(Math.abs(r - (.49 - .10*theta)),second ? .013 : .022,hue,
         .60*ramp(-1.49,-.81,theta)*(1-ramp(.43,1.05,theta)));
       const hook = second ? light(Math.abs(r - (.81-.103*theta)),.020,ice,
         .71*ramp(-.32,.065,theta)*(1-ramp(.70,1.39,theta))) : transparent;
       return brightest(main,wake,hook);
     };
+  };
+}
+
+function reverseCut(frame) {
+  return (x,y)=>{
+    const sweep = Math.atan2(y * 1.03,-x-.06) + .36-frame*.39;
+    const distance = Math.hypot(x+.06,y*1.03);
+    const reach = ramp(-2.40,-1.30,sweep)*(1-ramp(.76,1.55,sweep));
+    const returnSpine = .62 - .14*sweep + Math.sin(sweep*2.4)*.046;
+    const upper = light(Math.abs(distance-returnSpine),.047+.016*reach,violet,reach);
+    const lower = light(Math.abs(distance-returnSpine+.19),.039,ice,
+      .89*ramp(-1.58,-.83,sweep)*(1-ramp(.69,1.38,sweep)));
+    const tooth = light(Math.abs(distance-returnSpine-.11),.022,ice,
+      .77*ramp(-.66,-.18,sweep)*(1-ramp(.29,.68,sweep)));
+    return brightest(upper,lower,tooth);
   };
 }
 
@@ -127,7 +142,7 @@ function glowingChip(frame) {
 
 const effect = (draw, duration, size, orientation='surface', extra={})=>({ draw,duration,size,orientation,...extra });
 const recipe = {
-  'tide-edge': effect(sweep(aqua),.31,[1.11,.94]),
+  'tide-edge': effect(sweep(aqua),.37,[1.14,.98]),
   'undertow': effect(sweep(violet,true),.35,[1.19,1.0]),
   'sluice-fracture': effect(finisher,.39,[1.18,.93]),
   'ion-crown': effect(forkedCrown,.26,[1.24,1.18]),
@@ -144,19 +159,20 @@ const recipe = {
     flow:{strength:0,speed:1}, sizeCurve:[{t:0,value:1},{t:1,value:.18}],
   }),
   'pounce-contact': effect(pressureWave([194,137,79],.72,true),.3,[1,1]),
+  'return-sweep': effect(reverseCut,.40,[1.18,1.05],'surface',{frames:2}),
 };
-const columns = Object.keys(recipe).length*3, cell = 128;
+const columns = Object.values(recipe).reduce((n,e)=>n+(e.frames??3),0), cell = 128;
 const texture = {path:'assets/art/textures/stormgate-combat.png',guid:'as_vfx_stormgate_combat_strip'};
 const id = 'as_vfx_stormgate_combat';
 const effects = {};
 const paint = [];
-for(const [key,{draw,...definition}] of Object.entries(recipe)){
+for(const [key,{draw,frames=3,...definition}] of Object.entries(recipe)){
   effects[key] = {
-    kind:'sprite', texture, frames:3, frameWindow:[paint.length,columns], blend:'additive', color:'#ffffff',
+    kind:'sprite', texture, frames, frameWindow:[paint.length,columns], blend:'additive', color:'#ffffff',
     alphaCurve:[{t:0,value:.98},{t:.54,value:.88},{t:1,value:0}],
     ...definition,
   };
-  for(let frame=0;frame<3;frame++) paint.push(draw(frame));
+  for(let frame=0;frame<frames;frame++) paint.push(draw(frame));
 }
 const atlas=pngRgba(cell*columns,cell,(x,y)=>{
   const u=(x%cell+.5)*2/cell-1, v=(y+.5)*2/cell-1;

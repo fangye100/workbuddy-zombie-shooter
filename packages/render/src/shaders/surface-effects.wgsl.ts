@@ -21,7 +21,7 @@ fn impactSurface(color:vec3f,normal:vec3f,view:vec3f,local:vec3f,pulse:f32)->vec
   if (pulse < 0.0) {
     let p = min(1.0,-pulse);
     let edge = 1.0-clamp(abs(dot(normal,view)),0.0,1.0);
-    return color * (1.0 + .34*p) + vec3f(.88,.33,.10) * (p*p*(.21+.14*edge));
+    return color * (1.0 + .18*p) + vec3f(.59,.22,.09) * (p*p*(.19+.13*edge));
   }
   let p=clamp(pulse,0.0,1.0);
   let edge=pow(1.0-clamp(abs(dot(normal,view)),0.0,1.0),2.0);

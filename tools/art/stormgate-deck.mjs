@@ -116,6 +116,13 @@ const ironRun = trace([[17.55,-15.6,.14],[19.8,-12.4,.75],[23.6,-9.5,.82],
 const rustRun = trace([[18.25,-15.1,.18],[22.1,-11.35,1.12],[25.45,-9.1,1.5],
   [27.6,-5.75,1.4],[31.7,-4.1,.87],[34.25,-1.1,.08]], .79);
 const stockyardRun = trace([[34.4,16.8,1.2],[30.7,15.0,1.8],[27.8,12.9,1.76],[25.15,10.7,1.1],[24.0,7.4,.17]], 1.05);
+const eastOil = trace([[36.73,-12.25,.58],[36.01,-10.5,1.02],[33.65,-9.28,.87],
+  [31.53,-8.4,.63],[29.22,-6.6,.25],[27.54,-5.23,.09]],.53);
+const dockLeak = trace([[23.1,-18.91,.38],[22.6,-17.46,.77],[23.85,-15.40,1.58],[25,-14.6,.63],
+  [25.8,-12.4,.2],[26.84,-11.22,.07]],.61);
+const bayPad = trace([[-36,-11.7,1.6],[-34.8,-8.3,2.98],[-33.8,-5.1,2.8],[-32.0,-3.9,1.75],
+  [-30.35,-3.15,.21]],.57);
+const bayLoss = trace([[-32.6,-5.5,.24],[-33.9,-6.1,.37],[-35.0,-5.57,.1]],.19);
 
 function longGrate(x, z, cx, cz, dx, dz, length, width) {
   const s = (x-cx)*dx+(z-cz)*dz, t = (x-cx)*dz-(z-cz)*dx;
@@ -132,8 +139,26 @@ function poolLight(x, z, cx, cz, dx, dz, width, length) {
   return Math.exp(-across * across - along * along);
 }
 
-export function stormgateDeckTexture() {
+function localContacts(placements) {
+  return placements.map(({x,z,w,d,yaw,power,vehicle})=>{
+    const sn=Math.sin(yaw),cs=Math.cos(yaw),reach=Math.hypot(w,d)+1.52;
+    return (u,v)=>{
+      if (Math.abs(u-x)>reach || Math.abs(v-z)>reach) return 0;
+      const dx=u-x,dz=v-z;
+      const across = Math.abs(dx*cs-dz*sn);
+      const along = Math.abs(dx*sn+dz*cs);
+      const edge = Math.max(across/w,along/d);
+      const bed = (1-smooth(.52,1.42,edge))*power;
+      if (!vehicle) return bed;
+      const wheel = Math.hypot((across-.90)/.45,(along-1.28)/.72);
+      return bed + (1-smooth(.30,1.05,wheel))*power*.39;
+    };
+  });
+}
+
+export function stormgateDeckTexture(placements) {
   const dimension = 1024;
+  const contacts = localContacts(placements);
   return pngRgba(dimension, dimension, (i, j) => {
     const x = (i + .5) * 128 / dimension - 64, z = (j + .5) * 128 / dimension - 64;
     const broad = noise(x * .075, z * .075, 42);
@@ -189,31 +214,41 @@ export function stormgateDeckTexture() {
       * (1 - seam * .21) * (1 - drains * .76) * (1 - smooth(.29, .48, aggregate) * .83);
 
     // Ambient occlusion and reflected fixtures are tied to the shed, demolition piles and outfalls.
-    const dockShade = poolLight(x,z,-35.6,-7.6,0,1,3.25,5.25) * 22
+    let footprint = 0;
+    for(const shade of contacts) footprint = Math.max(footprint,shade(x,z));
+    const bay = bayPad(x,z,chip*.64);
+    const oil = eastOil(x,z,chip) * (.63 + .37*broad);
+    const dockSpill = dockLeak(x,z,chip*.84) * (.52 + .48*broad);
+    const dockShade = poolLight(x,z,-35.6,-7.6,0,1,3.25,5.25) * 16
       + poolLight(x,z,34.0,15.2,.62,.78,3.2,6.05) * 16
       + poolLight(x,z,-24.15,21.4,.98,.20,1.47,3.20) * 16
-      + poolLight(x,z,0,-21.9,1,0,1.72,14.9) * 18;
+      + poolLight(x,z,0,-21.9,1,0,1.72,14.9) * 18 + footprint;
     const copper = (poolLight(x, z, -28.2, -9.75, .95, .31, 2.8, 7.1) * 1.16
       + poolLight(x, z, -27.9, -4.2, .90, -.43, 2.4, 6.8) * .85
-      + poolLight(x, z, -21.2, 17.7, .54, -.84, 3.1, 5.4) * .57)
+      + poolLight(x, z, -21.2, 17.7, .54, -.84, 3.1, 5.4) * .57
+      + poolLight(x, z, 31.4, -10.1, .89, -.46, 2.71, 5.72)*.53
+      + poolLight(x, z, 18, 16.2, .87, .49, 2.65, 8.58)*.33)
       * (.89 + broad * .20) * (1 - quiet * .12) * (1 - exposed * .18 - shallowTide * .14);
     const cobalt = poolLight(x,z,28.7,8.9,.82,.573,3.2,8.2) * .91
       + poolLight(x,z,10.9,-16.2,.19,.982,2.2,3.6) * .82
-      + poolLight(x,z,-7.2,-16,.18,.984,1.5,3.9) * .44;
+      + poolLight(x,z,-7.2,-16,.18,.984,1.5,3.9) * .44
+      + poolLight(x,z,24.6,-15.2,.81,.586,2.9,4.85)*.53;
     const grating = longGrate(x,z,21.3,-11.25,.77,.638,5.8,.59);
     const mouthGrate = longGrate(x,z,26.1,-6.1,.8,.6,1.35,.66);
     const grate = Math.max(grating[0],mouthGrate[0]), slots = Math.max(grating[1],mouthGrate[1]);
     const iron = ironRun(x,z,chip) * (1-grate) * 10;
-    const rust = Math.max(rustRun(x,z,chip), stockyardRun(x,z,chip)*.64) * (.61 + .39 * broad);
+    const rust = Math.max(rustRun(x,z,chip), stockyardRun(x,z,chip)*.64, dockSpill*.82) * (.61 + .39 * broad);
     const gravel = stockyardRun(x,z,chip) * (smooth(.13,.3,aggregate)*15-9);
     const tideLoss = smooth(23, 29, -z) + smooth(34, 43, Math.abs(x)) * .7;
     const tone = ((broad - .5) * 15 + warp * 4.8 + aggregate * 3.2 + grains) * (1 - quiet * .69)
       + (repair - seam * 8 - brokenEdge * 17 + brokenLip * 6 - tires * 8
         + grit - scuff * 7 - shallowTide * 5) * (1 - quiet * .32) - 9 * tideLoss + 4 * quiet
-      - dockShade - iron - slots * 24 + (grate-slots)*15 + gravel;
+      - dockShade - iron - slots * 24 + (grate-slots)*15 + gravel
+      + bay*(8.2+aggregate*11.2) - bayLoss(x,z,chip*.21)*18 - oil*26 - dockSpill*9;
     const depth = smooth(-24.1, -17.7, z);
     const wetness = clamp(.29 + broad * .29 + warp * .105 + tires * .22 + drains * .23 + minerals * .10
-      + shallowTide * .14 - scuff * .05 - paint * .09 - quiet * .065 + rust * .13 + cobalt*.07);
+      + shallowTide * .14 - scuff * .05 - paint * .09 - quiet * .065 + rust * .13 + cobalt*.07
+      + oil*.32 + dockSpill*.19 - footprint*.002);
 
     return [
       lerp(60 + tone + copper * 82 + paint * 63 + minerals * 16 + rust * 36 + cobalt * 5, 19 + depth * 8 + foam * 25, water),

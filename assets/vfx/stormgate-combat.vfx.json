@@ -13,7 +13,7 @@
       "frames": 3,
       "frameWindow": [
         0,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -31,10 +31,10 @@
           "value": 0
         }
       ],
-      "duration": 0.31,
+      "duration": 0.37,
       "size": [
-        1.11,
-        0.94
+        1.14,
+        0.98
       ],
       "orientation": "surface"
     },
@@ -47,7 +47,7 @@
       "frames": 3,
       "frameWindow": [
         3,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -81,7 +81,7 @@
       "frames": 3,
       "frameWindow": [
         6,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -115,7 +115,7 @@
       "frames": 3,
       "frameWindow": [
         9,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -149,7 +149,7 @@
       "frames": 3,
       "frameWindow": [
         12,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -191,7 +191,7 @@
       "frames": 3,
       "frameWindow": [
         15,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -225,7 +225,7 @@
       "frames": 3,
       "frameWindow": [
         18,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffb45f",
@@ -285,7 +285,7 @@
       "frames": 3,
       "frameWindow": [
         21,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -323,7 +323,7 @@
       "frames": 3,
       "frameWindow": [
         24,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -371,7 +371,7 @@
       "frames": 3,
       "frameWindow": [
         27,
-        30
+        32
       ],
       "blend": "additive",
       "color": "#ffffff",
@@ -393,6 +393,40 @@
       "size": [
         1,
         1
+      ],
+      "orientation": "surface"
+    },
+    "return-sweep": {
+      "kind": "sprite",
+      "texture": {
+        "path": "assets/art/textures/stormgate-combat.png",
+        "guid": "as_vfx_stormgate_combat_strip"
+      },
+      "frames": 2,
+      "frameWindow": [
+        30,
+        32
+      ],
+      "blend": "additive",
+      "color": "#ffffff",
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 0.98
+        },
+        {
+          "t": 0.54,
+          "value": 0.88
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ],
+      "duration": 0.4,
+      "size": [
+        1.18,
+        1.05
       ],
       "orientation": "surface"
     }

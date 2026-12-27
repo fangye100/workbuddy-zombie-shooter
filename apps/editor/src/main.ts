@@ -13,7 +13,7 @@ import { axisPlaneNormal, rotatePlaneBasis, angleInPlane, wrapAngle } from './gi
 import { DEBUG_OPTIONS, defaultParams, type LabParams } from './params';
 import { MODEL_RULER_HEIGHT_M, resolveAssetImportHeightM, assetServer } from './models';
 import { parseGlb, SceneGraph, parseAssetManifest, formatLodStats } from '@aether/scene';
-import type { EditorCameraData, EnvironmentData, GltfResult, NodeId, LodFamily, ScriptComponent } from '@aether/scene';
+import type { EditorCameraData, EnvironmentData, GltfResult, NodeId, LodFamily, SceneDocument, ScriptComponent } from '@aether/scene';
 import { SpawnEditStore, listSpawnPoints, sceneFingerprint, formatAuthorEdit, findNode } from '@aether/runtime';
 import { PlaySession, captureInitialScatter, compareScatter, describeDelta } from '@aether/zombie-game';
 import type { FlatFlowDiagnostics, ScatterComparison, ScatterFingerprint } from '@aether/zombie-game';
@@ -412,7 +412,7 @@ async function boot(): Promise<void> {
   actorLib.setRequestHandler(id => actorPreloader.request(id));
   let playAuthorParams: LabParams | null = null;
   let stopFractureAuthor=()=>{};
-  function startPlay(): boolean {
+  function startPlay(actorsPrepared = false): boolean {
     if (authorProjectionBusy || worldMapWorkspace.busy) { editorMenu.message('场景正在更新，请稍后再播放'); return false; }
     if (particleWorkspace.saving) { editorMenu.message('粒子资产正在保存，请稍后再播放'); return false; }
     if (hasSceneDraft()) { editorMenu.message('请先应用或放弃表单修改'); return false; }
@@ -427,8 +427,10 @@ async function boot(): Promise<void> {
     const paramsBeforePlay = structuredClone(panel.params);
     particleWorkspace.suspend();
     fracturePanel.stop();
-    actorPreloader.stop();
-    actorLib.beginPlay();
+    if (!actorsPrepared) {
+      actorPreloader.stop();
+      actorLib.beginPlay();
+    }
     const ok = playCtl.start();
     if (ok) {
       playAuthorParams ??= paramsBeforePlay;
@@ -447,7 +449,7 @@ async function boot(): Promise<void> {
       //（PR #18 review 抓的窗口）。新角色的加载与追加上传仍走异步路径。
       const cached = actorLib.paletteParts();
       if (cached.length) renderer.core.setDynamicPaletteParts(cached);
-      kickActorPreload();
+      if (!actorsPrepared) kickActorPreload();
     } else {
       editorMenu.message(`${t('无法启动')}：${playCtl.error ?? t('场景装载失败')}`);
     }
@@ -457,6 +459,21 @@ async function boot(): Promise<void> {
   function kickActorPreload(): void {
     const document = renderer.getDocument();
     if (document) actorPreloader.start(document);
+  }
+
+  async function startAutoPlay(document: SceneDocument): Promise<void> {
+    if (fatalShown || playCtl.isPlaying) return;
+    if (document.playNpcMeshes !== 'original') { startPlay(); return; }
+    editorMenu.message('正在装配原网格角色…');
+    actorLib.beginPlay();
+    const missing = await actorPreloader.prepareOriginal(document);
+    if (missing === null || fatalShown || playCtl.isPlaying) return;
+    if (renderer.getDocument() !== document || missing.length > 0 || !startPlay(true)) {
+      const detail = missing.length ? actorLib.diagnostics.join('；') || missing.join('、') : null;
+      actorPreloader.stop();
+      actorLib.clear();
+      if (detail) editorMenu.message('原网格装配失败：'+detail+'。重新打开页面可重试自动演示。');
+    }
   }
 
   /** 同种子重跑（**所有入口共用**）：runId 换代，去重集合同样要清空 */
@@ -860,6 +877,10 @@ async function boot(): Promise<void> {
       axis: fallback ? 'auto' as const : metadata.meta.importer.upAxisFlip ? 'z' as const : 'y' as const };
   }
   async function loadAuthorScene(requested: string, prepared?: LoadedAuthorScene) {
+    if (!playCtl.isPlaying && actorPreloader.preparing) {
+      actorPreloader.stop();
+      actorLib.clear();
+    }
     const loaded = prepared ?? await readAuthorScene(requested);
     stopFractureAuthor();
     const assetFailures: unknown[] = [];
@@ -927,8 +948,12 @@ async function boot(): Promise<void> {
     await loadAuthorScene(requested);
     const launch = new URLSearchParams(window.location.search);
     if (launch.get('play') === '1' && startPlay()) playCtl.pause();
-    else if (launch.get('game') === '1' && renderer.getDocument()?.nodes.some(n =>
-      n.components.some(c => c.kind === 'RunRules' && c.enabled && c.arena?.autoDemonstrate))) startPlay();
+    else if (launch.get('game') === '1') {
+      const document = renderer.getDocument();
+      if (document?.nodes.some(n => n.components.some(c => c.kind === 'RunRules' && c.enabled && c.arena?.autoDemonstrate))) {
+        await startAutoPlay(document);
+      }
+    }
   })().catch(error => editorMenu.message(String(error)));
 
   // ---- 相机交互：环绕 / 平移 / 缩放 + 拾取 ----
