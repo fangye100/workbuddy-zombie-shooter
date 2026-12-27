@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mat4, invert, eulerToQuat } from '@aether/core';
-import { advancePoseTransition, createBodyIkState, createSkinState, evalJointMatrices, sampleAnimationPose, selectClip, attachedModelFrame, composeSocket, rigidFromMatrix, socketMatrix, type PoseFrameOutput } from '@aether/render';
+import { advancePoseTransition, applyBodyIk, createBodyIkState, createSkinState, evalJointMatrices, sampleAnimationPose, selectClip, attachedModelFrame, composeSocket, rigidFromMatrix, socketMatrix, type PoseFrameOutput } from '@aether/render';
 import { identitySocket,newBodyIkControl, type BodyIkPart, type BodyIkBinding } from '@aether/scene';
 import { skeletonFromFitPositions } from '../../../apps/editor/src/services/binding/retarget-session';
 import { tposeWorldPositions } from '../../../apps/editor/src/services/binding/humanik-template';
@@ -144,5 +144,29 @@ describe('post-animation HumanIK blending', () => {
     const f = fixture('head'); f.skin.bodyIk!.binding.controls[0]!.target = { kind: 'position', position: [0, 1.6, -10] }; f.out();
     expect(f.skin.bodyIk!.diagnostics.some(d => d.code === 'IK_AIM_LIMIT')).toBe(true);
     f.sk.locals[0]!.s = [1, 2, 1]; f.out(); expect(f.skin.bodyIk!.diagnostics.some(d => d.code === 'IK_SCALE')).toBe(true);
+  });
+  it('层级无效时保留采样姿态，修复后同一 IK 状态重新计算', () => {
+    const f = fixture();
+    const state = f.skin.bodyIk!;
+    const first = sampleAnimationPose(f.skin);
+    applyBodyIk(f.sk, first, state);
+    const saved = structuredClone(first);
+    const parent = f.sk.parent[1]!;
+    for (const invalid of [1, f.sk.locals.length]) {
+      f.sk.parent[1] = invalid;
+      const input = sampleAnimationPose(f.skin);
+      applyBodyIk(f.sk, input, state);
+      expect(state.diagnostics).toEqual([expect.objectContaining({ code: 'IK_SCALE' })]);
+      expect(input).toEqual(sampleAnimationPose(f.skin));
+    }
+    f.sk.parent[1] = parent;
+    const expected = sampleAnimationPose(f.skin), actual = sampleAnimationPose(f.skin);
+    expected[0]!.t[0] = actual[0]!.t[0] = .15;
+    const fresh = createBodyIkState(f.sk, f.binding);
+    applyBodyIk(f.sk, expected, fresh);
+    applyBodyIk(f.sk, actual, state);
+    expect(actual).toEqual(expected);
+    expect(state.diagnostics).toEqual(fresh.diagnostics);
+    expect(first).toEqual(saved);
   });
 });
