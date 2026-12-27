@@ -38,7 +38,7 @@ import type { LevelRuntimeDesc, LoadDiagnostic, DestructibleDesc } from './loade
 import type { BehaviorContext, BehaviorExecutor, BehaviorLogEntry } from "@aether/runtime";
 import { NULL_BEHAVIOR_EXECUTOR } from "@aether/runtime";
 import {CombatDecalJournal} from "./combat-decals";
-import { nearestSolidHit, nearestSolidContact } from "@aether/runtime";
+import { filterSolidsByWorldBox, nearestSolidHit, nearestSolidContact } from "@aether/runtime";
 import { NavigationGates, gateOverlapsActor, type SolidColliderDesc } from '@aether/runtime';
 import { RunProgress, type RunCarry } from './run-progress';
 import { ArenaCombat, type ArenaMove } from './arena-combat';
@@ -1123,14 +1123,17 @@ export class RuntimeSession {
     const surface = nearestSolidContact([x + fx * offset, y + 1.6, z + fz * offset], [0, -1, 0], this.liveSolids, 3.2);
     const ground = surface && surface.normal[1] > .4 ? { point: surface.point, normal: surface.normal } : null;
     if (ground) this.decalEvents.append(this.runId, { event: `arena-${move}`, tick: this.tick, point: ground.point, yaw });
+    // 目标射线从抬高后的原点出发，终点的高差仍与目标筛选使用的高差相同。
+    const maxHeightDifference = 2;
+    const solids = filterSolidsByWorldBox(traceOrigin, [skill.radiusM, maxHeightDifference, skill.radiusM], this.liveSolids);
     const selected: { id: number; dist2: number }[] = [];
     for (let i = 0; i < t.capacity; i++) {
-      if (this.kindOf[i] !== 1 || !t.isAlive(i) || t.health[i]! <= 0 || Math.abs(y - t.posY[i]!) > 2) continue;
+      if (this.kindOf[i] !== 1 || !t.isAlive(i) || t.health[i]! <= 0 || Math.abs(y - t.posY[i]!) > maxHeightDifference) continue;
       const dx = t.posX[i]! - x, dz = t.posZ[i]! - z, dist2 = dx * dx + dz * dz;
       if (dist2 > skill.radiusM ** 2 || (skill.arcDeg < 360 && dx * fx + dz * fz < cone * Math.sqrt(dist2))) continue;
       if (selected.length === skill.maxTargets && dist2 >= selected[selected.length - 1]!.dist2) continue;
       const dy = t.posY[i]! - y, len = Math.hypot(dx, dy, dz);
-      if (len > .01 && nearestSolidHit(traceOrigin, [dx / len, dy / len, dz / len], this.liveSolids, len) !== null) continue;
+      if (len > .01 && nearestSolidHit(traceOrigin, [dx / len, dy / len, dz / len], solids, len) !== null) continue;
       let j = selected.length;
       while (j && dist2 < selected[j - 1]!.dist2) j--;
       selected.splice(j, 0, { id: i, dist2 });

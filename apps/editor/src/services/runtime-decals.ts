@@ -8,14 +8,13 @@ import type {LabRenderer} from '../renderer';
 export class RuntimeDecals {
   private pool=new DecalPool();private runId:number|null=null;
   private planner=new CombatDecalPlanner(null);
-  private readonly project:ReturnType<typeof combatDecalProjector>;
-  constructor(private readonly renderer:LabRenderer){this.project=combatDecalProjector(renderer);}
+  constructor(private readonly renderer:LabRenderer){}
   start(runtime:RuntimeSession|null):void {this.pool.clear();this.pool=new DecalPool(runtime?.desc.decalEmitter?.capacity??512);this.planner=new CombatDecalPlanner(runtime?.desc.decalEmitter??null);this.runId=runtime?.runId??null;this.sync(runtime);}
   sync(runtime:RuntimeSession|null):void {
     if(!runtime)return;
     if(this.runId!==runtime.runId){this.start(runtime);return;}
     const now=runtime.tick*runtime.fixedStep;this.pool.advance(now);
-    this.planner.consume(runtime.decalEvents,runtime.runId,now,runtime.fixedStep,this.pool,this.project);
+    this.planner.consume(runtime.decalEvents,runtime.runId,now,runtime.fixedStep,this.pool,combatDecalProjector(this.renderer));
     this.renderer.setRuntimeDecals(this.pool.frame());
   }
   command(action:'emit'|'clear',runId:number,input?:RuntimeDecal):void {

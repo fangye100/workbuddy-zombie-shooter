@@ -2,8 +2,42 @@ import {describe,it,expect,vi} from 'vitest';import raw from '../../../assets/sc
 import {RuntimeDecals} from '../src/services/runtime-decals';import {loadLevelRuntime,RuntimeSession} from '@aether/zombie-game';import {parseGlb,type SceneDocument} from '@aether/scene';import type {LabRenderer} from '../src/renderer';
 import combatRaw from '../../../assets/scenes/sandbox/combat-decal-whitebox.scene.json';import {composeQuat} from '@aether/core';
 import stormgate from '../../../assets/scenes/act1/stormgate-horde.scene.json';
+import * as runtimeGeometry from '@aether/runtime';
 const decks=import.meta.glob('../../../assets/art/models/roadside/game_ready/stormgate-deck.glb',{query:'?bytes',import:'default'}) as Record<string,()=>Promise<Uint8Array<ArrayBuffer>>>;
 describe('运行贴花宿主生命周期',()=>{
+  it('同一道过载地面事实只投射一次，两条规则保留原尺寸和顺序，下批重新读取可见性',()=>{
+    const doc=stormgate as SceneDocument,nd=doc.nodes.find(n=>n.id==='nd_co_ground')!;
+    const vertices=new Float32Array(60);
+    [[-50,0,-50],[50,0,-50],[50,0,50],[-50,0,50]].forEach((point,i)=>vertices.set(point,i*15));
+    const ground={nodeId:nd.id,pos:[0,0,0],quat:[0,0,0,1],scale:1,visible:true,removed:false,background:false,
+      localMin:[-50,0,-50],localMax:[50,0,50],mesh:{vertices,indices:new Uint32Array([0,1,2,0,2,3])},
+      subMeshes:[{visible:true,indexStart:0,indexCount:6}]};
+    const getDocument=vi.fn(()=>doc);
+    const renderer={getDocument,state:{objects:[ground]},setRuntimeDecals:vi.fn(),core:{decalSnapshot:()=>({})}} as unknown as LabRenderer;
+    const rt=new RuntimeSession({desc:loadLevelRuntime(doc).desc!,seed:7}),host=new RuntimeDecals(renderer);
+    const ray=vi.spyOn(runtimeGeometry,'rayVisibleMesh');
+    try {
+      host.start(rt);
+      expect(getDocument).not.toHaveBeenCalled();
+      rt.decalEvents.append(rt.runId,{event:'arena-ultimate',tick:rt.tick,point:[1,0,2],yaw:.4});
+      host.sync(rt);
+      expect(ray).toHaveBeenCalledOnce();
+      expect(getDocument).toHaveBeenCalledOnce();
+      const marks=host.snapshot().marks.map(row=>row.mark);
+      expect(marks.map(m=>m.pattern)).toEqual(['scorch','crack']);
+      for(const [i,size] of [[8.3,5.8],[8.8,2.85]].entries())
+        size.forEach((value,axis)=>expect(marks[i]!.size[axis]!).toBeCloseTo(value,5));
+      expect(marks[0]!.rotation).toEqual(marks[1]!.rotation);
+      expect(marks[0]!.position).toEqual(marks[1]!.position);
+      ground.visible=false;
+      rt.decalEvents.append(rt.runId,{event:'arena-ultimate',tick:rt.tick,point:[1,0,2],yaw:.4});
+      host.sync(rt);
+      expect(ray).toHaveBeenCalledOnce();
+      expect(getDocument).toHaveBeenCalledTimes(2);
+      expect(host.snapshot()).toMatchObject({count:2,combat:{emitted:2,noSurface:2}});
+    }finally{ray.mockRestore();}
+  });
+
   it('真实命中与伤害经过可见几何适配器，静态作者隔离，隐藏接收物拒绝，clear不重放',()=>{
     const doc=structuredClone(combatRaw) as unknown as SceneDocument,before=JSON.stringify(doc);
     const object=(nodeId:string,positions:number[][],min:[number,number,number],max:[number,number,number],pos:[number,number,number])=>{

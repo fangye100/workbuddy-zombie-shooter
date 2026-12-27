@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SceneGraph, createEmptySceneDocument, identityTransform } from '@aether/scene';
 import type { ColliderComponent, SceneDocument, SceneNode } from '@aether/scene';
 import { PLAYER_STATS } from '@aether/content';
-import { solidCollider, raySolid, nearestSolidContact } from '../src/solid-ray';
+import { filterSolidsByWorldBox, solidCollider, raySolid, nearestSolidContact, nearestSolidHit } from '../src/solid-ray';
 import { loadLevelRuntime } from "@aether/zombie-game";
 import { RuntimeSession } from "@aether/zombie-game";
 const modules = import.meta.glob('../../../assets/scenes/act1/floor-1.scene.json', { eager: true });
@@ -14,6 +14,46 @@ function geometry(shape: ColliderComponent['shape'], position: [number, number, 
   return solidCollider(n.id, shape, SceneGraph.fromDocument(doc).worldMatrix(n.id));
 }
 describe('finite solid ray geometry in world distance', () => {
+  it('conservative ray box keeps range-edge and nearly parallel hits, order and fallback shapes', () => {
+    const shape = {type:'box',halfExtents:[.5,.5,.5]} as const;
+    const boundary = {...geometry({type:'box',halfExtents:[...shape.halfExtents]},[5.5,0,0]),nodeId:'range-edge'};
+    const parallel = {...geometry(box,[2,-1,.5]),nodeId:'parallel-slab'};
+    const outside = {...geometry(box,[0,8,0]),nodeId:'outside'};
+    const sphere = {...geometry({type:'sphere',radius:1},[30,0,0]),nodeId:'sphere'};
+    const invalid = {...outside,nodeId:'invalid',worldToLocal:new Float32Array(outside.worldToLocal)};
+    invalid.worldToLocal[3]=.1;
+    const origin:[number,number,number]=[0,0,0];
+    const solids=[outside,boundary,parallel,sphere,invalid];
+    const filtered=filterSolidsByWorldBox(origin,[5,2,5],solids);
+    expect(filtered.map(s=>s.nodeId)).toEqual(['range-edge','parallel-slab','sphere','invalid']);
+    expect(filterSolidsByWorldBox(origin,[NaN,2,5],solids)).toBe(solids);
+    for(const direction of [[1,0,0],[1,-1e-13,0],[1,1e-13,0],[0,1,0]] as const)
+      expect(nearestSolidHit(origin,direction,filtered,5)).toBe(nearestSolidHit(origin,direction,solids,5));
+    expect(nearestSolidHit(origin,[1,0,0],[boundary],5)).toBe(5);
+  });
+
+  it('world ray volume transformed into a rotated nonuniform box retains every actual hit', () => {
+    const doc=createEmptySceneDocument('ray-box');
+    const near=node('near'),far=node('far');
+    near.transform.position=[2,.2,1];far.transform.position=[19,0,19];
+    for(const entry of [near,far]){
+      entry.transform.scale=[1.25,.5,2.5];
+      entry.transform.rotation=[0,Math.sin(.34),0,Math.cos(.34)];
+    }
+    doc.nodes.push(near,far);
+    const graph=SceneGraph.fromDocument(doc);
+    const solids=[far,near].map(s=>solidCollider(s.id,box,graph.worldMatrix(s.id)));
+    const origin:[number,number,number]=[0,0,0],halfExtents:[number,number,number]=[5,2,5];
+    const filtered=filterSolidsByWorldBox(origin,halfExtents,solids);
+    expect(filtered).toEqual([solids[1]]);
+    for(let x=-5;x<=5;x++)for(let y=-2;y<=2;y++)for(let z=-5;z<=5;z++){
+      const distance=Math.hypot(x,y,z);
+      if(distance===0)continue;
+      const direction:[number,number,number]=[x/distance,y/distance,z/distance];
+      expect(nearestSolidHit(origin,direction,filtered,distance)).toBe(nearestSolidHit(origin,direction,solids,distance));
+    }
+  });
+
   it('contact preserves finite surface point, receiver and transformed unit normal',()=>{
     const s=geometry({type:'sphere',radius:1},[5,0,0],[2,1,1]);
     const c=nearestSolidContact([0,.5,0],[1,0,0],[s],10)!;

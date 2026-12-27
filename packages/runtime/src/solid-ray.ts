@@ -11,6 +11,25 @@ export interface SolidColliderDesc {
 }
 type V3 = readonly [number, number, number];
 
+/** Keep any solid that might intersect a finite ray contained in this world box. */
+export function filterSolidsByWorldBox(center: V3, halfExtents: V3, solids: readonly SolidColliderDesc[]): readonly SolidColliderDesc[] {
+  if (!center.every(Number.isFinite) || !halfExtents.every(value => Number.isFinite(value) && value >= 0)) return solids;
+  return solids.filter(({shape,worldToLocal:m}) => {
+    if (shape.type !== 'box' || !m.every(Number.isFinite) || m[3] !== 0 || m[7] !== 0 || m[11] !== 0 || m[15] !== 1) return true;
+    for (let axis = 0; axis < 3; axis++) {
+      const x = m[axis]!, y = m[axis + 4]!, z = m[axis + 8]!, offset = m[axis + 12]!;
+      const dx = x * center[0], dy = y * center[1], dz = z * center[2];
+      const localCenter = dx + dy + dz + offset;
+      const localHalfExtent = Math.abs(x) * halfExtents[0] + Math.abs(y) * halfExtents[1] + Math.abs(z) * halfExtents[2];
+      const limit = localHalfExtent + shape.halfExtents[axis]!;
+      // Keep touching slabs and leave room for ray normalization and affine rounding.
+      const margin = 1e-10 * (1 + Math.abs(dx) + Math.abs(dy) + Math.abs(dz) + Math.abs(offset) + limit);
+      if (Math.abs(localCenter) > limit + margin) return false;
+    }
+    return true;
+  });
+}
+
 export function solidCollider(nodeId: NodeId, shape: ColliderComponent['shape'], world: Mat4): SolidColliderDesc {
   const determinant = world[0]! * (world[5]! * world[10]! - world[9]! * world[6]!)
     - world[4]! * (world[1]! * world[10]! - world[9]! * world[2]!)
@@ -38,11 +57,15 @@ export function raySolid(origin: V3, direction: V3, solid: SolidColliderDesc, sw
   if (!Number.isFinite(length) || length <= 0) return null;
   const d: [number, number, number] = [vector[0] / length, vector[1] / length, vector[2] / length];
   const s = solid.shape; let hit: number | null;
-  const inflate:[number,number,number]=[Math.hypot(m[0]!,m[4]!,m[8]!),Math.hypot(m[1]!,m[5]!,m[9]!),Math.hypot(m[2]!,m[6]!,m[10]!)].map(n=>n*sweepRadius) as [number,number,number];
-  const radial=Math.max(...inflate);
+  const inflate = sweepRadius === 0 ? null : [
+    Math.hypot(m[0]!,m[4]!,m[8]!) * sweepRadius,
+    Math.hypot(m[1]!,m[5]!,m[9]!) * sweepRadius,
+    Math.hypot(m[2]!,m[6]!,m[10]!) * sweepRadius,
+  ] as const;
+  const radial = inflate ? Math.max(...inflate) : 0;
   if (s.type === 'box') {
     // Conservative Minkowski bounds for swept spheres; exact finite solids for ordinary rays.
-    const h = s.halfExtents.map((n,i)=>n+inflate[i]!) as [number,number,number];
+    const h:V3 = inflate ? [s.halfExtents[0]+inflate[0],s.halfExtents[1]+inflate[1],s.halfExtents[2]+inflate[2]] : s.halfExtents;
     const t = rayAabb(...o, ...d, [-h[0], -h[1], -h[2]], h);
     hit = t < 0 ? null : t;
   } else if (s.type === 'sphere') {
