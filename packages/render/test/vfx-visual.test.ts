@@ -44,7 +44,8 @@ it('按绘制余量采样 arena，每帧各精灵只采样一次并保留等深�
    expect(sampler).toHaveBeenCalledTimes(2);
    expect(setPipeline.mock.calls.map(([p])=>p.label)).toEqual(['vfx-additive','vfx-alpha']);
    expect(draw.mock.calls).toEqual([[6,1,0,0],[6,1,0,1]]);
-   return (upload.mock.calls.find(([buffer])=>buffer.label==='vfx-instances')![2] as Float32Array).slice();
+   const [,,data,dataOffset=0,size=data.length-dataOffset]=upload.mock.calls.find(([buffer])=>buffer.label==='vfx-instances')!;
+   return (data as Float32Array).slice(dataOffset,dataOffset+size);
   };
   const first=render(0), next=render(.01);
   expect(next[0]).toBeGreaterThan(first[0]!);
@@ -55,6 +56,45 @@ it('按绘制余量采样 arena，每帧各精灵只采样一次并保留等深�
   expect(render(.01)).toEqual(next);
   pass.destroy();
  }finally{sampler.mockRestore();vi.unstubAllGlobals();}
+});
+
+it('复用精灵上传数组，只写当前帧容量内的有效前缀',()=>{
+ const {device,upload}=vfxDevice();
+ const pass=new VfxPass(device,2),draw=vi.fn();
+ const encoder={beginRenderPass:()=>({setPipeline:vi.fn(),setBindGroup:vi.fn(),draw,end:vi.fn()})} as unknown as GPUCommandEncoder;
+ const spriteWrites:{source:Float32Array;uploaded:Float32Array}[]=[];
+ upload.mockImplementation((buffer:GPUBuffer,_offset:number,data:Float32Array,dataOffset=0,size=data.length-dataOffset)=>{
+  if(buffer.label==='vfx-instances')spriteWrites.push({source:data,uploaded:data.slice(dataOffset,dataOffset+size)});
+ });
+ const instance:VfxInstance={key:'sprite',position:[1,0,0],age:0,seed:0,priority:1,effect:{
+  kind:'sprite',texture:{path:'assets/vfx/a.svg',guid:'a'},frames:1,duration:1,size:[1,1],color:'#ffffff',blend:'alpha',
+ }};
+ const matrix=new Float32Array(16),view={} as GPUTextureView;
+ const render=()=>pass.draw(encoder,view,view,view,matrix,[0,3,5],matrix,matrix);
+ try {
+  pass.addTexture('a',{width:16,height:16} as ImageBitmap);
+  expect(render()).toBe(0);
+  expect(upload).not.toHaveBeenCalled();
+  pass.instances=[instance,{...instance,key:'second',position:[2,0,0]},{...instance,key:'overflow',position:[3,0,0]}];
+  expect(render()).toBe(1);
+  expect(pass.stats).toMatchObject({active:2,uploadedBytes:64+2*96});
+  expect(spriteWrites[0]!.uploaded).toHaveLength(48);
+  expect(spriteWrites[0]!.uploaded[0]).toBe(1);
+  expect(spriteWrites[0]!.uploaded[24]).toBe(2);
+
+  pass.instances=[{...instance,position:[4,0,0]}];
+  expect(render()).toBe(1);
+  expect(pass.stats).toMatchObject({active:1,uploadedBytes:64+96});
+  expect(spriteWrites[1]!.source).toBe(spriteWrites[0]!.source);
+  expect(spriteWrites[1]!.uploaded).toHaveLength(24);
+  expect(spriteWrites[1]!.uploaded[0]).toBe(4);
+
+  pass.instances=[];
+  expect(render()).toBe(0);
+  expect(pass.stats).toMatchObject({active:0,uploadedBytes:0});
+  expect(spriteWrites).toHaveLength(2);
+  expect(draw.mock.calls).toEqual([[6,2,0,0],[6,1,0,0]]);
+ }finally{pass.destroy();vi.unstubAllGlobals();}
 });
 
 it('预备后的首次软粒子直接绘制原管线，Stop释放预备深度缓冲',()=>{
@@ -105,7 +145,7 @@ it('软管线准备失败释放半成品，允许后续重试',()=>{
 });
 
 it('预备冲锋 Ribbon 后只在有轨迹和首次清空时准备几何，首次绘制复用管线',()=>{
- const {device,createPipeline,createBuffer}=vfxDevice();
+ const {device,createPipeline,createBuffer,upload}=vfxDevice();
  const pass=new VfxPass(device);
  try {
   pass.prepareRibbon();
@@ -128,6 +168,7 @@ it('预备冲锋 Ribbon 后只在有轨迹和首次清空时准备几何，首�
   pass.ribbons=history.active;
   expect(draw()).toBe(1);
   expect(drawIndexed).toHaveBeenCalledWith(6,1,0);
+  expect(upload.mock.calls.map(([buffer])=>buffer.label)).not.toContain('vfx-instances');
   expect(setPipeline).toHaveBeenCalledWith(expect.objectContaining({label:'vfx-ribbon-alpha'}));
   expect(createPipeline).toHaveBeenCalledTimes(4);
   expect(createBuffer).toHaveBeenCalledTimes(4);

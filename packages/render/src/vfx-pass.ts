@@ -19,6 +19,7 @@ interface SpriteDraw {
   depth:number; i:number; key:string; blend:VfxEffectDefinition['blend']; soft:boolean;
 }
 const MAX_TEXTURES=16, MAX_TEXTURE_SIZE=4096;
+const SPRITE_FLOATS=24;
 const EMPTY_RIBBON_SEGMENTS = [] as const;
 const sub=(a:V3,b:V3)=>[a[0]!-b[0]!,a[1]!-b[1]!,a[2]!-b[2]!];
 const cross=(a:V3,b:V3)=>[a[1]!*b[2]!-a[2]!*b[1]!,a[2]!*b[0]!-a[0]!*b[2]!,a[0]!*b[1]!-a[1]!*b[0]!];
@@ -39,6 +40,7 @@ function surfaceTangent(normal:V3, direction?:V3):number[] {
 export class VfxPass {
   private readonly uniform:GPUBuffer;
   private readonly buffer:GPUBuffer;
+  private spriteData:Float32Array<ArrayBuffer>|null=null;
   private readonly sampler:GPUSampler;
   private readonly alpha:GPURenderPipeline;
   private readonly additive:GPURenderPipeline;
@@ -59,7 +61,7 @@ export class VfxPass {
   readonly stats={active:0,draws:0,uploadedBytes:0,ribbonPoints:0,ribbonSegments:0,ribbonDraws:0,buffers:2,textures:0,destroyedBuffers:0,destroyedTextures:0,softInstances:0,softDepthRebinds:0,decalInstances:0,decalTriangles:0,decalDraws:0};
   constructor(private readonly device:GPUDevice,readonly capacity=256) {
     this.uniform=device.createBuffer({label:'vfx-frame',size:64,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
-    this.buffer=device.createBuffer({label:'vfx-instances',size:capacity*96,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
+    this.buffer=device.createBuffer({label:'vfx-instances',size:capacity*SPRITE_FLOATS*Float32Array.BYTES_PER_ELEMENT,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     this.sampler=device.createSampler({minFilter:'linear',magFilter:'linear',addressModeU:'clamp-to-edge',addressModeV:'clamp-to-edge'});
     const layout=device.createBindGroupLayout({entries:[{binding:0,visibility:GPUShaderStage.VERTEX,buffer:{type:'uniform'}},{binding:1,visibility:GPUShaderStage.VERTEX,buffer:{type:'read-only-storage'}},{binding:2,visibility:GPUShaderStage.FRAGMENT,texture:{}},{binding:3,visibility:GPUShaderStage.FRAGMENT,sampler:{}}]});
     this.layout=layout;const pipelines=createVfxSpritePipelines(device,[layout]);this.alpha=pipelines.alpha;this.additive=pipelines.additive;
@@ -164,26 +166,30 @@ export class VfxPass {
     const projected=this.decal?.prepare(this.decals,this.receivers,view)??[];this.stats.decalInstances=this.decal?.stats.instances??0;this.stats.decalTriangles=projected.length;this.stats.decalDraws=0;this.stats.buffers=this.bufferCount();
     if(!items.length && !segments.length && !projected.length){this.drawGpu(encoder,color,aux,depth,vp,eye);return this.stats.draws;}
     const hasSoft=softInstances>0;let softGroup:GPUBindGroup|null=null;if(hasSoft){this.prepareSoftParticles();softGroup=this.soft!.update(depth,projection);}this.stats.softInstances=softInstances;this.stats.softDepthRebinds=this.soft?.stats.viewChanges??0;this.stats.buffers=this.bufferCount();
-    const data=new Float32Array(items.length*24);
-    for(let i=0;i<items.length;i++){
-      const item=items[i]!,{instance:p,age,visual}=item,e=p.effect,o=i*24;let position:V3=visual.position;
-      item.i=i;
-      const facing=unit(sub(eye,position));let right=unit(cross([0,1,0],facing)),up=unit(cross(facing,right));
-      if(e.kind==='trail' && p.end){position=p.position.map((n,k)=>(n+p.end![k]!)/2);right=sub(p.end,p.position);up=scale(unit(cross(right,sub(eye,position))),e.size[1]);}
-      else {
-        if(p.normal && e.orientation!=='camera'){const n=unit(p.normal);right=surfaceTangent(n,p.direction);up=unit(cross(n,right));position=position.map((v,k)=>v+n[k]!*.008);}
-        else if(e.flow){const velocity=(p.velocity??[0,1,0]).map((v,k)=>v+(e.emission?.acceleration?.[k]??0)*age),dot=velocity.reduce((s,v,k)=>s+v*facing[k]!,0),projected=velocity.map((v,k)=>v-dot*facing[k]!);if(Math.hypot(...projected)>.0001){up=unit(projected);right=unit(cross(up,facing));}}
-        else {const angle=(p.seed%6283)/1000,c=Math.cos(angle),s=Math.sin(angle),r=right;right=r.map((v,k)=>v*c+up[k]!*s);up=up.map((v,k)=>v*c-r[k]!*s);}
-        right=scale(right,e.size[0]*visual.size);up=scale(up,e.size[1]*visual.size);
+    const spriteFloats=items.length*SPRITE_FLOATS;
+    const data=spriteFloats?(this.spriteData??=new Float32Array(this.capacity*SPRITE_FLOATS)):null;
+    if(data){
+      for(let i=0;i<items.length;i++){
+        const item=items[i]!,{instance:p,age,visual}=item,e=p.effect,o=i*SPRITE_FLOATS;let position:V3=visual.position;
+        item.i=i;
+        const facing=unit(sub(eye,position));let right=unit(cross([0,1,0],facing)),up=unit(cross(facing,right));
+        if(e.kind==='trail' && p.end){position=p.position.map((n,k)=>(n+p.end![k]!)/2);right=sub(p.end,p.position);up=scale(unit(cross(right,sub(eye,position))),e.size[1]);}
+        else {
+          if(p.normal && e.orientation!=='camera'){const n=unit(p.normal);right=surfaceTangent(n,p.direction);up=unit(cross(n,right));position=position.map((v,k)=>v+n[k]!*.008);}
+          else if(e.flow){const velocity=(p.velocity??[0,1,0]).map((v,k)=>v+(e.emission?.acceleration?.[k]??0)*age),dot=velocity.reduce((s,v,k)=>s+v*facing[k]!,0),projected=velocity.map((v,k)=>v-dot*facing[k]!);if(Math.hypot(...projected)>.0001){up=unit(projected);right=unit(cross(up,facing));}}
+          else {const angle=(p.seed%6283)/1000,c=Math.cos(angle),s=Math.sin(angle),r=right;right=r.map((v,k)=>v*c+up[k]!*s);up=up.map((v,k)=>v*c-r[k]!*s);}
+          right=scale(right,e.size[0]*visual.size);up=scale(up,e.size[1]*visual.size);
+        }
+        const rgb=visual.color;
+        const progress=e.loop?(age%e.duration)/e.duration:age/e.duration;
+        const tex=this.textures.get(e.texture.guid)!,frame=(e.frameWindow?.[0]??0)+Math.min(e.frames-1,Math.floor(progress*e.frames)),columns=e.frameWindow?.[1]??e.frames;
+        const alpha=p.lifetime===undefined?Math.max(0,1-age/e.duration):Math.min(1,Math.max(0,(p.lifetime-age)/.15));
+        data.set([...position,0],o);data.set([...right,0],o+4);data.set([...up,0],o+8);data.set([...rgb,alpha*visual.alpha],o+12);
+        data.set([frame/columns+.5/tex.width,(frame+1)/columns-.5/tex.width,.5/tex.height,1-.5/tex.height],o+16);data.set([e.softParticle?.fadeDistance??0,e.softParticle?.bias??0,e.flow?.strength??0,e.flow?age*e.flow.speed+p.seed*.013:0],o+20);
       }
-      const rgb=visual.color;
-      const progress=e.loop?(age%e.duration)/e.duration:age/e.duration;
-      const tex=this.textures.get(e.texture.guid)!,frame=(e.frameWindow?.[0]??0)+Math.min(e.frames-1,Math.floor(progress*e.frames)),columns=e.frameWindow?.[1]??e.frames;
-      const alpha=p.lifetime===undefined?Math.max(0,1-age/e.duration):Math.min(1,Math.max(0,(p.lifetime-age)/.15));
-      data.set([...position,0],o);data.set([...right,0],o+4);data.set([...up,0],o+8);data.set([...rgb,alpha*visual.alpha],o+12);
-      data.set([frame/columns+.5/tex.width,(frame+1)/columns-.5/tex.width,.5/tex.height,1-.5/tex.height],o+16);data.set([e.softParticle?.fadeDistance??0,e.softParticle?.bias??0,e.flow?.strength??0,e.flow?age*e.flow.speed+p.seed*.013:0],o+20);
     }
-    this.device.queue.writeBuffer(this.uniform,0,vp as Float32Array<ArrayBuffer>);if(data.length)this.device.queue.writeBuffer(this.buffer,0,data);
+    this.device.queue.writeBuffer(this.uniform,0,vp as Float32Array<ArrayBuffer>);
+    if(data)this.device.queue.writeBuffer(this.buffer,0,data,0,spriteFloats);
     const pass=encoder.beginRenderPass({label:'vfx',colorAttachments:[{view:color,loadOp:'load',storeOp:'store'},{view:aux,loadOp:'load',storeOp:'store'}],depthStencilAttachment:{view:depth,depthReadOnly:true}});
     const order=[...items,...segments.map(s=>({kind:'ribbon' as const,depth:s.depth,segment:s,key:s.texture,blend:s.blend})),...projected.map(t=>({kind:'decal' as const,depth:t.depth,triangle:t,key:t.texture,blend:t.blend}))].sort((a,b)=>a.depth-b.depth);
     for(let i=0;i<order.length;){const first=order[i]!;let end=i+1;
@@ -192,7 +198,7 @@ export class VfxPass {
       else{let count=first.triangle.indexCount;while(end<order.length){const n=order[end]!;if(n.kind!=='decal' || n.key!==first.key || n.blend!==first.blend || n.triangle.firstIndex!==first.triangle.firstIndex+count)break;count+=n.triangle.indexCount;end++;}this.decal!.draw(pass,first.triangle,count);}
       this.stats.draws++;i=end;
     }
-    pass.end();this.stats.ribbonDraws=this.ribbon?.stats.draws??0;this.stats.decalDraws=this.decal?.stats.draws??0;this.stats.active=items.length+this.stats.decalInstances;this.stats.uploadedBytes=data.byteLength+64+(this.ribbon?.stats.uploadedBytes??0)+(hasSoft?16:0)+(this.decal?.stats.uploadedBytes??0);this.drawGpu(encoder,color,aux,depth,vp,eye);return this.stats.draws;
+    pass.end();this.stats.ribbonDraws=this.ribbon?.stats.draws??0;this.stats.decalDraws=this.decal?.stats.draws??0;this.stats.active=items.length+this.stats.decalInstances;this.stats.uploadedBytes=spriteFloats*Float32Array.BYTES_PER_ELEMENT+64+(this.ribbon?.stats.uploadedBytes??0)+(hasSoft?16:0)+(this.decal?.stats.uploadedBytes??0);this.drawGpu(encoder,color,aux,depth,vp,eye);return this.stats.draws;
   }
-  destroy():void {if(this.disposed)return;this.disposed=true;this.uniform.destroy();this.buffer.destroy();this.stats.destroyedBuffers+=2;this.gpu?.destroy();this.ribbon?.destroy();this.soft?.destroy();this.decal?.destroy();this.stats.destroyedBuffers+=(this.gpu?.stats.destroyedBuffers??0)+(this.ribbon?.stats.destroyedBuffers??0)+(this.soft?.stats.destroyedBuffers??0)+(this.decal?.stats.destroyedBuffers??0);for(const {texture} of this.textures.values()){texture.destroy();this.stats.destroyedTextures++;}this.textures.clear();this.instances=[];this.ribbons=[];this.decals=[];this.receivers=[];this.stats.active=this.stats.draws=this.stats.buffers=this.stats.textures=this.stats.ribbonPoints=this.stats.ribbonSegments=this.stats.ribbonDraws=this.stats.softInstances=this.stats.decalInstances=this.stats.decalTriangles=this.stats.decalDraws=0;}
+  destroy():void {if(this.disposed)return;this.disposed=true;this.spriteData=null;this.uniform.destroy();this.buffer.destroy();this.stats.destroyedBuffers+=2;this.gpu?.destroy();this.ribbon?.destroy();this.soft?.destroy();this.decal?.destroy();this.stats.destroyedBuffers+=(this.gpu?.stats.destroyedBuffers??0)+(this.ribbon?.stats.destroyedBuffers??0)+(this.soft?.stats.destroyedBuffers??0)+(this.decal?.stats.destroyedBuffers??0);for(const {texture} of this.textures.values()){texture.destroy();this.stats.destroyedTextures++;}this.textures.clear();this.instances=[];this.ribbons=[];this.decals=[];this.receivers=[];this.stats.active=this.stats.draws=this.stats.buffers=this.stats.textures=this.stats.ribbonPoints=this.stats.ribbonSegments=this.stats.ribbonDraws=this.stats.softInstances=this.stats.decalInstances=this.stats.decalTriangles=this.stats.decalDraws=0;}
 }

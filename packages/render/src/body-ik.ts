@@ -128,12 +128,14 @@ function setSwing(sk: SkeletonData, locals: NodeLocal[], frame: Frame, node: num
   locals[node]!.r = [...quatMul(conjugate(parent < 0 ? [0, 0, 0, 1] : frame.q[parent]!), quatMul(delta, frame.q[node]!))];
 }
 export function applyBodyIk(sk: SkeletonData, locals: NodeLocal[], state: BodyIkState): void {
-  // A fresh traversal after each local rotation overwrites these intermediate frames.
   let scratch = fkFrames.get(state);
   if (!scratch || scratch.visited.length !== locals.length) {
     scratch = { p: [], q: [], scale: [], visited: new Uint8Array(locals.length), translation: [0, 0, 0] };
     fkFrames.set(state, scratch);
   }
+  // Reuse a successful FK only until this solve changes the sampled local rotations.
+  let currentFrame: Frame | null = null;
+  const readFk = (): Frame | null => currentFrame ??= fk(sk, locals, scratch);
   state.diagnostics = [...state.setupDiagnostics];
   const binding = state.binding;
   const request=state.attachment;
@@ -144,7 +146,7 @@ export function applyBodyIk(sk: SkeletonData, locals: NodeLocal[], state: BodyIk
   let validRequest=!!request&&!!primary&&(!request.dependent||!!dependent&&dependent.id!==primary.id)
     &&[request.target,request.primary.contact,request.primary.modelSocket,...(request.dependent?[request.dependent.contact,request.dependent.modelSocket]:[])].every(validSocketTransform);
   if(validRequest&&request){
-    const anchor=request.positionAnchor,frame=anchor&&fk(sk,locals,scratch);
+    const anchor=request.positionAnchor,frame=anchor&&readFk();
     if(anchor&&(!Number.isInteger(anchor.node)||!sk.joints.includes(anchor.node)||frame?.visited[anchor.node]!==2||!normalized)){
       validRequest=false;state.diagnostics.push({controlId:'',code:'IK_ATTACHMENT_ANCHOR',message:'Attachment position anchor unavailable in current sampled pose; animation retained'});
     }else{
@@ -154,7 +156,7 @@ export function applyBodyIk(sk: SkeletonData, locals: NodeLocal[], state: BodyIk
   }
   if(request&&!validRequest)state.diagnostics.push({controlId:'',code:'IK_ATTACHMENT',message:'Invalid primary/dependent socket request; animation retained'});
   const actualRoot=():SocketTransform|undefined=>{
-    const node=primary&&state.nodes[primary.id]?.at(-1),frame=node!==undefined&&fk(sk,locals,scratch);
+    const node=primary&&state.nodes[primary.id]?.at(-1),frame=node!==undefined&&readFk();
     if(!validRequest||!normalized||!frame||node===undefined||frame.visited[node]!==2)return undefined;
     const hand:SocketTransform={position:[...transformPoint(sk.normalization,frame.p[node]!)],rotation:[...quatMul(normalized.rotation,frame.q[node]!)]};
     return attachedModelFrame(hand,request!.primary.contact,request!.primary.modelSocket);
@@ -182,7 +184,7 @@ export function applyBodyIk(sk: SkeletonData, locals: NodeLocal[], state: BodyIk
     const actionWeight = Math.max(0, Math.min(1, state.controlWeights?.[c.id] ?? 1));
     if (actionWeight <= 0) continue;
     if (!target || !target.every(Number.isFinite)) { state.diagnostics.push({ controlId: c.id, code: 'IK_TARGET', message: 'Target is unavailable; animation retained' }); continue; }
-    const frame = fk(sk, locals, scratch);
+    const frame = readFk();
     if (!frame) { state.diagnostics.push({ controlId: c.id, code: 'IK_SCALE', message: 'IK requires a valid hierarchy with positive uniform scales' }); continue; }
     const goal = transformPoint(inv, target), before = nodes.map(i => [...locals[i]!.r] as [number, number, number, number]);
     if (part === 'upperBody' || part === 'head') {
@@ -192,7 +194,10 @@ export function applyBodyIk(sk: SkeletonData, locals: NodeLocal[], state: BodyIk
       const swing = swingBetweenDirections(rotateVec3(frame.q[end]!, c.forward), direction);
       const angle = 2 * Math.acos(Math.min(1, Math.abs(swing[3]))), limit = c.maxAngleDeg * Math.PI / 180;
       const delta = blend([0, 0, 0, 1], swing, Math.min(1, limit / Math.max(angle, 1e-8)) / nodes.length);
-      for (const node of nodes) setSwing(sk, locals, fk(sk, locals, scratch)!, node, delta);
+      for (const node of nodes) {
+        setSwing(sk, locals, readFk()!, node, delta);
+        currentFrame = null;
+      }
       if (angle > limit) state.diagnostics.push({ controlId: c.id, code: 'IK_AIM_LIMIT', message: 'Aim angle clamped to authored limit' });
     } else {
       const [a, b, e] = nodes as [number, number, number], root = frame.p[a]!;
@@ -201,19 +206,23 @@ export function applyBodyIk(sk: SkeletonData, locals: NodeLocal[], state: BodyIk
       const pole = transformPoint(inv, c.pole), origin = transformPoint(inv, [0, 0, 0]);
       const solution = solveTwoBone({ root, tip: goal, l1, l2, poleHint: sub(pole, origin), prevKnee: frame.p[b]! });
       setSwing(sk, locals, frame, a, swingBetweenDirections(sub(frame.p[b]!, root), sub(solution.knee, root)));
-      const next = fk(sk, locals, scratch)!;
+      currentFrame = null;
+      const next = readFk()!;
       setSwing(sk, locals, next, b, swingBetweenDirections(sub(next.p[e]!, next.p[b]!), sub(solution.reachedTip, next.p[b]!)));
+      currentFrame = null;
       if (solution.status !== 'exact') state.diagnostics.push({ controlId: c.id, code: 'IK_UNREACHABLE', message: 'Target clamped to limb reach; bone lengths retained', residualM: solution.residualM * normScale });
     }
     nodes.forEach((node, i) => { locals[node]!.r = blend(before[i]!, locals[node]!.r, binding.weight * c.weight * actionWeight); });
+    currentFrame = null;
     if(orientation&&part.endsWith('Hand')){
       if(!validSocketTransform({position:[0,0,0],rotation:orientation}))state.diagnostics.push({controlId:c.id,code:'IK_ORIENTATION',message:'Invalid orientation; sampled wrist retained'});
       else{
-        const current=fk(sk,locals,scratch)!,end=nodes.at(-1)!,parent=sk.parent[end]!;
+        const current=readFk()!,end=nodes.at(-1)!,parent=sk.parent[end]!;
         const goalQ=quatMul(conjugate(normalized.rotation),orientation);
         const localQ=quatMul(conjugate(parent<0?[0,0,0,1]:current.q[parent]!),goalQ);
         locals[end]!.r=blend(locals[end]!.r,localQ,binding.weight*c.weight*actionWeight);
-        const after=fk(sk,locals,scratch)!,actualQ=after.q[end]!;
+        currentFrame = null;
+        const after=readFk()!,actualQ=after.q[end]!;
         // Float32 animation keys can leave FK products slightly off unit length.
         // Angular distance measures direction, independently of quaternion norm.
         const dot=Math.abs(actualQ.reduce((s,n,i)=>s+n*goalQ[i]!,0))/(Math.hypot(...actualQ)*Math.hypot(...goalQ));

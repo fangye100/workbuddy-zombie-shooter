@@ -8,5 +8,29 @@ it('linearizes actual perspective/ortho projection depth in metres and fades mon
 });
 it('core depth resize destroys the old allocation once and invalidates Play depth groups without transferring ownership',()=>{
  vi.stubGlobal('GPUTextureUsage',{RENDER_ATTACHMENT:1,TEXTURE_BINDING:2});vi.stubGlobal('GPUBufferUsage',{UNIFORM:1,COPY_DST:2});vi.stubGlobal('GPUShaderStage',{FRAGMENT:2});const textures:any[]=[],buffers:any[]=[],groups:any[]=[],device:any={queue:{writeBuffer:vi.fn()},createTexture:(d:any)=>{const t={...d,destroy:vi.fn(),createView:()=>({texture:t})};textures.push(t);return t;},createBuffer:(d:any)=>{const b={...d,destroy:vi.fn()};buffers.push(b);return b;},createBindGroupLayout:()=>({}),createBindGroup:(d:any)=>{groups.push(d);return d;}};
- const depth=new SceneDepth(device),soft=new VfxSoftDepth(device),p=mat4();perspective(p,Math.PI/4,1.5,.1,200);depth.resize(800,600);const first=depth.view;soft.update(first!,p);soft.update(first!,p);expect(groups).toHaveLength(1);depth.resize(800,600);expect(depth.view).toBe(first);depth.resize(400,300);expect(textures[0].destroy).toHaveBeenCalledOnce();expect(textures[1].usage).toBe(3);soft.update(depth.view!,p);expect(groups).toHaveLength(2);expect(soft.stats.viewChanges).toBe(2);soft.destroy();soft.destroy();expect(buffers[0].destroy).toHaveBeenCalledOnce();expect(textures[1].destroy).not.toHaveBeenCalled();depth.destroy();depth.destroy();expect(textures[1].destroy).toHaveBeenCalledOnce();expect(depth.stats).toMatchObject({created:2,destroyed:2,generation:2});
+ const writes:{source:Float32Array;uploaded:number[]}[]=[];
+ device.queue.writeBuffer.mockImplementation((_buffer:GPUBuffer,_offset:number,source:Float32Array)=>{
+  writes.push({source,uploaded:Array.from(source)});
+ });
+ const depth=new SceneDepth(device),soft=new VfxSoftDepth(device),p=mat4();
+ perspective(p,Math.PI/4,1.5,.1,200);
+ depth.resize(800,600);
+ const first=depth.view!;
+ const group=soft.update(first,p);
+ const perspectiveCoefficients=projectionDepthCoefficients(p);
+ ortho(p,4,1.5,.1,200);
+ expect(soft.update(first,p)).toBe(group);
+ expect(groups).toHaveLength(1);
+ expect(writes[1]!.source).toBe(writes[0]!.source);
+ expect(writes[0]!.uploaded).toEqual(perspectiveCoefficients);
+ expect(writes[1]!.uploaded).toEqual(projectionDepthCoefficients(p));
+ expect(soft.stats.uploadedBytes).toBe(16);
+
+ depth.resize(800,600);expect(depth.view).toBe(first);
+ depth.resize(400,300);expect(textures[0].destroy).toHaveBeenCalledOnce();expect(textures[1].usage).toBe(3);
+ soft.update(depth.view!,p);expect(groups).toHaveLength(2);expect(soft.stats.viewChanges).toBe(2);
+ expect(writes[2]!.source).toBe(writes[0]!.source);
+ soft.destroy();soft.destroy();expect(buffers[0].destroy).toHaveBeenCalledOnce();expect(textures[1].destroy).not.toHaveBeenCalled();
+ expect(()=>soft.update(depth.view!,p)).toThrow('softParticle 会话已销毁');expect(writes).toHaveLength(3);
+ depth.destroy();depth.destroy();expect(textures[1].destroy).toHaveBeenCalledOnce();expect(depth.stats).toMatchObject({created:2,destroyed:2,generation:2});
 });

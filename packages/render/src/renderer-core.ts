@@ -537,6 +537,9 @@ export class RendererCore {
   // ---- 渲染目标 ----
   private hdrTex: GPUTexture | null = null;
   private auxTex: GPUTexture | null = null;
+  // 场景、VFX 与后处理共用当前渲染目标的视图。
+  private hdrView: GPUTextureView | null = null;
+  private auxView: GPUTextureView | null = null;
   readonly sceneDepth:SceneDepth;
   private get depthTex(){return this.sceneDepth.texture;}
   private postBindGroup: GPUBindGroup | null = null;
@@ -1695,6 +1698,9 @@ export class RendererCore {
 
     this.hdrTex?.destroy();
     this.auxTex?.destroy();
+    this.hdrView = null;
+    this.auxView = null;
+    this.postBindGroup = null;
     this.sceneDepth.resize(this.width,this.height);
 
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
@@ -1710,14 +1716,16 @@ export class RendererCore {
       format: HDR_FORMAT,
       usage,
     });
+    this.hdrView = this.hdrTex.createView();
+    this.auxView = this.auxTex.createView();
 
     this.postBindGroup = this.device.createBindGroup({
       label: 'post',
       layout: this.postLayout,
       entries: [
         { binding: 0, resource: { buffer: this.postBuf } },
-        { binding: 1, resource: this.hdrTex.createView() },
-        { binding: 2, resource: this.auxTex.createView() },
+        { binding: 1, resource: this.hdrView },
+        { binding: 2, resource: this.auxView },
         { binding: 3, resource: this.sampler },
       ],
     });
@@ -1738,8 +1746,8 @@ export class RendererCore {
   private encodeFrame(input: RenderFrameInput, submittedParts: CoreDynamicBatch[]): void {
     if (this.destroyed) return;
     if (
-      this.hdrTex === null ||
-      this.auxTex === null ||
+      this.hdrView === null ||
+      this.auxView === null ||
       this.depthTex === null ||
       this.postBindGroup === null
     ) {
@@ -1812,13 +1820,13 @@ export class RendererCore {
       label: 'scene',
       colorAttachments: [
         {
-          view: this.hdrTex.createView(),
+          view: this.hdrView,
           clearValue: { r: 0.09, g: 0.1, b: 0.13, a: 1 },
           loadOp: 'clear',
           storeOp: 'store',
         },
         {
-          view: this.auxTex.createView(),
+          view: this.auxView,
           clearValue: { r: 0, g: 0, b: 0, a: 0 },
           loadOp: 'clear',
           storeOp: 'store',
@@ -1910,7 +1918,7 @@ export class RendererCore {
     pass.end();
 
     // ---- Pass 3：后处理 ----
-    if (p.debugMode === 0 && this.vfx) draws += this.vfx.draw(encoder, this.hdrTex.createView(), this.auxTex.createView(), this.sceneDepth.view!, this.viewProj, eye, this.view, this.proj);
+    if (p.debugMode === 0 && this.vfx) draws += this.vfx.draw(encoder, this.hdrView, this.auxView, this.sceneDepth.view!, this.viewProj, eye, this.view, this.proj);
     const swapView = this.ctx.getCurrentTexture().createView();
     const postPass = encoder.beginRenderPass({
       label: 'post',
@@ -2053,6 +2061,9 @@ export class RendererCore {
     this.decalPass.clear();
     this.hdrTex?.destroy();
     this.auxTex?.destroy();
+    this.hdrView = null;
+    this.auxView = null;
+    this.postBindGroup = null;
     this.sceneDepth.destroy();
     this.staticStream.destroy();
     this.frameBuf.destroy();

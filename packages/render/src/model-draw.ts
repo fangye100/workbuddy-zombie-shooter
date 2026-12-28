@@ -37,7 +37,8 @@ export function createModelDraw(device:GPUDevice,core:Pick<RendererCore,'sceneLa
     const count=model.mesh.vertices.length/15;
     const skinVb=buffer(new Uint8Array(packSkin(null,null,count)),GPUBufferUsage.VERTEX,'identity-skin-vertices');
     const joints=buffer(mat4(),GPUBufferUsage.STORAGE,'identity-joint');
-    const matrixBuffer=buffer(mat4(),GPUBufferUsage.UNIFORM,'model-matrix');
+    const matrixData=mat4();
+    const matrixBuffer=buffer(matrixData,GPUBufferUsage.UNIFORM,'model-matrix');
     const mat=new Float32Array(20);packMaterial(mat,0,material);mat[18]=bitmap?1:0;mat[7]=focusAttachment?2:0;
     const materialBuffer=buffer(mat,GPUBufferUsage.UNIFORM,'material');
     let texture:GPUTexture;
@@ -54,7 +55,12 @@ export function createModelDraw(device:GPUDevice,core:Pick<RendererCore,'sceneLa
     const ranges=model.subMeshes.length?model.subMeshes:[{indexStart:0,indexCount:model.mesh.indices.length}];
     const draw:CoreObjectDraw={vertexBuffer,indexBuffer,skinVb,visible:false,subMeshes:ranges.map(r=>({indexStart:r.indexStart,indexCount:r.indexCount,visible:true,bindGroup,outline:material.outlineScale>.001}))};
     let destroyed=false;
-    return {draw,setMatrix(matrix){if(destroyed)return;if(matrix.length!==16||!Array.from(matrix).every(Number.isFinite))throw new Error('Model draw matrix must be finite mat4');device.queue.writeBuffer(matrixBuffer,0,new Float32Array(matrix));},
+    return {draw,setMatrix(matrix){
+      if(destroyed)return;
+      if(matrix.length!==16||!matrix.every(Number.isFinite))throw new Error('Model draw matrix must be finite mat4');
+      matrixData.set(matrix);
+      device.queue.writeBuffer(matrixBuffer,0,matrixData);
+    },
       dispose(){if(destroyed)return;destroyed=true;draw.visible=false;dispose();}};
   }catch(error){dispose();throw error;}
 }

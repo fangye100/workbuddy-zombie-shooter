@@ -49,15 +49,21 @@ describe('post-animation HumanIK blending', () => {
     f.skin.bodyIk!.binding.weight=.4;f.out();
     expect(f.skin.bodyIk!.diagnostics.some(d=>d.code==='IK_SOCKET_RESIDUAL'&&d.residualRad!>.1&&d.residualM!>1e-4)).toBe(true);
   });
-  it.each([1,.35])('primary实际姿态驱动模型再驱动dependent；weight=%s',weight=>{
-    const f=fixture('rightHand'),left=newBodyIkControl('leftHand');f.binding.controls.push(left);f.binding.weight=weight;
+  it.each([1,.35])('上身调整后 primary 实际姿态驱动模型再驱动 dependent；weight=%s',weight=>{
+    const f=fixture('rightHand'),left=newBodyIkControl('leftHand'),upper=newBodyIkControl('upperBody');
+    upper.target={kind:'position',position:[.15,1.65,.7]};upper.maxAngleDeg=15;
+    f.binding.controls.push(left,upper);f.binding.weight=weight;
     f.skin.bodyIk=createBodyIkState(f.sk,f.binding);const state=f.skin.bodyIk;
     state.attachment={target:{position:weight===1?[-.2,1.3,.35]:[10,1.3,.35],rotation:[...eulerToQuat(0,.7,0)]},
       primary:{controlId:f.control.id,contact:{position:[0,.02,0],rotation:[0,0,0,1]},modelSocket:{position:[.03,0,0],rotation:[...eulerToQuat(.1,0,0)]}},
       dependent:{controlId:left.id,contact:identitySocket(),modelSocket:{position:[.15,0,0],rotation:[0,0,0,1]}}};
-    const r=f.sk.joints[f.sk.jointNames.indexOf('RightHand')]!,l=f.sk.joints[f.sk.jointNames.indexOf('LeftHand')]!;
+    const r=f.sk.joints[f.sk.jointNames.indexOf('RightHand')]!,l=f.sk.joints[f.sk.jointNames.indexOf('LeftHand')]!,spine=f.sk.jointNames.indexOf('Spine2');
+    state.binding.controls.find(c=>c.id===upper.id)!.enabled=false;
+    const withoutUpper=f.out();
+    state.binding.controls.find(c=>c.id===upper.id)!.enabled=true;
     const frame:PoseFrameOutput={frameStamp:42,stamp:-1,nodes:[r,l],matrices:new Map()};
     const matrices=new Float32Array((f.sk.joints.length+1)*16);evalJointMatrices(f.skin,matrices,frame);
+    expect(matrices.slice(spine*16,spine*16+16)).not.toEqual(withoutUpper.slice(spine*16,spine*16+16));
     expect(frame.stamp).toBe(42);const hand=rigidFromMatrix(frame.matrices.get(r)!)!;
     const actual=attachedModelFrame(hand,state.attachment.primary.contact,state.attachment.primary.modelSocket);
     state.attachment.result!.position.forEach((n,i)=>expect(n).toBeCloseTo(actual.position[i]!,6));
