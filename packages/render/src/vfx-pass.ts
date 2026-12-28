@@ -19,6 +19,7 @@ interface SpriteDraw {
   depth:number; i:number; key:string; blend:VfxEffectDefinition['blend']; soft:boolean;
 }
 const MAX_TEXTURES=16, MAX_TEXTURE_SIZE=4096;
+const EMPTY_RIBBON_SEGMENTS = [] as const;
 const sub=(a:V3,b:V3)=>[a[0]!-b[0]!,a[1]!-b[1]!,a[2]!-b[2]!];
 const cross=(a:V3,b:V3)=>[a[1]!*b[2]!-a[2]!*b[1]!,a[2]!*b[0]!-a[0]!*b[2]!,a[0]!*b[1]!-a[1]!*b[0]!];
 const unit=(v:V3)=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[1,0,0];};
@@ -47,6 +48,7 @@ export class VfxPass {
   gpu:VfxGpuSimulation|null=null;
   ribbon:VfxRibbonRenderer|null=null;
   ribbons:readonly RibbonTrail[]=[];
+  private ribbonHadTrails=false;
   decal:VfxDecalRenderer|null=null;decals:readonly VfxDecalInstance[]=[];receivers:readonly VfxDecalReceiver[]=[];
   gpuCompatibilityReason:string|null=null;
   /** Capability seam also permits explicitly labelled validation restrictions. */
@@ -83,6 +85,13 @@ export class VfxPass {
       this.stats.destroyedBuffers++;
       throw error;
     }
+  }
+
+  /** Prepare gameplay ribbon resources before the first eligible combat frame. */
+  prepareRibbon(): void {
+    if (this.disposed || this.ribbon) return;
+    this.ribbon = new VfxRibbonRenderer(this.device,this.uniform,key=>this.textures.get(key));
+    this.stats.buffers = this.bufferCount();
   }
 
   addTexture(key:string,bitmap:ImageBitmap):void {
@@ -145,8 +154,12 @@ export class VfxPass {
       if(soft)softInstances++;
     }
     items.sort((a,b)=>a.depth-b.depth);
-    if(this.ribbons.length)this.ribbon??=new VfxRibbonRenderer(this.device,this.uniform,key=>this.textures.get(key));
-    const segments=this.ribbon?.prepare(this.ribbons,eye,view)??[];this.stats.ribbonPoints=this.ribbon?.stats.points??0;this.stats.ribbonSegments=segments.length;this.stats.ribbonDraws=0;this.stats.buffers=this.bufferCount();
+    const hasRibbons = this.ribbons.length > 0;
+    const prepareRibbons = hasRibbons || this.ribbonHadTrails;
+    this.ribbonHadTrails = hasRibbons;
+    if (hasRibbons) this.prepareRibbon();
+    const segments = prepareRibbons && this.ribbon ? this.ribbon.prepare(this.ribbons,eye,view) : EMPTY_RIBBON_SEGMENTS;
+    this.stats.ribbonPoints=this.ribbon?.stats.points??0;this.stats.ribbonSegments=segments.length;this.stats.ribbonDraws=0;this.stats.buffers=this.bufferCount();
     if(this.decals.length)this.decal??=new VfxDecalRenderer(this.device,this.uniform,key=>this.textures.get(key));
     const projected=this.decal?.prepare(this.decals,this.receivers,view)??[];this.stats.decalInstances=this.decal?.stats.instances??0;this.stats.decalTriangles=projected.length;this.stats.decalDraws=0;this.stats.buffers=this.bufferCount();
     if(!items.length && !segments.length && !projected.length){this.drawGpu(encoder,color,aux,depth,vp,eye);return this.stats.draws;}

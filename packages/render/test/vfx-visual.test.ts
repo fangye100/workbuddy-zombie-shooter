@@ -1,9 +1,9 @@
 import {it,expect,vi} from 'vitest';
-import type {VfxInstance} from '@aether/runtime';
+import {RibbonHistory,type VfxInstance} from '@aether/runtime';
 import {VfxPass} from '../src/vfx-pass';
 import {sampleVfxVisual} from '../src/vfx-visual';
 import * as visualSampling from '../src/vfx-visual';
-import {migrateVfxAsset} from '@aether/scene';
+import {migrateVfxAsset,type VfxEffectDefinition} from '@aether/scene';
 import enemyEffects from '../../../assets/vfx/comic-enemies.vfx.json';
 
 function vfxDevice() {
@@ -102,6 +102,65 @@ it('软管线准备失败释放半成品，允许后续重试',()=>{
   expect(createBuffer.mock.results[2]!.value.destroy).toHaveBeenCalledOnce();
   expect(createBuffer.mock.results[3]!.value.destroy).toHaveBeenCalledOnce();
  }finally{vi.unstubAllGlobals();}
+});
+
+it('预备冲锋 Ribbon 后只在有轨迹和首次清空时准备几何，首次绘制复用管线',()=>{
+ const {device,createPipeline,createBuffer}=vfxDevice();
+ const pass=new VfxPass(device);
+ try {
+  pass.prepareRibbon();
+  pass.prepareRibbon();
+  expect(createPipeline.mock.calls.map(([desc])=>desc.label)).toEqual(['vfx-alpha','vfx-additive','vfx-ribbon-alpha','vfx-ribbon-additive']);
+  const prepare=vi.spyOn(pass.ribbon!,'prepare');
+  const drawIndexed=vi.fn(),setPipeline=vi.fn();
+  const encoder={beginRenderPass:()=>({setPipeline,setBindGroup:vi.fn(),setVertexBuffer:vi.fn(),setIndexBuffer:vi.fn(),drawIndexed,end:vi.fn()})} as unknown as GPUCommandEncoder;
+  const matrix=new Float32Array(16),view={} as GPUTextureView;
+  const draw=()=>pass.draw(encoder,view,view,view,matrix,[3,5,10],matrix,matrix);
+  expect(draw()).toBe(0);
+  expect(draw()).toBe(0);
+  expect(prepare).not.toHaveBeenCalled();
+  const effect:VfxEffectDefinition={kind:'ribbon',texture:{path:'assets/vfx/a.svg',guid:'a'},frames:1,duration:1,size:[1,1],color:'#ffffff',blend:'alpha',
+   ribbon:{maxPoints:8,minDistance:.01,breakDistance:2,uvMetersPerTile:1}};
+  const history=new RibbonHistory();
+  history.push('charge',effect,[0,0,0],0,.1);
+  history.push('charge',effect,[1,0,0],1,.1);
+  pass.addTexture('a',{width:16,height:16} as ImageBitmap);
+  pass.ribbons=history.active;
+  expect(draw()).toBe(1);
+  expect(drawIndexed).toHaveBeenCalledWith(6,1,0);
+  expect(setPipeline).toHaveBeenCalledWith(expect.objectContaining({label:'vfx-ribbon-alpha'}));
+  expect(createPipeline).toHaveBeenCalledTimes(4);
+  expect(createBuffer).toHaveBeenCalledTimes(4);
+  pass.ribbons=[];
+  expect(draw()).toBe(0);
+  expect(draw()).toBe(0);
+  expect(prepare).toHaveBeenCalledTimes(2);
+  expect(pass.ribbon!.stats).toMatchObject({points:0,segments:0,draws:0,uploadedBytes:0});
+ }finally{pass.destroy();vi.unstubAllGlobals();}
+});
+
+it('Ribbon 准备失败时释放两个缓冲，重试成功后随 Pass 销毁',()=>{
+ const {device,createPipeline,createBuffer}=vfxDevice();
+ const pass=new VfxPass(device);
+ try {
+  createPipeline.mockImplementationOnce(d=>({label:d.label,getBindGroupLayout:()=>({})}))
+   .mockImplementationOnce(()=>{throw new Error('Ribbon pipeline unavailable');});
+  expect(()=>pass.prepareRibbon()).toThrow('Ribbon pipeline unavailable');
+  const failed=createBuffer.mock.results.slice(2).map(result=>result.value);
+  expect(failed.map(buffer=>buffer.label)).toEqual(['vfx-ribbon-vertices','vfx-ribbon-indices']);
+  for(const buffer of failed)expect(buffer.destroy).toHaveBeenCalledOnce();
+  expect(pass.ribbon).toBeNull();
+  expect(pass.stats.buffers).toBe(2);
+
+  pass.prepareRibbon();
+  const ready=createBuffer.mock.results.slice(4).map(result=>result.value);
+  expect(ready.map(buffer=>buffer.label)).toEqual(['vfx-ribbon-vertices','vfx-ribbon-indices']);
+  expect(pass.stats.buffers).toBe(4);
+  for(const buffer of ready)expect(buffer.destroy).not.toHaveBeenCalled();
+  pass.destroy();
+  expect(pass.stats.buffers).toBe(0);
+  for(const buffer of [...failed,...ready])expect(buffer.destroy).toHaveBeenCalledOnce();
+ }finally{pass.destroy();vi.unstubAllGlobals();}
 });
 
 it('rotating a default surface emitter keeps the uploaded quad tangent and nonzero',()=>{

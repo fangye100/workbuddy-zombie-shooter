@@ -118,7 +118,10 @@ export class PlayVfx {
       if(tag.startsWith('arena.')){this.arena.bindings.set(tag,effect);return;}
       if(tag==='combat.damage')this.planner.damageEffect=effect;
       if(effect.kind==='ribbon'){
-        if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.ribbon.bindings.set(tag,effect);
+        if(RIBBON_VFX_SLOTS.some(([key])=>key===tag)){
+          pass.prepareRibbon();
+          this.ribbon.bindings.set(tag,effect);
+        }
         else this.diagnostics.push(tag+': Ribbon不支持此游戏绑定标签，保留原表现');
       }else if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.diagnostics.push(tag+': 需要Ribbon效果');
       else{this.enemy.bindings.set(tag,effect);this.continuous.bindings.set(tag,effect);}
