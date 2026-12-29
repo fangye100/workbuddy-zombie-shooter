@@ -12,7 +12,7 @@ for (const Panel of [FracturePanel, VfxBindingPanel, VfxDecalPanel, VfxEmitterPa
   it(`${Panel.name} 只在状态变化时写入表单，锁定期间继续刷新预览数据`, () => {
     let locked = false, tick = 0;
     const writes = vi.fn();
-    const control = () => new Proxy({ disabled: false, textContent: '' }, {
+    const control = () => new Proxy({ disabled: false, textContent: '', isConnected: true }, {
       set(target, key, value) {
         writes(key, value);
         return Reflect.set(target, key, value);
@@ -42,3 +42,28 @@ for (const Panel of [FracturePanel, VfxBindingPanel, VfxDecalPanel, VfxEmitterPa
     }
   });
 }
+
+it('VfxPanel 跳过脱离文档的统计，挂回后按原节奏刷新', () => {
+  let castCount = 1;
+  const playStats = vi.fn(() => ({ castCount }));
+  const stats = { isConnected: true, textContent: '' };
+  const panel: VfxPanel = Object.assign(Object.create(VfxPanel.prototype), {
+    port: { locked: () => false, playStats },
+    form: { disabled: false }, stats, tick: 0,
+  });
+
+  panel.frame(.25, false);
+  const displayed = stats.textContent;
+
+  stats.isConnected = false;
+  castCount = 2;
+  panel.frame(.25, false);
+  panel.frame(.125, false);
+  expect(playStats).toHaveBeenCalledTimes(1);
+  expect(stats.textContent).toBe(displayed);
+
+  stats.isConnected = true;
+  panel.frame(.125, false);
+  expect(playStats).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(stats.textContent).play).toEqual({ castCount: 2 });
+});

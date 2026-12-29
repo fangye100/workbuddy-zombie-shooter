@@ -137,6 +137,7 @@ export class VfxPanel {
     if(this.pass && this.document && this.previewReady && !this.previewPaused){this.previewAccumulator+=dt;while(this.previewAccumulator>=1/30){this.previewAccumulator-=1/30;this.advancePreview();}}
     this.tick+=dt;if(this.tick>.2){
       this.tick=0;
+      if(!this.stats.isConnected)return;
       const text=JSON.stringify({assetDirty:this.document?.dirty??false,preview:this.pass?.stats??null,compute:this.pass?.gpu?.snapshot()??null,play:this.port.playStats()},null,1);
       if(this.stats.textContent!==text)this.stats.textContent=text;
     }
