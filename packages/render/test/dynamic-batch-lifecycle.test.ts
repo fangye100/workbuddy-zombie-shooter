@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {RendererCore,type CoreDynamicBatch} from '../src/renderer-core';
+import {DYNAMIC_INSTANCE_FLOATS,RendererCore,RIGID_INSTANCE_FLOATS,type CoreDynamicBatch} from '../src/renderer-core';
 
 // GPU API 替身只隔离硬件；调用原 drawDynamicBatches、状态发布和释放 owner。
 function host() {
@@ -21,6 +21,18 @@ function host() {
   return {core,gpu,slot,resources,pass,draw:(bs:CoreDynamicBatch[], submissions?: CoreDynamicBatch[])=>gpu.drawDynamicBatches(pass,bs,false,submissions)};
 }
 const batch=(meshId:string):CoreDynamicBatch=>({meshId,vertices:new Float32Array(45),indices:new Uint32Array([0,1,2]),skin:null,instances:new Float32Array(20),rigid:new Float32Array(12),count:1,outline:true});
+
+function instAllocationHost(limits?: { maxBufferSize: number; maxStorageBufferBindingSize: number }) {
+  const h = host();
+  const { gpu } = h;
+  delete gpu.dynamicInstSlot;
+  gpu.dynamicInstSlots = [];
+  gpu.device.createBuffer = vi.fn((spec: GPUBufferDescriptor) => ({ ...spec, destroy: vi.fn() }));
+  gpu.device.createBindGroup = vi.fn(() => ({}));
+  const limitsRead = vi.fn(() => limits);
+  Object.defineProperty(gpu.device, 'limits', { get: limitsRead });
+  return { ...h, limitsRead };
+}
 
 describe('动态GPU实际上传回执与姿态网格退役',()=>{
   it('writes only new palette offsets on append and rewrites shifted offsets on canonical insertion',()=>{
@@ -49,6 +61,73 @@ describe('动态GPU实际上传回执与姿态网格退役',()=>{
     pose.revision+=2;draw([b]);expect(spans().at(-1)).toEqual([0,0,1000*stride]);
     pose.data=pose.data.slice();pose.revision++;draw([b]);expect(writes().at(-1)[2]).toBe(pose.data);
     expect(spans().at(-1)).toEqual([0,0,1000*stride]);
+  });
+  it('reuses all three GPU buffers during small crowd growth and uploads only the changed pose row', () => {
+    const { gpu, draw, pass, limitsRead } = instAllocationHost();
+    const { rigid: _rigid, ...base } = batch('actor:pose-capacity');
+    const b = { ...base, count: 65, instances: new Float32Array(192 * DYNAMIC_INSTANCE_FLOATS), instanceRevision: 1,
+      poseTransitions: { data: new Float32Array(128 * 16), revision: 1, changedRanges: [0, 16] } };
+    const { createBuffer, createBindGroup, queue: { writeBuffer } } = gpu.device;
+    vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2 });
+    try {
+      expect(draw([b])).toBe(1);
+      const slot = gpu.dynamicInstSlots[0];
+      expect(slot.cap).toBe(128 * DYNAMIC_INSTANCE_FLOATS * 4);
+      expect(slot.rigidCap).toBe(128 * RIGID_INSTANCE_FLOATS * 4);
+      expect(slot.poseBuf.size).toBe(b.poseTransitions.data.byteLength);
+      expect(writeBuffer.mock.calls).toEqual([
+        [slot.buf, 0, b.instances, 0, 65 * DYNAMIC_INSTANCE_FLOATS], [slot.poseBuf, 0, b.poseTransitions.data],
+      ]);
+      writeBuffer.mockClear();
+
+      b.count = 66;
+      b.instanceRevision++;
+      b.poseTransitions.revision++;
+      b.poseTransitions.changedRanges = [65 * 16, 66 * 16];
+      expect(draw([b])).toBe(1);
+      expect(draw([b])).toBe(1);
+      expect(gpu.dynamicInstSlots[0]).toBe(slot);
+      expect(createBuffer).toHaveBeenCalledTimes(3);
+      expect(createBindGroup).toHaveBeenCalledOnce();
+      expect(limitsRead).toHaveBeenCalledOnce();
+      expect(writeBuffer.mock.calls).toEqual([
+        [slot.buf, 0, b.instances, 0, 66 * DYNAMIC_INSTANCE_FLOATS],
+        [slot.poseBuf, 65 * 16 * 4, b.poseTransitions.data, 65 * 16, 16],
+      ]);
+
+      writeBuffer.mockClear();
+      b.count = 129;
+      b.instanceRevision++;
+      b.poseTransitions = { data: new Float32Array(192 * 16), revision: 1, changedRanges: [0, 16] };
+      expect(draw([b])).toBe(1);
+      const grown = gpu.dynamicInstSlots[0];
+      expect(grown.cap).toBe(192 * DYNAMIC_INSTANCE_FLOATS * 4);
+      expect(grown.rigidCap).toBe(192 * RIGID_INSTANCE_FLOATS * 4);
+      expect(createBuffer).toHaveBeenCalledTimes(6);
+      expect(createBindGroup).toHaveBeenCalledTimes(2);
+      for (const old of [slot.buf, slot.poseBuf, slot.rigidBuf]) expect(old.destroy).toHaveBeenCalledOnce();
+      expect(writeBuffer.mock.calls).toEqual([
+        [grown.buf, 0, b.instances, 0, 129 * DYNAMIC_INSTANCE_FLOATS], [grown.poseBuf, 0, b.poseTransitions.data],
+      ]);
+      expect(pass.drawIndexed.mock.calls).toEqual([[3, 65, 0], [3, 66, 0], [3, 66, 0], [3, 129, 0]]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it.each(['small', 'no pose', 'owner', 'static', 'buffer limit', 'storage limit'])('keeps exact capacity for %s', kind => {
+    const count = kind === 'small' ? 63 : 65;
+    const instanceBytes = count * DYNAMIC_INSTANCE_FLOATS * 4;
+    const { gpu } = instAllocationHost({
+      maxBufferSize: kind === 'buffer limit' ? instanceBytes : 16384,
+      maxStorageBufferBindingSize: kind === 'storage limit' ? instanceBytes : 16384,
+    });
+    const poseBytes = kind === 'no pose' ? undefined : count * 16 * 4;
+    const owner = kind === 'owner' ? 'preview' : undefined;
+    vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2 });
+    try {
+      const slot = gpu.dynamicInstSlot(0, count, poseBytes, owner, kind === 'static');
+      expect(slot.cap).toBe(instanceBytes);
+      expect(slot.rigidCap).toBe(count * RIGID_INSTANCE_FLOATS * 4);
+      expect(slot.poseBuf.size).toBe(poseBytes ?? 64);
+    } finally { vi.unstubAllGlobals(); }
   });
   it('uploads aligned triangle-list indices losslessly and binds that width for main, ink and frozen draws',()=>{
     const {gpu,pass,slot}=host();

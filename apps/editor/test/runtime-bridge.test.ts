@@ -524,6 +524,7 @@ describe('RuntimeBridge pose transition packing', () => {
     expect(batch.instances[16]).toBe(1); expect(batch.instances[20+16]).toBe(0);
     expect(batch.poseTransitions!.data[48+12]).toBe(first[20+11]);
     const data=batch.poseTransitions!.data, revision=batch.poseTransitions!.revision;
+    expect(data.length).toBe(2 * 48);
     bridge.refresh(); expect(bridge.batches()![0]!.poseTransitions!.data).toBe(data);
     expect(bridge.batches()![0]!.poseTransitions!.revision).toBe(revision);
     rt.tick=3; bridge.refresh(); batch=bridge.batches()![0]!;
@@ -537,6 +538,50 @@ describe('RuntimeBridge pose transition packing', () => {
     expect(batch.poseTransitions!.changedRanges).toEqual([0,48]);
     rt.tick=10; bridge.refresh(); expect(bridge.batches()![0]!.instances[16]).toBe(1);
     bridge.attach(null); expect(bridge.batches()).toBeNull();
+  });
+  it('reuses pose rows across small crowd growth and retains active snapshots when capacity grows', () => {
+    const { bridge: fixture, actor } = animatedBridge();
+    const base = fixture.entities.find(e => e.characterId === 'E-01')!;
+    const stride = actor.palette.jointCount * 16;
+    for (let p = 0; p < 31; p++) actor.palette.data[p * stride + 12] = p + 1;
+    const entity = (i: number) => ({ ...base, id: 100 + i, behavior: 0 });
+    const entities = Array.from({ length: 65 }, (_, i) => entity(i));
+    const rt = paletteRuntime(entities);
+    const bridge = new RuntimeBridge({ get: () => actor });
+    bridge.attach(rt as unknown as RuntimeSession);
+    const batch = () => bridge.batches()![0]!;
+    const firstPose = batch().instances[11]! + 1;
+    entities[0]!.behavior = 1;
+    bridge.refresh();
+    const pose = batch().poseTransitions!;
+    const revision = pose.revision;
+    expect(pose.data.length).toBe(128 * stride);
+    expect(pose.data[12]).toBe(firstPose);
+
+    entities.push(entity(65));
+    bridge.refresh();
+    expect(batch().count).toBe(66);
+    expect(batch().poseTransitions).toBe(pose);
+    expect(pose.revision).toBe(revision);
+    const nextPose = batch().instances[65 * DYNAMIC_INSTANCE_FLOATS + 11]! + 1;
+    entities[65]!.behavior = 1;
+    rt.tick = 3;
+    bridge.refresh();
+    expect(batch().poseTransitions).toBe(pose);
+    expect(pose.revision).toBe(revision + 1);
+    expect(pose.changedRanges).toEqual([65 * stride, 66 * stride]);
+    expect(pose.data[65 * stride + 12]).toBe(nextPose);
+
+    for (let i = 66; i < 129; i++) entities.push(entity(i));
+    bridge.refresh();
+    const grown = batch().poseTransitions!;
+    expect(batch().count).toBe(129);
+    expect(grown.data).not.toBe(pose.data);
+    expect(grown.data.length).toBe(192 * stride);
+    expect(grown.data[12]).toBe(firstPose);
+    expect(grown.data[65 * stride + 12]).toBe(nextPose);
+    expect(batch().instances[16]).toBeCloseTo(0.5);
+    expect(batch().instances[65 * DYNAMIC_INSTANCE_FLOATS + 17]).toBe(65 * actor.palette.jointCount);
   });
   it('honors zero transition duration without allocating pose snapshots', () => {
     const f=animatedBridge(),actor=f.actor,base=f.bridge.entities.find(e=>e.characterId==='E-01')!;

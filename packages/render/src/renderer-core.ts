@@ -230,6 +230,11 @@ export const DYNAMIC_PLAYER_PORTRAIT = 16;
 /** 刚体模式每实例 12 float（3×vec4 基向量）；与 20-float 实例行并存。 */
 export const RIGID_INSTANCE_FLOATS = 12;
 
+/** 与姿态快照生产者按相同的 64 行边界扩容，小批次保留实际行数。 */
+export function reserveDynamicPoseRows(count: number): number {
+  return count < 64 ? count : Math.ceil(count / 64) * 64;
+}
+
 /**
  * 一批动态实例的绘制描述（WU-3）。
  *
@@ -1481,7 +1486,7 @@ export class RendererCore {
       try {
         const slot = staticKey
           ? (this.staticDynamicPreloads.get(staticKey)?.ready ? this.dynamicOwnedInstSlots.get(staticKey)?.[0] ?? null : null)
-          : this.dynamicInstSlot(b.instanceSlot ?? slotIndex, n, b.poseTransitions?.data.byteLength ?? 64, b.owner);
+          : this.dynamicInstSlot(b.instanceSlot ?? slotIndex, n, b.poseTransitions?.data.byteLength, b.owner);
         if (slot === null || (staticKey && (slot.cap < n * DYNAMIC_INSTANCE_FLOATS * 4 || slot.rigidCap < n * RIGID_INSTANCE_FLOATS * 4))) {
           this.dynamicBatchResults.set(b.meshId,'failed'); continue;
         }
@@ -1594,34 +1599,44 @@ export class RendererCore {
   }
 
   /** 取（或按需扩容）第 `i` 个批次的实例 buffer + bind group。容量只增不减，避免每帧重建。 */
-  private dynamicInstSlot(i: number, count: number, poseBytes: number, owner?: string, staticOnly = false): (typeof this.dynamicInstSlots)[number] | null {
+  private dynamicInstSlot(i: number, count: number, poseBytes?: number, owner?: string, staticOnly = false): (typeof this.dynamicInstSlots)[number] | null {
     const errorKey=(owner ? owner + ':' : '') + 'dynamic-instances-' + i;
-    const need = Math.max(count * DYNAMIC_INSTANCE_FLOATS * 4, 4096);
+    const instanceBytes = DYNAMIC_INSTANCE_FLOATS * 4;
+    const rigidBytes = RIGID_INSTANCE_FLOATS * 4;
+    const need = Math.max(count * instanceBytes, 4096);
+    const needPose = poseBytes ?? 64;
     const slots = owner ? (this.dynamicOwnedInstSlots.get(owner) ?? []) : this.dynamicInstSlots;
     if (owner) this.dynamicOwnedInstSlots.set(owner, slots);
     const slot = slots[i];
-    const needRigid = Math.max(count * RIGID_INSTANCE_FLOATS * 4, 64);
+    const needRigid = Math.max(count * rigidBytes, 64);
     const vertexUsage = this.actorAttributeBuffers && !staticOnly ? GPUBufferUsage.VERTEX : 0;
-    if (slot !== undefined && slot.cap >= need && slot.poseBuf.size >= poseBytes && slot.rigidCap >= needRigid
+    if (slot !== undefined && slot.cap >= need && slot.poseBuf.size >= needPose && slot.rigidCap >= needRigid
       && !!slot.paletteIndependent === staticOnly) {
       return slot;
+    }
+    const reserved = !owner && !staticOnly && poseBytes !== undefined ? reserveDynamicPoseRows(count) : count;
+    let capacity = count;
+    if (reserved > count) {
+      const limits = this.device.limits;
+      const limit = Math.min(limits?.maxBufferSize ?? Infinity, limits?.maxStorageBufferBindingSize ?? Infinity);
+      if (reserved * Math.max(instanceBytes, rigidBytes) <= limit) capacity = reserved;
     }
     // 事务：pose/实例/rigid/绑定组全部建好后才提交并替换旧 slot。
     // 任何一步失败只回收本次新建的 buffer；旧的有效 slot 与共享资源不去动。
     const created: GPUBuffer[] = [];
     try {
       const poseBuf = this.device.createBuffer({ label: `dynamic-pose-snapshots-${i}`,
-        size: Math.max(64, poseBytes, slot?.poseBuf.size ?? 0), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        size: Math.max(64, needPose, slot?.poseBuf.size ?? 0), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       created.push(poseBuf);
       const buf = this.device.createBuffer({
         label: `dynamic-instances-${i}`,
-        size: Math.max(need, slot?.cap ?? 0),
+        size: Math.max(4096, capacity * instanceBytes, slot?.cap ?? 0),
         // Direct actor draws use the same uploaded instance bytes at vertex rate.
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | vertexUsage,
       });
       created.push(buf);
       // 刚体基向量槽：即使本帧没有刚体批次也要存在（binding 6 必须可绑）。
-      const rigidCap = Math.max(count * RIGID_INSTANCE_FLOATS * 4, 64, slot?.rigidCap ?? 0);
+      const rigidCap = Math.max(capacity * rigidBytes, 64, slot?.rigidCap ?? 0);
       const rigidBuf = this.device.createBuffer({
         label: 'dynamic-rigid-' + i,
         size: rigidCap,

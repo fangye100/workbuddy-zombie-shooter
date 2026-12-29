@@ -20,7 +20,7 @@ import { lookupCharacterStats } from '@aether/content';
 import type { RuntimeSession, EntityView, NpcPartIdentity } from '@aether/zombie-game';
 import { behaviorClipIndex, NpcMotionPresentation } from '@aether/zombie-game/presentation/npc-motion';
 import { palettePlayerMotionChoice } from '@aether/zombie-game/presentation/player-motion';
-import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, DYNAMIC_PART_MASK, DYNAMIC_PLAYER_PORTRAIT, PalettePoseTransitions, poseIndexAt, readPalettePose, type CoreDynamicBatch } from '@aether/render';
+import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, DYNAMIC_PART_MASK, DYNAMIC_PLAYER_PORTRAIT, PalettePoseTransitions, poseIndexAt, readPalettePose, reserveDynamicPoseRows, type CoreDynamicBatch } from '@aether/render';
 import type { ActorMesh, ActorClipMeta } from './runtime-actors';
 import { characterYaw } from './character-facing';
 import { describePaletteChoice } from './animation-debug/selection';
@@ -54,6 +54,9 @@ export interface ActorSource {
 
 /** 实例的 CPU 端打包宽度（float），与 CoreDynamicBatch 契约一致 */
 const F = DYNAMIC_INSTANCE_FLOATS;
+
+/** WebGPU 的默认 storage binding 上限，含兼容模式。桥接层未持有 GPUDevice。 */
+const DEFAULT_POSE_STORAGE_BYTES = 128 * 1024 * 1024;
 
 /** 实例 flags：bit0 = 蒙皮（docs/20 §3.1；0 = 胶囊代理走老路径） */
 const FLAG_SKINNED = 1;
@@ -629,7 +632,9 @@ export class RuntimeBridge {
           if (transition.from) {
             const stride = actor.palette.jointCount * 16;
             if (!slot.poseTransitions || slot.poseTransitions.data.length < n * stride) {
-              slot.poseTransitions = { data: new Float32Array(n * stride), revision: 0, changedRanges: [] };
+              const reserved = reserveDynamicPoseRows(n);
+              const capacity = reserved * stride * Float32Array.BYTES_PER_ELEMENT <= DEFAULT_POSE_STORAGE_BYTES ? reserved : n;
+              slot.poseTransitions = { data: new Float32Array(capacity * stride), revision: 0, changedRanges: [] };
               slot.poseSources = [];
             }
             if (slot.poseSources?.[i] !== transition.from) {
