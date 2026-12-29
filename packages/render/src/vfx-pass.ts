@@ -184,14 +184,22 @@ export class VfxPass {
         const progress=e.loop?(age%e.duration)/e.duration:age/e.duration;
         const tex=this.textures.get(e.texture.guid)!,frame=(e.frameWindow?.[0]??0)+Math.min(e.frames-1,Math.floor(progress*e.frames)),columns=e.frameWindow?.[1]??e.frames;
         const alpha=p.lifetime===undefined?Math.max(0,1-age/e.duration):Math.min(1,Math.max(0,(p.lifetime-age)/.15));
-        data.set([...position,0],o);data.set([...right,0],o+4);data.set([...up,0],o+8);data.set([...rgb,alpha*visual.alpha],o+12);
-        data.set([frame/columns+.5/tex.width,(frame+1)/columns-.5/tex.width,.5/tex.height,1-.5/tex.height],o+16);data.set([e.softParticle?.fadeDistance??0,e.softParticle?.bias??0,e.flow?.strength??0,e.flow?age*e.flow.speed+p.seed*.013:0],o+20);
+        data[o]=position[0]!;data[o+1]=position[1]!;data[o+2]=position[2]!;data[o+3]=0;
+        data[o+4]=right[0]!;data[o+5]=right[1]!;data[o+6]=right[2]!;data[o+7]=0;
+        data[o+8]=up[0]!;data[o+9]=up[1]!;data[o+10]=up[2]!;data[o+11]=0;
+        data[o+12]=rgb[0]!;data[o+13]=rgb[1]!;data[o+14]=rgb[2]!;data[o+15]=alpha*visual.alpha;
+        data[o+16]=frame/columns+.5/tex.width;data[o+17]=(frame+1)/columns-.5/tex.width;
+        data[o+18]=.5/tex.height;data[o+19]=1-.5/tex.height;
+        data[o+20]=e.softParticle?.fadeDistance??0;data[o+21]=e.softParticle?.bias??0;
+        data[o+22]=e.flow?.strength??0;data[o+23]=e.flow?age*e.flow.speed+p.seed*.013:0;
       }
     }
     this.device.queue.writeBuffer(this.uniform,0,vp as Float32Array<ArrayBuffer>);
     if(data)this.device.queue.writeBuffer(this.buffer,0,data,0,spriteFloats);
     const pass=encoder.beginRenderPass({label:'vfx',colorAttachments:[{view:color,loadOp:'load',storeOp:'store'},{view:aux,loadOp:'load',storeOp:'store'}],depthStencilAttachment:{view:depth,depthReadOnly:true}});
-    const order=[...items,...segments.map(s=>({kind:'ribbon' as const,depth:s.depth,segment:s,key:s.texture,blend:s.blend})),...projected.map(t=>({kind:'decal' as const,depth:t.depth,triangle:t,key:t.texture,blend:t.blend}))].sort((a,b)=>a.depth-b.depth);
+    const order=segments.length || projected.length
+      ? [...items,...segments.map(s=>({kind:'ribbon' as const,depth:s.depth,segment:s,key:s.texture,blend:s.blend})),...projected.map(t=>({kind:'decal' as const,depth:t.depth,triangle:t,key:t.texture,blend:t.blend}))].sort((a,b)=>a.depth-b.depth)
+      : items;
     for(let i=0;i<order.length;){const first=order[i]!;let end=i+1;
       if(first.kind==='sprite'){while(end<order.length){const n=order[end]!,prev=order[end-1]!;if(n.kind!=='sprite' || prev.kind!=='sprite' || n.key!==first.key || n.blend!==first.blend || n.i!==prev.i+1 || n.soft!==first.soft)break;end++;}pass.setPipeline(first.soft?(first.blend==='additive'?this.softAdditive!:this.softAlpha!):(first.blend==='additive'?this.additive:this.alpha));if(first.soft)pass.setBindGroup(1,softGroup!);pass.setBindGroup(0,this.textures.get(first.key)!.group);pass.draw(6,end-i,0,first.i);}
       else if(first.kind==='ribbon'){let count=first.segment.indexCount;while(end<order.length){const n=order[end]!;if(n.kind!=='ribbon' || n.key!==first.key || n.blend!==first.blend || n.segment.firstIndex!==first.segment.firstIndex+count)break;count+=n.segment.indexCount;end++;}this.ribbon!.draw(pass,first.segment,count);}
