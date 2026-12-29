@@ -178,7 +178,7 @@ export class ExpeditionHud {
     const run = runtime?.expedition;
     if (!runtime || !run) {
       this.dismissMap();
-      this.root.hidden = true;
+      if (this.root.hidden !== true) this.root.hidden = true;
       this.runtime = null;
       return;
     }

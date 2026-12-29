@@ -106,9 +106,11 @@ export class RunHud {
     this.runId = runtime?.runId ?? -1;
     const p = runtime?.progress;
     this.equipment.hidden = !p;
-    this.root.hidden = !p?.choosing || runtime?.outcome === 'game-over';
+    const hideChoices = !p?.choosing || runtime?.outcome === 'game-over';
+    if (this.root.hidden !== hideChoices) this.root.hidden = hideChoices;
     this.root.classList.toggle('choosing', !this.root.hidden);
-    this.supply.hidden = !runtime?.atSupply;
+    const hideSupply = !runtime?.atSupply;
+    if (this.supply.hidden !== hideSupply) this.supply.hidden = hideSupply;
     if (this.supply.hidden) this.supply.open = false;
     if (!runtime) return;
 
@@ -157,7 +159,8 @@ export class RunHud {
 
   private updateChoices(runtime: RuntimeSession): void {
     const p = runtime.progress!;
-    this.cancel.hidden = !p.shopping || this.root.hidden;
+    const hideCancel = !p.shopping || this.root.hidden;
+    if (this.cancel.hidden !== hideCancel) this.cancel.hidden = hideCancel;
     if (this.root.hidden) {
       if (this.offerStamp) { this.choices.replaceChildren(); this.offerStamp = ''; }
       return;

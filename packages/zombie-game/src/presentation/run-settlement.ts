@@ -12,7 +12,8 @@ export class RunSettlement {
   /** 仅在本次行动的永久奖励已入账后，允许清理撤离检查点。 */
   update(runtime: RuntimeSession | null): boolean {
     const p = runtime?.progress;
-    this.root.hidden = !p || runtime?.outcome === 'running' || (p.choosing && runtime?.outcome !== 'game-over');
+    const hidden = !p || runtime?.outcome === 'running' || (p.choosing && runtime?.outcome !== 'game-over');
+    if (this.root.hidden !== hidden) this.root.hidden = hidden;
     if (this.root.hidden || !runtime || !p) { this.stamp = ''; return false; }
     const stamp = `${gameLanguage()}:${runtime.runId}:${runtime.expedition?.runId ?? ''}:${runtime.outcome}:${p.essence}`;
     if (stamp === this.stamp) return this.credited;
