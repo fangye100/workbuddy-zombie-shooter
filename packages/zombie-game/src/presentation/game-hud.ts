@@ -54,6 +54,14 @@ interface GameHudActions {
 
 type HudOverlay = '' | 'pause' | 'result' | 'choice' | 'route' | 'map';
 
+function setText(element: HTMLElement, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function setAttribute(element: HTMLElement, name: string, value: string): void {
+  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+}
+
 export class GameHud {
   private readonly runHud = new RunHud();
   private readonly expedition: ExpeditionHud;
@@ -86,7 +94,7 @@ export class GameHud {
   private readonly skills = document.createElement('section');
   private readonly skillSummary = document.createElement('strong');
   private readonly skillCharge = document.createElement('progress');
-  private readonly skillButtons = (['combo', 'ultimate', 'focus', 'demo'] as const).map(command => ({ command, button: document.createElement('button') }));
+  private readonly skillButtons: readonly HTMLButtonElement[];
   private skillRuntime: RuntimeSession | null = null;
   private gameView = new URLSearchParams(location.search).has('game') || matchMedia('(pointer: coarse)').matches;
   private overlay: HudOverlay = '';
@@ -169,11 +177,15 @@ export class GameHud {
     this.skillCharge.max = 100;
     this.skillCharge.setAttribute('aria-label', '雷暴过载能量');
     const skillControls = document.createElement('div');
-    for (const { command, button } of this.skillButtons) {
+    const skillBindings = [['combo', 'Q'], ['ultimate', 'F'], ['focus', 'T'], ['demo', 'G']] as const;
+    this.skillButtons = skillBindings.map(([command, key]) => {
+      const button = document.createElement('button');
       button.type = 'button';
+      button.setAttribute('aria-keyshortcuts', key);
       button.onclick = () => { if (this.skillRuntime) arenaCommand(this.skillRuntime, command); };
       skillControls.append(button);
-    }
+      return button;
+    });
     this.skills.append(this.skillSummary, this.skillCharge, skillControls);
     this.root.append(this.status, tools, this.runHud.notice, this.runHud.root, this.skills, this.dialog);
     document.getElementById('center')!.append(this.root);
@@ -255,26 +267,26 @@ export class GameHud {
     this.runHud.update(runtime?.expedition && !runtime.expedition.mode ? null : runtime, paused || observing || !!overlay);
     const arena = runtime?.arena;
     this.root.classList.toggle('arena-hud', !!arena);
-    this.radar.hidden = !!arena;
-    this.skills.hidden = !arena || !!overlay || observing;
-    this.skillRuntime = this.skills.hidden ? null : runtime;
-    if (arena && !this.skills.hidden) {
+    if (this.radar.hidden !== !!arena) this.radar.hidden = !!arena;
+    const hideSkills = !arena || !!overlay || observing;
+    if (this.skills.hidden !== hideSkills) this.skills.hidden = hideSkills;
+    this.skillRuntime = hideSkills ? null : runtime;
+    if (arena && !hideSkills) {
       const last = arena.casts.at(-1), age = last ? (runtime!.tick - last.tick) * runtime!.fixedStep : Infinity;
       const text = last && age < 1.5 ? arenaMoveName[last.move] + (last.hits ? ' · 命中 ' + last.hits : '')
         : arena.auto ? '自动演示 · 操作即可接管' : '手动战斗 · 续按 Q 接下一式';
       const reward = arena.lastTalent;
       const showingReward = reward && (runtime!.tick - reward.tick) * runtime!.fixedStep < 1.85;
       const summary = showingReward ? `已强化 · ${reward.name} ×${reward.stacks}` : arena.timeScale < 1 ? '绝杀慢镜 · ' + text : text;
-      if (this.skillSummary.textContent !== summary) this.skillSummary.textContent = summary;
+      setText(this.skillSummary, summary);
       if (this.skillCharge.value !== arena.energy) this.skillCharge.value = arena.energy;
-      this.skills.dataset.slow = String(arena.timeScale < 1);
+      setAttribute(this.skills, 'data-slow', String(arena.timeScale < 1));
       const labels = ['Q  ' + (['潮刃', '回潮', '碎闸'][arena.comboLevel] ?? '潮刃'), 'F  雷暴过载', 'T  凝时', arena.auto ? 'G  接管' : 'G  自动'];
-      const keys = ['Q', 'F', 'T', 'G'];
       for (let i = 0; i < this.skillButtons.length; i++) {
-        const { button } = this.skillButtons[i]!;
-        if (button.textContent !== labels[i]) button.textContent = labels[i]!;
-        button.setAttribute('aria-keyshortcuts', keys[i]!);
-        button.disabled = (i === 1 && !arena.ultimateReady) || (i === 2 && !arena.focusReady);
+        const button = this.skillButtons[i]!;
+        setText(button, labels[i]!);
+        const disabled = (i === 1 && !arena.ultimateReady) || (i === 2 && !arena.focusReady);
+        if (button.disabled !== disabled) button.disabled = disabled;
       }
     }
     if (!runtime) {
@@ -297,42 +309,48 @@ export class GameHud {
     const stamp = JSON.stringify([display, !!survival, paused, overlay, gameLanguage(), touch, this.gameView, this.feedback?.debugRanges, this.campaignComplete, weather]);
     if (this.stamp === stamp) return;
     this.stamp = stamp;
-    this.root.setAttribute('aria-label', g('游戏状态'));
+    setAttribute(this.root, 'aria-label', g('游戏状态'));
     this.root.classList.toggle('hit', m.hit);
-    this.title.textContent = this.title.title = m.title;
-    this.health.max = m.maxHp;
-    this.health.value = Math.max(0, m.hp);
-    this.health.setAttribute('aria-label', g('生命值'));
-    this.healthText.textContent = Math.ceil(m.hp) + ' / ' + m.maxHp;
-    this.health.setAttribute('aria-valuetext', this.healthText.textContent);
-    this.radar.setAttribute('aria-label', g('附近敌人雷达 · 范围 20 米'));
+    setAttribute(this.title, 'title', m.title);
+    setText(this.title, m.title);
+    if (this.health.getAttribute('max') !== String(m.maxHp)) this.health.max = m.maxHp;
+    const health = Math.max(0, m.hp);
+    if (this.health.getAttribute('value') !== String(health)) this.health.value = health;
+    setAttribute(this.health, 'aria-label', g('生命值'));
+    const healthText = Math.ceil(m.hp) + ' / ' + m.maxHp;
+    setText(this.healthText, healthText);
+    setAttribute(this.health, 'aria-valuetext', healthText);
+    setAttribute(this.radar, 'aria-label', g('附近敌人雷达 · 范围 20 米'));
     const clock = Math.floor(m.time / 60) + ':' + String(m.time % 60).padStart(2, '0');
     const counts = m.survival ? `存活敌人 ${m.progress}` : `敌人 ${m.enemies} · ${runtime.expedition ? '目标' : '房间'} ${m.progress}`;
-    this.stats.textContent = g(counts) + ' · ' + clock;
-    this.objective.textContent = arena ? '海闸 00  /  ' + (weather || '尸潮来袭') : g(m.survival ? m.objective : m.room + ' · ' + m.objective);
-    this.interact.textContent = g('交互 E');
-    this.interact.hidden = !m.canInteract || terminal || !!overlay;
-    this.interact.disabled = paused;
-    this.settingsLabel.textContent = g('菜单');
-    this.language.textContent = gameLanguage() === 'zh' ? 'EN' : '中文';
-    this.language.setAttribute('aria-label', gameLanguage() === 'zh' ? 'Switch game to English' : '切换游戏为中文');
-    this.pause.disabled = terminal;
+    setText(this.stats, g(counts) + ' · ' + clock);
+    setText(this.objective, arena ? '海闸 00  /  ' + (weather || '尸潮来袭') : g(m.survival ? m.objective : m.room + ' · ' + m.objective));
+    setText(this.interact, g('交互 E'));
+    const hideInteract = !m.canInteract || terminal || !!overlay;
+    if (this.interact.hidden !== hideInteract) this.interact.hidden = hideInteract;
+    if (this.interact.disabled !== paused) this.interact.disabled = paused;
+    setText(this.settingsLabel, g('菜单'));
+    setText(this.language, gameLanguage() === 'zh' ? 'EN' : '中文');
+    setAttribute(this.language, 'aria-label', gameLanguage() === 'zh' ? 'Switch game to English' : '切换游戏为中文');
+    if (this.pause.disabled !== terminal) this.pause.disabled = terminal;
     this.pause.onclick = paused ? this.actions.resume : this.actions.pause;
-    this.pause.textContent = g(paused ? '继续' : '暂停');
-    this.touch.textContent = g(touch ? '键鼠' : '触控');
-    this.view.textContent = g(this.gameView ? '编辑器视图' : '游戏视图');
-    this.debug.textContent = g('调试范围');
-    this.debug.setAttribute('aria-pressed', String(this.feedback?.debugRanges ?? false));
-    this.help.textContent = arena ? 'WASD 移动 · 左键或 J 射击 · Q 连招 · F 大招 · T 慢镜 · G 自动/接管 · 空格 暂停'
-      : g(touch ? '左摇杆移动 · 右摇杆瞄准射击 · 点击按钮换弹与交互' : 'WASD / 方向键移动 · 鼠标瞄准 · 左键射击 · R 换弹 · 1–7 换武器 · E 交互 · 空格暂停');
-    this.dialogTitle.textContent = g(m.outcome === 'game-over' ? '本局结束 · 再试一次' : m.outcome === 'floor-clear'
-      ? runtime.expedition ? '撤离成功' : '本层通关！' : '已暂停');
-    this.retry.textContent = g('再来一局');
-    this.resume.textContent = g('准备好了 · 继续战斗');
-    this.stopButton.textContent = g('返回编辑');
-    this.next.textContent = g(this.campaignComplete ? '全部楼层已完成' : '继续下一层');
-    this.next.hidden = !!runtime.expedition || m.outcome !== 'floor-clear';
-    this.next.disabled = this.nextBusy || this.campaignComplete || choosing;
+    setText(this.pause, g(paused ? '继续' : '暂停'));
+    setText(this.touch, g(touch ? '键鼠' : '触控'));
+    setText(this.view, g(this.gameView ? '编辑器视图' : '游戏视图'));
+    setText(this.debug, g('调试范围'));
+    setAttribute(this.debug, 'aria-pressed', String(this.feedback?.debugRanges ?? false));
+    setText(this.help, arena ? 'WASD 移动 · 左键或 J 射击 · Q 连招 · F 大招 · T 慢镜 · G 自动/接管 · 空格 暂停'
+      : g(touch ? '左摇杆移动 · 右摇杆瞄准射击 · 点击按钮换弹与交互' : 'WASD / 方向键移动 · 鼠标瞄准 · 左键射击 · R 换弹 · 1–7 换武器 · E 交互 · 空格暂停'));
+    setText(this.dialogTitle, g(m.outcome === 'game-over' ? '本局结束 · 再试一次' : m.outcome === 'floor-clear'
+      ? runtime.expedition ? '撤离成功' : '本层通关！' : '已暂停'));
+    setText(this.retry, g('再来一局'));
+    setText(this.resume, g('准备好了 · 继续战斗'));
+    setText(this.stopButton, g('返回编辑'));
+    setText(this.next, g(this.campaignComplete ? '全部楼层已完成' : '继续下一层'));
+    const hideNext = !!runtime.expedition || m.outcome !== 'floor-clear';
+    if (this.next.hidden !== hideNext) this.next.hidden = hideNext;
+    const disableNext = this.nextBusy || this.campaignComplete || choosing;
+    if (this.next.disabled !== disableNext) this.next.disabled = disableNext;
   }
   flushExpedition(runtime: RuntimeSession | null, credited: boolean): void { this.expedition.flush(runtime, credited); }
   updateFeedback(runtime: RuntimeSession | null, viewport?: CombatViewport, arenaOffset = 0): void { this.feedback?.update(runtime, viewport, arenaOffset); }
