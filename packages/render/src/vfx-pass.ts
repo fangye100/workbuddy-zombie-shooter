@@ -21,6 +21,7 @@ interface SpriteDraw {
 const MAX_TEXTURES=16, MAX_TEXTURE_SIZE=4096;
 const SPRITE_FLOATS=24;
 const EMPTY_RIBBON_SEGMENTS = [] as const;
+const DEFAULT_FLOW_VELOCITY = [0, 1, 0] as const;
 const sub=(a:V3,b:V3)=>[a[0]!-b[0]!,a[1]!-b[1]!,a[2]!-b[2]!];
 const cross=(a:V3,b:V3)=>[a[1]!*b[2]!-a[2]!*b[1]!,a[2]!*b[0]!-a[0]!*b[2]!,a[0]!*b[1]!-a[1]!*b[0]!];
 const unit=(v:V3)=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[1,0,0];};
@@ -169,6 +170,7 @@ export class VfxPass {
     const spriteFloats=items.length*SPRITE_FLOATS;
     const data=spriteFloats?(this.spriteData??=new Float32Array(this.capacity*SPRITE_FLOATS)):null;
     if(data){
+      let flowProjection: [number, number, number] | undefined;
       for(let i=0;i<items.length;i++){
         const item=items[i]!,{instance:p,age,visual}=item,e=p.effect,o=i*SPRITE_FLOATS;let position:V3=visual.position;
         item.i=i;
@@ -176,7 +178,15 @@ export class VfxPass {
         if(e.kind==='trail' && p.end){position=p.position.map((n,k)=>(n+p.end![k]!)/2);right=sub(p.end,p.position);up=scale(unit(cross(right,sub(eye,position))),e.size[1]);}
         else {
           if(p.normal && e.orientation!=='camera'){const n=unit(p.normal);right=surfaceTangent(n,p.direction);up=unit(cross(n,right));position=position.map((v,k)=>v+n[k]!*.008);}
-          else if(e.flow){const velocity=(p.velocity??[0,1,0]).map((v,k)=>v+(e.emission?.acceleration?.[k]??0)*age),dot=velocity.reduce((s,v,k)=>s+v*facing[k]!,0),projected=velocity.map((v,k)=>v-dot*facing[k]!);if(Math.hypot(...projected)>.0001){up=unit(projected);right=unit(cross(up,facing));}}
+
+          else if(e.flow){
+            const velocity=p.velocity??DEFAULT_FLOW_VELOCITY, acceleration=e.emission?.acceleration;
+            const projected=flowProjection??=[0,0,0];
+            for(let k=0;k<3;k++)projected[k]=velocity[k]!+(acceleration?.[k]??0)*age;
+            const dot=projected.reduce((s,v,k)=>s+v*facing[k]!,0);
+            for(let k=0;k<3;k++)projected[k]=projected[k]!-dot*facing[k]!;
+            if(Math.hypot(...projected)>.0001){up=unit(projected);right=unit(cross(up,facing));}
+          }
           else {const angle=(p.seed%6283)/1000,c=Math.cos(angle),s=Math.sin(angle),r=right;right=r.map((v,k)=>v*c+up[k]!*s);up=up.map((v,k)=>v*c-r[k]!*s);}
           right=scale(right,e.size[0]*visual.size);up=scale(up,e.size[1]*visual.size);
         }
