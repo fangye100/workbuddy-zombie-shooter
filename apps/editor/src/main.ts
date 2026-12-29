@@ -4114,6 +4114,13 @@ async function boot(): Promise<void> {
   // ---- HUD ----
   let lastWorkspaceUiTime = -1;
   const runSettlement = new RunSettlement(runProfile, () => runTransfer.runId);
+  function updateWorkspaceUi(climate: LabRenderer['climateFrame']): void {
+    lastWorkspaceUiTime = elapsed;
+    const credited = runSettlement.update(playCtl.session.runtime);
+    gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing || (playCtl.isPaused && flowDebug !== null), climate);
+    syncPlaySidebars();
+    if (flowDebug && bridge.clearExpiredSelection()) { refreshSpawnPanel(); hudDirty = true; }
+  }
   function flushExpedition(): void {
     const runtime = playCtl.session.runtime;
     if (!runtime?.expedition?.mode) return;
@@ -4506,13 +4513,15 @@ async function boot(): Promise<void> {
     holdSlotViewport.updateEditingState();
     gatePanel.update();
     if (!stepAfterDraw) gameAudio.update(playCtl.session,camera.yaw,renderer.climateFrame?.rain ?? 0);
-    if (elapsed - lastWorkspaceUiTime >= 0.1) {
-      lastWorkspaceUiTime = elapsed;
-      const credited = runSettlement.update(playCtl.session.runtime);
-      gameHud.update(playCtl.session.runtime, playCtl.isPaused, credited, playCtl.observing || (playCtl.isPaused && flowDebug !== null), renderer.climateFrame);
-      syncPlaySidebars();
-      if (flowDebug && bridge.clearExpiredSelection()) { refreshSpawnPanel(); hudDirty = true; }
-    }
+    const workspaceUiDue = elapsed - lastWorkspaceUiTime >= 0.1;
+    const hudClimate = renderer.climateFrame;
+    // Canvas 2D 字体访问会同步刷新布局。常规潮闸战斗把 HUD 写入排在反馈之后，
+    // 相机观察、导航调试、选牌及结算等有前置影响的路径仍在绘制前更新。
+    const workspaceUiAfterFeedback = workspaceUiDue && !!playRuntime?.arena
+      && playCtl.state === 'playing' && playRuntime.outcome === 'running'
+      && !playRuntime.progress?.choosing && !playRuntime.expedition
+      && !playCtl.observing && flowDebug === null && sidebars.suspended;
+    if (workspaceUiDue && !workspaceUiAfterFeedback) updateWorkspaceUi(hudClimate);
     // 角色批次（原动态路径）+ 碎片批次（WU-05 刚体模式）；两边各自打包，这里只合并。
     renderer.setDynamicBatches([...playCtl.npcPartBatches, ...(bridge.batches() ?? []), ...playCtl.fractureBatches, ...fracturePreview.batches]);
     // P5 C5 终态提示（一次性）：世界已由 runtime 冻结，这里只负责让玩家看见。
@@ -4552,9 +4561,11 @@ async function boot(): Promise<void> {
       player: playerTable && playerSlot !== undefined && playerTable.isAlive(playerSlot)
         ? [playerTable.posX[playerSlot]!, playerTable.posY[playerSlot]!, playerTable.posZ[playerSlot]!] : null,
     } : undefined);
-    viewportFps.sample(now, renderer.core.submittedFrames);
+    const submittedFrames = renderer.core.submittedFrames;
     if (flowDebug && playCtl.session.runtime) flowDebug.render(playCtl.session.runtime, now, bridge.selectedIdentity);
     gameHud.updateFeedback(playRuntime, combatViewport, arenaPresentationOffset);
+    if (workspaceUiAfterFeedback) updateWorkspaceUi(hudClimate);
+    viewportFps.sample(now, submittedFrames);
     if (stepAfterDraw) {
       // 叠层使用刚提交的相机、武器可见性与 VFX 状态。声音仍在开火所在回调消费。
       const renderedTick = playRuntime?.tick;
