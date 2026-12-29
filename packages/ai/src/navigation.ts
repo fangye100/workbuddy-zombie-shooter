@@ -487,7 +487,6 @@ export class SpatialHash {
     if (!Number.isInteger(count) || count<0 || count>this.items.length || count>posX.length || count>posZ.length) throw new RangeError('SpatialHash capacity exceeded');
     const cells = this.cols * this.rows;
     this.start.fill(0);
-    this.cursor.fill(0);
 
     for (let i = 0; i < count; i++) {
       const cell = this.cellOf(posX[i]!, posZ[i]!);
@@ -496,11 +495,13 @@ export class SpatialHash {
       this.start[slot] = this.start[slot]! + 1;
     }
     for (let c = 0; c < cells; c++) {
-      this.start[c + 1] = this.start[c + 1]! + this.start[c]!;
+      const offset = this.start[c]!;
+      this.cursor[c] = offset;
+      this.start[c + 1] = this.start[c + 1]! + offset;
     }
     for (let i = 0; i < count; i++) {
       const c = this.cellsByItem[i]!;
-      this.items[this.start[c]! + this.cursor[c]!] = i;
+      this.items[this.cursor[c]!] = i;
       this.cursor[c] = this.cursor[c]! + 1;
     }
   }
@@ -586,22 +587,16 @@ export class SpatialHash {
     const x0=this.columnOf(x-radius),x1=this.columnOf(x+radius);
     const z0=this.rowOf(z-radius),z1=this.rowOf(z+radius);
     let n=0;
-    for (let cz=z0;cz<=z1;cz++) for (let cx=x0;cx<=x1;cx++) {
-      const cell=cz*this.cols+cx;
-      const end=this.start[cell+1]!;
-      // Buckets are packed in ascending input index. For pair queries, skip the
-      // half already visited without copying it into the caller's scratch buffer.
-      let start=this.start[cell]!;
-      if(after>=0 && start<end && this.items[start]!<=after){
-        if(this.items[end-1]!<=after)continue;
-        // 首尾分属阈值两侧，只在混合桶的剩余区间内找第一个较大下标。
-        start++;
-        let hi=end-1;
-        while(start<hi){const mid=(start+hi)>>>1;if(this.items[mid]!<=after)start=mid+1;else hi=mid;}
-      }
-      for (let k=start;k<end;k++) {
-        if (n===out.length) throw new RangeError('SpatialHash query output is too small');
-        out[n++]=this.items[k]!;
+    const {cols, start, items} = this;
+    for (let cz = z0; cz <= z1; cz++) {
+      // 计数排序使一行内的相邻桶连续，且保留桶内的输入下标顺序。
+      const row = cz * cols;
+      const end = start[row + x1 + 1]!;
+      for (let k = start[row + x0]!; k < end; k++) {
+        const index = items[k]!;
+        if (index <= after) continue;
+        if (n === out.length) throw new RangeError('SpatialHash query output is too small');
+        out[n++] = index;
       }
     }
     return n;

@@ -124,13 +124,24 @@ describe('预测避让与群体接触',()=>{
       expect(s.snapshot()).toEqual(fresh.snapshot());
     }
   });
-  it('接触候选按桶序返回，包含混合桶中严格大于阈值的下标',()=>{
-    const hash=new SpatialHash(0,0,4,1,1,6),out=new Int32Array(6);
-    hash.build(Float32Array.of(.25,1.25,.25,3.25,.25,3.25),new Float32Array(6),6);
-    for(const [after,expected] of [[-1,[0,2,4,1,3,5]],[2,[4,3,5]],[4,[5]],[5,[]]] as const){
-      const n=hash.queryRange(1.5,0,2,out,after);
+  it('接触候选按行列和桶内下标返回，包含严格大于阈值的下标',()=>{
+    const hash=new SpatialHash(0,0,4,3,1,8),out=new Int32Array(8);
+    const x=Float32Array.of(.25,1.25,.25,3.25,.25,3.25,-5,2.25);
+    const z=Float32Array.of(0,0,0,0,0,0,1.25,5);
+    hash.build(x,z,8);
+    for(const [after,expected] of [[-1,[0,2,4,1,3,5,6,7]],[2,[4,3,5,6,7]],[4,[5,6,7]],[7,[]]] as const){
+      const n=hash.queryRange(1.5,1,2,out,after);
       expect(Array.from(out.subarray(0,n))).toEqual(expected);
     }
+    expect(hash.queryRange(1.5,1,-1,out)).toBe(0);
+    expect(hash.queryRange(1.5,1,NaN,out)).toBe(0);
+    const small=new Int32Array(2);
+    expect(()=>hash.queryRange(1.5,1,Infinity,small,2)).toThrow('SpatialHash query output is too small');
+    expect(Array.from(small)).toEqual([4,3]);
+
+    hash.build(x,z,3);
+    expect(hash.queryRange(1.5,1,Infinity,out)).toBe(3);
+    expect(Array.from(out.subarray(0,3))).toEqual([0,2,1]);
   });
   it('候选复用与逐轮查询完全一致：跨桶、超出余量、候选容量不足',()=>{
     const count=256;
