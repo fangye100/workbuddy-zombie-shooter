@@ -28,6 +28,18 @@ test('逐帧时间窗裁掉空档；递归 inclusive 只计一次；同名 Pass 
   assert.throws(() => calibratedOrigin([clock, { ...clock, timeOriginAfter: 9 }]), /时钟/);
 });
 
+test('GPU 合计区分无有效读回、实测零毫秒和未保存逐 Pass 样本的旧记录', () => {
+  const frames = [1, 2, 3].map((frameId, i) => ({ frameId, callbackStart: i, callbackEnd: i + 1, passes: [{ passIndex: 0 }] }));
+  const page = { frames, gpu: [
+    { frameId: 1, totalMs: 0, samples: [] },
+    { frameId: 2, totalMs: 0, samples: [{ passIndex: 0, ms: 0 }] },
+    { frameId: 3, totalMs: 1.5, passes: { scene: 1.5 } },
+  ] };
+  const profile = { nodes, startTime: 1000000 };
+  const joined = joinProfile({ profile, page, clocks: [clock, clock] });
+  assert.deepEqual(joined.frames.map(f => [f.gpuMs, f.passes[0].ms]), [[null, null], [0, 0], [1.5, null]]);
+});
+
 function measuredFrame(frameId, callbackStart, callbackEnd, renderStart, renderEnd, encodeStart, start, end) {
   return { frameId, callbackStart, callbackEnd, visible: true, focused: true, foreground: true, focusContinuous: true, focusEpoch: 0,
     canvasGpuSubmissions: 1, canvasSubmitWindows: [{ encodeStart, start, end }], renderWindows: [{ start: renderStart, end: renderEnd }],

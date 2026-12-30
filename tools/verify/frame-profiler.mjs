@@ -1,7 +1,7 @@
 // Developer CLI: records the normal authored Play path in an isolated, real-GPU tab.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,17 +30,35 @@ if (opt.help) {
   process.exit(0);
 }
 
-async function writeReport(data, directory, input) {
+async function checkReportPaths(input, outputs) {
+  const [source, identity] = await Promise.all([realpath(input), stat(input, { bigint: true })]);
+  const key = path => process.platform === 'win32' ? path.toLowerCase() : path;
+  const sourceNames = new Set([key(input), key(source)]);
+  await Promise.all(outputs.map(async output => {
+    const conflict = () => Error('报告输出路径与原始录制冲突：' + output);
+    if (sourceNames.has(key(output))) throw conflict();
+    try {
+      const [actual, entry] = await Promise.all([realpath(output), stat(output, { bigint: true })]);
+      if (sourceNames.has(key(actual)) || identity.ino !== 0n && entry.dev === identity.dev && entry.ino === identity.ino) throw conflict();
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }));
+}
+
+async function writeReport(data, directory, input, offline = false) {
   if (!Array.isArray(data.sections) || !data.sections.length) throw Error('capture.json 没有可分析的录制段');
   const sections = data.sections.map(joinProfile);
   const abIndex = data.sections.findIndex(section => section.kind === 'ab');
   const ab = data.target && abIndex >= 0 ? compareGpuTarget(sections[abIndex].frames, data.target) : null;
+  const reportPath = resolve(directory, 'index.html'), abPath = resolve(directory, 'gpu-target.json');
+  if (offline) await checkReportPaths(input, ab ? [reportPath, abPath] : [reportPath]);
   await mkdir(directory, { recursive: true });
-  if (ab) await writeFile(resolve(directory, 'gpu-target.json'), JSON.stringify(ab, null, 2));
+  if (ab) await writeFile(abPath, JSON.stringify(ab, null, 2));
   const path = relative(directory, input);
   const rawLink = isAbsolute(path) ? pathToFileURL(input).href : path.split(/[\\/]/).map(encodeURIComponent).join('/');
-  await writeFile(resolve(directory, 'index.html'), renderFrameProfiler(data, sections, ab, rawLink));
-  console.log('报告：' + resolve(directory, 'index.html'));
+  await writeFile(reportPath, renderFrameProfiler(data, sections, ab, rawLink));
+  console.log('报告：' + reportPath);
   console.log('原始记录：' + input);
   return { sections, ab };
 }
@@ -49,7 +67,7 @@ if (opt.input !== undefined) {
   if (!opt.input) throw Error('请指定原始 capture.json');
   const input = resolve(opt.input);
   const capture = JSON.parse(await readFile(input, 'utf8'));
-  await writeReport(capture, resolve(opt.out ?? dirname(input)), input);
+  await writeReport(capture, resolve(opt.out ?? dirname(input)), input, true);
   process.exit(0);
 }
 const seconds = Number(opt.seconds), explicitPort = opt.port === undefined ? null : Number(opt.port);

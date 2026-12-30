@@ -197,22 +197,23 @@ export function attachCpuAnalysis({ id, make, table, button, ms, loc, choose }) 
     build(out, view.roots, pinned?.roots, []);
     if (!out.children.length) out.append(make('p', query.length ? '没有匹配的调用链。' : '此窗口没有记录到可显示的调用链。'));
   }
+  function resetContext() {
+    open.clear(); updateChain([], '');
+    id('range-report').replaceChildren(); id('range-rank').replaceChildren();
+  }
   function setSection(next) {
     if (section === next) return;
-    section = next; open.clear(); cache = new Map();
+    section = next; cache = new Map();
     thread.replaceChildren(...next.tracks.map(row => {
       const option = make('option', row.label); option.value = row.id; return option;
     }));
     mode.value = 'sample'; direction.value = 'top'; scope.value = 'callback'; filter.value = '';
-    updateChain([], '');
+    resetContext();
     id('range-start').value = next.frames[0]?.frameId ?? '';
     id('range-end').value = next.frames.at(-1)?.frameId ?? '';
-    id('range-report').replaceChildren();
-    id('range-rank').replaceChildren();
   }
   for (const control of [thread, scope, mode, direction]) control.onchange = () => {
-    open.clear(); updateChain([], '');
-    id('range-report').replaceChildren(); id('range-rank').replaceChildren();
+    resetContext();
     render();
   };
   filter.oninput = render;
@@ -224,6 +225,7 @@ export function attachCpuAnalysis({ id, make, table, button, ms, loc, choose }) 
     showScope(path) {
       if (!path.length) return;
       thread.value = 'main'; mode.value = 'timing'; direction.value = 'top'; scope.value = 'callback'; filter.value = '';
+      resetContext();
       let chain = '';
       for (const node of path) { chain += (chain ? '/' : '') + node; open.add(chain); }
       updateChain(path, chain); render(); out.scrollIntoView({ block: 'nearest' });

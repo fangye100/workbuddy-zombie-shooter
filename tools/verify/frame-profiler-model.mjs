@@ -205,7 +205,7 @@ export function joinProfile(section) {
     const gpu = byId.get(frame.frameId), passMs = new Map(gpu?.samples?.map(p => [p.passIndex, p.ms]));
     const longFrames = (page.longFrames ?? []).filter(row => row.startTime < frame.callbackEnd && row.startTime + row.duration > frame.callbackStart);
     return { ...frame, passes: frame.passes.map(pass => ({ ...pass, ms: passMs.get(pass.passIndex) ?? null })),
-      gpuMs: gpu?.totalMs ?? null, cpuSamples: 0, cpuEstimateMs: 0, functions: [], stacks: [], longFrames };
+      gpuMs: gpu?.samples?.length === 0 ? null : gpu?.totalMs ?? null, cpuSamples: 0, cpuEstimateMs: 0, functions: [], stacks: [], longFrames };
   });
   const timing = frames.map(canvasTiming);
   const segmentRows = [];
