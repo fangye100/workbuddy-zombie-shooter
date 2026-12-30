@@ -127,8 +127,9 @@ function skillContext(frame) {
   if (pendingCast && cast?.sequence === pendingCast.sequence && Number.isFinite(cast.tick)) {
     return { move: pendingCast.move, sequence: pendingCast.sequence, phase: 'recovery', offset: renderTick - cast.tick };
   }
-  if (pendingCast && Number.isFinite(pendingCast.impactTick) && renderTick < pendingCast.impactTick) {
-    return { move: pendingCast.move, sequence: pendingCast.sequence, phase: 'windup', offset: renderTick - pendingCast.impactTick };
+  if (pendingCast && Number.isFinite(pendingCast.impactTick)) {
+    const offset = renderTick - pendingCast.impactTick;
+    return { move: pendingCast.move, sequence: pendingCast.sequence, phase: offset < 0 ? 'windup' : 'impact-due', offset };
   }
   const settled = frame.submitSpan.settlements?.filter(row => row.runId === renderRunId);
   if (!pendingCast && settled?.length === 1) {
@@ -158,14 +159,18 @@ export function framePairMismatch(frame, baseline) {
   return reasons;
 }
 
-export function suggestFrameComparison(frames, frame) {
-  if (!frame.skill || !frame.submitSpan?.segments) return null;
-  const matches = frames.filter(candidate => !framePairMismatch(frame, candidate).length)
-    .sort((a, b) => a.submitSpan.totalMs - b.submitSpan.totalMs);
-  if (!matches.length) return null;
-  const middle = matches[Math.floor((matches.length - 1) / 2)];
-  if (middle.submitSpan.totalMs >= frame.submitSpan.totalMs) return null;
-  return { frameId: middle.frameId, candidates: matches.length };
+export function suggestFrameComparison(frames, frame, submitCadenceMs) {
+  if (!frame.skill || !frame.submitSpan?.segments || !Number.isFinite(submitCadenceMs)) return null;
+  const tolerance = submitCadenceMs * .15;
+  let closest = null, candidates = 0;
+  for (const candidate of frames) {
+    const ms = candidate.submitSpan?.totalMs;
+    if (!Number.isFinite(ms) || ms >= frame.submitSpan.totalMs || Math.abs(ms - submitCadenceMs) > tolerance ||
+        framePairMismatch(frame, candidate).length) continue;
+    candidates++;
+    if (!closest || Math.abs(ms - submitCadenceMs) < Math.abs(closest.submitSpan.totalMs - submitCadenceMs)) closest = candidate;
+  }
+  return closest ? { frameId: closest.frameId, candidates } : null;
 }
 
 export function compareSubmitSpans(frame, baseline) {
@@ -253,7 +258,9 @@ export function joinProfile(section) {
     frame.functions = [...functions.values()].sort((a, b) => b.selfMs - a.selfMs || b.totalMs - a.totalMs || b.totalSamples - a.totalSamples);
     frame.stacks = [...stacks.values()].sort((a, b) => b.estimateMs - a.estimateMs || b.samples - a.samples);
   }
-  return { frames, locations, stackLocations, originUs, profileSamples: ids.length };
+  const submitCadenceMs = quantile(frames.filter(f => f.state === 'playing' && f.outcome === 'running' && f.submitSpan.segments)
+    .map(f => f.submitSpan.totalMs), .5);
+  return { frames, locations, stackLocations, originUs, profileSamples: ids.length, submitCadenceMs };
 }
 
 const quantile = (values, percentile) => {

@@ -38,10 +38,11 @@ function measuredFrame(frameId, callbackStart, callbackEnd, renderStart, renderE
 
 const measuredFrames = () => [measuredFrame(1, 1, 14, 3, 12, 4, 8, 10), measuredFrame(2, 16, 35, 19, 30, 21, 25, 27),
   measuredFrame(3, 50, 70, 55, 66, 58, 62, 65)];
-function joinMeasured(frames, timeDeltas = []) {
+function joinMeasuredSection(frames, timeDeltas = []) {
   return joinProfile({ clocks: [clock, clock], page: { frames, gpu: [] },
-    profile: { nodes, startTime: 1000000, samples: timeDeltas.map(() => 3), timeDeltas } }).frames;
+    profile: { nodes, startTime: 1000000, samples: timeDeltas.map(() => 3), timeDeltas } });
 }
+const joinMeasured = (...args) => joinMeasuredSection(...args).frames;
 
 test('原生 submit 返回之间六段恰好相接；有符号差值回加；超长采样间距留空洞', () => {
   const raw = measuredFrames();
@@ -89,11 +90,35 @@ test('较快对照按正在施放的大招及相对 tick、负载匹配，忽略
   const frames = joinMeasured(measuredFrames());
   const [, baseline, slow] = frames;
   assert.deepEqual(slow.skill, { move: 'ultimate', sequence: 3, phase: 'windup', offset: -4 });
-  assert.deepEqual(suggestFrameComparison(frames, slow), { frameId: baseline.frameId, candidates: 1 });
-  assert.equal(suggestFrameComparison(frames, baseline), null);
-  assert.equal(suggestFrameComparison([slow, { ...baseline, skill: null }], slow), null);
+  assert.deepEqual(suggestFrameComparison(frames, slow, 17), { frameId: baseline.frameId, candidates: 1 });
+  assert.equal(suggestFrameComparison(frames, baseline, 17), null);
+  assert.equal(suggestFrameComparison([slow, { ...baseline, skill: null }], slow, 17), null);
   assert.match(framePairMismatch(slow, { ...baseline, skill: { ...baseline.skill, offset: -3 } }).join(), /相对 tick/);
   assert.match(framePairMismatch(slow, { ...baseline, dynamicInstances: 800 }).join(), /动态实例/);
+});
+
+test('已到计划 tick 的当前技能要等同序号的真实结算，才进入结算后阶段', () => {
+  const raw = measuredFrames();
+  raw[1].pendingCast.impactTick = raw[1].renderTick;
+  raw[2].pendingCast.impactTick = raw[2].renderTick;
+  raw[2].cast = { move: 'ultimate', sequence: raw[2].pendingCast.sequence, tick: raw[2].renderTick };
+  const [, due, settled] = joinMeasured(raw);
+  assert.deepEqual(due.skill, { move: 'ultimate', sequence: 2, phase: 'impact-due', offset: 0 });
+  assert.deepEqual(settled.skill, { move: 'ultimate', sequence: 3, phase: 'recovery', offset: 0 });
+  assert.match(framePairMismatch(due, settled).join(), /阶段/);
+});
+
+test('自动对照使用本段提交中位附近的较快帧，手动仍可比较追赶或慢帧', () => {
+  const { frames: [, base, slow], submitCadenceMs } = joinMeasuredSection(measuredFrames());
+  assert.equal(submitCadenceMs, 27.5);
+  for (const cadence of [8.3, 16.7]) {
+    const frame = (frameId, ratio) => ({ ...base, frameId, submitSpan: { ...base.submitSpan, totalMs: cadence * ratio } });
+    const selected = frame(slow.frameId, 1.5), short = frame(4, .25), long = frame(5, 1.3), normal = frame(6, .98), close = frame(7, 1);
+    assert.equal(suggestFrameComparison([selected, short, long], selected, cadence), null);
+    assert.deepEqual(suggestFrameComparison([selected, short, long, normal], selected, cadence), { frameId: 6, candidates: 1 });
+    assert.deepEqual(suggestFrameComparison([selected, short, long, normal, close], selected, cadence), { frameId: 7, candidates: 2 });
+    assert.deepEqual(framePairMismatch(selected, short), []);
+  }
 });
 
 test('详细采集只在真实画布命令 submit 的原生调用两侧打点，并记住回调间失焦', () => {

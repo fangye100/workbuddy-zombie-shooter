@@ -21,6 +21,7 @@ function frameProfilerViewer() {
     if (!cast) return '—';
     if (frame.skill?.phase === 'recovery') return skillName(cast) + ' · 结算后 ' + frame.skill.offset + ' tick';
     if (frame.skill?.phase === 'windup') return skillName(cast) + ' · 距计划结算 ' + -frame.skill.offset + ' tick';
+    if (frame.skill?.phase === 'impact-due') return skillName(cast) + ' · 已到计划 tick ' + cast.impactTick + '，尚未结算';
     return skillName(cast) + ' · 计划结算 tick ' + (cast.impactTick ?? '—');
   };
   const signal = frame => [frame.canvasGpuSubmissions ? '画布已提交' : '未证实画布提交', frame.focused && frame.visible ? '前台' : '失焦／隐藏', frame.variant].join(' · ');
@@ -55,10 +56,10 @@ function frameProfilerViewer() {
   id('runtime-warning').textContent = warnings.length ? warnings.join(' ') + ' 详见原始记录。' : '';
   function selectSection(index) {
     section = index; comparison = gpuSelection = cpuSelection = null; autoComparison = false;
-    const frames = current().frames;
+    const { frames, submitCadenceMs } = current();
     selected = frames.reduce((best, frame, i) =>
       (frame.submitSpan?.totalMs ?? -1) > (frames[best]?.submitSpan?.totalMs ?? -1) ? i : best, 0);
-    const suggestion = frames[selected] && suggestFrameComparison(frames, frames[selected]);
+    const suggestion = frames[selected] && suggestFrameComparison(frames, frames[selected], submitCadenceMs);
     if (suggestion) { comparison = frames.findIndex(row => row.frameId === suggestion.frameId); autoComparison = true; }
   }
   data.sections.forEach((s, index) => id('sections').append(button(index ? '目标 GPU 对照' : '正常场景', () => {
@@ -276,7 +277,7 @@ function frameProfilerViewer() {
       ]));
   }
   function render() {
-    const { frames, droppedGpu } = current();
+    const { frames, droppedGpu, submitCadenceMs } = current();
     id('frame-index').max = Math.max(0, frames.length - 1); id('frame-index').value = selected;
     id('sections').querySelectorAll('button').forEach((el, i) => el.setAttribute('aria-pressed', i === section ? 'true' : 'false'));
     timeline(frames);
@@ -303,15 +304,15 @@ function frameProfilerViewer() {
       button('#' + frame.frameId + ' · ' + skillName(event) + ' · tick ' + event.tick + (event.phase === 'afterSubmit' ? '（提交后）' : ''), () => choose(i)))));
     const d = comparison === null ? null : frames[comparison];
     id('pinned').textContent = d ? (autoComparison ? '已选建议对照 #' : '已固定比较帧 #') + d.frameId : '未固定比较帧';
-    const suggestion = suggestFrameComparison(frames, f);
+    const suggestion = suggestFrameComparison(frames, f, submitCadenceMs);
     const suggested = id('suggested');
     suggested.replaceChildren();
     if (suggestion) {
       const index = frames.findIndex(row => row.frameId === suggestion.frameId);
       suggested.append(button('使用较快对照 #' + suggestion.frameId, () => { comparison = index; autoComparison = true; render(); }),
-        make('small', suggestion.candidates + ' 个同招、同阶段、同相对结算 tick 且负载接近的样本，采用其中位附近帧。'));
+        make('small', suggestion.candidates + ' 个较快样本符合技能、负载及常态节奏，采用最接近录制段提交中位 ' + ms(submitCadenceMs) + ' ms 的一帧。'));
     } else if (f.submitSpan?.segments) {
-      suggested.append(make('small', '没有更快且满足技能阶段、相对结算 tick 和负载条件的推荐帧，可手动固定比较帧。'));
+      suggested.append(make('small', '没有更快且同时满足技能、负载及常态节奏的推荐帧，可手动固定比较帧。'));
     }
     submission(f, d); compareOtherSignals(f, d);
     cpu(f); gpu(f);
