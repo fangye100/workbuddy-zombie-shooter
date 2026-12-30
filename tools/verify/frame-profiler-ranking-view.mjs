@@ -97,7 +97,7 @@ export function attachFrameRankings({ id, make, button, ms, loc, choose, skillNa
     for (const event of f.submitSpan?.settlements ?? []) {
       if (event.phase === 'afterSubmit') skill.append(make('small', '上帧 ' + castLabel(event), 'rank-context'));
     }
-    if (f.pendingCast) skill.append(make('small', pendingSkill(f), 'rank-context'));
+    if (f.pendingCast) skill.append(make('small', '编码时 · ' + pendingSkill(f), 'rank-context'));
     if (!skill.childNodes.length) skill.textContent = '—';
     const gap = numberCell('gap', ''), thread = numberCell('thread', '');
     gap.title = f.trace?.gap?.reason ?? '';
