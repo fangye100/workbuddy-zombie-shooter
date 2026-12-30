@@ -78,7 +78,36 @@ test('Trace 丢失、跨线程、时钟异常、缺少任务和跨段均保留�
   expectFrames[1].frameId += 1;
   expectFrames[1].submitSpan = { reason: '两次提交之间缺少回调' };
   joinFrameTrace(raw, expectFrames, origin, unit.page);
-  assert.match(expectFrames[1].trace.gap.reason, /缺少回调/);
+  assert.match(expectFrames[1].trace.gap.reason, /缺少连续回调/);
+});
+
+test('缺 GPU 提交或 render 边界时仍保留可确证的回调空档，提交尾段留空', () => {
+  for (const index of [0, 1]) {
+    for (const missing of [{ canvasGpuSubmissions: 0, canvasSubmitWindows: [] }, { renderWindows: [] }]) {
+      const recording = section(chromeReceipt(makeEvents()));
+      Object.assign(recording.page.frames[index], missing);
+      const [, frame] = joinProfile(recording).frames;
+      assert.match(frame.submitSpan.reason, /缺少主画布提交或 render 边界/);
+      assert.equal(frame.trace.tailSolves, null);
+      assert.equal(frame.trace.tailEvents, undefined);
+      assert.deepEqual([frame.trace.gap.wallUs, frame.trace.gap.coveredUs, frame.trace.gap.uncoveredUs], [6000, 5000, 1000]);
+      assert.equal(frame.trace.gap.longest.source, 'ScheduledActionSendBeginMainFrame');
+    }
+  }
+});
+
+test('缺连续前台、原始回调顺序无效或相邻回调 Trace 跨线程时不推断空档', () => {
+  const raw = chromeReceipt(makeEvents());
+  for (const override of [{ visible: false }, { focused: false }, { foreground: false }, { focusContinuous: false },
+    { focusEpoch: 2 }, { callbackStart: 5 }, { frameId: 3 }]) {
+    const recording = section(raw);
+    Object.assign(recording.page.frames[1], override);
+    const [, frame] = joinProfile(recording).frames;
+    assert.match(frame.trace.gap.reason, /失焦|焦点|顺序|缺少连续回调/);
+    assert.equal(frame.trace.gap.coveredUs, undefined);
+  }
+  const cross = chromeReceipt(makeEvents().map(row => row.name.startsWith(prefix + 'frame:2:') ? { ...row, tid: 21 } : row));
+  assert.match(joinProfile(section(cross)).frames[1].trace.gap.reason, /跨进程或线程/);
 });
 
 test('回调外求解只在同线程的完整空档内归属', () => {

@@ -88,6 +88,24 @@ function solveOrder(frame, solve) {
   return 'crossing';
 }
 
+function callbackGap(previous, frame) {
+  if (!previous) return { reason: '该段首个回调没有相邻前帧' };
+  if (!Number.isSafeInteger(previous.frameId) || previous.frameId + 1 !== frame.frameId) return { reason: '两帧之间缺少连续回调' };
+  for (const current of [previous, frame]) {
+    if (current.foreground !== true || current.visible !== true || current.focused !== true || current.focusContinuous !== true ||
+        !Number.isFinite(current.focusEpoch)) return { reason: '失焦、隐藏或缺少连续前台证据' };
+  }
+  if (previous.focusEpoch !== frame.focusEpoch) return { reason: '相邻回调之间发生焦点或可见性变化' };
+  const bounds = [previous.callbackStart, previous.callbackEnd, frame.callbackStart, frame.callbackEnd];
+  if (bounds.some((time, i) => !Number.isFinite(time) || i > 0 && time < bounds[i - 1])) {
+    return { reason: '相邻回调时间缺失或顺序异常' };
+  }
+  const start = previous.trace.callback, end = frame.trace.callback;
+  if (start.reason || end.reason) return { reason: '缺少前后两个可关联的回调边界' };
+  return interval({ pid: start.pid, tid: start.tid, ts: start.endUs, tts: start.endThreadUs },
+    { pid: end.pid, tid: end.tid, ts: end.startUs, tts: end.startThreadUs });
+}
+
 /** Derive per-frame trace evidence once. Raw Chrome events stay in capture.json. */
 export function joinFrameTrace(raw, frames, originUs, page) {
   if (!raw) return null;
@@ -109,7 +127,6 @@ export function joinFrameTrace(raw, frames, originUs, page) {
   }
   const eventTime = new Map([...eventLists].map(([key, rows]) => [key, timeIndex(rows)]));
   const taskTime = new Map([...taskLists].map(([key, rows]) => [key, timeIndex(rows)]));
-  const frameIds = new Map(frames.map(frame => [frame.frameId, frame]));
   const lastAgents = new Map();
   const missing = '缺少可对齐的当前回调标记';
   for (const frame of frames) {
@@ -133,16 +150,14 @@ export function joinFrameTrace(raw, frames, originUs, page) {
     frame.trace = { callback, solves, solveCpuUs, events };
   }
   const complete = status === 'captured' && dataLossOccurred === false && receipt.malformedEvents === 0;
-  for (const frame of frames) {
+  for (const [i, frame] of frames.entries()) {
     const { trace, submitSpan } = frame;
-    const prior = frameIds.get(submitSpan?.previousFrameId);
-    const previous = prior?.trace?.callback, current = trace.callback;
-    const gap = !submitSpan?.segments ? { reason: submitSpan?.reason ?? '没有连续有效的提交区间' } :
-      previous?.reason || current.reason || !previous ? { reason: '缺少前后两个可关联的回调边界' } :
-        interval({ pid: previous.pid, tid: previous.tid, ts: previous.endUs, tts: previous.endThreadUs ?? undefined },
-          { pid: current.pid, tid: current.tid, ts: current.startUs, tts: current.startThreadUs ?? undefined });
+    const previousFrame = frames[i - 1];
+    const gap = callbackGap(previousFrame, frame);
     trace.gap = gap.reason ? gap : { ...gap,
       ...gapWork(taskTime.get(threadKey(gap)), eventTime.get(threadKey(gap)), gap.startUs, gap.endUs, complete) };
+    const prior = submitSpan?.segments && previousFrame?.frameId === submitSpan.previousFrameId ? previousFrame : null;
+    const previous = prior?.trace?.callback;
     trace.previousFrameId = prior?.frameId ?? null;
     trace.tailSolves = prior?.trace?.solves.filter(row => row.order !== 'before') ?? null;
     const tailStartMs = submitSpan?.segments?.[0]?.start;
