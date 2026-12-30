@@ -10,6 +10,7 @@ import { waitFor, waitForEditorReady, isHardwareGpu, ensureServer, launchEditorS
 import { crowdPerformanceBootstrap, installCrowdPerformance } from './crowd-performance-page.mjs';
 import { installFrameProfilerGpu } from './frame-profiler-page.mjs';
 import { installDeepEditorFunctions, installDeepProfiler } from './frame-profiler-probes.mjs';
+import { installDeepCrowdDiagnostics } from './frame-profiler-crowd.mjs';
 import { deepWorkers } from './frame-profiler-workers.mjs';
 import { CPU_SAMPLE_INTERVAL_US, calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget } from './frame-profiler-model.mjs';
 import { renderFrameProfiler } from './frame-profiler-report.mjs';
@@ -128,6 +129,7 @@ function installProfilerControl() {
     perf.frameProfiler.configure(target);
     perf.begin();
     window.__frameDeep?.begin();
+    perf.crowdDiagnostics?.begin();
     show(name + (manual ? '｜录制中 · F8 停止' : '｜录制中'));
     const finish = () => {
       end = null; clearTimeout(timer);
@@ -200,7 +202,7 @@ const main = async () => {
   if (!isHardwareGpu(data.hardware) || !data.hardware.info.vendor) throw Error('无法确认实际编辑器使用真实 GPU');
   if (!auto) await cdp.eval("document.querySelector('#btn-play').click();true");
   await waitFor(() => cdp.eval("window.__editor.playCtl.state==='playing' && window.__editor.playCtl.tick>0"), { timeout: 30000, label: '正式 Play 运行' });
-  if (opt.deep) await evalCall(cdp, installDeepEditorFunctions);
+  if (opt.deep) await cdp.eval('(' + installDeepEditorFunctions + ')();(' + installDeepCrowdDiagnostics + ')()');
   for (const install of [installCrowdPerformance, installFrameProfilerGpu, installProfilerControl]) await evalCall(cdp, install);
   const scripts = Object.create(null);
   ws.addEventListener('message', ev => {
@@ -229,6 +231,7 @@ const main = async () => {
     const page = await cdp.eval(String.raw`(async () => {
       const p=__crowdPerf, e=__editor; await p.drainGpu();
       return {start:p.start, elapsedMs:p.elapsedMs, frames:p.frames, gpu:p.gpu, errors:p.errors, droppedGpu:p.droppedGpu, timing:p.deepTiming,
+        crowdDiagnostics:p.crowdDiagnostics?.snapshot(),
         scene:e.renderer.getSceneSource()?.url, longFrames:p.frameProfiler.longFrames(p.start,p.start+p.elapsedMs)};
     })()`);
     const locations = locateProfileNodes(profile.nodes, scripts);

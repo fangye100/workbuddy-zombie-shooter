@@ -3,6 +3,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { buildCallTree, rangeStats, sampleSeries, sampleWindow, timingPath, timingSeries, timingWindow, workerClock } from './frame-profiler-analysis.mjs';
 import { installDeepProfiler } from './frame-profiler-probes.mjs';
+import { installDeepCrowdDiagnostics } from './frame-profiler-crowd.mjs';
 import { joinProfile, locateProfileNodes } from './frame-profiler-model.mjs';
 import { deepWorkers } from './frame-profiler-workers.mjs';
 
@@ -91,6 +92,65 @@ test('同步函数探针对区间裁剪、递归标记、错配恢复和恢复 d
   assert.deepEqual([path.count, path.totalMs, path.selfMs], [0, 3, 1]);
   assert.equal(window.rows.some(row => row.path.some(id => names(id) === 'lost')), false);
   assert.equal(window.rows.find(row => row.path.map(names).join('/') === 'leaf').count, 1);
+});
+
+test('Deep 对每次 solve 读取独立指标，保存更新条件和接管来源并排除未录制段', () => {
+  const raw = runInNewContext(`(() => {
+    let now = 0, snapshots = 0;
+    const document = { body: { classList: { contains: () => true } } };
+    class GPUQueue {}
+    class GPUDevice {}
+    class GPUCommandEncoder {}
+    (${installDeepProfiler})();
+    const window = Object.assign(new EventTarget(), { __frameDeep });
+    globalThis.performance = { now: () => ++now };
+    class Solver {
+      solve(buffers, options, dt) { this.metrics = { agents: 1001, candidateChecks: buffers, contactPairs: buffers - 1 }; }
+      snapshot() { snapshots++; return { ...this.metrics }; }
+    }
+    class Arena {
+      auto = true;
+      timeScale = .4;
+      takeControl() { this.auto = false; }
+      toggleDemo() { if (this.auto) this.takeControl(); else this.auto = true; }
+    }
+    const solver = new Solver(), arena = new Arena();
+    const world = { runId: 9, tick: 17, arena, navigation: { solver }, inputX: 1, inputZ: 0, firing: false };
+    const play = { state: 'playing', observing: false, session: { runtime: world, fixedStep: 1 / 30 },
+      update() { solver.solve(3, {}, 1 / 30); world.tick++; solver.solve(5, {}, 1 / 30); world.tick++; return 2; } };
+    const perf = { current: null, active: false, restores: [] };
+    window.__crowdPerf = perf;
+    window.__editor = { playCtl: play, renderer: { getDocument: () => ({ playNpcMeshes: 'original' }) } };
+    (__frameDeep).useFrame(() => perf.current);
+    (${installDeepCrowdDiagnostics})();
+    solver.solve(1, {}, 1 / 30);
+    __frameDeep.begin(); perf.crowdDiagnostics.begin(); perf.active = true;
+    window.event = { type: 'keydown', code: 'KeyQ', timeStamp: 12, isTrusted: true };
+    arena.takeControl(); arena.takeControl();
+    delete window.event;
+    const frame = perf.current = { frameId: 3 };
+    play.update(.032);
+    perf.current = null;
+    arena.toggleDemo();
+    solver.solve(7, {}, 1 / 30);
+    const capture = { timing: __frameDeep.end(), frame, diagnostics: perf.crowdDiagnostics.snapshot(), snapshots };
+    __frameDeep.dispose();
+    for (const restore of perf.restores) restore();
+    solver.solve(10, {}, 1 / 30);
+    if(snapshots!==3) throw Error('非活动期仍读指标');
+    return JSON.stringify(capture);
+  })()`, { EventTarget });
+  const { timing, frame, diagnostics, snapshots } = JSON.parse(raw);
+  assert.equal(snapshots, 3);
+  assert.deepEqual(frame.crowdSolves.map(row => [row.tick, row.metrics.candidateChecks, row.metrics.contactPairs]), [[17, 3, 2], [18, 5, 4]]);
+  assert.equal(diagnostics.outsideCallbacks.crowdSolves[0].metrics.candidateChecks, 7);
+  assert.deepEqual(diagnostics.transitions.map(row => [row.method, row.arenaAuto, row.arenaAutoAfter, row.input?.code ?? null]),
+    [['takeControl', true, false, 'KeyQ'], ['toggleDemo', false, true, null]]);
+  assert.equal(diagnostics.transitions[0].input.trusted, true);
+  const [update] = frame.playUpdates;
+  assert.deepEqual([update.tick, update.tickAfter, update.steps, update.arenaAuto, update.scale, update.npcMeshes, update.gameView],
+    [17, 19, 2, false, .4, 'original', true]);
+  for (const row of frame.crowdSolves) assert.equal(timing.spans[row.spanId][0], update.spanId);
 });
 
 test('Worker 的两次 V8 事件括测缺失或不一致时拒绝对齐', () => {

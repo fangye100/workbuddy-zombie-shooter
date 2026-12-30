@@ -261,6 +261,42 @@ function frameProfilerViewer() {
         }),
       ]));
   }
+  function crowdEvidence(selected, pinned) {
+    const out = id('crowd-evidence'), { crowdDiagnostics, tracks } = current();
+    out.replaceChildren();
+    if (!crowdDiagnostics) return;
+    const spans = tracks[0].timing?.spans;
+    const choice = value => value == null ? '—' : value ? '是' : '否';
+    out.append(make('h3', 'Deep · 避让与提交时序'));
+    for (const frame of [selected, pinned].filter(Boolean)) {
+      const submit = frame.canvasSubmitWindows?.length === 1 ? frame.canvasSubmitWindows[0] : null;
+      const relative = time => Number.isFinite(time) ? ms(time - frame.callbackStart) : '—';
+      const updates = frame.playUpdates ?? [], solves = frame.crowdSolves ?? [];
+      out.append(make('p', '#' + frame.frameId + ' · 主画布 submit ' + relative(submit?.start) + '–' + relative(submit?.end) +
+        ' ms · 渲染 tick ' + (frame.renderTick ?? '—') + ' · solve ' + (crowdDiagnostics.solverProbe ? solves.length + ' 次' : '未挂钩')));
+      if (updates.length) out.append(table(['update 时段 ms¹', '相对 submit', '更新前后 tick', '步数返回值', 'dt ms / 时间倍率', 'arena.auto', '移动 / 开火'],
+        updates.map(row => {
+          const span = spans?.[row.spanId];
+          const order = !submit || !span ? '—' : span[3] <= submit.start ? '提交前' : span[2] >= submit.end ? '提交后' : '重叠';
+          return [relative(span?.[2]) + '–' + relative(span?.[3]), order, (row.tick ?? '—') + ' → ' + (row.tickAfter ?? '—'),
+            row.steps, ms(row.dtSec * 1000) + ' / ' + (row.scale ?? '—'), choice(row.arenaAuto),
+            (row.move?.map(ms).join(', ') ?? '—') + ' / ' + choice(row.firing)];
+        })));
+      if (solves.length) out.append(table(['tick', 'solve ms', 'agents', 'moving', '候选检查', '速度约束', '不可行速度', '接触对', '受阻移动', '残余重叠对 / 最大穿透 m', '停滞'],
+        solves.map(row => {
+          const span = spans?.[row.spanId], m = row.metrics;
+          return [row.tick, span ? ms(span[3] - span[2]) : '—', m.agents, m.moving, m.candidateChecks, m.velocityConstraints, m.infeasibleVelocities,
+            m.contactPairs, m.blockedMoves, m.residualOverlapPairs + ' / ' + ms(m.maxPenetrationM), m.stuckAgents];
+        })));
+      const run = updates[0]?.runId ?? frame.renderRunId;
+      const change = crowdDiagnostics.transitions.findLast(row => row.runId === run && row.at <= frame.callbackEnd);
+      if (change) out.append(make('p', '本代最近自动模式切换 · tick ' + change.tick + ' · ' + change.method + ' · ' +
+        choice(change.arenaAuto) + ' → ' + choice(change.arenaAutoAfter) + ' · 录制时钟 ' + ms(change.at) + ' ms · ' +
+        (change.input ? [change.input.type, change.input.code || change.input.pointer].filter(Boolean).join(' ') +
+          ' · 受信任事件 ' + choice(change.input.trusted) : '无同步 DOM 事件' + (change.heldMovement.length ? ' · 当时记录的方向键 ' + change.heldMovement.map(key => key.code).join(', ') : ''))));
+    }
+    out.append(make('p', '¹ 相对各自 rAF 回调开始。指标取自每次已完成 solve，同一 NPC 数量仍可能有不同求解工作。完整更新条件和接管事件见原始记录。', 'hint'));
+  }
   function render() {
     const { frames, submitCadenceMs } = current();
     id('frame-index').max = Math.max(0, frames.length - 1); id('frame-index').value = selected;
@@ -288,7 +324,7 @@ function frameProfilerViewer() {
     } else if (f.submitSpan?.segments) {
       suggested.append(make('small', '没有更快且同时满足技能、负载及常态节奏的推荐帧，可手动固定比较帧。'));
     }
-    submission(f, d); compareOtherSignals(f, d);
+    submission(f, d); compareOtherSignals(f, d); crowdEvidence(f, d);
     analysis.update(current(), f, d); debuggerView.update(f, current().tracks[0].timing);
   }
   id('previous').onclick = () => choose(selected - 1); id('next').onclick = () => choose(selected + 1);
@@ -321,7 +357,7 @@ const content = `
 <header><div class="eyebrow">AETHER / PLAY FRAME CAPTURE</div><h1>Aether 帧分析器</h1><p id="intro"></p><p id="runtime-warning" class="warning"></p><p><a id="raw-capture" href="./capture.json" download>原始录制 capture.json</a></p></header>
 <main><section><h2>抓帧与读数</h2><p>在项目目录执行 <code>pnpm run verify:frame-profiler</code>，打开输出的 <code>index.html</code>。自己操作游戏时加 <code>--manual</code>，在测试窗口用 F8 开始／结束。点击最慢提交间隔，查看与较快帧相比增加的时间。</p><p class="hint">正常段保留原画质和游戏负载。探针本身有开销。主线程 CPU 样点仅覆盖 CDP 实际采集的栈，GPU Pass 时间来自异步时间戳读回。</p><div id="sections" class="toolbar"></div></section>
 <section><h2>时间线</h2><p><span class="a">■ 主画布提交间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 回调期间观察到新结算</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div id="suggested" class="toolbar"></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">无当前技能或区间新结算</option></select></div><div><strong>最慢主画布提交间隔</strong><div class="chips" id="slow-frames"></div></div><div><strong>CPU 峰值帧（按回调墙钟耗时）</strong><div class="chips" id="cpu-peaks"></div></div><div><strong>实际观察到的技能结算</strong><div class="chips" id="cast-frames"></div></div><p id="status" class="hint"></p></section>
-<section><h2 id="frame-title">帧明细</h2><div id="metrics" class="metrics"></div><div id="submission"></div><div id="difference" class="scroll"></div><div id="neighbours"></div></section>
+<section><h2 id="frame-title">帧明细</h2><div id="metrics" class="metrics"></div><div id="submission"></div><div id="difference" class="scroll"></div><div id="crowd-evidence" class="scroll"></div><div id="neighbours"></div></section>
 <section><h2>CPU · 调用链</h2><p class="hint">CDP 样点按原始节点 ID 和从根开始的路径归类。Total 含子调用，Self 是实际采样栈顶，比例以本线程本区间有效样点为分母。样点数与调用次数分别统计。源码优先还原函数定义位置。同步深度计时覆盖已挂钩函数和自定义标记，Self 只扣除已观测的直接子范围。</p>
 <div class="toolbar"><label>线程 <select id="cpu-thread"></select></label><label>区间 <select id="cpu-scope"><option value="callback">本帧回调</option><option value="submit-span">整个提交区间</option><option value="previousTail">上一帧提交后尾段</option><option value="callbackGap">回调间空档</option><option value="beforeRender">本帧渲染前</option><option value="beforeEncode">渲染内编码前</option><option value="encodeToSubmit">主编码至提交前</option><option value="submit">原生 submit 调用</option></select></label><label>证据 <select id="cpu-mode"><option value="sample">CDP 采样</option><option value="timing">同步计时（Deep）</option></select></label><label>方向 <select id="cpu-direction"><option value="top">自根向下</option><option value="bottom">自叶反查</option></select></label><label>查链 <input id="cpu-filter" placeholder="如 encodeFrame > writeBuffer"></label></div>
 <p id="cpu-diagnostics" class="warning"></p><p id="cpu-coverage" class="hint"></p><div id="cpu-tree" class="scroll"></div></section>

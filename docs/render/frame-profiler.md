@@ -54,6 +54,10 @@ try {
 
 在“连续帧统计”指定两个实际帧号，再点“计算统计”。报告包含主线程回调、提交间隔、各线程估计覆盖和非 idle 样点、GPU 合计及每个可辨识 Pass，以及已选调用链的样点或 Calls、Self、Total 和比例。小图与 Min / Mean / Max 按录制顺序显示，可点击最小、最大和最接近均值的帧。每帧等权，未命中、缺边界或未读回计入缺项。选择 CPU 线程、证据与搜索条件后，区间排行按完整链给出 Self 合计，并可用排行直接选择某条链。观察到的非 idle 样点比例不等于系统 CPU 占用率。
 
+“Deep · 避让与提交时序”在所选及固定帧中并列显示 update、画布 submit、tick 和实际 `PredictiveCrowdSolver.solve` 调用。`capture.json` 的 `page.frames[].crowdSolves` 每次成功求解后读取一次现有 `snapshot()`，包含实体数、可移动实体数、候选检查、速度约束、不可行速度、接触、受阻和残余穿透。`page.frames[].playUpdates` 保存更新前后 tick、update 返回步数、时间倍率、游戏视图、原网格与暂停／准备条件。两者的 `spanId` 指向 `page.timing.spans`，时间和 `canvasSubmitWindows` 同属页面单调时钟。update 返回步数与实际 tick 增量分别保留。同步剖析触及记录上限时，计数仍可用，缺失的 `spanId` 留空。
+
+`page.crowdDiagnostics.transitions` 记录实际发生的 `arena.auto` 切换、runId、tick 和时间。如切换发生在浏览器输入处理器内，保存关联事件的类型、按键或指针和 `isTrusted`。帧内消费移动键时额外保留已观察的按键候选。`isTrusted` 也适用于浏览器通过调试命令投递的输入。回调外的更新和求解单列在 `outsideCallbacks`。这些观测每个已装载页面只启用一套，逐帧无新增 CDP 请求，也没有逐 NPC 探针。旧录制缺少这些字段，仍可比较已有调用时序；实例数相等不足以证明避让输入和算法工作量相同。
+
 点绘制目标可复制命令（PowerShell），例如：
 
     pnpm run verify:frame-profiler -- --seconds 10 --target 'object:nd_co_ground'

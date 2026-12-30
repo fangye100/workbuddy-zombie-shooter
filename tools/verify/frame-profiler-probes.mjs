@@ -80,17 +80,24 @@ export function installDeepProfiler() {
     current: () => stack.at(-1) ?? null,
     nativeSubmit: () => nativeSubmit && nativeSubmit.frame === frame() ? nativeSubmit.index : null,
     useFrame: lookup => { frame = lookup; },
-    wrap(owner, method, name, source, submitBoundary = false) {
+    wrap(owner, method, name, source, submitBoundary = false, observe) {
       if (!owner || typeof owner[method] !== 'function') return;
       const descriptor = Object.getOwnPropertyDescriptor(owner, method), original = owner[method];
       const methodId = ownerId('function', name, source);
       const wrapped = function (...args) {
         if (!active) return Reflect.apply(original, this, args);
+        const facts = observe?.before(this, args);
         const index = enter(methodId);
-        try { return Reflect.apply(original, this, args); }
+        let result, completed = false;
+        try {
+          result = Reflect.apply(original, this, args);
+          completed = true;
+          return result;
+        }
         finally {
           if (index !== null) finish(index);
           if (submitBoundary) nativeSubmit = { index, frame: frame() };
+          if (completed && observe) observe.after(this, args, result, index, facts);
         }
       };
       Object.defineProperty(owner, method, { configurable: true, writable: true, enumerable: descriptor?.enumerable ?? false, value: wrapped });
@@ -122,12 +129,10 @@ export function installDeepEditorFunctions() {
   const navigation = runtime?.navigation;
   const renderer = e.renderer, core = renderer.core;
   const hooks = [
-    [play, 'PlayController', 'apps/editor/src/services/play-controller.ts', ['update']],
     [session, 'PlaySession', 'packages/zombie-game/src/play-session.ts', ['advance']],
     [runtime && Object.getPrototypeOf(runtime), 'RuntimeSession', 'packages/zombie-game/src/session.ts', ['step', 'moveNpcs', 'combatStep', 'movePlayer']],
     [navigation && Object.getPrototypeOf(navigation), navigation?.constructor.name, navigation?.constructor.name === 'ZombieSurfaceCrowdNavigation' ?
       'packages/zombie-game/src/surface-crowd-navigation.ts' : 'packages/zombie-game/src/crowd-navigation.ts', ['step']],
-    [navigation?.solver && Object.getPrototypeOf(navigation.solver), 'PredictiveCrowdSolver', 'packages/ai/src/crowd-avoidance.ts', ['solve']],
     [renderer, 'LabRenderer', 'apps/editor/src/renderer.ts', ['render']],
     [core, 'RendererCore', 'packages/render/src/renderer-core.ts', ['drawFrame', 'encodeFrame', 'drawDynamicBatches', 'uploadDynamicInstances', 'encodeDynamic', 'setDynamicPaletteParts']],
   ];
