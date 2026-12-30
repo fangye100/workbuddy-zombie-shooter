@@ -1,5 +1,6 @@
 /** Offline join and statistics; all original browser values are kept in capture.json. */
 import { sampleSeries, timingSeries, workerClock } from './frame-profiler-analysis.mjs';
+import { joinFrameTrace } from './frame-profiler-trace-model.mjs';
 
 export const CPU_SAMPLE_INTERVAL_US = 1000;
 
@@ -265,7 +266,8 @@ export function joinProfile(section) {
   }
   const submitCadenceMs = quantile(frames.filter(f => f.state === 'playing' && f.outcome === 'running' && f.submitSpan.segments)
     .map(f => f.submitSpan.totalMs), .5);
-  return { frames, locations, stackLocations, originUs, profileSamples: ids.length, submitCadenceMs, tracks,
+  const trace = joinFrameTrace(section.trace, frames, originUs, page);
+  return { frames, locations, stackLocations, originUs, profileSamples: ids.length, submitCadenceMs, tracks, trace,
     workerDiscoveryErrors: section.workers?.discoveryErrors, workerCapture: Boolean(section.workers), crowdDiagnostics: page.crowdDiagnostics };
 }
 

@@ -11,7 +11,7 @@
       "authority": "guide",
       "status": "current",
       "topics": ["play", "performance", "profiling", "gpu"],
-      "read": "正式 Play 与离线原始抓帧，主线程 / Worker 调用链、Deep 同步探针和自定义标记、连续帧最小 / 平均 / 最大、GPU Pass 步进和目标 ABBA",
+      "read": "正式 Play 与离线原始抓帧，主线程 / Worker 调用链、Deep 同步探针、Chrome Trace 墙钟与线程 CPU、回调空档任务、连续帧统计与 GPU ABBA",
       "sourceRefs": ["project-rules", "play-frame-profiler-entry"]
     },
     {
@@ -22,7 +22,7 @@
       "authority": "source",
       "status": "current",
       "topics": ["play", "profiling", "gpu"],
-      "read": "独立开发工具进程、浏览器隔离、CPU/GPU 时钟采集、录制产物和 Stop 约定",
+      "read": "独立开发工具进程、浏览器隔离、CPU/GPU/Trace 采集、录制产物和 Stop 约定",
       "sourceRefs": []
     },
     {

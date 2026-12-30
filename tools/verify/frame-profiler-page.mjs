@@ -152,6 +152,7 @@ export function installFrameProfilerGpu() {
   perf.frameProfiler = {
     configure(target) { activeTarget = target; index = 0; longFrames = []; settlementCursor = null; observer.takeRecords(); rememberPipelines(); },
     startFrame(frame) {
+      if (perf.frameTrace) frame.traceClock = { start: perf.frameTrace.mark('frame', frame.frameId, 'start') };
       frame.passes = []; frame.settlements = [];
       frame.variant = activeTarget ? ['A', 'B', 'B', 'A'][index++ % 4] : 'baseline';
       observeSettlements(frame, 'betweenCallbacks');
@@ -161,6 +162,7 @@ export function installFrameProfilerGpu() {
       observeSettlements(frame, 'throughSubmit');
     },
     endFrame(frame) {
+      if (perf.frameTrace && frame.traceClock) frame.traceClock.end = perf.frameTrace.mark('frame', frame.frameId, 'end');
       observeSettlements(frame, frame.canvasGpuSubmissions ? 'afterSubmit' : 'withoutSubmit');
       const r = e.playCtl.session.runtime;
       frame.actualTick = r?.tick ?? null;

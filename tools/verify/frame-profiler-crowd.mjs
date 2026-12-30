@@ -34,9 +34,20 @@ export function installDeepCrowdDiagnostics() {
     ...before, spanId, steps: result, tickAfter: runtime()?.tick ?? null,
   }));
   if (solver) wrap(Object.getPrototypeOf(solver), 'solve', 'PredictiveCrowdSolver', 'packages/ai/src/crowd-avoidance.ts',
-    owner => { const r = runtime(); return owner === r?.navigation?.solver ? runtimeFact(r) : null; },
+    owner => {
+      const r = runtime();
+      if (owner !== r?.navigation?.solver) return null;
+      const facts = runtimeFact(r), trace = perf.frameTrace;
+      if (trace) {
+        facts.traceId = ++trace.solveId;
+        facts.traceClock = { start: trace.mark('solve', facts.traceId, 'start') };
+      }
+      return facts;
+    },
     (owner, args, result, spanId, before) => {
-      if (before) append('crowdSolves', { ...before, spanId, dtSec: args[2], metrics: owner.snapshot() });
+      if (!before) return;
+      if (before.traceClock) before.traceClock.end = perf.frameTrace?.mark('solve', before.traceId, 'end');
+      append('crowdSolves', { ...before, spanId, dtSec: args[2], metrics: owner.snapshot() });
     });
   if (arena) for (const [method, from] of [['takeControl', true], ['toggleDemo', false]]) {
     wrap(Object.getPrototypeOf(arena), method, 'ArenaCombat', 'packages/zombie-game/src/arena-combat.ts', owner => {

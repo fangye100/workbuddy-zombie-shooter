@@ -2,10 +2,12 @@ import { compareSubmitSpans, framePairMismatch, suggestFrameComparison } from '.
 import { buildCallTree, lowerBound, profileWindow, rangeStats, sampleWindow, timingPath, timingWindow } from './frame-profiler-analysis.mjs';
 import { attachCpuAnalysis } from './frame-profiler-cpu-view.mjs';
 import { attachGpuDebugger } from './frame-profiler-gpu-view.mjs';
+import { attachFrameTraceView } from './frame-profiler-trace-view.mjs';
 
 /** Entire viewer is plain local HTML: no server, dependencies, uploads, or fetch. */
 function frameProfilerViewer() {
   const data = JSON.parse(document.querySelector('#capture-data').textContent);
+  const hasTrace = data.options?.trace || data.sections.some(section => section.trace);
   const id = s => document.getElementById(s);
   const make = (tag, text, cls) => {
     const el = document.createElement(tag);
@@ -163,6 +165,7 @@ function frameProfilerViewer() {
   };
   const analysis = attachCpuAnalysis({ id, make, table, button, ms, loc, choose });
   const debuggerView = attachGpuDebugger({ id, make, table, button, ms, targetCommand, showScope: analysis.showScope });
+  const traceView = attachFrameTraceView({ id, make, table, button, ms, choose });
   function stackEvidence(segment, baseline) {
     const evidence = make('div');
     const coverage = row => row.samples + ' 点，约 ' + ms(row.estimateMs) + ' ms，采样空洞 ' + ms(row.unsampledMs) +
@@ -303,7 +306,7 @@ function frameProfilerViewer() {
     id('sections').querySelectorAll('button').forEach((el, i) => el.setAttribute('aria-pressed', i === section ? 'true' : 'false'));
     timeline(frames);
     const f = frames[selected];
-    if (!f) { id('frame-title').textContent = '本段没有录到帧'; return; }
+    if (!f) { id('frame-title').textContent = '本段没有录到帧'; traceView.update(current(), null, null, hasTrace); return; }
     id('frame-title').textContent = '帧 #' + f.frameId + ' · ' + signal(f);
     id('metrics').replaceChildren(metric('主画布提交间隔 ms', ms(f.submitSpan?.totalMs), 'a'), metric('rAF 时间戳差 ms', ms(f.intervalMs)), metric('CPU 回调墙钟 ms', ms(f.cpuMs), 'b'),
       metric('GPU 主命令编码器已测 Pass 合计 ms', ms(f.gpuMs), 'c'), metric('主线程 CPU 样点', f.cpuSamples),
@@ -325,6 +328,7 @@ function frameProfilerViewer() {
       suggested.append(make('small', '没有更快且同时满足技能、负载及常态节奏的推荐帧，可手动固定比较帧。'));
     }
     submission(f, d); compareOtherSignals(f, d); crowdEvidence(f, d);
+    traceView.update(current(), f, d, hasTrace);
     analysis.update(current(), f, d); debuggerView.update(f, current().tracks[0].timing);
   }
   id('previous').onclick = () => choose(selected - 1); id('next').onclick = () => choose(selected + 1);
@@ -345,7 +349,7 @@ export function renderFrameProfiler(data, joined, ab, rawLink = './capture.json'
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Aether 帧分析器</title><style>' + styles + '</style><body>' + content + '<script type="application/json" id="capture-data">' + embedded +
     '</script><script>(() => {\n' + [framePairMismatch, suggestFrameComparison, compareSubmitSpans, buildCallTree, lowerBound, profileWindow,
-      rangeStats, sampleWindow, timingPath, timingWindow, attachCpuAnalysis, attachGpuDebugger].map(fn => fn.toString()).join('\n') +
+      rangeStats, sampleWindow, timingPath, timingWindow, attachCpuAnalysis, attachGpuDebugger, attachFrameTraceView].map(fn => fn.toString()).join('\n') +
     '\n(' + frameProfilerViewer.toString() + ')();\n})()</script></body></html>';
 }
 
@@ -358,6 +362,7 @@ const content = `
 <main><section><h2>抓帧与读数</h2><p>在项目目录执行 <code>pnpm run verify:frame-profiler</code>，打开输出的 <code>index.html</code>。自己操作游戏时加 <code>--manual</code>，在测试窗口用 F8 开始／结束。点击最慢提交间隔，查看与较快帧相比增加的时间。</p><p class="hint">正常段保留原画质和游戏负载。探针本身有开销。主线程 CPU 样点仅覆盖 CDP 实际采集的栈，GPU Pass 时间来自异步时间戳读回。</p><div id="sections" class="toolbar"></div></section>
 <section><h2>时间线</h2><p><span class="a">■ 主画布提交间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 回调期间观察到新结算</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div id="suggested" class="toolbar"></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">无当前技能或区间新结算</option></select></div><div><strong>最慢主画布提交间隔</strong><div class="chips" id="slow-frames"></div></div><div><strong>CPU 峰值帧（按回调墙钟耗时）</strong><div class="chips" id="cpu-peaks"></div></div><div><strong>实际观察到的技能结算</strong><div class="chips" id="cast-frames"></div></div><p id="status" class="hint"></p></section>
 <section><h2 id="frame-title">帧明细</h2><div id="metrics" class="metrics"></div><div id="submission"></div><div id="difference" class="scroll"></div><div id="crowd-evidence" class="scroll"></div><div id="neighbours"></div></section>
+<section id="trace-section" hidden><h2>Chrome Trace · 主线程</h2><p id="trace-status" class="hint"></p><div id="trace-peaks"></div><p class="hint">墙钟和线程 CPU 来自同线程起止标记。差额仅表示两种时钟的差值。空档 RunTask 是相交墙钟并集，未覆盖表示缺少已记录任务证据。Trace 标记与上方 perf.now 六段的边界可能略有差异。</p><div id="trace-frame" class="details-grid"></div></section>
 <section><h2>CPU · 调用链</h2><p class="hint">CDP 样点按原始节点 ID 和从根开始的路径归类。Total 含子调用，Self 是实际采样栈顶，比例以本线程本区间有效样点为分母。样点数与调用次数分别统计。源码优先还原函数定义位置。同步深度计时覆盖已挂钩函数和自定义标记，Self 只扣除已观测的直接子范围。</p>
 <div class="toolbar"><label>线程 <select id="cpu-thread"></select></label><label>区间 <select id="cpu-scope"><option value="callback">本帧回调</option><option value="submit-span">整个提交区间</option><option value="previousTail">上一帧提交后尾段</option><option value="callbackGap">回调间空档</option><option value="beforeRender">本帧渲染前</option><option value="beforeEncode">渲染内编码前</option><option value="encodeToSubmit">主编码至提交前</option><option value="submit">原生 submit 调用</option></select></label><label>证据 <select id="cpu-mode"><option value="sample">CDP 采样</option><option value="timing">同步计时（Deep）</option></select></label><label>方向 <select id="cpu-direction"><option value="top">自根向下</option><option value="bottom">自叶反查</option></select></label><label>查链 <input id="cpu-filter" placeholder="如 encodeFrame > writeBuffer"></label></div>
 <p id="cpu-diagnostics" class="warning"></p><p id="cpu-coverage" class="hint"></p><div id="cpu-tree" class="scroll"></div></section>

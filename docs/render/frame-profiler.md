@@ -7,6 +7,7 @@
     pnpm run verify:frame-profiler -- --scene assets/scenes/act1/harbour-district.scene.json --seconds 8
     pnpm run verify:frame-profiler -- --manual --seconds 12
     pnpm run verify:frame-profiler -- --deep --seconds 6
+    pnpm run verify:frame-profiler -- --deep --trace --manual --seconds 8
     pnpm run verify:frame-profiler -- --input .workbuddy/tmp/stormgate-profile/capture.json --out .workbuddy/tmp/stormgate-analysis
 
 无端口参数时工具复用或临时启动本地 5100 编辑器，使用项目固定测试 Chrome profile，在 DISPLAY1 开一个隔离窗口，要求前台和真实 WebGPU。项目测试 profile 正在使用时，可指定已授权的有界面项目测试 Chrome 的 loopback CDP 端口，例如 --port 9473；不要指定个人浏览器。--url 可指定已经运行且证书有效的编辑器地址；选中的服务需来自当前检出。--scene 必须是已登记的场景路径。--seconds 为 1–30 秒；--out 省略时使用 .workbuddy/tmp 下带时间戳的目录。运行结束会在本工具的窗口调用 Stop、记录 Play 资源账本、关闭隔离上下文，退出本工具创建的 Chrome / Vite。复用的进程继续运行。
@@ -57,6 +58,16 @@ try {
 “Deep · 避让与提交时序”在所选及固定帧中并列显示 update、画布 submit、tick 和实际 `PredictiveCrowdSolver.solve` 调用。`capture.json` 的 `page.frames[].crowdSolves` 每次成功求解后读取一次现有 `snapshot()`，包含实体数、可移动实体数、候选检查、速度约束、不可行速度、接触、受阻和残余穿透。`page.frames[].playUpdates` 保存更新前后 tick、update 返回步数、时间倍率、游戏视图、原网格与暂停／准备条件。两者的 `spanId` 指向 `page.timing.spans`，时间和 `canvasSubmitWindows` 同属页面单调时钟。update 返回步数与实际 tick 增量分别保留。同步剖析触及记录上限时，计数仍可用，缺失的 `spanId` 留空。
 
 `page.crowdDiagnostics.transitions` 记录实际发生的 `arena.auto` 切换、runId、tick 和时间。如切换发生在浏览器输入处理器内，保存关联事件的类型、按键或指针和 `isTrusted`。帧内消费移动键时额外保留已观察的按键候选。`isTrusted` 也适用于浏览器通过调试命令投递的输入。回调外的更新和求解单列在 `outsideCallbacks`。这些观测每个已装载页面只启用一套，逐帧无新增 CDP 请求，也没有逐 NPC 探针。旧录制缺少这些字段，仍可比较已有调用时序；实例数相等不足以证明避让输入和算法工作量相同。
+
+## Chrome Trace 与回调间空档
+
+`--deep --trace` 为正常基线段额外启动 Chrome Trace。手动录制从 F8 武装后开始跟踪，目标 GPU ABBA 段沿原路径采集。每次主线程回调和已挂钩的 `solve` 打成对 User Timing 标记并立即清理页面条目。录制时没有逐帧 CDP 请求，结束后按块读取 trace 流。Chrome 已有跟踪会话时，工具保留正常录制并记录启动失败。成功获得会话后才发结束请求。
+
+报告把所选和固定对照并列，列出本帧回调、上一帧尾段候选及本帧每次 `solve`，并标出提交先后和无法归属的跨界情况。同线程的回调外求解只有完整落在空档内才归入该空档。数量变化为同代上一次已观测帧内求解的比较。最长空档、高回调线程耗时和高 `solve` 线程耗时的按钮可定位对应帧。`ts` 的差值是墙钟，`tts` 的差值是同一 Chrome 线程的 CPU 时间。两者相减只表示观测到的时间差，捕获证据不足以把差额归因到具体调度。标记与六段的 `performance.now()` 边界可能略有差异。缺边界、时钟不一致、跨线程或多步重叠时保留缺项。
+
+空档取上一回调末标记至当前回调首标记。对于同线程的 `RunTask` 和 `ThreadControllerImpl::RunTask`，先裁到空档，再统计墙钟并集。最长相交任务显示 Chrome 的函数、文件及可观察子事件，另外列出相交 GC、编译和去优化。任务覆盖是墙钟，未覆盖表示 trace 中没有已记录的任务证据。两者均不等于 CPU 占用率，事件相邻也不能单独证实因果。丢失事件时仍显示实际读到的范围和任务，无法确认的未覆盖时长留空。
+
+`capture.json` 的 `sections[].trace` 保存跟踪状态和筛选后的标记、任务及事件；`--input` 可重新归档时钟与区段。浏览器全局流只为筛选暂存在有上限的内存，保存的数据限定在由标记确定的 renderer 线程和录制窗口。Trace 失败、事件丢失或没有回调线程时钟时，CPU/GPU 原始录制照常输出，录制命令以状态码 `2` 提示缺项。Tracing 与标记会增加开销，适合短段定位。[Chrome DevTools Tracing 协议](https://chromedevtools.github.io/devtools-protocol/tot/Tracing/)
 
 点绘制目标可复制命令（PowerShell），例如：
 
