@@ -4491,9 +4491,10 @@ async function boot(): Promise<void> {
     // 输入仍在原回调消费，命中和碰撞使用同一个固定步；新增的延迟只是呈现一帧。
     const frameRuntime = playCtl.session.runtime;
     const desktopCrowdFrame = desktopCrowdDemoRun !== null && frameRuntime?.runId === desktopCrowdDemoRun;
-    // 接管时先呈现上一回调推进的 tick。没有新增固定步的回调结束后恢复手动顺序。
+    // 已命中的自动开局在游戏视图内沿用同一提交顺序，接管只切换控制来源。
+    // 退出游戏视图时仍先提交待显示的 tick，再恢复普通编辑器的顺序。
     const desktopAfterDraw = desktopCrowdFrame && (unsubmittedCrowdTick === frameRuntime.tick
-      || (frameRuntime.arena?.auto && document.body.classList.contains('game-view')));
+      || document.body.classList.contains('game-view'));
     const stepAfterDraw = (submitCrowdBeforeStep || desktopAfterDraw) && playCtl.state === 'playing' && !playCtl.observing
       && !playCtl.preparingMobileDebris && !playCtl.preparingFractureVfx
       && renderer.getDocument()?.playNpcMeshes === 'original';
