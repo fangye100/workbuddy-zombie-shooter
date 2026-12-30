@@ -62,5 +62,13 @@ export function attachGpuDebugger({ id, make, table, button, ms, targetCommand, 
   id('gpu-previous').onclick = () => { if (step > 0) { step--; render(); } };
   id('gpu-next').onclick = () => { if (frame && step < sequence().entries.length - 1) { step++; render(); } };
   filter.oninput = () => { if (frame) render(); };
-  return { update(next, trace) { if (frame !== next) step = 0; frame = next; timing = trace; render(); } };
+  return {
+    update(next, trace) { if (frame !== next) step = 0; frame = next; timing = trace; render(); },
+    showPass(index) {
+      const pass = frame?.passes.find(row => row.passIndex === index);
+      if (!pass) return;
+      step = sequence().passStarts.get(pass); render();
+      id('passes').scrollIntoView({ block: 'start' });
+    },
+  };
 }

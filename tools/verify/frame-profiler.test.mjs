@@ -4,7 +4,7 @@ import { Script, runInNewContext } from 'node:vm';
 import { calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget, compareSubmitSpans, framePairMismatch,
   suggestFrameComparison } from './frame-profiler-model.mjs';
 import { crowdPerformanceBootstrap, installCrowdPerformance } from './crowd-performance-page.mjs';
-import { frameFunctionRanking, timingSeries } from './frame-profiler-analysis.mjs';
+import { frameFunctionRanking, frameGpuRanking, gpuPassDifferences, rankingDifferences, timingSeries } from './frame-profiler-analysis.mjs';
 import { renderFrameProfiler } from './frame-profiler-report.mjs';
 
 const clock = { before: 8, after: 9, timeOriginBefore: 1770000000, timeOriginAfter: 1770000000, navigationStartUs: 1000000, timestampUs: 1008500 };
@@ -41,17 +41,59 @@ test('本帧同步排行裁剪回调边界并按递归方法合并，保留实�
   assert.equal(rank.evidence, 'timing');
   assert.equal(rank.wallMs, 10);
   assert.deepEqual(rank.rows, [
-    { name: 'outer', calls: 2, totalMs: 10, selfMs: 7 },
-    { name: 'helper', calls: 1, totalMs: 5, selfMs: 3 },
+    { name: 'outer', key: 'timing/0', calls: 2, totalMs: 10, selfMs: 7 },
+    { name: 'helper', key: 'timing/1', calls: 1, totalMs: 5, selfMs: 3 },
   ]);
   assert.equal(rank.hotspot, rank.rows[0]);
+  assert.equal(rank.unattributedMs, 0);
 
   const fallback = { timing, series: { locations: { 2: { name: 'sampled' } } } };
   const empty = { callbackStart: 20, callbackEnd: 25 };
-  assert.deepEqual(frameFunctionRanking(empty, fallback), { wallMs: 5, evidence: null, rows: [], hotspot: null });
+  assert.deepEqual(frameFunctionRanking(empty, fallback), { wallMs: 5, evidence: null, rows: [], hotspot: null, estimateMs: null, unattributedMs: 5 });
   assert.equal(frameFunctionRanking({ ...empty, functions: [{ id: 2, totalMs: .5, selfMs: .5, selfSamples: 1 }] }, fallback).evidence, 'sample');
   assert.equal(frameFunctionRanking({ ...empty, callbackEnd: 20 }, fallback).wallMs, 0);
   assert.equal(frameFunctionRanking({ callbackStart: 20 }, fallback).wallMs, null);
+});
+
+test('Worker 采样排行以同一回调窗口裁剪，递归归组并保留未归因墙钟', () => {
+  const main = { frameId: 1, callbackStart: 4, callbackEnd: 8 };
+  const meta = { name: 'update', url: '/worker.ts', line: 8, column: 1 };
+  const track = { id: 'worker', series: { start: 0, end: 10, intervalUs: 1000,
+    paths: { 3: [1, 2, 3], 4: [1, 4] }, times: [4.5, 6, 8], gaps: [1, 1.5, 2], leaves: [3, 4, 3],
+    locations: { 1: { name: '(root)' }, 2: meta, 3: meta, 4: { name: '(idle)' } } } };
+  const report = frameFunctionRanking(main, track, 'sample');
+  assert.deepEqual([report.wallMs, report.estimateMs, report.unattributedMs, report.rows.length], [4, 1.5, 3.5, 1]);
+  assert.deepEqual([report.hotspot.name, report.hotspot.calls, report.hotspot.totalMs, report.hotspot.selfMs], ['update', null, .5, .5]);
+  assert.equal(frameFunctionRanking(main, track, 'timing').evidence, null);
+});
+
+test('GPU 排行使用已读回 Pass 合计并保留缺测，重名以可唯一识别的管线对齐', () => {
+  const p = (passIndex, kind, label, ms, pipeline, events = []) => ({
+    passIndex, kind, label, ms, events: [{ op: 'setPipeline', pipeline }, ...events],
+  });
+  const a = frameGpuRanking({ passes: [
+    p(0, 'render', 'scene', 4, 'mesh', [{ op: 'drawIndexed' }, { op: 'drawIndirect', skipped: true }, { op: 'executeBundles', bundles: ['prepared'] }]),
+    p(1, 'render', 'repeat', 1, 'first'), p(2, 'render', 'repeat', 0, 'second'),
+    p(3, 'compute', 'repeat', null, 'compute', [{ op: 'dispatchWorkgroupsIndirect' }]),
+    p(4, 'render', 'ambiguous', 3, 'shared'), p(5, 'render', 'ambiguous', 5, 'shared'),
+  ] });
+  const b = frameGpuRanking({ passes: [
+    p(0, 'render', 'scene', 2, 'mesh'), p(1, 'render', 'repeat', 4, 'second'), p(2, 'render', 'repeat', 2, 'first'),
+    p(3, 'compute', 'repeat', 0, 'compute'), p(4, 'render', 'ambiguous', 9, 'shared'),
+  ] });
+  assert.deepEqual([a.measuredMs, a.missing, b.measuredMs], [13, 1, 17]);
+  assert.deepEqual(a.rows.map(row => row.commands), [1, 0, 0, 1, 0, 0]);
+  assert.equal(a.rows[0].bundles, 1);
+  assert.deepEqual(gpuPassDifferences(a.rows, b.rows).map(row => [row.a?.index, row.b?.index, row.delta]), [
+    [2, 1, 4], [0, 0, -2], [1, 2, 1], [3, 3, null], [4, undefined, null], [5, undefined, null], [undefined, 4, null],
+  ]);
+});
+
+test('函数差值只按录制身份和证据口径配对，同名和未观测列留空', () => {
+  const entry = (key, selfMs) => ({ key, selfMs, name: 'update' });
+  const a = [entry('timing/1', 4), entry('timing/2', 0), entry(null, 3)];
+  const b = [entry('sample/1', 6), entry('timing/2', 2), entry(null, 1)];
+  assert.deepEqual(rankingDifferences(a, b, row => row.key, row => row.selfMs).map(row => row.delta), [2, null, null, null, null]);
 });
 
 test('GPU 合计区分无有效读回、实测零毫秒和未保存逐 Pass 样本的旧记录', () => {

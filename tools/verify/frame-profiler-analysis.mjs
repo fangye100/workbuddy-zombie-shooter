@@ -133,17 +133,21 @@ export function timingWindow(series, window) {
   return { rows: [...rows.values()], windowMs: Math.max(0, end - start) };
 }
 
-/** Collapse a main-thread callback's recorded chains by function, retaining exclusive time. */
-export function frameFunctionRanking(frame, track) {
+export function profileFunctionKey(location) {
+  return JSON.stringify([location?.name, location?.url, location?.line, location?.column]);
+}
+
+/** Collapse one thread's chains within the main callback's wall-clock window. */
+export function frameFunctionRanking(frame, track, mode = 'auto') {
   const bounds = profileWindow(frame, 'callback');
   const wallMs = bounds.every(Number.isFinite) && bounds[1] >= bounds[0] ? bounds[1] - bounds[0] : null;
   if (!(wallMs > 0)) return { wallMs, evidence: null, rows: [], hotspot: null };
 
-  const timing = timingWindow(track?.timing, bounds), functions = new Map();
+  const timing = mode === 'sample' ? null : timingWindow(track?.timing, bounds), functions = new Map();
   for (const { path, count, totalMs, selfMs } of timing?.rows ?? []) {
     const id = path.at(-1), meta = track.timing.methods[id];
     if (!meta) continue;
-    const row = functions.get(id) ?? { ...meta, calls: 0, totalMs: 0, selfMs: 0 };
+    const row = functions.get(id) ?? { ...meta, key: 'timing/' + id, calls: 0, totalMs: 0, selfMs: 0 };
     row.calls += count;
     // Outer invocations already include nested invocations of the same method.
     if (path.indexOf(id) === path.length - 1) row.totalMs += totalMs;
@@ -151,18 +155,101 @@ export function frameFunctionRanking(frame, track) {
     functions.set(id, row);
   }
   let rows = [...functions.values()], evidence = 'timing';
-  if (!rows.length) {
+  let estimateMs = null;
+  if (!rows.length && mode !== 'timing') {
     evidence = 'sample';
-    for (const { id, totalMs, selfMs } of frame.functions ?? []) {
-      // joinProfile groups by source location and credits a recursive stack only once.
-      const meta = track?.series?.locations[id];
-      if (!meta || ['(root)', '(idle)', '(program)', '(garbage collector)'].includes(meta.name)) continue;
-      rows.push({ name: meta.name, location: meta, calls: null, totalMs, selfMs });
+    const series = track?.series, locations = series?.locations;
+    const appendSample = (meta, totalMs, selfMs) => {
+      if (!meta || ['(root)', '(idle)', '(program)', '(garbage collector)'].includes(meta.name)) return;
+      // A name without a source position is insufficient to pair a sampled symbol across frames.
+      const key = meta.url && Number.isFinite(meta.line) && Number.isFinite(meta.column) ? 'sample/' + profileFunctionKey(meta) : null;
+      rows.push({ name: meta.name, location: meta, key, calls: null, totalMs, selfMs });
+    };
+    if (track?.id !== 'main' && track?.id != null) {
+      const sample = sampleWindow(series, bounds), sampled = new Map();
+      estimateMs = sample?.estimateMs ?? null;
+      for (const leaf of sample?.rows ?? []) {
+        const seen = new Set();
+        for (const id of leaf.path) {
+          const meta = locations[id], key = profileFunctionKey(meta);
+          const row = sampled.get(key) ?? { meta, totalMs: 0, selfMs: 0 };
+          if (!seen.has(key)) row.totalMs += leaf.totalMs;
+          if (id === leaf.path.at(-1)) row.selfMs += leaf.selfMs;
+          sampled.set(key, row); seen.add(key);
+        }
+      }
+      for (const { meta, totalMs, selfMs } of sampled.values()) appendSample(meta, totalMs, selfMs);
+    } else {
+      estimateMs = frame.cpuEstimateMs ?? null;
+      // joinProfile already groups these main-thread estimates by definition and deduplicates recursion.
+      for (const { id, totalMs, selfMs } of frame.functions ?? []) appendSample(locations?.[id], totalMs, selfMs);
     }
   }
   const hotspot = rows.reduce((best, row) => row.selfMs > 0 && (!best || row.selfMs > best.selfMs ||
     row.selfMs === best.selfMs && row.totalMs > best.totalMs) ? row : best, null);
-  return { wallMs, evidence: rows.length ? evidence : null, rows, hotspot };
+  const unattributedMs = Math.max(0, wallMs - rows.reduce((sum, row) => sum + row.selfMs, 0));
+  return { wallMs, evidence: rows.length ? evidence : null, rows, hotspot, estimateMs, unattributedMs };
+}
+
+export function frameGpuRanking(frame) {
+  let measuredMs = null, missing = 0;
+  const rows = frame.passes.map(pass => {
+    let draws = 0, dispatches = 0, bundles = 0;
+    const pipelines = new Set();
+    for (const event of pass.events) {
+      if (event.op === 'setPipeline') {
+        if (event.pipeline && event.pipeline !== '未命名管线') pipelines.add(event.pipeline);
+      } else if (!event.skipped) {
+        if (event.op.startsWith('draw')) draws++;
+        else if (event.op.startsWith('dispatch')) dispatches++;
+        else if (event.op === 'executeBundles') bundles += event.bundles?.length ?? 0;
+      }
+    }
+    const ms = Number.isFinite(pass.ms) ? pass.ms : null;
+    if (ms === null) missing++; else measuredMs = (measuredMs ?? 0) + ms;
+    return { name: pass.label, kind: pass.kind, index: pass.passIndex, ms, draws, dispatches, bundles,
+      commands: draws + dispatches, pipelineKey: pipelines.size ? JSON.stringify([...pipelines].sort()) : null };
+  });
+  return { rows, measuredMs, missing };
+}
+
+export function rankingDifferences(a, b, keyOf, valueOf) {
+  const index = rows => {
+    const found = new Map();
+    for (const row of rows) {
+      const key = keyOf(row, rows);
+      if (key != null) found.set(key, found.has(key) ? null : row);
+    }
+    return found;
+  };
+  const left = index(a), right = index(b), used = new Set();
+  const pairs = a.map(row => {
+    const key = keyOf(row, a), other = left.get(key) === row && right.get(key) || null;
+    if (other) used.add(other);
+    return { a: row, b: other };
+  });
+  for (const row of b) if (!used.has(row)) pairs.push({ a: null, b: row });
+  return pairs.map(({ a, b }) => {
+    const earlier = a && valueOf(a), later = b && valueOf(b);
+    return { a, b, delta: Number.isFinite(earlier) && Number.isFinite(later) ? later - earlier : null };
+  }).sort((x, y) => (y.delta === null ? -1 : Math.abs(y.delta)) - (x.delta === null ? -1 : Math.abs(x.delta)));
+}
+
+export function gpuPassDifferences(a, b) {
+  const base = row => JSON.stringify([row.kind, row.name]);
+  const count = rows => {
+    const counts = new Map();
+    for (const row of rows) counts.set(base(row), (counts.get(base(row)) ?? 0) + 1);
+    return counts;
+  };
+  const aCounts = count(a), bCounts = count(b);
+  const key = row => {
+    const label = base(row);
+    if (row.name && row.name !== 'unnamed' && aCounts.get(label) === 1 && bCounts.get(label) === 1) return label;
+    // Repeated or unlabeled passes need unique recorded pipeline evidence on both sides.
+    return row.pipelineKey ? JSON.stringify([label, row.pipelineKey]) : null;
+  };
+  return rankingDifferences(a, b, key, row => row.ms);
 }
 
 /** In reverse view each caller refines the same leaf cohort. All keys retain raw scope IDs. */

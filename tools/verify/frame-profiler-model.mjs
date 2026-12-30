@@ -1,5 +1,5 @@
 /** Offline join and statistics; all original browser values are kept in capture.json. */
-import { sampleSeries, timingSeries, workerClock } from './frame-profiler-analysis.mjs';
+import { profileFunctionKey, sampleSeries, timingSeries, workerClock } from './frame-profiler-analysis.mjs';
 import { joinFrameTrace } from './frame-profiler-trace-model.mjs';
 
 export const CPU_SAMPLE_INTERVAL_US = 1000;
@@ -218,10 +218,7 @@ export function joinProfile(section) {
     for (const segment of frame.submitSpan.segments ?? []) segmentRows.push({ segment, stacks: new Map() });
   }
   const rows = frames.map(() => ({ functions: new Map(), stacks: new Map() }));
-  const fnKey = id => {
-    const f = locations[id];
-    return String(f?.name) + '\u0000' + String(f?.url) + ':' + f?.line + ':' + f?.column;
-  };
+  const functionKeys = Object.fromEntries(Object.entries(locations).map(([id, meta]) => [id, profileFunctionKey(meta)]));
   let cursor = 0, segmentCursor = 0;
   const ids = series.leaves;
   for (const [i, leaf] of ids.entries()) {
@@ -249,7 +246,7 @@ export function joinProfile(section) {
     stackRow.samples++; stackRow.estimateMs += weight; stacks.set(leaf, stackRow);
     const seen = new Set();
     for (const id of stack) {
-      const key = fnKey(id), row = functions.get(key) ?? { id, selfSamples: 0, totalSamples: 0, selfMs: 0, totalMs: 0 };
+      const key = functionKeys[id], row = functions.get(key) ?? { id, selfSamples: 0, totalSamples: 0, selfMs: 0, totalMs: 0 };
       if (!seen.has(key)) { row.totalSamples++; row.totalMs += weight; seen.add(key); }
       if (id === leaf) { row.selfSamples++; row.selfMs += weight; }
       functions.set(key, row);
