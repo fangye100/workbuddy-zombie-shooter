@@ -11,7 +11,7 @@
       "authority": "guide",
       "status": "current",
       "topics": ["play", "performance", "profiling", "gpu"],
-      "read": "从正式 Play 抓帧，分解连续主画布提交间隔，对照同招快慢帧与技能结算、CPU 样点、异步 GPU Pass",
+      "read": "正式 Play 与离线原始抓帧，主线程 / Worker 调用链、Deep 同步探针和自定义标记、连续帧最小 / 平均 / 最大、GPU Pass 步进和目标 ABBA",
       "sourceRefs": ["project-rules", "play-frame-profiler-entry"]
     },
     {

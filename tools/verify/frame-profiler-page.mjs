@@ -1,6 +1,7 @@
 /** Evaluated only in the isolated profiling tab. Resolves actual renderer inputs rather than draw order guesses. */
 export function installFrameProfilerGpu() {
   const perf = window.__crowdPerf, e = window.__editor, core = e.renderer.core;
+  const deep = window.__frameDeep;
   const pipelines = new WeakMap(), restorers = perf.restores;
   let staticByGroup, staticByVertex, staticBatch = false, dynamic, longFrames = [], activeTarget = null, index = 0;
   let settlementCursor = null;
@@ -102,6 +103,7 @@ export function installFrameProfilerGpu() {
   });
   function recordPass(pass, kind, label, passIndex) {
     const frame = perf.current, record = { passIndex, kind, label, events: [] };
+    if (deep) record.cpuSpan = deep.current();
     frame.passes.push(record);
     let pipeline = null, vertex = null, indexBuffer = null, group = null;
     const on = (name, fn) => {
@@ -111,7 +113,7 @@ export function installFrameProfilerGpu() {
     };
     on('setPipeline', (call, args) => {
       pipeline = args[0].label || pipelines.get(args[0]) || '未命名管线';
-      record.events.push({ op: 'setPipeline', pipeline });
+      record.events.push({ op: 'setPipeline', pipeline, ...(deep && { cpuSpan: deep.current() }) });
       return call(...args);
     });
     on('setVertexBuffer', (call, args) => { if (args[0] === 0) vertex = args[1]; return call(...args); });
@@ -135,6 +137,7 @@ export function installFrameProfilerGpu() {
       const argsRecord = bundle ? { bundles: Array.from(args[0], b => b.label || null) } : indirect ? { indirectBuffer: args[0]?.label || null, offset: args[1] } : { args };
       const skipped = frame.variant === 'B' && target.key === activeTarget && !dispatch;
       const event = { op, pipeline: bundle ? null : pipeline, target, ...evidence, ...argsRecord, skipped,
+        ...(deep && { cpuSpan: deep.current() }),
         count: indirect || bundle || dispatch ? null : args[0], instances: indirect || bundle || dispatch ? null : args[1] ?? 1 };
       record.events.push(event);
       if (bundle) {
@@ -153,7 +156,10 @@ export function installFrameProfilerGpu() {
       frame.variant = activeTarget ? ['A', 'B', 'B', 'A'][index++ % 4] : 'baseline';
       observeSettlements(frame, 'betweenCallbacks');
     },
-    canvasSubmitted(frame) { observeSettlements(frame, 'throughSubmit'); },
+    canvasSubmitted(frame) {
+      if (deep) frame.canvasSubmitWindows.at(-1).cpuSpan = deep.nativeSubmit();
+      observeSettlements(frame, 'throughSubmit');
+    },
     endFrame(frame) {
       observeSettlements(frame, frame.canvasGpuSubmissions ? 'afterSubmit' : 'withoutSubmit');
       const r = e.playCtl.session.runtime;

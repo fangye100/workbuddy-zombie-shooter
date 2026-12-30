@@ -245,7 +245,7 @@ export class Cdp {
     ws.addEventListener('error',disconnect);
   }
 
-  send(method, params = {}) {
+  send(method, params = {}, sessionId = this.sessionId) {
     if (method === 'Page.navigate' && this.testAppOrigin) {
       params = { ...params, url: testSceneUrl(params.url, this.testAppOrigin) };
     }
@@ -253,7 +253,7 @@ export class Cdp {
     return new Promise((resolve, reject) => {
       const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error(`CDP ${method} 超时（${this.timeoutMs}ms）`));},this.timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
-      try {this.ws.send(JSON.stringify({ id, method, params, sessionId: this.sessionId }));}
+      try {this.ws.send(JSON.stringify({ id, method, params, sessionId }));}
       catch(error){clearTimeout(timer);this.pending.delete(id);reject(error);}
     });
   }

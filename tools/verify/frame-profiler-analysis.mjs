@@ -1,0 +1,163 @@
+/** Prepare compact, per-thread time indexes once when rebuilding a capture. */
+export function sampleSeries(profile, originUs, intervalUs, locations) {
+  const parent = new Map(profile.nodes.flatMap(node => (node.children ?? []).map(child => [child, node.id])));
+  const nodes = new Set(profile.nodes.map(node => node.id)), paths = {}, times = [], leaves = [], gaps = [];
+  const samples = profile.samples ?? [], deltas = profile.timeDeltas ?? [];
+  let time = profile.startTime;
+  if (samples.length !== deltas.length || !Number.isFinite(time)) throw Error('CPU profile 样本时钟缺失或不完整');
+  for (const [i, leaf] of samples.entries()) {
+    const delta = deltas[i];
+    if (!Number.isFinite(delta) || delta < 0) throw Error('CPU profile 样本时钟缺失或不完整');
+    time += delta;
+    times.push((time - originUs) / 1000); gaps.push(delta / 1000); leaves.push(leaf);
+    if (paths[leaf] || !nodes.has(leaf)) continue;
+    const path = [], visited = new Set();
+    for (let id = leaf; nodes.has(id); id = parent.get(id)) {
+      if (visited.has(id)) throw Error('CPU profile 调用栈存在循环引用');
+      visited.add(id); path.push(id);
+    }
+    paths[leaf] = path.reverse();
+  }
+  const end = Number.isFinite(profile.endTime) ? (profile.endTime - originUs) / 1000 : times.at(-1) ?? (profile.startTime - originUs) / 1000;
+  const nonzero = gaps.filter(gap => gap > 0).sort((a, b) => a - b);
+  return { paths, times, leaves, gaps, locations, intervalUs,
+    start: (profile.startTime - originUs) / 1000, end,
+    spacing: nonzero.length ? { median: nonzero[Math.floor((nonzero.length - 1) / 2)], max: nonzero.at(-1) } : null };
+}
+
+/** Confirm the saved V8 timestamps against monotonic readings bracketing both commands. */
+export function workerClock(worker, clocks, originUs) {
+  const check = (bracket, eventUs) => {
+    if (bracket?.length !== 2 || !Number.isFinite(eventUs)) return null;
+    const [[before, base], [after, endBase]] = bracket;
+    if (![before, base, after, endBase].every(Number.isFinite) || base !== endBase || after < before) return null;
+    const offset = base - clocks[0].timeOriginBefore, mapped = (eventUs - originUs) / 1000 - offset;
+    return mapped >= before - 2 && mapped <= after + 2 ? offset : null;
+  };
+  const start = check(worker.startClock, worker.profile.startTime), end = check(worker.stopClock, worker.profile.endTime);
+  if (start === null || start !== end) throw Error('Worker V8 时钟未通过起止括测，逐帧对齐不可用');
+  return start;
+}
+
+export function timingSeries(timing, offset = 0) {
+  if (!timing) return null;
+  const maxEnd = [], children = {};
+  let end = -Infinity;
+  const spans = timing.spans.map(([parent, method, start, finish, frame], i) => {
+    if (Number.isFinite(finish)) end = Math.max(end, finish + offset);
+    maxEnd.push(Number.isFinite(end) ? end : -Number.MAX_VALUE);
+    if (parent >= 0 && Number.isFinite(finish)) (children[parent] ??= []).push(i);
+    return [parent, method, start + offset, Number.isFinite(finish) ? finish + offset : null, frame];
+  });
+  return { methods: timing.methods, spans, maxEnd, children, issues: timing.issues, maxSpans: timing.maxSpans };
+}
+
+export function timingPath(series, index) {
+  const path = [];
+  if (!Number.isInteger(index) || index < 0) return path;
+  for (let i = index; i >= 0;) {
+    const row = series.spans[i];
+    if (!row || !Number.isFinite(row[3]) || row[0] >= i) return [];
+    path.push(row[1]); i = row[0];
+  }
+  return path.reverse();
+}
+
+export function lowerBound(values, threshold) {
+  let left = 0, right = values.length;
+  while (left < right) {
+    const middle = Math.floor((left + right) / 2);
+    if (values[middle] < threshold) left = middle + 1; else right = middle;
+  }
+  return left;
+}
+
+export function profileWindow(frame, scope) {
+  if (scope === 'callback') return [frame.callbackStart, frame.callbackEnd];
+  const parts = frame.submitSpan?.segments;
+  if (!parts) return null;
+  if (scope === 'submit-span') return [parts[0].start, parts.at(-1).end];
+  const part = parts.find(row => row.key === scope);
+  return part ? [part.start, part.end] : null;
+}
+
+export function sampleWindow(series, window) {
+  if (!series || !window || !window.every(Number.isFinite)) return null;
+  const [start, end] = window, { times, leaves, gaps, paths, locations } = series;
+  const rows = new Map(), coverage = { windowMs: Math.max(0, end - start), estimateMs: 0, longestMs: null,
+    count: 0, idle: 0, gc: 0, unknown: 0, profileOverlapMs: Math.max(0, Math.min(end, series.end) - Math.max(start, series.start)) };
+  for (let i = lowerBound(times, start), stop = lowerBound(times, end); i < stop; i++) {
+    const leaf = leaves[i], path = paths[leaf];
+    if (!path) { coverage.unknown++; continue; }
+    const gap = gaps[i], time = times[i];
+    const duration = time - Math.max(start, time - Math.min(gap, series.intervalUs / 1000));
+    const row = rows.get(leaf) ?? { path, count: 0, totalMs: 0, selfMs: 0 };
+    row.count++; row.totalMs += duration; row.selfMs += duration; rows.set(leaf, row);
+    coverage.estimateMs += duration; coverage.count++;
+    coverage.longestMs = Math.max(coverage.longestMs ?? 0, gap);
+    const name = locations[leaf]?.name;
+    if (name === '(idle)') coverage.idle++;
+    if (name === '(garbage collector)') coverage.gc++;
+  }
+  return { rows: [...rows.values()], ...coverage, uncoveredMs: Math.max(0, coverage.windowMs - coverage.estimateMs) };
+}
+
+export function timingWindow(series, window) {
+  if (!series || !window || !window.every(Number.isFinite)) return null;
+  const [start, end] = window, rows = new Map();
+  const clip = row => Math.max(0, Math.min(end, row[3]) - Math.max(start, row[2]));
+  for (let i = lowerBound(series.maxEnd, start); i < series.spans.length; i++) {
+    const span = series.spans[i];
+    if (span[2] >= end) break;
+    if (!Number.isFinite(span[3]) || span[3] < start) continue;
+    const path = timingPath(series, i);
+    if (!path.length) continue;
+    const id = path.join('/'), totalMs = clip(span), count = Number(span[2] >= start);
+    if (!count && !totalMs) continue;
+    const childMs = (series.children[i] ?? []).reduce((sum, index) => sum + clip(series.spans[index]), 0);
+    const row = rows.get(id) ?? { path, count: 0, totalMs: 0, selfMs: 0 };
+    row.count += count; row.totalMs += totalMs; row.selfMs += Math.max(0, totalMs - childMs); rows.set(id, row);
+  }
+  return { rows: [...rows.values()], windowMs: Math.max(0, end - start) };
+}
+
+/** In reverse view each caller refines the same leaf cohort. All keys retain raw scope IDs. */
+export function buildCallTree(rows, reverse, timed) {
+  const roots = new Map(), byChain = new Map();
+  for (const row of rows) {
+    const path = reverse ? [...row.path].reverse() : row.path;
+    let children = roots, chain = '';
+    for (const [i, id] of path.entries()) {
+      chain += (i ? '/' : '') + id;
+      let node = children.get(id);
+      if (!node) {
+        node = { id, chain, count: 0, self: 0, totalMs: 0, selfMs: 0, children: new Map() };
+        children.set(id, node); byChain.set(chain, node);
+      }
+      const end = i === path.length - 1;
+      if (reverse || !timed || end) { node.count += row.count; node.totalMs += row.totalMs; }
+      if (timed && (reverse || end) || !timed && (reverse ? i === 0 : end)) {
+        node.self += row.count; node.selfMs += row.selfMs;
+      }
+      children = node.children;
+    }
+  }
+  return { roots, byChain };
+}
+
+export function rangeStats(frames, start, end, value) {
+  let count = 0, sum = 0, min = null, max = null;
+  const points = [];
+  for (let i = start; i <= end; i++) {
+    const number = value(frames[i]);
+    if (!Number.isFinite(number)) continue;
+    const point = { value: number, index: i, frameId: frames[i].frameId };
+    points.push(point);
+    count++; sum += number;
+    if (!min || number < min.value) min = point;
+    if (!max || number > max.value) max = point;
+  }
+  const mean = count ? sum / count : null;
+  const nearest = points.reduce((best, point) => !best || Math.abs(point.value - mean) < Math.abs(best.value - mean) ? point : best, null);
+  return { count, missing: end - start + 1 - count, mean, min, max, nearest, points };
+}

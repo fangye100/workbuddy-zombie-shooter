@@ -4,3 +4,4 @@ export * from './math';
 export * from './naming';
 export * from './contact';
 export * from './object-pool';
+export { profile } from './profile';

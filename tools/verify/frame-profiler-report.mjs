@@ -1,4 +1,7 @@
 import { compareSubmitSpans, framePairMismatch, suggestFrameComparison } from './frame-profiler-model.mjs';
+import { buildCallTree, lowerBound, profileWindow, rangeStats, sampleWindow, timingPath, timingWindow } from './frame-profiler-analysis.mjs';
+import { attachCpuAnalysis } from './frame-profiler-cpu-view.mjs';
+import { attachGpuDebugger } from './frame-profiler-gpu-view.mjs';
 
 /** Entire viewer is plain local HTML: no server, dependencies, uploads, or fetch. */
 function frameProfilerViewer() {
@@ -27,9 +30,11 @@ function frameProfilerViewer() {
   const signal = frame => [frame.canvasGpuSubmissions ? '画布已提交' : '未证实画布提交', frame.focused && frame.visible ? '前台' : '失焦／隐藏', frame.variant].join(' · ');
   const count = frame => frame.passes.reduce((n, p) => n + p.events.filter(e => e.count !== undefined).length, 0);
   const ns = 'http://www.w3.org/2000/svg', graph = id('timeline');
-  let section = 0, selected = 0, comparison = null, gpuSelection = null, cpuSelection = null;
+  let section = 0, selected = 0, comparison = null;
   let autoComparison = false;
   const current = () => data.sections[section];
+  const cachedSections = new WeakMap();
+  let drawnSection, drawnFilter, drawCursors;
   const button = (text, fn) => { const el = make('button', text); el.addEventListener('click', fn); return el; };
   function table(headers, rows) {
     const tbl = make('table'), thead = tbl.createTHead(), row = thead.insertRow();
@@ -47,20 +52,45 @@ function frameProfilerViewer() {
   function metric(label, text, tone) {
     const node = make('div', null, 'metric'); node.append(make('small', label), make('strong', text, tone)); return node;
   }
-  id('intro').textContent = data.scene + ' · ' + data.revision.slice(0, 12) + ' · ' + data.recordedAt + ' · ' + (data.hardware?.info.description || data.hardware?.info.vendor || 'GPU 未知');
+  id('intro').textContent = data.scene + ' · ' + (data.revision ?? '版本未知').slice(0, 12) + ' · ' + data.recordedAt + ' · ' + (data.hardware?.info?.description || data.hardware?.info?.vendor || 'GPU 未知');
+  id('raw-capture').href = data.rawLink;
   const warnings = [];
   const runtimeErrors = (data.consoleErrors?.length ?? 0) + (data.exceptions?.length ?? 0);
   if (runtimeErrors) warnings.push('浏览器报告 ' + runtimeErrors + ' 条错误或异常。');
   if (!data.hardware?.timestampQuery) warnings.push('实际 GPU 没有开启 timestamp-query；GPU 时长不可用。');
   if (data.stop?.state !== 'stopped' || data.stop?.pending !== 0 || data.closeError) warnings.push('测试 Play 或窗口清理回执缺失。');
   id('runtime-warning').textContent = warnings.length ? warnings.join(' ') + ' 详见原始记录。' : '';
+  const comparisonKey = f => JSON.stringify([f.skill?.move, f.skill?.phase, f.skill?.offset, f.renderRunId, f.state, f.outcome, f.variant, f.raster]);
+  function suggest(f) {
+    const { comparisons } = cachedSections.get(current());
+    return suggestFrameComparison(comparisons.get(comparisonKey(f)) ?? [], f, current().submitCadenceMs);
+  }
   function selectSection(index) {
-    section = index; comparison = gpuSelection = cpuSelection = null; autoComparison = false;
-    const { frames, submitCadenceMs } = current();
+    section = index; comparison = null; autoComparison = false;
+    const { frames, droppedGpu } = current(), comparisons = new Map(), indices = new Map();
+    for (const [i, f] of frames.entries()) {
+      indices.set(f.frameId, i);
+      if (!f.skill || !f.submitSpan?.segments) continue;
+      const key = comparisonKey(f);
+      if (!comparisons.has(key)) comparisons.set(key, []);
+      comparisons.get(key).push(f);
+    }
+    cachedSections.set(current(), { comparisons, indices });
     selected = frames.reduce((best, frame, i) =>
       (frame.submitSpan?.totalMs ?? -1) > (frames[best]?.submitSpan?.totalMs ?? -1) ? i : best, 0);
-    const suggestion = frames[selected] && suggestFrameComparison(frames, frames[selected], submitCadenceMs);
-    if (suggestion) { comparison = frames.findIndex(row => row.frameId === suggestion.frameId); autoComparison = true; }
+    const suggestion = frames[selected] && suggest(frames[selected]);
+    if (suggestion) { comparison = indices.get(suggestion.frameId); autoComparison = true; }
+    id('status').textContent = frames.length + ' 个回调 · ' + frames.filter(frame => frame.canvasGpuSubmissions).length + ' 个主画布提交帧 · ' +
+      frames.filter(frame => frame.submitSpan?.segments).length + ' 个可分解的提交间隔 · ' + frames.filter(frame => Number.isFinite(frame.gpuMs)).length +
+      ' 个有 GPU 时间的帧 · ' + (droppedGpu ?? '—') + ' 次缺少空闲／可用 GPU 查询槽。';
+    const topFrames = (container, value) => {
+      const slow = [...frames.keys()].filter(i => Number.isFinite(value(frames[i]))).sort((a, b) => value(frames[b]) - value(frames[a])).slice(0, 8);
+      id(container).replaceChildren(...slow.map(i => button('#' + frames[i].frameId + ' · ' + ms(value(frames[i])) + ' ms', () => choose(i))));
+    };
+    topFrames('slow-frames', frame => frame.submitSpan?.totalMs);
+    topFrames('cpu-peaks', frame => frame.cpuMs);
+    id('cast-frames').replaceChildren(...frames.flatMap((frame, i) => (frame.settlements ?? []).map(event =>
+      button('#' + frame.frameId + ' · ' + skillName(event) + ' · tick ' + event.tick + (event.phase === 'afterSubmit' ? '（提交后）' : ''), () => choose(i)))));
   }
   data.sections.forEach((s, index) => id('sections').append(button(index ? '目标 GPU 对照' : '正常场景', () => {
     selectSection(index);
@@ -75,19 +105,22 @@ function frameProfilerViewer() {
   }
   function choose(index) {
     selected = Math.max(0, Math.min(current().frames.length - 1, index));
-    gpuSelection = cpuSelection = null; render();
+    render();
   }
   function timeline(frames) {
+    const filter = id('cast-filter').value;
+    if (drawnSection === current() && drawnFilter === filter && drawCursors) { drawCursors(); return; }
+    drawnSection = current(); drawnFilter = filter; drawCursors = null;
     graph.replaceChildren();
     if (!frames.length) return;
     const size = width => Math.max(1, width), width = 1200, height = 164;
     const max = Math.max(17, ...frames.map(f => Math.max(f.submitSpan?.totalMs ?? 0, f.cpuMs ?? 0, f.gpuMs ?? 0)));
-    const filter = id('cast-filter').value;
     const append = (name, attrs, title) => {
       const node = document.createElementNS(ns, name);
       for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
       if (title) { const t = document.createElementNS(ns, 'title'); t.textContent = title; node.append(t); }
       graph.append(node);
+      return node;
     };
     const xAt = i => width * i / frames.length, yAt = value => height - (value ?? 0) / max * (height - 12);
     append('line', { x1: 0, x2: width, y1: yAt(16.667), y2: yAt(16.667), class: 'reference' });
@@ -103,81 +136,33 @@ function frameProfilerViewer() {
       }
       if (frame.settlements?.length && !dim) append('circle', { cx: x, cy: 8, r: 3, class: 'cast', 'pointer-events': 'none' });
     });
-    if (comparison !== null) append('line', { x1: xAt(comparison), x2: xAt(comparison), y1: 0, y2: height, class: 'compare', 'pointer-events': 'none' });
-    append('line', { x1: xAt(selected), x2: xAt(selected), y1: 0, y2: height, class: 'cursor', 'pointer-events': 'none' });
+    const overlay = cls => append('line', { y1: 0, y2: height, class: cls, 'pointer-events': 'none' });
+    const compareLine = overlay('compare'), selectedLine = overlay('cursor');
+    drawCursors = () => {
+      for (const [line, index] of [[compareLine, comparison], [selectedLine, selected]]) {
+        line.style.display = index === null ? 'none' : '';
+        line.setAttribute('x1', xAt(index)); line.setAttribute('x2', xAt(index));
+      }
+    };
+    drawCursors();
     graph.onclick = event => { const r = graph.getBoundingClientRect(); choose(Math.floor(frames.length * (event.clientX - r.left) / r.width)); };
     id('scale').textContent = '时间轴从左到右按帧编号；虚线是 16.667 ms 参考线。纵轴上限 ' + ms(max) + ' ms。';
   }
-  const showGpuTarget = (event, pass) => {
-    const out = id('target'); out.replaceChildren(make('h3', event.target?.name ?? event.op));
-    const description = event.target?.key ? event.target.key : '当前采集边界没有稳定可复用的目标键';
-    out.append(make('p', description + ' · ' + event.op + ' · ' + pass.label + ' · ' + (event.skipped ? 'B 帧跳过' : '已编码')));
-    const pre = make('pre', JSON.stringify(event, null, 2)); out.append(pre);
-    if (event.target?.key) {
-      const q = text => "'" + String(text).replaceAll("'", "''") + "'";
-      const opts = data.options ?? {};
-      const sameEnvironment = [opts.url && ' --url ' + q(opts.url), opts.port && ' --port ' + opts.port,
-        opts.chrome && ' --chrome ' + q(opts.chrome), opts.position !== '1920,80' && opts.position && ' --window-position ' + q(opts.position)].filter(Boolean).join('');
-      const command = 'pnpm run verify:frame-profiler -- --scene ' + q(data.scene) + ' --seconds ' + data.seconds +
-        (data.manual ? ' --manual' : '') + sameEnvironment + ' --target ' + q(event.target.key);
-      const field = make('textarea'); field.readOnly = true; field.rows = 2; field.value = command;
-      out.append(make('p', '复制以下 PowerShell 命令，运行一次真实 A/B。目标键按场景节点、网格批次、材质纹理或管线解析；瞬态网格再次出现前可能未命中。'), field,
-        button('选中命令', () => { field.focus(); field.select(); }));
-    }
+  const targetCommand = key => {
+    const q = text => "'" + String(text).replaceAll("'", "''") + "'";
+    const opts = data.options ?? {};
+    const sameEnvironment = [opts.url && ' --url ' + q(opts.url), opts.port && ' --port ' + opts.port,
+      opts.chrome && ' --chrome ' + q(opts.chrome), opts.position !== '1920,80' && opts.position && ' --window-position ' + q(opts.position)].filter(Boolean).join('');
+    const command = 'pnpm run verify:frame-profiler -- --scene ' + q(data.scene) + ' --seconds ' + data.seconds +
+      (data.manual ? ' --manual' : '') + (opts.deep ? ' --deep' : '') + sameEnvironment + ' --target ' + q(key);
+    const field = make('textarea'); field.readOnly = true; field.rows = 2; field.value = command;
+    const node = make('div');
+    node.append(make('p', '使用此稳定键运行目标绘制 ABBA。瞬态网格再次出现前可能未命中。'), field,
+      button('选中命令', () => { field.focus(); field.select(); }));
+    return node;
   };
-  function gpu(f) {
-    const passes = id('passes');
-    const passShare = n => Number.isFinite(n) && Number.isFinite(f.gpuMs) && f.gpuMs > 0 ? (n / f.gpuMs * 100).toFixed(1) + '%' : '—';
-    passes.replaceChildren(f.passes.length ? table(['序号', '类型', 'Pass', 'GPU ms', '占已计时 Pass 合计', '操作数'], f.passes.map(p => [p.passIndex, p.kind, button(p.label, () => {
-      gpuSelection = [p.passIndex, null]; gpu(f);
-    }), ms(p.ms), passShare(p.ms), p.events.length])) : make('p', '此回调没有主画布 GPU Pass 记录。'));
-    const active = f.passes.find(p => p.passIndex === gpuSelection?.[0]) ?? f.passes[0];
-    id('events').replaceChildren(); id('target').replaceChildren();
-    if (!active) return;
-    const ops = active.events.filter(e => e.count !== undefined), stages = active.events.filter(e => e.op === 'setPipeline');
-    const targetKey = id('gpu-filter').value.trim().toLowerCase();
-    const rows = active.events.map((event, index) => ({ event, index })).filter(({ event }) => !targetKey || JSON.stringify(event).toLowerCase().includes(targetKey));
-    id('events').append(make('p', active.label + ' · ' + ms(active.ms) + ' ms · ' + ops.length + ' 条绘制／调度 · ' + stages.length + ' 次管线绑定'));
-    id('events').append(table(['事件', '操作', '管线', '对象／批次', '顶点／索引', '实例', '状态'], rows.map(({ event, index }) => [index, event.op,
-      event.pipeline, event.target ? button(event.target.name, () => { gpuSelection = [active.passIndex, index]; showGpuTarget(event, active); }) : '—',
-      event.count, event.instances, event.skipped ? 'B 跳过' : '已编码'])));
-    const picked = active.events[gpuSelection?.[1]];
-    if (picked?.target) showGpuTarget(picked, active);
-  }
-  function cpu(f) {
-    const { locations, stackLocations } = current();
-    const filter = id('cpu-filter').value.trim().toLowerCase();
-    const percent = x => f.cpuSamples ? (x / f.cpuSamples * 100).toFixed(1) + '%' : '—';
-    const key = row => (locations[row.id]?.name ?? '') + ' ' + loc(locations[row.id]);
-    const pinned = comparison === null ? null : current().frames[comparison];
-    const alternate = new Map(pinned?.functions.map(row => [key(row), row]));
-    const rows = f.functions.filter(row => !filter || key(row).toLowerCase().includes(filter));
-    const columns = ['函数', '源码位置', 'Self 样点 / 占比', 'Total 样点 / 占比', 'Self ≈ ms', 'Total ≈ ms'];
-    if (pinned) columns.push('Δ Self 样点', 'Δ Total 样点');
-    id('functions').replaceChildren(!f.cpuSamples ? make('p', '此回调窗口内没有 CPU 样本，不能据此判断函数没有运行。') : table(
-      columns, rows.map(r => {
-        const meta = locations[r.id];
-        const values = [button(meta?.name ?? '?', () => { cpuSelection = r.id; cpu(f); }), loc(meta), r.selfSamples + ' / ' + percent(r.selfSamples),
-          r.totalSamples + ' / ' + percent(r.totalSamples), ms(r.selfMs), ms(r.totalMs)];
-        if (pinned) {
-          const old = alternate.get(key(r));
-          values.push(pinned.cpuSamples ? r.selfSamples - (old?.selfSamples ?? 0) : '—', pinned.cpuSamples ? r.totalSamples - (old?.totalSamples ?? 0) : '—');
-        }
-        return values;
-      })));
-    const selectedLocation = locations[cpuSelection];
-    const stacks = f.stacks.filter(r => !selectedLocation || stackLocations[r.leaf].some(node => {
-      const candidate = locations[node];
-      return candidate.name === selectedLocation.name && loc(candidate) === loc(selectedLocation);
-    }));
-    id('stacks').replaceChildren(make('h3', selectedLocation ? '含 ' + selectedLocation.name + ' 的实际采样栈' : '实际采样栈'));
-    for (const row of stacks) {
-      const detail = make('details');
-      detail.append(make('summary', row.samples + ' 样点 · 约 ' + ms(row.estimateMs) + ' ms · ' + (locations[row.leaf]?.name ?? '?')));
-      const list = make('ol'); for (const node of stackLocations[row.leaf]) list.append(make('li', locations[node]?.name + ' · ' + loc(locations[node])));
-      detail.append(list); id('stacks').append(detail);
-    }
-  }
+  const analysis = attachCpuAnalysis({ id, make, table, button, ms, loc, choose });
+  const debuggerView = attachGpuDebugger({ id, make, table, button, ms, targetCommand, showScope: analysis.showScope });
   function stackEvidence(segment, baseline) {
     const evidence = make('div');
     const coverage = row => row.samples + ' 点，约 ' + ms(row.estimateMs) + ' ms，采样空洞 ' + ms(row.unsampledMs) +
@@ -244,7 +229,7 @@ function frameProfilerViewer() {
     result.append(table(['分段', '所选 ms', ...(diff ? ['固定 ms', 'Δ ms'] : []), '主线程采样线索（估算）'], rows));
     result.append(make('p', '所选区间技能结算　' + settlementEvidence(f)));
     if (diff) result.append(make('p', '固定区间技能结算　' + settlementEvidence(d)));
-    result.append(make('p', '回调间空档包含浏览器调度等未知因素。每个栈最多估计样点前 1 ms，空洞表示未分配到样点的时间。GPU Pass 为异步证据，单独显示。', 'hint'));
+    result.append(make('p', '回调间空档包含浏览器调度等未知因素。每个样点的估计权重上限为请求间隔，空洞表示未分配到样点的时间。GPU Pass 为异步证据，单独显示。', 'hint'));
   }
   function compareOtherSignals(f, d) {
     const out = id('difference');
@@ -277,7 +262,7 @@ function frameProfilerViewer() {
       ]));
   }
   function render() {
-    const { frames, droppedGpu, submitCadenceMs } = current();
+    const { frames, submitCadenceMs } = current();
     id('frame-index').max = Math.max(0, frames.length - 1); id('frame-index').value = selected;
     id('sections').querySelectorAll('button').forEach((el, i) => el.setAttribute('aria-pressed', i === section ? 'true' : 'false'));
     timeline(frames);
@@ -288,65 +273,59 @@ function frameProfilerViewer() {
       metric('GPU 主命令编码器已测 Pass 合计 ms', ms(f.gpuMs), 'c'), metric('主线程 CPU 样点', f.cpuSamples),
       metric('编码 tick → 回调结束 tick', (f.renderTick ?? '—') + ' → ' + (f.actualTick ?? '—')), metric('编码时正在施放', pendingSkill(f)),
       metric('编码时最近一次结算', move(f)), metric('画布分辨率', f.raster?.join(' × ') ?? '—'));
-    id('status').textContent = frames.length + ' 个回调 · ' + frames.filter(frame => frame.canvasGpuSubmissions).length + ' 个主画布提交帧 · ' +
-      frames.filter(frame => frame.submitSpan?.segments).length + ' 个可分解的提交间隔 · ' + frames.filter(frame => Number.isFinite(frame.gpuMs)).length +
-      ' 个有 GPU 时间的帧 · ' + droppedGpu + ' 次缺少空闲／可用 GPU 查询槽。';
     const long = f.submitSpan?.longFrames ?? f.longFrames;
     id('neighbours').replaceChildren(make('p', long.length ? '交叠的浏览器长任务／长动画帧（浏览器观测）' : '没有交叠的浏览器长任务／长动画帧记录。'));
     if (long.length) id('neighbours').append(make('pre', JSON.stringify(long, null, 2)));
-    const topFrames = (container, value) => {
-      const slow = [...frames.keys()].filter(i => Number.isFinite(value(frames[i]))).sort((a, b) => value(frames[b]) - value(frames[a])).slice(0, 8);
-      id(container).replaceChildren(...slow.map(i => button('#' + frames[i].frameId + ' · ' + ms(value(frames[i])) + ' ms', () => choose(i))));
-    };
-    topFrames('slow-frames', frame => frame.submitSpan?.totalMs);
-    topFrames('cpu-peaks', frame => frame.cpuMs);
-    id('cast-frames').replaceChildren(...frames.flatMap((frame, i) => (frame.settlements ?? []).map(event =>
-      button('#' + frame.frameId + ' · ' + skillName(event) + ' · tick ' + event.tick + (event.phase === 'afterSubmit' ? '（提交后）' : ''), () => choose(i)))));
     const d = comparison === null ? null : frames[comparison];
     id('pinned').textContent = d ? (autoComparison ? '已选建议对照 #' : '已固定比较帧 #') + d.frameId : '未固定比较帧';
-    const suggestion = suggestFrameComparison(frames, f, submitCadenceMs);
+    const suggestion = suggest(f);
     const suggested = id('suggested');
     suggested.replaceChildren();
     if (suggestion) {
-      const index = frames.findIndex(row => row.frameId === suggestion.frameId);
+      const index = cachedSections.get(current()).indices.get(suggestion.frameId);
       suggested.append(button('使用较快对照 #' + suggestion.frameId, () => { comparison = index; autoComparison = true; render(); }),
         make('small', suggestion.candidates + ' 个较快样本符合技能、负载及常态节奏，采用最接近录制段提交中位 ' + ms(submitCadenceMs) + ' ms 的一帧。'));
     } else if (f.submitSpan?.segments) {
       suggested.append(make('small', '没有更快且同时满足技能、负载及常态节奏的推荐帧，可手动固定比较帧。'));
     }
     submission(f, d); compareOtherSignals(f, d);
-    cpu(f); gpu(f);
+    analysis.update(current(), f, d); debuggerView.update(f, current().tracks[0].timing);
   }
   id('previous').onclick = () => choose(selected - 1); id('next').onclick = () => choose(selected + 1);
   id('pin').onclick = () => { comparison = comparison === selected ? null : selected; autoComparison = false; render(); };
   id('frame-index').oninput = event => choose(Number(event.target.value));
   id('cast-filter').onchange = () => timeline(current().frames);
-  id('cpu-filter').oninput = () => { const frame = current().frames[selected]; if (frame) cpu(frame); };
-  id('gpu-filter').oninput = () => { const frame = current().frames[selected]; if (frame) gpu(frame); };
   selectSection(0); render();
 }
 
-export function renderFrameProfiler(data, joined, ab) {
+export function renderFrameProfiler(data, joined, ab, rawLink = './capture.json') {
   const embedded = JSON.stringify({ scene: data.scene, revision: data.revision, recordedAt: data.recordedAt,
-    hardware: data.hardware, seconds: data.seconds, manual: data.manual, options: data.options, consoleErrors: data.consoleErrors, exceptions: data.exceptions,
+    hardware: data.hardware, rawLink, seconds: data.seconds, manual: data.manual, options: data.options, consoleErrors: data.consoleErrors, exceptions: data.exceptions,
     stop: data.stop, closeError: data.closeError, ab,
-    sections: joined.map((section, i) => ({ ...section, droppedGpu: data.sections[i].page.droppedGpu })) }).replace(/</g, '\\u003c');
+    sections: joined.map((section, i) => ({
+      ...section, frames: section.frames?.map(({ functions, stacks, ...frame }) => frame),
+      droppedGpu: data.sections[i].page.droppedGpu,
+    })) }).replace(/</g, '\\u003c');
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Aether 帧分析器</title><style>' + styles + '</style><body>' + content + '<script type="application/json" id="capture-data">' + embedded +
-    '</script><script>(() => {\n' + [framePairMismatch, suggestFrameComparison, compareSubmitSpans].map(fn => fn.toString()).join('\n') +
+    '</script><script>(() => {\n' + [framePairMismatch, suggestFrameComparison, compareSubmitSpans, buildCallTree, lowerBound, profileWindow,
+      rangeStats, sampleWindow, timingPath, timingWindow, attachCpuAnalysis, attachGpuDebugger].map(fn => fn.toString()).join('\n') +
     '\n(' + frameProfilerViewer.toString() + ')();\n})()</script></body></html>';
 }
 
 const styles = `
-:root{color-scheme:dark;--bg:#10151f;--card:#192230;--ink:#e7edf6;--muted:#a8b8cc;--edge:#33465d;--cpu:#58d6ff;--gpu:#90eea6;--gap:#f2a160;--cast:#f2a5ff}*{box-sizing:border-box}body{margin:auto;max-width:1580px;padding:25px;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}header{padding-bottom:12px;border-bottom:1px solid var(--edge)}main{display:grid;gap:18px}section{background:var(--card);border:1px solid var(--edge);border-radius:12px;padding:16px;min-width:0}h1,h2,h3,p{margin:0 0 9px}h1{font-size:32px;letter-spacing:.02em}.eyebrow{font-size:12px;letter-spacing:.17em;color:var(--cpu)}p,small{color:var(--muted)}a{color:var(--cpu)}button,input,select,textarea{font:inherit;color:var(--ink);background:#26384c;border:1px solid #536d89;border-radius:6px;padding:4px 8px}button{cursor:pointer}button:hover,button[aria-pressed=true]{background:#385774}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cpu);outline-offset:1px}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.chips button{margin:3px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(166px,1fr));gap:8px;margin:12px 0}.metric{padding:9px;background:var(--bg);border-radius:6px}.metric strong,.metric small{display:block;overflow-wrap:anywhere}.metric strong{font-size:19px}.a{color:var(--gap)}.b{color:var(--cpu)}.c{color:var(--gpu)}.warning{color:var(--gap)}.cast{color:var(--cast);fill:var(--cast)}svg{display:block;width:100%;height:164px;background:var(--bg);border-radius:6px;cursor:crosshair}.interval{fill:var(--gap)}.cpu{fill:var(--cpu)}.gpu{fill:var(--gpu)}.cursor,.compare,.reference{stroke:#e7edf6;stroke-width:2}.compare{stroke:var(--cast)}.reference{stroke-dasharray:6 6;stroke:#58718b;stroke-width:1}.hoverarea{fill:transparent}.hoverarea:hover{fill:#ffffff15}.dim{opacity:.21}table{width:100%;border-collapse:collapse;font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}td,th{padding:6px 8px;border-bottom:1px solid var(--edge);text-align:left;vertical-align:top}th{color:var(--muted);position:sticky;top:0;background:var(--card)}td button{font-size:13px;text-align:left;overflow-wrap:anywhere}tr:hover td{background:#ffffff05}.scroll{overflow:auto;max-height:450px}.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.details-grid>div{min-width:0}details{border-left:2px solid var(--edge);padding:2px 8px;margin:5px 0}summary{cursor:pointer}ol li{overflow-wrap:anywhere}code,pre,textarea{font-family:ui-monospace,monospace}pre{overflow:auto;max-height:260px;background:var(--bg);padding:9px;border-radius:6px}textarea{display:block;width:100%;margin:6px 0}.hint{font-size:13px}input[type=range]{flex:1;min-width:130px} @media(max-width:900px){.details-grid{grid-template-columns:1fr}body{padding:12px}}
+:root{color-scheme:dark;--bg:#10151f;--card:#192230;--ink:#e7edf6;--muted:#a8b8cc;--edge:#33465d;--cpu:#58d6ff;--gpu:#90eea6;--gap:#f2a160;--cast:#f2a5ff}*{box-sizing:border-box}body{margin:auto;max-width:1580px;padding:25px;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}header{padding-bottom:12px;border-bottom:1px solid var(--edge)}main{display:grid;gap:18px}section{background:var(--card);border:1px solid var(--edge);border-radius:12px;padding:16px;min-width:0}h1,h2,h3,p{margin:0 0 9px}h1{font-size:32px;letter-spacing:.02em}.eyebrow{font-size:12px;letter-spacing:.17em;color:var(--cpu)}p,small{color:var(--muted)}a{color:var(--cpu)}button,input,select,textarea{font:inherit;color:var(--ink);background:#26384c;border:1px solid #536d89;border-radius:6px;padding:4px 8px}button{cursor:pointer}button:hover,button[aria-pressed=true]{background:#385774}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cpu);outline-offset:1px}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.chips button{margin:3px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(166px,1fr));gap:8px;margin:12px 0}.metric{padding:9px;background:var(--bg);border-radius:6px}.metric strong,.metric small{display:block;overflow-wrap:anywhere}.metric strong{font-size:19px}.a{color:var(--gap)}.b{color:var(--cpu)}.c{color:var(--gpu)}.warning{color:var(--gap)}.cast{color:var(--cast);fill:var(--cast)}svg{display:block;width:100%;height:164px;background:var(--bg);border-radius:6px;cursor:crosshair}.interval{fill:var(--gap)}.cpu{fill:var(--cpu)}.gpu{fill:var(--gpu)}.cursor,.compare,.reference{stroke:#e7edf6;stroke-width:2}.compare{stroke:var(--cast)}.reference{stroke-dasharray:6 6;stroke:#58718b;stroke-width:1}.hoverarea{fill:transparent}.hoverarea:hover{fill:#ffffff15}.dim{opacity:.21}table{width:100%;border-collapse:collapse;font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}td,th{padding:6px 8px;border-bottom:1px solid var(--edge);text-align:left;vertical-align:top}th{color:var(--muted);position:sticky;top:0;background:var(--card)}td button{font-size:13px;text-align:left;overflow-wrap:anywhere}tr:hover td{background:#ffffff05}.scroll{overflow:auto;max-height:450px}.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.details-grid>div{min-width:0}details{border-left:2px solid var(--edge);padding:2px 8px;margin:5px 0}summary{cursor:pointer}ol li{overflow-wrap:anywhere}code,pre,textarea{font-family:ui-monospace,monospace}pre{overflow:auto;max-height:260px;background:var(--bg);padding:9px;border-radius:6px}textarea{display:block;width:100%;margin:6px 0}.hint{font-size:13px}.chain-line{display:inline-flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px}.chain-line button{font-size:13px}.chain-leaf{padding:2px 8px;margin:3px 0}.sparkline{width:132px;height:31px;cursor:default}.sparkline path{fill:none;stroke:var(--cpu);stroke-width:1.4}.sparkline circle{fill:var(--gap)}input[type=number]{width:78px}input[type=range]{flex:1;min-width:130px} @media(max-width:900px){.details-grid{grid-template-columns:1fr}body{padding:12px}}
 `;
 
 const content = `
-<header><div class="eyebrow">AETHER / PLAY FRAME CAPTURE</div><h1>Aether 帧分析器</h1><p id="intro"></p><p id="runtime-warning" class="warning"></p><p><a href="./capture.json" download>原始录制 capture.json</a></p></header>
+<header><div class="eyebrow">AETHER / PLAY FRAME CAPTURE</div><h1>Aether 帧分析器</h1><p id="intro"></p><p id="runtime-warning" class="warning"></p><p><a id="raw-capture" href="./capture.json" download>原始录制 capture.json</a></p></header>
 <main><section><h2>抓帧与读数</h2><p>在项目目录执行 <code>pnpm run verify:frame-profiler</code>，打开输出的 <code>index.html</code>。自己操作游戏时加 <code>--manual</code>，在测试窗口用 F8 开始／结束。点击最慢提交间隔，查看与较快帧相比增加的时间。</p><p class="hint">正常段保留原画质和游戏负载。探针本身有开销。主线程 CPU 样点仅覆盖 CDP 实际采集的栈，GPU Pass 时间来自异步时间戳读回。</p><div id="sections" class="toolbar"></div></section>
 <section><h2>时间线</h2><p><span class="a">■ 主画布提交间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 回调期间观察到新结算</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div id="suggested" class="toolbar"></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">无当前技能或区间新结算</option></select></div><div><strong>最慢主画布提交间隔</strong><div class="chips" id="slow-frames"></div></div><div><strong>CPU 峰值帧（按回调墙钟耗时）</strong><div class="chips" id="cpu-peaks"></div></div><div><strong>实际观察到的技能结算</strong><div class="chips" id="cast-frames"></div></div><p id="status" class="hint"></p></section>
 <section><h2 id="frame-title">帧明细</h2><div id="metrics" class="metrics"></div><div id="submission"></div><div id="difference" class="scroll"></div><div id="neighbours"></div></section>
-<section><h2>CPU · 主线程调用栈</h2><p class="hint">Self 是栈顶，Total 含子调用。一个函数在同个递归栈上只计一次 Total。占比以本回调有效样点为分母。约 ms 取样点前最多 1 ms 与回调窗口的交集，回调墙钟另列。源码行是函数定义位置，有内联源映射时会还原。</p><label class="toolbar">筛函数或源码 <input id="cpu-filter" placeholder="例如 update / renderer.ts"></label><div class="details-grid"><div class="scroll" id="functions"></div><div class="scroll" id="stacks"></div></div></section>
-<section><h2>GPU · Pass 与命令序列</h2><p class="hint">GPU 占比以所选帧已计时的 GPU Pass 耗时合计为分母；缺少时间戳或合计为零时显示 —。</p><p class="hint">选择 Pass，再点绘制对象或批次。直接绘制报告索引／顶点和实例数；间接和预载 bundle 使用 GPU 缓冲中的数量，界面以 — 表示未知。GPU 没有给每条 draw 的原生时钟，测目标请用下方生成的对照命令。</p><div id="passes" class="scroll"></div><label class="toolbar">筛当前 Pass 事件 <input id="gpu-filter" placeholder="例如 object: / mesh: / drawIndexed"></label><div class="scroll" id="events"></div><div id="target"></div></section>
+<section><h2>CPU · 调用链</h2><p class="hint">CDP 样点按原始节点 ID 和从根开始的路径归类。Total 含子调用，Self 是实际采样栈顶，比例以本线程本区间有效样点为分母。样点数与调用次数分别统计。源码优先还原函数定义位置。同步深度计时覆盖已挂钩函数和自定义标记，Self 只扣除已观测的直接子范围。</p>
+<div class="toolbar"><label>线程 <select id="cpu-thread"></select></label><label>区间 <select id="cpu-scope"><option value="callback">本帧回调</option><option value="submit-span">整个提交区间</option><option value="previousTail">上一帧提交后尾段</option><option value="callbackGap">回调间空档</option><option value="beforeRender">本帧渲染前</option><option value="beforeEncode">渲染内编码前</option><option value="encodeToSubmit">主编码至提交前</option><option value="submit">原生 submit 调用</option></select></label><label>证据 <select id="cpu-mode"><option value="sample">CDP 采样</option><option value="timing">同步计时（Deep）</option></select></label><label>方向 <select id="cpu-direction"><option value="top">自根向下</option><option value="bottom">自叶反查</option></select></label><label>查链 <input id="cpu-filter" placeholder="如 encodeFrame > writeBuffer"></label></div>
+<p id="cpu-diagnostics" class="warning"></p><p id="cpu-coverage" class="hint"></p><div id="cpu-tree" class="scroll"></div></section>
+<section><h2>连续帧统计</h2><p class="hint">CPU 样点和选中的调用链使用上方时间窗口。GPU Pass 同类型、名称和出现顺序配对。未命中、无样本和缺失时间戳不计入平均。</p><p id="range-chain"></p><div class="toolbar"><label>起始帧 # <input id="range-start" type="number"></label><button id="range-use-frame">用所选帧作起点</button><label>结束帧 # <input id="range-end" type="number"></label><button id="range-use-end">用所选帧作终点</button><button id="range-run">计算统计</button></div><div id="range-report" class="scroll"></div><div id="range-rank" class="scroll"></div></section>
+<section><h2>GPU · Frame Debugger</h2><p class="hint">按实际记录顺序检查 Pass、管线、绘制和调度。GPU 占比以该帧已计时 Pass 的合计为分母。步进展示编码命令及已捕获参数；间接计数、bundle 内部命令、逐 draw GPU 时钟和中间像素无观测。带 Deep 链的按钮可定位同步 CPU 编码或提交范围。</p><div id="gpu-cpu-submit"></div><div id="passes" class="scroll"></div><div class="toolbar"><button id="gpu-previous">上一步</button><button id="gpu-next">下一步</button><span id="gpu-step" aria-live="polite"></span><label>筛当前 Pass <input id="gpu-filter" placeholder="例如 object: / mesh: / drawIndexed"></label></div><div id="events" class="scroll"></div><div id="target"></div></section>
 <section><h2>GPU · 目标绘制 A/B</h2><p class="hint">A 有目标、B 仅跳过目标 GPU 绘制，按 ABBA 交错。表格比较同一 Pass 和目标命令形状的相邻帧；P10/P90 是差值的观测分布，不是置信区间。移除绘制会改变深度、过绘和后续输入，帧间的角色、贴花、技能等仍可能变化；差值表示该场景下跳过绘制的影响，不能按实例均摊，也不等于独立对象或单次 draw 的固有耗时。</p><div id="ab"></div></section></main>
 `;

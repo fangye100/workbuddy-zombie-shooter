@@ -6,12 +6,16 @@
     pnpm run verify:frame-profiler -- --seconds 12 --out .workbuddy/tmp/stormgate-profile
     pnpm run verify:frame-profiler -- --scene assets/scenes/act1/harbour-district.scene.json --seconds 8
     pnpm run verify:frame-profiler -- --manual --seconds 12
+    pnpm run verify:frame-profiler -- --deep --seconds 6
+    pnpm run verify:frame-profiler -- --input .workbuddy/tmp/stormgate-profile/capture.json --out .workbuddy/tmp/stormgate-analysis
 
 无端口参数时工具复用或临时启动本地 5100 编辑器，使用项目固定测试 Chrome profile，在 DISPLAY1 开一个隔离窗口，要求前台和真实 WebGPU。项目测试 profile 正在使用时，可指定已授权的有界面项目测试 Chrome 的 loopback CDP 端口，例如 --port 9473；不要指定个人浏览器。--url 可指定已经运行且证书有效的编辑器地址；选中的服务需来自当前检出。--scene 必须是已登记的场景路径。--seconds 为 1–30 秒；--out 省略时使用 .workbuddy/tmp 下带时间戳的目录。运行结束会在本工具的窗口调用 Stop、记录 Play 资源账本、关闭隔离上下文，退出本工具创建的 Chrome / Vite。复用的进程继续运行。
 
 手动模式下，切到提示录制的测试窗口，按 F8 开始，等待“录制中”再执行要观测的操作。再按 F8 可提前结束，也可等待录制时间上限。潮闸可按 Q 切换三段连招，能量满按 F 放过载。手动触发只控制采集。[场景指南](../architecture/stormgate-horde.md)
 
 双击输出目录中的 index.html 即可打开报告。报告默认选中最慢可分解的主画布提交间隔，有满足条件的较快帧时会固定对照。也可用慢帧按钮、实际结算按钮、时间轴或滑块定位。手动对照时先选正常帧并点“固定／取消比较帧”，再选慢帧，查看所选减固定的带符号差值。报告会标出手动对照的技能、负载或录制条件差异。
+
+`--input` 可从历史版或当前版 `capture.json` 重建独立的离线 HTML 和已记录的 ABBA 配对。它只用本地原始数据，无需 Vite、浏览器或项目资产。省略 `--out` 时更新原始记录同目录下的报告，原始 JSON 始终保留。已有记录只能重分析其中采到的证据。
 
 ## 对比同招快慢帧
 
@@ -22,10 +26,32 @@
 
 ## CPU 调用栈与 GPU 绘制
 
-点击 CPU 函数可查看包含它的实际采样栈，选 GPU Pass 再点对象／批次可查看索引数、实例数与目标键。报告直接嵌入数据，可离线打开。
+在 CPU 面板选择线程、回调或提交区间，并展开自根向下或自叶反查。搜索支持函数、源码和顺序链，例如 `encodeFrame > writeBuffer`。同名节点由原始 ID 和上游链区分，递归在各级保留。点任一行可把这条链加入连续帧统计。GPU 面板的上一步／下一步按帧内记录经过各 Pass 和事件，点击某行查看参数和稳定目标键。在 Deep 报告中，还可以跳到该事件所属的 CPU 编码范围，或跳到同一帧实际主画布的提交链。
 
-- **CPU**：CDP Profiler 请求 1 ms 采样，原始间隔不固定。两次用 Performance.Timestamp / NavigationStart 夹校页面 performance.now 的原点。每个样点按实际时间落入区间，估计时长裁到区间边界并以样点前 1 ms 为上限。回调表与分段表使用同样的上限，长采样间隔的其余时间留作空洞。Self 是栈顶，Total 含子调用并在同个递归栈上去重。回调表中的百分比以实际回调样点为分母。源码定位是函数定义，优先用 Vite 已随脚本下发的内联 Source Map。Worker、合成器及未采到的函数无法从这些主线程栈得出耗时。
+- **CPU 采样**：正常请求 1,000 µs，`--deep` 请求 250 µs。报告同时给出本线程实测样点间距中位和最大值。两次用 `Performance.Timestamp` / `NavigationStart` 夹校页面 `performance.now()` 的单调时钟。样点计入其时间落到的区间，估计时长向前取样点间距、请求间隔和区间内时间三者的最小值，剩余时间列为未覆盖。Total 统计该调用链前缀覆盖的样点，Self 统计该节点为实际栈顶的样点，比例以所选线程和区间的有效样点为分母，包含 idle 与 GC，分开显示其数量。反查从实际样点的叶节点开始；调用者行继续缩小同一组叶样点。样点数与调用数分别解释。源码优先使用 CDP 提供的 Vite 内联 Source Map，无法还原时显示生成位置。
+- **Worker**：Deep 从测试页 CDP 子会话仅附着该页的 DedicatedWorker，避免捕获其他页和共享／服务 Worker。每个 Worker 独立记录 V8 树和脚本位置，并用 `Profiler.start` / `stop` 两端的同 Realm `performance.now()` 与其 `timeOrigin` 对齐主页面已校准的单调时钟。只在这两次括测都通过时逐帧归属。报告区分录中接入、断连、未校准、无覆盖、无样点及观测到的 idle。短命 Worker 在结束前断开时可能无法拿到 Profiler 的原始数据，保留诊断。线程并行，所有时间和分母分别显示。
 - **GPU**：使用实际设备的 timestamp-query，由帧 ID 和编码顺序关联主帧命令编码器上的 render / compute Pass。有限读回槽异步回收，缺失的 Pass 标 —，不填 0；合计只加已读到的 Pass，不表示显示器呈现或帧排队时延。命令记录保存管线切换、直接/间接 draw、bundle 与 compute dispatch；indirect 和 bundle 在此边界看不到逐 draw 或 GPU 写入的计数。静态独立对象用作者 NodeId；实例化环境显示渲染原型批、动态实例显示真实 meshId；从绑定组识别的 VFX 纹理批保持纹理 GUID。无法分清的目标显示管线或未知，不按共享实例分摊 GPU 时钟。
+
+## Deep 同步计时、自定义标记与连续帧
+
+在要测量的项目代码中通过 `@aether/core` 使用同一套记录器。标记可嵌套或重名，建议只包住同步业务范围。
+
+```ts
+import { profile } from '@aether/core';
+
+profile.start('准备动画批次');
+try {
+  prepareBatches();
+} finally {
+  profile.end();
+}
+```
+
+`start()` 也可不传名称。未连接采集器时只检查 Realm 上的可选观察钩子，不分配记录或读时钟。在 `--deep` 下，既有 `RuntimeSession.step` 的“NPC 移动”标记会在真实模拟运行时记录，展开可见导航和批量 `PredictiveCrowdSolver.solve`。工具同时记录 Play 更新、渲染和关键批次函数以及 WebGPU 的 `writeBuffer`、编码器创建、Pass 开始、`finish`、`submit`。这些钩子覆盖已核实的同步边界，其他函数可通过 CDP 样点或显式标记定位。Worker 中的同一接口在其调试会话启动后可记录自定义同步标记。标记配对必须在同一同步执行边界，跨 `await` 或事件回调不支持。无法闭合或错配的范围量单独报告，越界范围丢弃。
+
+同步 Calls 统计所选窗口内实际进入次数。Total 核算同步入口到退出与窗口的交集，Self 从相应 Total 中扣除已观测的直接子调用，包含未挂钩计算和探针开销。两者的百分比以该线程所选窗口的墙钟为分母。各层包含关系可能重叠，不能直接加总。同步数据与采样数据分别展示。每线程每段最多记录 180,000 个同步范围和 64 层，达到限制会显示舍弃计数。探针退出时恢复测试页上的钩子，Play 清理仍由原 Stop 账本验证。
+
+在“连续帧统计”指定两个实际帧号，再点“计算统计”。报告包含主线程回调、提交间隔、各线程估计覆盖和非 idle 样点、GPU 合计及每个可辨识 Pass，以及已选调用链的样点或 Calls、Self、Total 和比例。小图与 Min / Mean / Max 按录制顺序显示，可点击最小、最大和最接近均值的帧。每帧等权，未命中、缺边界或未读回计入缺项。选择 CPU 线程、证据与搜索条件后，区间排行按完整链给出 Self 合计，并可用排行直接选择某条链。观察到的非 idle 样点比例不等于系统 CPU 占用率。
 
 点绘制目标可复制命令（PowerShell），例如：
 
@@ -33,6 +59,6 @@
 
 选择实际报告给出的键时，工具先保留完整正常段，再在独立测量段以 ABBA 交错有目标绘制和省掉目标 GPU 绘制。匹配稳定键，不依赖上一次录制的帧号或 GPU handle。静态地形原型和实例化角色以批为单位；运行时临时网格可能无法复现，结果会报告未命中。只比较相邻、前台、真实提交且分辨率和目标命令形状相同的 Pass，显示配对数、方向、跳过数、差值中位和 P10/P90。少样本、零附近波动和没配对都有提示。此差值包含移除绘制对深度、过绘和相邻帧的影响；资源上传、模拟仍执行，GPU 级联和时序也可能变化。它是当前场景条件下目标绘制的边际影响，不能当成逐调用绝对耗时或每实例平均成本。
 
-输出包含 index.html 和 capture.json，后者保存回调、render、主编码器与 submit 的原始时间戳、焦点连续性、技能观测、GPU 事件和 Pass 时间、CDP CPU Profile、校准及清理回执。A/B 另存 gpu-target.json，可复算逐配对差值。采集仅注入临时测试标签。新增打点、技能状态和动态实例读取均为页面内观测，其中动态实例从本帧已有批次累加，录制期间增加的逐帧 CDP 请求为零。每段结束沿用 `Profiler.stop`、时钟校准和一次浏览器批量结果读取。第二次录制仍测实际帧，复用已运行的服务和浏览器正常缓存。
+输出包含 index.html 和 capture.json，后者保存回调、render、主编码器与 submit 的原始时间戳、焦点连续性、技能观测、GPU 事件和 Pass 时间、CDP CPU Profile、校准及清理回执。Deep 同时保存每线程的原始同步范围、Worker CDP 记录及其对齐证据。A/B 另存 gpu-target.json，可复算逐配对差值。录制增加的逐帧 CDP 请求为零，Worker 只在接入和录制段边界交互并可并行。每次录制都重新测实际帧，复用已运行的服务和浏览器正常缓存。离线按线程建立排序时间索引，选帧只查询相交数据；区间统计按需扫描选定的帧范围。Deep 会增加采样频率、同步打点、CPU 序列化及输出大小。对开销敏感时以普通抓帧作节奏参考，用短 Deep 片段定位调用链。
 
-数值验收需在真实 headed GPU 上分别跑正常段、已知绘制目标的 ABBA，以及手动技能捕获。模型计算检查使用 node --test tools/verify/frame-profiler.test.mjs；这不代替浏览器与实际场景验收。
+数值验收需在真实 headed GPU 上分别跑正常段、Deep、已知绘制目标的 ABBA，以及手动技能捕获。模型计算检查使用 `node --test tools/verify/frame-profiler*.test.mjs`，公开标记接口由 `pnpm exec vitest run packages/core/test/profile.test.ts` 检查。浏览器操作和实际场景另做验证。

@@ -26,6 +26,7 @@ import { EnemyAttacks, type EnemyAttackWorld } from './enemy-attacks';
 import { CharacterTable, rayCapsuleY, updateLod, type LodThresholds } from '@aether/gameplay';
 import { NpcPartCombat, type NpcPartSurfacePort } from './npc-part-combat';
 import { AttackTokenPool, UNREACHABLE } from '@aether/ai';
+import { profile } from '@aether/core';
 import { ZombieCrowdNavigation, type ZombieNavigationPolicy } from './crowd-navigation';
 import { createFlatFlowDiagnostics, type FlatFlowDiagnostics } from './flow-diagnostics';
 import { ZombieSurfaceCrowdNavigation } from './surface-crowd-navigation';
@@ -1192,7 +1193,12 @@ export class RuntimeSession {
     this.steerArena();
     this.movePlayer();
     this.expedition?.visit(this.expeditionPosition);
-    this.moveNpcs();
+    profile.start('NPC 移动');
+    try {
+      this.moveNpcs();
+    } finally {
+      profile.end();
+    }
     // 战斗判定在移动之后：进入 windup / 前摇倒计时 / 打击 / 玩家射击
     // 都用**本步最终位置**（与脚本的「看到最终位置」同一纪律）
     this.combatStep();

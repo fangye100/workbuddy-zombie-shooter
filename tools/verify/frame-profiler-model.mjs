@@ -1,4 +1,6 @@
 /** Offline join and statistics; all original browser values are kept in capture.json. */
+import { sampleSeries, timingSeries, workerClock } from './frame-profiler-analysis.mjs';
+
 export const CPU_SAMPLE_INTERVAL_US = 1000;
 
 export function calibratedOrigin(clocks) {
@@ -182,17 +184,23 @@ export function compareSubmitSpans(frame, baseline) {
 
 export function joinProfile(section) {
   const { profile, page, clocks } = section;
-  const locations = section.locations ?? {};
+  const locations = section.locations ?? locateProfileNodes(profile.nodes, {});
   const originUs = calibratedOrigin(clocks);
-  const nodes = new Map(profile.nodes.map(n => [n.id, n]));
-  const parent = new Map(profile.nodes.flatMap(n => (n.children ?? []).map(child => [child, n.id])));
+  const intervalUs = section.intervalUs ?? CPU_SAMPLE_INTERVAL_US;
+  const series = sampleSeries(profile, originUs, intervalUs, locations);
+  const tracks = [{ id: 'main', label: '主线程', status: 'captured', intervalUs, series, timing: timingSeries(page.timing) }];
+  for (const [index, worker] of (section.workers?.rows ?? []).entries()) {
+    const { targetId, url, status, error, markerError, nestedError, detached, joinedDuring } = worker;
+    const track = { id: targetId, label: 'Worker ' + (index + 1) + (url ? ' · ' + url : ''), status, error, markerError, nestedError, detached, joinedDuring, intervalUs };
+    if (worker.profile) try {
+      const offset = workerClock(worker, clocks, originUs);
+      track.series = sampleSeries(worker.profile, originUs, intervalUs, worker.locations ?? locateProfileNodes(worker.profile.nodes, {}));
+      track.timing = timingSeries(worker.timing, offset);
+    } catch (error) { track.error = error.message; track.status = 'unaligned'; }
+    tracks.push(track);
+  }
   const byId = new Map(page.gpu.map(gpu => [gpu.frameId, gpu]));
-  const stackLocations = {};
-  const stackFor = leaf => stackLocations[leaf] ??= (() => {
-    const stack = [];
-    for (let id = leaf; nodes.has(id); id = parent.get(id)) stack.push(id);
-    return stack.reverse();
-  })();
+  const stackLocations = series.paths;
   const frames = page.frames.map(frame => {
     const gpu = byId.get(frame.frameId), passMs = new Map(gpu?.samples?.map(p => [p.passIndex, p.ms]));
     const longFrames = (page.longFrames ?? []).filter(row => row.startTime < frame.callbackEnd && row.startTime + row.duration > frame.callbackStart);
@@ -210,18 +218,16 @@ export function joinProfile(section) {
   }
   const rows = frames.map(() => ({ functions: new Map(), stacks: new Map() }));
   const fnKey = id => {
-    const f = locations[id] ?? nodes.get(id)?.callFrame;
-    return String(f?.name ?? f?.functionName) + '\u0000' + String(f?.url) + ':' + (f?.line ?? f?.lineNumber) + ':' + (f?.column ?? f?.columnNumber);
+    const f = locations[id];
+    return String(f?.name) + '\u0000' + String(f?.url) + ':' + f?.line + ':' + f?.column;
   };
-  let cursor = 0, segmentCursor = 0, absoluteUs = profile.startTime;
-  const ids = profile.samples ?? [], deltas = profile.timeDeltas ?? [];
-  if (ids.length !== deltas.length || !Number.isFinite(absoluteUs) || deltas.some(d => !Number.isFinite(d) || d < 0)) throw Error('CPU profile 样本时钟缺失或不完整');
+  let cursor = 0, segmentCursor = 0;
+  const ids = series.leaves;
   for (const [i, leaf] of ids.entries()) {
-    const from = (absoluteUs - originUs) / 1000;
-    absoluteUs += deltas[i];
-    const time = (absoluteUs - originUs) / 1000;
-    const estimateStart = Math.max(from, time - CPU_SAMPLE_INTERVAL_US / 1000);
-    if (!nodes.has(leaf)) continue;
+    const time = series.times[i], gap = series.gaps[i];
+    const estimateStart = time - Math.min(gap, intervalUs / 1000);
+    const stack = stackLocations[leaf];
+    if (!stack) continue;
     while (segmentCursor < segmentRows.length && time >= segmentRows[segmentCursor].segment.end) segmentCursor++;
     const part = segmentRows[segmentCursor];
     if (part && time >= part.segment.start) {
@@ -230,8 +236,7 @@ export function joinProfile(section) {
       const row = stacks.get(leaf) ?? { leaf, samples: 0, estimateMs: 0 };
       row.samples++; row.estimateMs += estimateMs; stacks.set(leaf, row);
       segment.samples++; segment.estimateMs += estimateMs;
-      segment.longestSampleGapMs = Math.max(segment.longestSampleGapMs ?? 0, time - from);
-      stackFor(leaf);
+      segment.longestSampleGapMs = Math.max(segment.longestSampleGapMs ?? 0, gap);
     }
     while (cursor < frames.length && time >= frames[cursor].callbackEnd) cursor++;
     const frame = frames[cursor];
@@ -239,7 +244,7 @@ export function joinProfile(section) {
     const weight = Math.max(0, time - Math.max(estimateStart, frame.callbackStart));
     frame.cpuSamples++; frame.cpuEstimateMs += weight;
     const { functions, stacks } = rows[cursor];
-    const stack = stackFor(leaf), stackRow = stacks.get(leaf) ?? { leaf, samples: 0, estimateMs: 0 };
+    const stackRow = stacks.get(leaf) ?? { leaf, samples: 0, estimateMs: 0 };
     stackRow.samples++; stackRow.estimateMs += weight; stacks.set(leaf, stackRow);
     const seen = new Set();
     for (const id of stack) {
@@ -260,7 +265,8 @@ export function joinProfile(section) {
   }
   const submitCadenceMs = quantile(frames.filter(f => f.state === 'playing' && f.outcome === 'running' && f.submitSpan.segments)
     .map(f => f.submitSpan.totalMs), .5);
-  return { frames, locations, stackLocations, originUs, profileSamples: ids.length, submitCadenceMs };
+  return { frames, locations, stackLocations, originUs, profileSamples: ids.length, submitCadenceMs, tracks,
+    workerDiscoveryErrors: section.workers?.discoveryErrors, workerCapture: Boolean(section.workers) };
 }
 
 const quantile = (values, percentile) => {

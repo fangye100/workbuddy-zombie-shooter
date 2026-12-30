@@ -3,11 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { waitFor, waitForEditorReady, isHardwareGpu, ensureServer, launchEditorSession, DEFAULT_HEADED_WINDOW_POSITION } from './editor-smoke-lib.mjs';
 import { crowdPerformanceBootstrap, installCrowdPerformance } from './crowd-performance-page.mjs';
 import { installFrameProfilerGpu } from './frame-profiler-page.mjs';
+import { installDeepEditorFunctions, installDeepProfiler } from './frame-profiler-probes.mjs';
+import { deepWorkers } from './frame-profiler-workers.mjs';
 import { CPU_SAMPLE_INTERVAL_US, calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget } from './frame-profiler-model.mjs';
 import { renderFrameProfiler } from './frame-profiler-report.mjs';
 
@@ -18,9 +21,35 @@ const { values: opt } = parseArgs({ args: argv, options: {
   help: { type: 'boolean' }, scene: { type: 'string', default: stormgate }, seconds: { type: 'string', default: '6' },
   out: { type: 'string' }, port: { type: 'string' }, url: { type: 'string' }, chrome: { type: 'string' },
   target: { type: 'string' }, manual: { type: 'boolean' }, 'window-position': { type: 'string' },
+  deep: { type: 'boolean' }, input: { type: 'string' },
 } });
 if (opt.help) {
-  console.log('pnpm run verify:frame-profiler [--scene assets/scenes/...scene.json] [--seconds 6] [--out 目录] [--manual] [--target 目标键]\n可选已授权的项目测试 Chrome：--port 9473；其他浏览器/地址可用 --chrome、--url。--manual 前台 F8 开始/结束。');
+  console.log('pnpm run verify:frame-profiler [--scene assets/scenes/...scene.json] [--seconds 6] [--out 目录] [--manual] [--deep] [--target 目标键]\n' +
+    'pnpm run verify:frame-profiler -- --input capture.json [--out 目录]\n' +
+    '可选已授权的项目测试 Chrome：--port 9473；其他浏览器/地址可用 --chrome、--url。--manual 前台 F8 开始/结束。');
+  process.exit(0);
+}
+
+async function writeReport(data, directory, input) {
+  if (!Array.isArray(data.sections) || !data.sections.length) throw Error('capture.json 没有可分析的录制段');
+  const sections = data.sections.map(joinProfile);
+  const abIndex = data.sections.findIndex(section => section.kind === 'ab');
+  const ab = data.target && abIndex >= 0 ? compareGpuTarget(sections[abIndex].frames, data.target) : null;
+  await mkdir(directory, { recursive: true });
+  if (ab) await writeFile(resolve(directory, 'gpu-target.json'), JSON.stringify(ab, null, 2));
+  const path = relative(directory, input);
+  const rawLink = isAbsolute(path) ? pathToFileURL(input).href : path.split(/[\\/]/).map(encodeURIComponent).join('/');
+  await writeFile(resolve(directory, 'index.html'), renderFrameProfiler(data, sections, ab, rawLink));
+  console.log('报告：' + resolve(directory, 'index.html'));
+  console.log('原始记录：' + input);
+  return { sections, ab };
+}
+
+if (opt.input !== undefined) {
+  if (!opt.input) throw Error('请指定原始 capture.json');
+  const input = resolve(opt.input);
+  const capture = JSON.parse(await readFile(input, 'utf8'));
+  await writeReport(capture, resolve(opt.out ?? dirname(input)), input);
   process.exit(0);
 }
 const seconds = Number(opt.seconds), explicitPort = opt.port === undefined ? null : Number(opt.port);
@@ -32,9 +61,10 @@ const project = JSON.parse(await readFile('aether.project.json', 'utf8'));
 if (!project.scenes.some(scene => scene.path === opt.scene)) throw Error('场景未在 aether.project.json 登记：' + opt.scene);
 const source = await readFile(opt.scene);
 const auto = JSON.parse(source).nodes.some(n => n.components.some(c => c.kind === 'RunRules' && c.enabled && c.arena?.autoDemonstrate));
-const data = { version: 1, recordedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+const intervalUs = opt.deep ? 250 : CPU_SAMPLE_INTERVAL_US;
+const data = { version: 2, recordedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   scene: opt.scene, sceneHash: createHash('sha256').update(source).digest('hex'), seconds, manual: !!opt.manual, target: opt.target ?? null,
-  options: { url: opt.url ?? null, port: explicitPort, chrome: opt.chrome ?? null, position }, sections: [] };
+  options: { url: opt.url ?? null, port: explicitPort, chrome: opt.chrome ?? null, position, deep: !!opt.deep }, sections: [] };
 
 const ephemeralPort = () => new Promise((ok, fail) => {
   const server = createServer().once('error', fail).listen(0, '127.0.0.1', () => {
@@ -79,10 +109,12 @@ function installProfilerControl() {
   perf.record = (seconds, manual, target, name) => new Promise(resolve => {
     perf.frameProfiler.configure(target);
     perf.begin();
+    window.__frameDeep?.begin();
     show(name + (manual ? '｜录制中 · F8 停止' : '｜录制中'));
     const finish = () => {
       end = null; clearTimeout(timer);
-      perf.end(); show(name + '｜录制结束，整理数据…'); resolve(true);
+      perf.end(); perf.deepTiming = window.__frameDeep?.end();
+      show(name + '｜录制结束，整理数据…'); resolve(true);
     };
     if (manual) end = finish;
     timer = setTimeout(finish, seconds * 1000);
@@ -135,7 +167,10 @@ const main = async () => {
   await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left, top, width: 1920, height: 1120 } });
   data.bounds = (await cdp.send('Browser.getWindowBounds', { windowId })).bounds;
   if (Math.abs(data.bounds.left - left) > 16 || Math.abs(data.bounds.top - top) > 16) throw Error('未在指定显示器位置打开测试窗口');
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + crowdPerformanceBootstrap + ')(true,false,true,true)' });
+  const workers = opt.deep ? deepWorkers(cdp, ws, intervalUs) : null;
+  await workers?.discover();
+  const probeSource = opt.deep ? '(' + installDeepProfiler + ')();\n' : '';
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: probeSource + '(' + crowdPerformanceBootstrap + ')(true,false,true,true)' });
   await cdp.send('Page.bringToFront');
   await cdp.send('Page.navigate', { url: url.href });
   await waitForEditorReady(cdp, { expectedScene: opt.scene, timeout: 90000 });
@@ -147,6 +182,7 @@ const main = async () => {
   if (!isHardwareGpu(data.hardware) || !data.hardware.info.vendor) throw Error('无法确认实际编辑器使用真实 GPU');
   if (!auto) await cdp.eval("document.querySelector('#btn-play').click();true");
   await waitFor(() => cdp.eval("window.__editor.playCtl.state==='playing' && window.__editor.playCtl.tick>0"), { timeout: 30000, label: '正式 Play 运行' });
+  if (opt.deep) await evalCall(cdp, installDeepEditorFunctions);
   for (const install of [installCrowdPerformance, installFrameProfilerGpu, installProfilerControl]) await evalCall(cdp, install);
   const scripts = Object.create(null);
   ws.addEventListener('message', ev => {
@@ -158,27 +194,27 @@ const main = async () => {
   await cdp.send('Performance.enable', { timeDomain: 'timeTicks' });
   await cdp.send('Debugger.enable');
   await cdp.send('Profiler.enable');
-  await cdp.send('Profiler.setSamplingInterval', { interval: CPU_SAMPLE_INTERVAL_US });
+  await cdp.send('Profiler.setSamplingInterval', { interval: intervalUs });
   const section = async (kind, target) => {
     const name = kind === 'baseline' ? '正常场景' : '目标 GPU 对照';
     if (opt.manual) {
       console.log(name + '：切到测试窗口，按 F8 开始，录制中再按 F8 提前结束。');
       if (!await cdp.eval('__crowdPerf.arm(' + JSON.stringify(name) + ')')) throw Error(name + '没有收到 F8');
     } else console.log(name + '：录制 ' + seconds + ' 秒…');
-    const start = await clock(cdp);
+    const [start] = await Promise.all([clock(cdp), workers?.begin()]);
     await cdp.send('Profiler.start');
-    let profile;
+    let profile, workerProfiles;
     try { await cdp.eval('__crowdPerf.record(' + JSON.stringify(seconds) + ',' + !!opt.manual + ',' + JSON.stringify(target) + ',' + JSON.stringify(name) + ')'); }
-    finally { ({ profile } = await cdp.send('Profiler.stop')); }
+    finally { [{ profile }, workerProfiles] = await Promise.all([cdp.send('Profiler.stop'), workers?.end()]); }
     const clocks = [start, await clock(cdp)];
     calibratedOrigin(clocks);
     const page = await cdp.eval(String.raw`(async () => {
       const p=__crowdPerf, e=__editor; await p.drainGpu();
-      return {start:p.start, elapsedMs:p.elapsedMs, frames:p.frames, gpu:p.gpu, errors:p.errors, droppedGpu:p.droppedGpu,
+      return {start:p.start, elapsedMs:p.elapsedMs, frames:p.frames, gpu:p.gpu, errors:p.errors, droppedGpu:p.droppedGpu, timing:p.deepTiming,
         scene:e.renderer.getSceneSource()?.url, longFrames:p.frameProfiler.longFrames(p.start,p.start+p.elapsedMs)};
     })()`);
     const locations = locateProfileNodes(profile.nodes, scripts);
-    data.sections.push({ kind, clocks, page, profile, locations });
+    data.sections.push({ kind, clocks, page, profile, locations, intervalUs, workers: workerProfiles });
   };
   await mkdir(output, { recursive: true });
   try {
@@ -189,13 +225,9 @@ const main = async () => {
     if (data.sections.length) {
       data.consoleErrors = cdp.consoleErrors;
       data.exceptions = cdp.exceptions;
-      await writeFile(resolve(output, 'capture.json'), JSON.stringify(data));
-      const sections = data.sections.map(joinProfile);
-      const ab = opt.target && sections[1] ? compareGpuTarget(sections[1].frames, opt.target) : null;
-      if (ab) await writeFile(resolve(output, 'gpu-target.json'), JSON.stringify(ab, null, 2));
-      await writeFile(resolve(output, 'index.html'), renderFrameProfiler(data, sections, ab));
-      console.log('报告：' + resolve(output, 'index.html'));
-      console.log('原始记录：' + resolve(output, 'capture.json'));
+      const input = resolve(output, 'capture.json');
+      await writeFile(input, JSON.stringify(data));
+      const { sections, ab } = await writeReport(data, output, input);
       const frames = sections[0].frames;
       if (!frames.some(f => f.submitSpan.segments && f.state === 'playing' && f.cpuSamples) ||
           !frames.some(f => Number.isFinite(f.gpuMs)) ||
