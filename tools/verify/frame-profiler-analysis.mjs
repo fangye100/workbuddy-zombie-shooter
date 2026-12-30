@@ -133,6 +133,38 @@ export function timingWindow(series, window) {
   return { rows: [...rows.values()], windowMs: Math.max(0, end - start) };
 }
 
+/** Collapse a main-thread callback's recorded chains by function, retaining exclusive time. */
+export function frameFunctionRanking(frame, track) {
+  const bounds = profileWindow(frame, 'callback');
+  const wallMs = bounds.every(Number.isFinite) && bounds[1] >= bounds[0] ? bounds[1] - bounds[0] : null;
+  if (!(wallMs > 0)) return { wallMs, evidence: null, rows: [], hotspot: null };
+
+  const timing = timingWindow(track?.timing, bounds), functions = new Map();
+  for (const { path, count, totalMs, selfMs } of timing?.rows ?? []) {
+    const id = path.at(-1), meta = track.timing.methods[id];
+    if (!meta) continue;
+    const row = functions.get(id) ?? { ...meta, calls: 0, totalMs: 0, selfMs: 0 };
+    row.calls += count;
+    // Outer invocations already include nested invocations of the same method.
+    if (path.indexOf(id) === path.length - 1) row.totalMs += totalMs;
+    row.selfMs += selfMs;
+    functions.set(id, row);
+  }
+  let rows = [...functions.values()], evidence = 'timing';
+  if (!rows.length) {
+    evidence = 'sample';
+    for (const { id, totalMs, selfMs } of frame.functions ?? []) {
+      // joinProfile groups by source location and credits a recursive stack only once.
+      const meta = track?.series?.locations[id];
+      if (!meta || ['(root)', '(idle)', '(program)', '(garbage collector)'].includes(meta.name)) continue;
+      rows.push({ name: meta.name, location: meta, calls: null, totalMs, selfMs });
+    }
+  }
+  const hotspot = rows.reduce((best, row) => row.selfMs > 0 && (!best || row.selfMs > best.selfMs ||
+    row.selfMs === best.selfMs && row.totalMs > best.totalMs) ? row : best, null);
+  return { wallMs, evidence: rows.length ? evidence : null, rows, hotspot };
+}
+
 /** In reverse view each caller refines the same leaf cohort. All keys retain raw scope IDs. */
 export function buildCallTree(rows, reverse, timed) {
   const roots = new Map(), byChain = new Map();

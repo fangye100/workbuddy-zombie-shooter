@@ -4,6 +4,7 @@ import { Script, runInNewContext } from 'node:vm';
 import { calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget, compareSubmitSpans, framePairMismatch,
   suggestFrameComparison } from './frame-profiler-model.mjs';
 import { crowdPerformanceBootstrap, installCrowdPerformance } from './crowd-performance-page.mjs';
+import { frameFunctionRanking, timingSeries } from './frame-profiler-analysis.mjs';
 import { renderFrameProfiler } from './frame-profiler-report.mjs';
 
 const clock = { before: 8, after: 9, timeOriginBefore: 1770000000, timeOriginAfter: 1770000000, navigationStartUs: 1000000, timestampUs: 1008500 };
@@ -22,10 +23,35 @@ test('逐帧时间窗裁掉空档；递归 inclusive 只计一次；同名 Pass 
   const joined = joinProfile({ profile, page, clocks: [clock, clock], locations });
   assert.deepEqual(joined.frames.map(f => [f.cpuSamples, f.cpuEstimateMs]), [[1, .5], [1, 1]]);
   assert.deepEqual(joined.frames[0].functions.find(f => f.selfSamples), { id: 2, selfSamples: 1, totalSamples: 1, selfMs: .5, totalMs: .5 });
+  const rank = frameFunctionRanking(joined.frames[0], joined.tracks[0]);
+  assert.deepEqual([rank.evidence, rank.wallMs, rank.rows.length], ['sample', 1.5, 1]);
+  assert.deepEqual([rank.hotspot.name, rank.hotspot.calls, rank.hotspot.totalMs, rank.hotspot.selfMs], ['update', null, .5, .5]);
   assert.deepEqual(joined.stackLocations[3], [1, 2, 3]);
   assert.deepEqual(joined.frames[0].passes.map(p => p.ms), [null, 2]);
   assert.throws(() => calibratedOrigin([clock, { ...clock, timestampUs: 1050000 }]), /时钟/);
   assert.throws(() => calibratedOrigin([clock, { ...clock, timeOriginAfter: 9 }]), /时钟/);
+});
+
+test('本帧同步排行裁剪回调边界并按递归方法合并，保留实际进入次数与自身耗时', () => {
+  const timing = timingSeries({ methods: [{ name: 'outer' }, { name: 'helper' }], spans: [
+    [-1, 0, 0, 8], [0, 1, 2, 7], [1, 0, 3, 5], [-1, 0, 8, 12],
+  ] });
+  const frame = { callbackStart: 1, callbackEnd: 11, cpuMs: 10, gpuMs: 3, submitSpan: { totalMs: 20 } };
+  const rank = frameFunctionRanking(frame, { timing });
+  assert.equal(rank.evidence, 'timing');
+  assert.equal(rank.wallMs, 10);
+  assert.deepEqual(rank.rows, [
+    { name: 'outer', calls: 2, totalMs: 10, selfMs: 7 },
+    { name: 'helper', calls: 1, totalMs: 5, selfMs: 3 },
+  ]);
+  assert.equal(rank.hotspot, rank.rows[0]);
+
+  const fallback = { timing, series: { locations: { 2: { name: 'sampled' } } } };
+  const empty = { callbackStart: 20, callbackEnd: 25 };
+  assert.deepEqual(frameFunctionRanking(empty, fallback), { wallMs: 5, evidence: null, rows: [], hotspot: null });
+  assert.equal(frameFunctionRanking({ ...empty, functions: [{ id: 2, totalMs: .5, selfMs: .5, selfSamples: 1 }] }, fallback).evidence, 'sample');
+  assert.equal(frameFunctionRanking({ ...empty, callbackEnd: 20 }, fallback).wallMs, 0);
+  assert.equal(frameFunctionRanking({ callbackStart: 20 }, fallback).wallMs, null);
 });
 
 test('GPU 合计区分无有效读回、实测零毫秒和未保存逐 Pass 样本的旧记录', () => {

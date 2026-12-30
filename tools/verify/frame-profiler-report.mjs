@@ -1,6 +1,7 @@
 import { compareSubmitSpans, framePairMismatch, suggestFrameComparison } from './frame-profiler-model.mjs';
-import { buildCallTree, lowerBound, profileWindow, rangeStats, sampleWindow, timingPath, timingWindow } from './frame-profiler-analysis.mjs';
+import { buildCallTree, frameFunctionRanking, lowerBound, profileWindow, rangeStats, sampleWindow, timingPath, timingWindow } from './frame-profiler-analysis.mjs';
 import { attachCpuAnalysis } from './frame-profiler-cpu-view.mjs';
+import { attachFrameRankings } from './frame-profiler-ranking-view.mjs';
 import { attachGpuDebugger } from './frame-profiler-gpu-view.mjs';
 import { attachFrameTraceView } from './frame-profiler-trace-view.mjs';
 
@@ -64,35 +65,31 @@ function frameProfilerViewer() {
   id('runtime-warning').textContent = warnings.length ? warnings.join(' ') + ' 详见原始记录。' : '';
   const comparisonKey = f => JSON.stringify([f.skill?.move, f.skill?.phase, f.skill?.offset, f.renderRunId, f.state, f.outcome, f.variant, f.raster]);
   function suggest(f) {
-    const { comparisons } = cachedSections.get(current());
-    return suggestFrameComparison(comparisons.get(comparisonKey(f)) ?? [], f, current().submitCadenceMs);
+    const { comparisons, suggestions } = cachedSections.get(current());
+    if (!suggestions.has(f)) suggestions.set(f, suggestFrameComparison(comparisons.get(comparisonKey(f)) ?? [], f, current().submitCadenceMs));
+    return suggestions.get(f);
   }
   function selectSection(index) {
     section = index; comparison = null; autoComparison = false;
-    const { frames, droppedGpu } = current(), comparisons = new Map(), indices = new Map();
-    for (const [i, f] of frames.entries()) {
-      indices.set(f.frameId, i);
-      if (!f.skill || !f.submitSpan?.segments) continue;
-      const key = comparisonKey(f);
-      if (!comparisons.has(key)) comparisons.set(key, []);
-      comparisons.get(key).push(f);
+    const { frames, droppedGpu } = current();
+    if (!cachedSections.has(current())) {
+      const comparisons = new Map(), indices = new Map();
+      for (const [i, f] of frames.entries()) {
+        indices.set(f.frameId, i);
+        if (!f.skill || !f.submitSpan?.segments) continue;
+        const key = comparisonKey(f);
+        if (!comparisons.has(key)) comparisons.set(key, []);
+        comparisons.get(key).push(f);
+      }
+      cachedSections.set(current(), { comparisons, indices, suggestions: new WeakMap() });
     }
-    cachedSections.set(current(), { comparisons, indices });
     selected = frames.reduce((best, frame, i) =>
       (frame.submitSpan?.totalMs ?? -1) > (frames[best]?.submitSpan?.totalMs ?? -1) ? i : best, 0);
     const suggestion = frames[selected] && suggest(frames[selected]);
-    if (suggestion) { comparison = indices.get(suggestion.frameId); autoComparison = true; }
+    if (suggestion) { comparison = cachedSections.get(current()).indices.get(suggestion.frameId); autoComparison = true; }
     id('status').textContent = frames.length + ' 个回调 · ' + frames.filter(frame => frame.canvasGpuSubmissions).length + ' 个主画布提交帧 · ' +
       frames.filter(frame => frame.submitSpan?.segments).length + ' 个可分解的提交间隔 · ' + frames.filter(frame => Number.isFinite(frame.gpuMs)).length +
       ' 个有 GPU 时间的帧 · ' + (droppedGpu ?? '—') + ' 次缺少空闲／可用 GPU 查询槽。';
-    const topFrames = (container, value) => {
-      const slow = [...frames.keys()].filter(i => Number.isFinite(value(frames[i]))).sort((a, b) => value(frames[b]) - value(frames[a])).slice(0, 8);
-      id(container).replaceChildren(...slow.map(i => button('#' + frames[i].frameId + ' · ' + ms(value(frames[i])) + ' ms', () => choose(i))));
-    };
-    topFrames('slow-frames', frame => frame.submitSpan?.totalMs);
-    topFrames('cpu-peaks', frame => frame.cpuMs);
-    id('cast-frames').replaceChildren(...frames.flatMap((frame, i) => (frame.settlements ?? []).map(event =>
-      button('#' + frame.frameId + ' · ' + skillName(event) + ' · tick ' + event.tick + (event.phase === 'afterSubmit' ? '（提交后）' : ''), () => choose(i)))));
   }
   data.sections.forEach((s, index) => id('sections').append(button(index ? '目标 GPU 对照' : '正常场景', () => {
     selectSection(index);
@@ -163,6 +160,7 @@ function frameProfilerViewer() {
       button('选中命令', () => { field.focus(); field.select(); }));
     return node;
   };
+  const rankings = attachFrameRankings({ id, make, button, ms, loc, choose, skillName, pendingSkill });
   const analysis = attachCpuAnalysis({ id, make, table, button, ms, loc, choose });
   const debuggerView = attachGpuDebugger({ id, make, table, button, ms, targetCommand, showScope: analysis.showScope });
   const traceView = attachFrameTraceView({ id, make, table, button, ms, choose });
@@ -305,6 +303,7 @@ function frameProfilerViewer() {
     id('frame-index').max = Math.max(0, frames.length - 1); id('frame-index').value = selected;
     id('sections').querySelectorAll('button').forEach((el, i) => el.setAttribute('aria-pressed', i === section ? 'true' : 'false'));
     timeline(frames);
+    rankings.update(current(), selected, comparison);
     const f = frames[selected];
     if (!f) { id('frame-title').textContent = '本段没有录到帧'; traceView.update(current(), null, null, hasTrace); return; }
     id('frame-title').textContent = '帧 #' + f.frameId + ' · ' + signal(f);
@@ -343,24 +342,100 @@ export function renderFrameProfiler(data, joined, ab, rawLink = './capture.json'
     hardware: data.hardware, rawLink, seconds: data.seconds, manual: data.manual, options: data.options, consoleErrors: data.consoleErrors, exceptions: data.exceptions,
     stop: data.stop, closeError: data.closeError, ab,
     sections: joined.map((section, i) => ({
-      ...section, frames: section.frames?.map(({ functions, stacks, ...frame }) => frame),
+      ...section, frames: section.frames?.map(({ functions, stacks, ...frame }) => ({
+        ...frame, functions: functions?.map(({ id, selfMs, totalMs }) => ({ id, selfMs, totalMs })),
+      })),
       droppedGpu: data.sections[i].page.droppedGpu,
     })) }).replace(/</g, '\\u003c');
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Aether 帧分析器</title><style>' + styles + '</style><body>' + content + '<script type="application/json" id="capture-data">' + embedded +
-    '</script><script>(() => {\n' + [framePairMismatch, suggestFrameComparison, compareSubmitSpans, buildCallTree, lowerBound, profileWindow,
-      rangeStats, sampleWindow, timingPath, timingWindow, attachCpuAnalysis, attachGpuDebugger, attachFrameTraceView].map(fn => fn.toString()).join('\n') +
+    '</script><script>(() => {\n' + [framePairMismatch, suggestFrameComparison, compareSubmitSpans, buildCallTree, frameFunctionRanking, lowerBound, profileWindow,
+      rangeStats, sampleWindow, timingPath, timingWindow, attachFrameRankings, attachCpuAnalysis, attachGpuDebugger, attachFrameTraceView].map(fn => fn.toString()).join('\n') +
     '\n(' + frameProfilerViewer.toString() + ')();\n})()</script></body></html>';
 }
 
 const styles = `
-:root{color-scheme:dark;--bg:#10151f;--card:#192230;--ink:#e7edf6;--muted:#a8b8cc;--edge:#33465d;--cpu:#58d6ff;--gpu:#90eea6;--gap:#f2a160;--cast:#f2a5ff}*{box-sizing:border-box}body{margin:auto;max-width:1580px;padding:25px;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}header{padding-bottom:12px;border-bottom:1px solid var(--edge)}main{display:grid;gap:18px}section{background:var(--card);border:1px solid var(--edge);border-radius:12px;padding:16px;min-width:0}h1,h2,h3,p{margin:0 0 9px}h1{font-size:32px;letter-spacing:.02em}.eyebrow{font-size:12px;letter-spacing:.17em;color:var(--cpu)}p,small{color:var(--muted)}a{color:var(--cpu)}button,input,select,textarea{font:inherit;color:var(--ink);background:#26384c;border:1px solid #536d89;border-radius:6px;padding:4px 8px}button{cursor:pointer}button:hover,button[aria-pressed=true]{background:#385774}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cpu);outline-offset:1px}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.chips button{margin:3px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(166px,1fr));gap:8px;margin:12px 0}.metric{padding:9px;background:var(--bg);border-radius:6px}.metric strong,.metric small{display:block;overflow-wrap:anywhere}.metric strong{font-size:19px}.a{color:var(--gap)}.b{color:var(--cpu)}.c{color:var(--gpu)}.warning{color:var(--gap)}.cast{color:var(--cast);fill:var(--cast)}svg{display:block;width:100%;height:164px;background:var(--bg);border-radius:6px;cursor:crosshair}.interval{fill:var(--gap)}.cpu{fill:var(--cpu)}.gpu{fill:var(--gpu)}.cursor,.compare,.reference{stroke:#e7edf6;stroke-width:2}.compare{stroke:var(--cast)}.reference{stroke-dasharray:6 6;stroke:#58718b;stroke-width:1}.hoverarea{fill:transparent}.hoverarea:hover{fill:#ffffff15}.dim{opacity:.21}table{width:100%;border-collapse:collapse;font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}td,th{padding:6px 8px;border-bottom:1px solid var(--edge);text-align:left;vertical-align:top}th{color:var(--muted);position:sticky;top:0;background:var(--card)}td button{font-size:13px;text-align:left;overflow-wrap:anywhere}tr:hover td{background:#ffffff05}.scroll{overflow:auto;max-height:450px}.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.details-grid>div{min-width:0}details{border-left:2px solid var(--edge);padding:2px 8px;margin:5px 0}summary{cursor:pointer}ol li{overflow-wrap:anywhere}code,pre,textarea{font-family:ui-monospace,monospace}pre{overflow:auto;max-height:260px;background:var(--bg);padding:9px;border-radius:6px}textarea{display:block;width:100%;margin:6px 0}.hint{font-size:13px}.chain-line{display:inline-flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px}.chain-line button{font-size:13px}.chain-leaf{padding:2px 8px;margin:3px 0}.sparkline{width:132px;height:31px;cursor:default}.sparkline path{fill:none;stroke:var(--cpu);stroke-width:1.4}.sparkline circle{fill:var(--gap)}input[type=number]{width:78px}input[type=range]{flex:1;min-width:130px} @media(max-width:900px){.details-grid{grid-template-columns:1fr}body{padding:12px}}
+:root{color-scheme:dark;--bg:#10151f;--card:#192230;--ink:#e7edf6;--muted:#a8b8cc;--edge:#33465d;--cpu:#58d6ff;--gpu:#90eea6;--gap:#f2a160;--cast:#f2a5ff}*{box-sizing:border-box}body{margin:auto;max-width:1580px;padding:25px;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}header{padding-bottom:12px;border-bottom:1px solid var(--edge)}main{display:grid;gap:18px}section{background:var(--card);border:1px solid var(--edge);border-radius:12px;padding:16px;min-width:0}h1,h2,h3,p{margin:0 0 9px}h1{font-size:32px;letter-spacing:.02em}.eyebrow{font-size:12px;letter-spacing:.17em;color:var(--cpu)}p,small{color:var(--muted)}a{color:var(--cpu)}button,input,select,textarea{font:inherit;color:var(--ink);background:#26384c;border:1px solid #536d89;border-radius:6px;padding:4px 8px}button{cursor:pointer}button:hover,button[aria-pressed=true]{background:#385774}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cpu);outline-offset:1px}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(166px,1fr));gap:8px;margin:12px 0}.metric{padding:9px;background:var(--bg);border-radius:6px}.metric strong,.metric small{display:block;overflow-wrap:anywhere}.metric strong{font-size:19px}.a{color:var(--gap)}.b{color:var(--cpu)}.c{color:var(--gpu)}.warning{color:var(--gap)}.cast{color:var(--cast);fill:var(--cast)}svg{display:block;width:100%;height:164px;background:var(--bg);border-radius:6px;cursor:crosshair}.interval{fill:var(--gap)}.cpu{fill:var(--cpu)}.gpu{fill:var(--gpu)}.cursor,.compare,.reference{stroke:#e7edf6;stroke-width:2}.compare{stroke:var(--cast)}.reference{stroke-dasharray:6 6;stroke:#58718b;stroke-width:1}.hoverarea{fill:transparent}.hoverarea:hover{fill:#ffffff15}.dim{opacity:.21}table{width:100%;border-collapse:collapse;font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}td,th{padding:6px 8px;border-bottom:1px solid var(--edge);text-align:left;vertical-align:top}th{color:var(--muted);position:sticky;top:0;background:var(--card)}td button{font-size:13px;text-align:left;overflow-wrap:anywhere}tr:hover td{background:#ffffff05}.scroll{overflow:auto;max-height:450px}.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.details-grid>div{min-width:0}details{border-left:2px solid var(--edge);padding:2px 8px;margin:5px 0}summary{cursor:pointer}ol li{overflow-wrap:anywhere}code,pre,textarea{font-family:ui-monospace,monospace}pre{overflow:auto;max-height:260px;background:var(--bg);padding:9px;border-radius:6px}textarea{display:block;width:100%;margin:6px 0}.hint{font-size:13px}.chain-line{display:inline-flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px}.chain-line button{font-size:13px}.chain-leaf{padding:2px 8px;margin:3px 0}.sparkline{width:132px;height:31px;cursor:default}.sparkline path{fill:none;stroke:var(--cpu);stroke-width:1.4}.sparkline circle{fill:var(--gap)}input[type=number]{width:78px}input[type=range]{flex:1;min-width:130px} @media(max-width:900px){.details-grid{grid-template-columns:1fr}body{padding:12px}}
+.rank-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.rank-panel{min-width:0}
+.rank-panel h2{font-size:20px;margin:0}
+.rank-note{margin:5px 0 10px;font-size:12px}
+.rank-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 0 8px}
+.rank-tools,.rank-check{display:flex;align-items:center;gap:7px;font-size:12px}
+.rank-check input{accent-color:var(--cpu);margin:0}
+.rank-tools button{padding:2px 7px}
+.rank-tools button:disabled{opacity:.45;cursor:default}
+.rank-shell{overflow:auto;border:1px solid var(--edge);border-radius:8px;background:var(--bg)}
+.rank-functions{max-height:395px}
+.rank-table{font-size:12px;line-height:1.4}
+.rank-frame{min-width:704px;table-layout:fixed}
+.rank-frame col:nth-child(1){width:7%}.rank-frame col:nth-child(2){width:11%}.rank-frame col:nth-child(3){width:9%}.rank-frame col:nth-child(4){width:8%}
+.rank-frame col:nth-child(5){width:22%}.rank-frame col:nth-child(6){width:23%}.rank-frame col:nth-child(n+7){width:10%}
+.rank-function{min-width:336px;table-layout:fixed}
+.rank-table th,.rank-table td{padding:5px 7px;vertical-align:middle}
+.rank-table tr:last-child td{border-bottom:0}
+.rank-table th{background:#202e41;z-index:1}
+.rank-table th button{padding:0;font-size:inherit;font-weight:650;background:transparent;border:0;text-align:inherit;white-space:nowrap}
+.rank-table th button::after{content:'↕';margin-left:4px;color:var(--muted);font-weight:400}
+.rank-table th[aria-sort] button,.rank-table th button:hover{color:var(--cpu)}
+.rank-table th[aria-sort=descending] button::after{content:'↓';color:inherit}
+.rank-table th[aria-sort=ascending] button::after{content:'↑';color:inherit}
+.rank-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank-table tbody tr:nth-child(even) td{background:#131c29}
+.rank-table tbody tr:hover td{background:#1c2a3d}
+.rank-table tbody tr.rank-selected td{background:#1d354a}
+.rank-selected td:first-child{box-shadow:inset 2px 0 var(--cpu)}
+.rank-frame button[data-frame]{padding:1px 3px;background:transparent;border-color:transparent;font-variant-numeric:tabular-nums;color:var(--cpu);font-weight:700}
+.rank-frame button[data-frame]:hover{border-color:var(--edge)}
+.rank-pin{display:block;font-size:10px;color:var(--cast);margin-left:3px}
+.rank-pin[hidden],.rank-function[hidden]{display:none}
+.rank-hotspot strong,.rank-context{display:block}
+.rank-hotspot small{color:var(--cpu)}
+.rank-time-value{display:flex;justify-content:space-between;gap:3px}
+.rank-time-value span{color:var(--muted)}
+.rank-total{color:#c9d7ec}
+.rank-self{color:var(--cpu)}
+.rank-meter{margin-top:3px;height:3px;border-radius:3px;background:#304056;overflow:hidden}
+.rank-meter span{display:block;height:100%;background:currentColor}
+@media(min-width:1280px){.rank-grid{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr)}.rank-panel+.rank-panel{border-left:1px solid var(--edge);padding-left:16px}}
+@media(max-width:560px){
+  .rank-frame{min-width:602px}
+  .rank-frame col:nth-child(1){width:43px}.rank-frame col:nth-child(2){width:66px}.rank-frame col:nth-child(3),.rank-frame col:nth-child(4){width:46px}
+  .rank-frame col:nth-child(5){width:129px}.rank-frame col:nth-child(6){width:129px}.rank-frame col:nth-child(n+7){width:71px}
+  .rank-frame th,.rank-frame td{padding-right:5px;padding-left:5px}
+}
 `;
 
 const content = `
 <header><div class="eyebrow">AETHER / PLAY FRAME CAPTURE</div><h1>Aether 帧分析器</h1><p id="intro"></p><p id="runtime-warning" class="warning"></p><p><a id="raw-capture" href="./capture.json" download>原始录制 capture.json</a></p></header>
 <main><section><h2>抓帧与读数</h2><p>在项目目录执行 <code>pnpm run verify:frame-profiler</code>，打开输出的 <code>index.html</code>。自己操作游戏时加 <code>--manual</code>，在测试窗口用 F8 开始／结束。点击最慢提交间隔，查看与较快帧相比增加的时间。</p><p class="hint">正常段保留原画质和游戏负载。探针本身有开销。主线程 CPU 样点仅覆盖 CDP 实际采集的栈，GPU Pass 时间来自异步时间戳读回。</p><div id="sections" class="toolbar"></div></section>
-<section><h2>时间线</h2><p><span class="a">■ 主画布提交间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 回调期间观察到新结算</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div id="suggested" class="toolbar"></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">无当前技能或区间新结算</option></select></div><div><strong>最慢主画布提交间隔</strong><div class="chips" id="slow-frames"></div></div><div><strong>CPU 峰值帧（按回调墙钟耗时）</strong><div class="chips" id="cpu-peaks"></div></div><div><strong>实际观察到的技能结算</strong><div class="chips" id="cast-frames"></div></div><p id="status" class="hint"></p></section>
+<section><h2>时间线</h2><p><span class="a">■ 主画布提交间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 回调期间观察到新结算</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div id="suggested" class="toolbar"></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">无当前技能或区间新结算</option></select></div><p id="status" class="hint"></p></section>
+<section class="rank-grid">
+  <div class="rank-panel"><h2 id="frame-ranking-title">帧排行</h2>
+    <p id="frame-ranking-note" class="rank-note">单位 ms。热点占比基于 CPU 回调墙钟，空档和线程 CPU 来自 Trace。≈ 为采样估算，— 为缺项。</p>
+    <div class="rank-toolbar"><label class="rank-check"><input id="cast-only" type="checkbox">仅实际结算</label>
+      <div class="rank-tools"><button id="frame-page-prev" aria-label="帧排行上一页">上一页</button><small id="frame-page-status" aria-live="polite"></small><button id="frame-page-next" aria-label="帧排行下一页">下一页</button></div></div>
+    <div class="rank-shell" tabindex="0" role="region" aria-labelledby="frame-ranking-title">
+      <table id="frame-ranking" class="rank-table rank-frame" aria-labelledby="frame-ranking-title" aria-describedby="frame-ranking-note">
+        <colgroup><col><col><col><col><col><col><col><col></colgroup>
+        <thead><tr><th scope="col"><button data-sort="frame">帧</button></th><th scope="col" class="rank-num"><button data-sort="interval" title="主画布提交间隔">提交间隔</button></th>
+          <th scope="col" class="rank-num"><button data-sort="cpu" title="主线程 CPU 回调墙钟">CPU</button></th><th scope="col" class="rank-num"><button data-sort="gpu" title="GPU 已计时 Pass 合计">GPU</button></th>
+          <th scope="col"><button data-sort="hotspot" title="按热点函数的自身耗时占比排序">CPU 自身热点</button></th><th scope="col">技能结算／时序</th>
+          <th scope="col" class="rank-num"><button data-sort="gap" title="Trace 回调间空档墙钟">空档</button></th><th scope="col" class="rank-num"><button data-sort="thread" title="Trace 回调内主线程 CPU 时间">线程 CPU</button></th></tr></thead><tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="rank-panel"><h2 id="function-title">函数耗时</h2><p id="function-evidence" class="rank-note" aria-live="polite">选择一帧查看函数排名。</p>
+    <div class="rank-shell rank-functions" tabindex="0" role="region" aria-labelledby="function-title">
+      <table id="function-ranking" class="rank-table rank-function" aria-labelledby="function-title" aria-describedby="function-evidence" hidden>
+        <colgroup><col style="width:32%"><col style="width:11%"><col style="width:28.5%"><col style="width:28.5%"></colgroup>
+        <thead><tr><th scope="col"><button data-sort="name">函数／标记</button></th><th scope="col" class="rank-num"><button data-sort="calls" title="回调区间内实际进入次数">调用</button></th>
+          <th scope="col"><button data-sort="total" title="总耗时含子调用，比例以 CPU 回调墙钟为分母">总耗时</button><small class="rank-context">ms · 帧占比</small></th>
+          <th scope="col"><button data-sort="self" title="自身耗时扣除记录到的直接子调用，比例以 CPU 回调墙钟为分母">自身耗时</button><small class="rank-context">ms · 帧占比</small></th></tr></thead><tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
 <section><h2 id="frame-title">帧明细</h2><div id="metrics" class="metrics"></div><div id="submission"></div><div id="difference" class="scroll"></div><div id="crowd-evidence" class="scroll"></div><div id="neighbours"></div></section>
 <section id="trace-section" hidden><h2>Chrome Trace · 主线程</h2><p id="trace-status" class="hint"></p><div id="trace-peaks"></div><p class="hint">墙钟和线程 CPU 来自同线程起止标记。差额仅表示两种时钟的差值。空档 RunTask 是相交墙钟并集，未覆盖表示缺少已记录任务证据。Trace 标记与上方 perf.now 六段的边界可能略有差异。</p><div id="trace-frame" class="details-grid"></div></section>
 <section><h2>CPU · 调用链</h2><p class="hint">CDP 样点按原始节点 ID 和从根开始的路径归类。Total 含子调用，Self 是实际采样栈顶，比例以本线程本区间有效样点为分母。样点数与调用次数分别统计。源码优先还原函数定义位置。同步深度计时覆盖已挂钩函数和自定义标记，Self 只扣除已观测的直接子范围。</p>

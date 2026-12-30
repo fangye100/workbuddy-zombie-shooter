@@ -11,7 +11,7 @@
       "authority": "guide",
       "status": "current",
       "topics": ["play", "performance", "profiling", "gpu"],
-      "read": "正式 Play 与离线原始抓帧，主线程 / Worker 调用链、Deep 同步探针、Chrome Trace 墙钟与线程 CPU、回调空档任务、连续帧统计与 GPU ABBA",
+      "read": "正式 Play 与离线原始抓帧，帧与函数耗时排行、主线程 / Worker 调用链、Deep 同步探针、Chrome Trace 墙钟与线程 CPU、连续帧统计与 GPU ABBA",
       "sourceRefs": ["project-rules", "play-frame-profiler-entry"]
     },
     {
