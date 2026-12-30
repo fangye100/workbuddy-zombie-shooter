@@ -3,13 +3,25 @@ export function sampleSeries(profile, originUs, intervalUs, locations) {
   const parent = new Map(profile.nodes.flatMap(node => (node.children ?? []).map(child => [child, node.id])));
   const nodes = new Set(profile.nodes.map(node => node.id)), paths = {}, times = [], leaves = [], gaps = [];
   const samples = profile.samples ?? [], deltas = profile.timeDeltas ?? [];
-  let time = profile.startTime;
-  if (samples.length !== deltas.length || !Number.isFinite(time)) throw Error('CPU profile 样本时钟缺失或不完整');
-  for (const [i, leaf] of samples.entries()) {
-    const delta = deltas[i];
-    if (!Number.isFinite(delta) || delta < 0) throw Error('CPU profile 样本时钟缺失或不完整');
-    time += delta;
-    times.push((time - originUs) / 1000); gaps.push(delta / 1000); leaves.push(leaf);
+  const { startTime, endTime } = profile;
+  const invalidClock = () => Error('CPU profile 样本时钟缺失或不完整');
+  if (!Array.isArray(samples) || !Array.isArray(deltas) || samples.length !== deltas.length || !Number.isFinite(startTime) ||
+      endTime !== undefined && (!Number.isFinite(endTime) || endTime < startTime)) throw invalidClock();
+  let absolute = startTime, outOfOrderDeltas = 0;
+  const timestamps = deltas.map(delta => {
+    if (!Number.isFinite(delta)) throw invalidClock();
+    absolute += delta;
+    if (!Number.isFinite(absolute) || absolute < startTime || endTime !== undefined && absolute > endTime) throw invalidClock();
+    if (delta < 0) outOfOrderDeltas++;
+    return absolute;
+  });
+  // Chrome can emit a small backward jump. Accumulate signed deltas first, then sort sample IDs with their timestamps.
+  const order = outOfOrderDeltas ? [...samples.keys()].sort((a, b) => timestamps[a] - timestamps[b] || a - b) : samples.keys();
+  let previous = startTime;
+  for (const index of order) {
+    const timestamp = timestamps[index], leaf = samples[index];
+    times.push((timestamp - originUs) / 1000); gaps.push((timestamp - previous) / 1000); leaves.push(leaf);
+    previous = timestamp;
     if (paths[leaf] || !nodes.has(leaf)) continue;
     const path = [], visited = new Set();
     for (let id = leaf; nodes.has(id); id = parent.get(id)) {
@@ -18,10 +30,10 @@ export function sampleSeries(profile, originUs, intervalUs, locations) {
     }
     paths[leaf] = path.reverse();
   }
-  const end = Number.isFinite(profile.endTime) ? (profile.endTime - originUs) / 1000 : times.at(-1) ?? (profile.startTime - originUs) / 1000;
+  const end = (endTime ?? previous) - originUs;
   const nonzero = gaps.filter(gap => gap > 0).sort((a, b) => a - b);
-  return { paths, times, leaves, gaps, locations, intervalUs,
-    start: (profile.startTime - originUs) / 1000, end,
+  return { paths, times, leaves, gaps, locations, intervalUs, outOfOrderDeltas,
+    start: (startTime - originUs) / 1000, end: end / 1000,
     spacing: nonzero.length ? { median: nonzero[Math.floor((nonzero.length - 1) / 2)], max: nonzero.at(-1) } : null };
 }
 

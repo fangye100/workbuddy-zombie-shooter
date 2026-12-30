@@ -137,6 +137,7 @@ export function attachCpuAnalysis({ id, make, table, button, ms, loc, choose }) 
     const stats = view?.report, other = pinned?.report, timing = worker.timing, series = worker.series;
     const diagnostics = [worker.joinedDuring && '录制中接入，接入前无样本', worker.detached && (worker.status === 'detached-before' ? '录制前已断连' : '录制中断连'), worker.error, worker.markerError, worker.nestedError,
       ...(section.workerDiscoveryErrors ?? [])].filter(Boolean);
+    if (series?.outOfOrderDeltas) diagnostics.push(`此线程原始 CDP 样点有 ${series.outOfOrderDeltas} 处时间回退，已按累加后的绝对时间稳定排序并重算间距，保留所有原始样点。`);
     const issues = timing?.issues;
     if (issues?.dropped || issues?.unmatched || issues?.unclosed) diagnostics.push(`计时探针本段有 ${issues.dropped} 次因上限舍弃、${issues.unmatched} 次错配或未配对 end、${issues.unclosed} 次丢弃未闭合范围。`);
     if (section.tracks.length === 1) diagnostics.push(section.workerCapture ? '录制窗口内未发现此页面的 DedicatedWorker。' : '此录制没有采集 Worker，使用 --deep 采集。');

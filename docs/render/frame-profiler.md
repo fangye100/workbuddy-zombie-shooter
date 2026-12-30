@@ -30,6 +30,7 @@
 
 - **CPU 采样**：正常请求 1,000 µs，`--deep` 请求 250 µs。报告同时给出本线程实测样点间距中位和最大值。两次用 `Performance.Timestamp` / `NavigationStart` 夹校页面 `performance.now()` 的单调时钟。样点计入其时间落到的区间，估计时长向前取样点间距、请求间隔和区间内时间三者的最小值，剩余时间列为未覆盖。Total 统计该调用链前缀覆盖的样点，Self 统计该节点为实际栈顶的样点，比例以所选线程和区间的有效样点为分母，包含 idle 与 GC，分开显示其数量。反查从实际样点的叶节点开始；调用者行继续缩小同一组叶样点。样点数与调用数分别解释。源码优先使用 CDP 提供的 Vite 内联 Source Map，无法还原时显示生成位置。
 - **Worker**：Deep 从测试页 CDP 子会话仅附着该页的 DedicatedWorker，避免捕获其他页和共享／服务 Worker。每个 Worker 独立记录 V8 树和脚本位置，并用 `Profiler.start` / `stop` 两端的同 Realm `performance.now()` 与其 `timeOrigin` 对齐主页面已校准的单调时钟。只在这两次括测都通过时逐帧归属。报告区分录中接入、断连、未校准、无覆盖、无样点及观测到的 idle。短命 Worker 在结束前断开时可能无法拿到 Profiler 的原始数据，保留诊断。线程并行，所有时间和分母分别显示。
+- CDP 原始样点若出现负间距，离线先累加带符号的间距得到原始绝对时间，再按绝对时间稳定排序并重算样点间距。报告显示发生时间回退的次数，相同时间的样点保留原顺序，原始 JSON 保持不变。
 - **GPU**：使用实际设备的 timestamp-query，由帧 ID 和编码顺序关联主帧命令编码器上的 render / compute Pass。有限读回槽异步回收，缺失的 Pass 标 —，不填 0；合计只加已读到的 Pass，不表示显示器呈现或帧排队时延。命令记录保存管线切换、直接/间接 draw、bundle 与 compute dispatch；indirect 和 bundle 在此边界看不到逐 draw 或 GPU 写入的计数。静态独立对象用作者 NodeId；实例化环境显示渲染原型批、动态实例显示真实 meshId；从绑定组识别的 VFX 纹理批保持纹理 GUID。无法分清的目标显示管线或未知，不按共享实例分摊 GPU 时钟。
 
 ## Deep 同步计时、自定义标记与连续帧

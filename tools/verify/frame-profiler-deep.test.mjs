@@ -3,7 +3,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { buildCallTree, rangeStats, sampleSeries, sampleWindow, timingPath, timingSeries, timingWindow, workerClock } from './frame-profiler-analysis.mjs';
 import { installDeepProfiler } from './frame-profiler-probes.mjs';
-import { locateProfileNodes } from './frame-profiler-model.mjs';
+import { joinProfile, locateProfileNodes } from './frame-profiler-model.mjs';
 import { deepWorkers } from './frame-profiler-workers.mjs';
 
 test('按原始节点区分同名 caller 和递归；idle、GC 与未知样点分别记账', () => {
@@ -25,6 +25,37 @@ test('按原始节点区分同名 caller 和递归；idle、GC 与未知样点�
   assert.equal(tree.byChain.get('1/2/3/4').self, 1);
   assert.equal(tree.byChain.get('1/5/6').self, 1);
   assert.equal(buildCallTree(observed.rows, true, false).byChain.get('4/3/2/1').count, 1);
+});
+
+test('负间距按原始绝对时间稳定排序并重算间距，回调、提交分段与新调用链一致', () => {
+  const nodes = [{ id: 1, children: [2, 3, 4, 5] }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }]
+    .map(node => ({ ...node, callFrame: { functionName: 'fn' + node.id } }));
+  const raw = { nodes, startTime: 100000, endTime: 104000,
+    samples: [2, 3, 4, 5, 2], timeDeltas: [1000, 1100, -200, 200, 900] };
+  const original = structuredClone(raw);
+  const clock = { before: 4, after: 4, timeOriginBefore: 1770000000, timeOriginAfter: 1770000000, navigationStartUs: 100000, timestampUs: 104000 };
+  const frame = (frameId, callbackStart, callbackEnd, renderStart, renderEnd, encodeStart, start, end) => ({
+    frameId, callbackStart, callbackEnd, passes: [], visible: true, focused: true, foreground: true, focusContinuous: true, focusEpoch: 0,
+    canvasGpuSubmissions: 1, canvasSubmitWindows: [{ encodeStart, start, end }], renderWindows: [{ start: renderStart, end: renderEnd }],
+  });
+  const page = { frames: [frame(1, 0, 2, .3, 1.9, .5, 1.3, 1.7), frame(2, 2, 4, 2.2, 3.6, 2.3, 2.7, 2.9)], gpu: [] };
+  const { frames, tracks: [{ series }] } = joinProfile({ profile: raw, page, clocks: [clock, clock] });
+  assert.deepEqual(raw, original);
+  assert.equal(series.outOfOrderDeltas, 1);
+  assert.deepEqual(series.times, [1, 1.9, 2.1, 2.1, 3]);
+  assert.deepEqual(series.gaps, [1, .9, .2, 0, .9]);
+  assert.deepEqual(series.leaves, [2, 4, 3, 5, 2]);
+  assert.deepEqual(frames.map(f => f.cpuSamples), [2, 3]);
+  assert.deepEqual(frames[1].submitSpan.segments.map(part => part.samples), [1, 0, 2, 0, 0, 0]);
+  for (const f of frames) {
+    const window = sampleWindow(series, [f.callbackStart, f.callbackEnd]);
+    assert.equal(window.count, f.cpuSamples);
+    assert.equal(window.estimateMs, f.cpuEstimateMs);
+  }
+  for (const malformed of [{ timeDeltas: [1000] }, { timeDeltas: [1000, 1100, 'bad', 200, 900] },
+    { timeDeltas: [1000, 1100, -2300, 200, 900] }, { endTime: 102500 }, { startTime: NaN }]) {
+    assert.throws(() => sampleSeries({ ...raw, ...malformed }, 100000, 1000, {}), /时钟缺失或不完整/);
+  }
 });
 
 test('同步函数探针对区间裁剪、递归标记、错配恢复和恢复 descriptor', async () => {
