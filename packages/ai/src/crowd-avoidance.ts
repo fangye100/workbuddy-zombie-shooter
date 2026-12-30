@@ -302,9 +302,25 @@ export class PredictiveCrowdSolver {
   /** 二维圆盘与半平面交集的增量投影；所有暂存数组复用。 */
   private projectVelocity(count:number,speed:number,desiredX:number,desiredZ:number,clampedX:number,clampedZ:number,slack:number): boolean {
     this.solutionX=clampedX;this.solutionZ=clampedZ;
-    for(let i=0;i<count;i++) {
-      const nx=this.nx[i]!,nz=this.nz[i]!,limit=this.limit[i]!-slack;
-      if(nx*this.solutionX+nz*this.solutionZ>=limit-EPS)continue;
+    const normalsX=this.nx,normalsZ=this.nz,limits=this.limit;
+    let i=0;
+    while(i<count) {
+      const x=this.solutionX,z=this.solutionZ;
+      let nx=normalsX[i]!,nz=normalsZ[i]!,limit=limits[i]!-slack;
+      // Between projections, process consecutive satisfied planes with an unchanged solution.
+      while(nx*x+nz*z>=limit-EPS) {
+        if(++i===count)return true;
+        nx=normalsX[i]!;nz=normalsZ[i]!;limit=limits[i]!-slack;
+        if(!(nx*x+nz*z>=limit-EPS))break;
+        if(++i===count)return true;
+        nx=normalsX[i]!;nz=normalsZ[i]!;limit=limits[i]!-slack;
+        if(!(nx*x+nz*z>=limit-EPS))break;
+        if(++i===count)return true;
+        nx=normalsX[i]!;nz=normalsZ[i]!;limit=limits[i]!-slack;
+        if(!(nx*x+nz*z>=limit-EPS))break;
+        if(++i===count)return true;
+        nx=normalsX[i]!;nz=normalsZ[i]!;limit=limits[i]!-slack;
+      }
       if(Math.abs(limit)>speed+EPS)return false;
       const tx=-nz,tz=nx,half=Math.sqrt(Math.max(0,speed*speed-limit*limit));
       let low=-half,high=half;
@@ -318,6 +334,7 @@ export class PredictiveCrowdSolver {
       }
       const t=Math.max(low,Math.min(high,tx*desiredX+tz*desiredZ));
       this.solutionX=nx*limit+tx*t;this.solutionZ=nz*limit+tz*t;
+      i++;
     }
     return true;
   }
