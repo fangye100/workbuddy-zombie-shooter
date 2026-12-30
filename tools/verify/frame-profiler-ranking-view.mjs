@@ -26,6 +26,16 @@ export function orderRankingRows(rows, read, descending) {
   }).map(entry => entry.row);
 }
 
+export function settlementPhaseLabel(phase, detail = false) {
+  switch (phase) {
+    case 'afterSubmit': return detail ? '上一帧提交后尾段' : '提交后';
+    case 'betweenCallbacks': return detail ? '回调间空档' : '回调间';
+    case 'throughSubmit': return detail ? '本帧回调进入至提交返回' : '至提交返回';
+    case 'withoutSubmit': return '无主画布提交';
+    default: return '时点未知';
+  }
+}
+
 /** The offline selector renders one page of frames after it opens. */
 export function attachFrameRankings({ id, make, button, ms, loc, choose, skillName, pendingSkill, cpuRanking }) {
   const frameTable = id('frame-ranking'), castOnly = id('cast-only');
@@ -50,7 +60,6 @@ export function attachFrameRankings({ id, make, button, ms, loc, choose, skillNa
     thread: f => traceMs(f.trace?.callback?.threadUs),
   };
   const location = row => row.source || (row.location && loc(row.location)) || '';
-  const settlementNote = { afterSubmit: '提交后', betweenCallbacks: '回调间', throughSubmit: '至提交返回' };
 
   function setOrder() {
     const { indices, orders, views } = sections.get(section), { key, descending } = frameSort();
@@ -87,7 +96,7 @@ export function attachFrameRankings({ id, make, button, ms, loc, choose, skillNa
       hot.title = [hotspot.name, location(hotspot), (estimated ? 'CDP 采样估算' : '同步计时') + ' · 自身 ' + ms(hotspot.selfMs) + ' ms'].filter(Boolean).join(' · ');
     } else hot.textContent = '—';
     const skill = row.insertCell();
-    const castLabel = event => skillName(event) + ' · tick ' + event.tick + (settlementNote[event.phase] ? ' · ' + settlementNote[event.phase] : '');
+    const castLabel = event => skillName(event) + ' · tick ' + event.tick + ' · ' + settlementPhaseLabel(event.phase);
     for (const event of f.settlements ?? []) skill.append(make('div', castLabel(event), 'cast'));
     for (const event of f.submitSpan?.settlements ?? []) {
       if (event.phase === 'afterSubmit') skill.append(make('small', '上帧 ' + castLabel(event), 'rank-context'));

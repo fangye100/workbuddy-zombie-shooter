@@ -2,7 +2,7 @@ import { compareSubmitSpans, framePairMismatch } from './frame-profiler-model.mj
 import { buildCallTree, frameFunctionRanking, frameGpuRanking, gpuPassDifferences, lowerBound, profileFunctionKey, profileWindow,
   rangeStats, rankingDifferences, sampleWindow, timingPath, timingWindow } from './frame-profiler-analysis.mjs';
 import { attachCpuAnalysis } from './frame-profiler-cpu-view.mjs';
-import { attachFrameRankings, attachRankingSort, orderRankingRows } from './frame-profiler-ranking-view.mjs';
+import { attachFrameRankings, attachRankingSort, orderRankingRows, settlementPhaseLabel } from './frame-profiler-ranking-view.mjs';
 import { attachSingleFrameRankings } from './frame-profiler-single-view.mjs';
 import { attachGpuDebugger } from './frame-profiler-gpu-view.mjs';
 import { attachFrameTraceView } from './frame-profiler-trace-view.mjs';
@@ -178,11 +178,10 @@ function frameProfilerViewer() {
     }
     return evidence;
   }
-  const phaseNames = { afterSubmit: '上一帧提交后尾段', betweenCallbacks: '回调间空档', throughSubmit: '本帧回调进入至提交返回' };
   function settlementEvidence(frame) {
     const events = frame.submitSpan?.settlements ?? [];
     if (!events.length) return '区间内没有观察到新结算';
-    return events.map(cast => phaseNames[cast.phase] + ' · ' + skillName(cast) + ' · tick ' + cast.tick +
+    return events.map(cast => settlementPhaseLabel(cast.phase, true) + ' · ' + skillName(cast) + ' · tick ' + cast.tick +
       ' · 命中 ' + (cast.hits ?? '—') + ' · 击杀 ' + (cast.kills ?? '—')).join('；');
   }
   function submission(f, d) {
@@ -292,7 +291,7 @@ function frameProfilerViewer() {
     const activity = [];
     if (f?.pendingCast) activity.push('编码时 · ' + pendingSkill(f));
     for (const event of f?.settlements ?? []) activity.push('实际结算 · ' + skillName(event) + ' · tick ' + event.tick +
-      (event.phase === 'afterSubmit' ? ' · 提交后' : event.phase === 'betweenCallbacks' ? ' · 回调间' : ' · 至提交返回'));
+      ' · ' + settlementPhaseLabel(event.phase));
     id('single-frame-activity').textContent = activity.join('　｜　');
     for (const key of ['frame-details', 'cpu-drilldown', 'range-section', 'gpu-drilldown']) id(key).hidden = !f;
     if (!f) { traceView.update(current(), null, null, hasTrace); return; }
@@ -339,7 +338,8 @@ export function renderFrameProfiler(data, joined, ab, rawLink = './capture.json'
     '<title>Aether 帧分析器</title><style>' + styles + '</style><body>' + content + '<script type="application/json" id="capture-data">' + embedded +
     '</script><script>(() => {\n' + [framePairMismatch, compareSubmitSpans, buildCallTree, frameFunctionRanking, frameGpuRanking, gpuPassDifferences,
       lowerBound, profileFunctionKey, profileWindow, rangeStats, rankingDifferences, sampleWindow, timingPath, timingWindow,
-      attachFrameRankings, attachRankingSort, orderRankingRows, attachSingleFrameRankings, attachCpuAnalysis, attachGpuDebugger, attachFrameTraceView].map(fn => fn.toString()).join('\n') +
+      attachFrameRankings, attachRankingSort, orderRankingRows, settlementPhaseLabel, attachSingleFrameRankings,
+      attachCpuAnalysis, attachGpuDebugger, attachFrameTraceView].map(fn => fn.toString()).join('\n') +
     '\n(' + frameProfilerViewer.toString() + ')();\n})()</script></body></html>';
 }
 

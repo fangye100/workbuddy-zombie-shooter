@@ -5,6 +5,7 @@ import { calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget, co
   suggestFrameComparison } from './frame-profiler-model.mjs';
 import { crowdPerformanceBootstrap, installCrowdPerformance } from './crowd-performance-page.mjs';
 import { frameFunctionRanking, frameGpuRanking, gpuPassDifferences, rankingDifferences, timingSeries } from './frame-profiler-analysis.mjs';
+import { settlementPhaseLabel } from './frame-profiler-ranking-view.mjs';
 import { renderFrameProfiler } from './frame-profiler-report.mjs';
 
 const clock = { before: 8, after: 9, timeOriginBefore: 1770000000, timeOriginAfter: 1770000000, navigationStartUs: 1000000, timestampUs: 1008500 };
@@ -13,6 +14,13 @@ const nodes = [
   { id: 2, children: [3], callFrame: { scriptId: '5', functionName: 'update', url: 'http://localhost:5100/update.ts', lineNumber: 0, columnNumber: 0 } },
   { id: 3, callFrame: { scriptId: '5', functionName: 'update', url: 'http://localhost:5100/update.ts', lineNumber: 0, columnNumber: 0 } },
 ];
+
+test('技能结算展示区分提交前后、无主画布提交与未知时点', () => {
+  assert.deepEqual(['afterSubmit', 'betweenCallbacks', 'throughSubmit', 'withoutSubmit', 'future', undefined].map(phase => settlementPhaseLabel(phase)),
+    ['提交后', '回调间', '至提交返回', '无主画布提交', '时点未知', '时点未知']);
+  assert.deepEqual(['afterSubmit', 'betweenCallbacks', 'throughSubmit', 'withoutSubmit', 'constructor'].map(phase => settlementPhaseLabel(phase, true)),
+    ['上一帧提交后尾段', '回调间空档', '本帧回调进入至提交返回', '无主画布提交', '时点未知']);
+});
 
 test('逐帧时间窗裁掉空档；递归 inclusive 只计一次；同名 Pass 按序号关联', () => {
   const frames = [{ frameId: 8, callbackStart: 5.5, callbackEnd: 7, passes: [{ passIndex: 0 }, { passIndex: 1 }] },
