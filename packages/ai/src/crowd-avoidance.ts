@@ -95,8 +95,14 @@ export class PredictiveCrowdSolver {
   private solutionZ=0;
   private currentBuffers: AvoidanceBuffers | null = null;
   private currentActor = 0;
-  private readonly previousNeighbors: Int32Array;
-  private readonly previousCounts: Uint8Array;
+  private previousNeighbors: Int32Array;
+  private previousCounts: Uint8Array;
+  private previousPackedCount = 0;
+  private readonly packedIds: Int32Array;
+  private readonly packedGenerations: Uint32Array;
+  private readonly packedIndexById: Int32Array;
+  private readonly oldToNew: Int32Array;
+  private remapScratch?: { neighbors: Int32Array; counts: Uint8Array };
   private readonly seeded: Uint8Array;
   private readonly includeNeighbor = (index: number): boolean =>
     this.compatible(this.currentBuffers!,this.currentActor,index);
@@ -107,6 +113,10 @@ export class PredictiveCrowdSolver {
     this.hash=new SpatialHash(minX,minZ,maxX,maxZ,cellSize,capacity);
     this.previousNeighbors = new Int32Array(capacity * MAX_NEIGHBORS);
     this.previousCounts = new Uint8Array(capacity);
+    this.packedIds = new Int32Array(capacity);
+    this.packedGenerations = new Uint32Array(capacity);
+    this.packedIndexById = new Int32Array(capacity);
+    this.oldToNew = new Int32Array(capacity);
     this.seeded = new Uint8Array(capacity);
     this.candidates=new Int32Array(capacity);this.correctionX=new Float64Array(capacity);this.correctionZ=new Float64Array(capacity);this.contacts=new Uint32Array(capacity);
     this.historyGeneration=new Uint32Array(capacity);this.historyAge=new Float64Array(capacity);this.historyX=new Float32Array(capacity);this.historyZ=new Float32Array(capacity);
@@ -115,7 +125,7 @@ export class PredictiveCrowdSolver {
 
   /** 只读副本；可由 MCP/诊断读取，不推进模拟。 */
   snapshot(): AvoidanceStats {return {...this.metrics};}
-  reset(): void {this.previousCounts.fill(0);this.historyGeneration.fill(0);this.historyAge.fill(0);for(const key of Object.keys(this.metrics) as (keyof AvoidanceStats)[])this.metrics[key]=0;}
+  reset(): void {this.previousPackedCount=0;this.previousCounts.fill(0);this.historyGeneration.fill(0);this.historyAge.fill(0);for(const key of Object.keys(this.metrics) as (keyof AvoidanceStats)[])this.metrics[key]=0;}
 
   solve(b:AvoidanceBuffers,p:Readonly<AvoidanceOptions>,dt:number,world?:CrowdMovementConstraint): void {
     if (!Number.isFinite(dt) || dt<=0 || !Number.isInteger(b.count) || b.count<0 || b.count>this.capacity) throw new RangeError('Invalid crowd step');
@@ -126,6 +136,8 @@ export class PredictiveCrowdSolver {
     this.identityEpoch=(this.identityEpoch+1)>>>0;
     if(!this.identityEpoch){this.identitySeen.fill(0);this.identityEpoch=1;}
     this.metrics.agents=b.count;
+    const previousCount = this.previousPackedCount;
+    let packingChanged = previousCount !== b.count;
     let maxRadius=0,maxSpeed=0;
     for(let i=0;i<b.count;i++) {
       if(b.ids[i]!<0 || b.ids[i]!>=this.capacity || !b.generation[i]
@@ -136,9 +148,13 @@ export class PredictiveCrowdSolver {
       const id=b.ids[i]!;
       if(this.identitySeen[id]===this.identityEpoch)throw new RangeError('Duplicate crowd identity');
       this.identitySeen[id]=this.identityEpoch;
+      if (!packingChanged && (this.packedIds[i] !== id || this.packedGenerations[i] !== b.generation[i])) packingChanged = true;
       maxRadius=Math.max(maxRadius,b.radius[i]!);maxSpeed=Math.max(maxSpeed,b.maxSpeed[i]!,len2(b.vx[i]!,b.vz[i]!));
       b.nextX[i]=b.x[i]!;b.nextZ[i]=b.z[i]!;b.outX[i]=0;b.outZ[i]=0;b.stuck[i]=0;
     }
+    // If any later step throws, the next call starts cold rather than reading partially written hints.
+    this.previousPackedCount = 0;
+    if (packingChanged) this.preparePackedHints(b, previousCount);
     this.hash.build(b.x,b.z,b.count);
     for(let i=0;i<b.count;i++) {
       if(!b.movable[i]) {this.historyAge[b.ids[i]!]=0;this.historyGeneration[b.ids[i]!]=0;continue;}
@@ -182,6 +198,44 @@ export class PredictiveCrowdSolver {
       b.outX[i]=vx;b.outZ[i]=vz;
       this.updateHistory(b,i,p,dt);
     }
+    this.previousPackedCount = b.count;
+  }
+
+  private preparePackedHints(b: AvoidanceBuffers, previousCount: number): void {
+    if (previousCount === 0) {
+      this.previousCounts.fill(0);
+      this.seeded.fill(0);
+    } else {
+      const { packedIndexById, oldToNew } = this;
+      // b.count is outside the active packed indices and already rejected by neighbors().
+      const missing = b.count;
+      for (let i = 0; i < b.count; i++) packedIndexById[b.ids[i]!] = i;
+      for (let i = 0; i < previousCount; i++) {
+        const id = this.packedIds[i]!, next = packedIndexById[id]!;
+        oldToNew[i] = this.identitySeen[id] === this.identityEpoch && b.generation[next] === this.packedGenerations[i] ? next : missing;
+      }
+      const scratch = this.remapScratch ??= {
+        neighbors: new Int32Array(this.previousNeighbors.length), counts: new Uint8Array(this.previousCounts.length),
+      };
+      scratch.counts.fill(0, 0, b.count);
+      for (let old = 0; old < previousCount; old++) {
+        const next = oldToNew[old]!;
+        if (next === missing) continue;
+        const count = this.previousCounts[old]!, from = old * MAX_NEIGHBORS, to = next * MAX_NEIGHBORS;
+        scratch.counts[next] = count;
+        for (let k = 0; k < count; k++) {
+          const neighbor = this.previousNeighbors[from + k]!;
+          scratch.neighbors[to + k] = neighbor < previousCount ? oldToNew[neighbor]! : missing;
+        }
+      }
+      const { neighbors, counts } = scratch;
+      scratch.neighbors = this.previousNeighbors;
+      scratch.counts = this.previousCounts;
+      this.previousNeighbors = neighbors;
+      this.previousCounts = counts;
+    }
+    this.packedIds.set(b.ids.subarray(0, b.count));
+    this.packedGenerations.set(b.generation.subarray(0, b.count));
   }
 
   private compatible(b:AvoidanceBuffers,i:number,j:number): boolean {
@@ -195,7 +249,7 @@ export class PredictiveCrowdSolver {
 
   private neighbors(b:AvoidanceBuffers,i:number,range:number,max:number): number {
     this.currentBuffers=b;this.currentActor=i;
-    // 上步的打包下标仅提示搜索顺序。即使重新打包、换代或跨层，也按本步重新验算。
+    // 缓存已映射为本步打包下标。候选的距离、层和高度仍按本步重新验算。
     // 先整理通常近乎有序的邻居，随后逐环补查。被新邻居挤出的项不会再次入选。
     const start = i * MAX_NEIGHBORS;
     const end = start + this.previousCounts[i]!;

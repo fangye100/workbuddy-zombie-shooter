@@ -124,6 +124,65 @@ describe('预测避让与群体接触',()=>{
       expect(s.snapshot()).toEqual(fresh.snapshot());
     }
   });
+  it('重排后只复用同一代实体的邻居提示，精确求解结果与冷查一致', () => {
+    const { b, s } = setup(6);
+    const settings = { ...options, maxNeighbors: 2 };
+    b.count = 5;
+    b.ids.set([1, 2, 3, 4, 5]);
+    b.x.set([0, 1, 2, 3, 4]);
+    b.preferredX.fill(1.5);
+    s.solve(b, settings, 1 / 30);
+
+    b.ids.set([5, 0, 4, 3, 1]);
+    b.generation[3] = 2;
+    b.x.set([4, 12, 3, 2, 0]);
+    const reference = structuredClone(b);
+    setup(6).s.solve(reference, settings, 1 / 30);
+
+    const seeds = new Map<number, number[]>();
+    const queryNearest = SpatialHash.prototype.queryNearest;
+    let scanned = 0;
+    const spy = vi.spyOn(SpatialHash.prototype, 'queryNearest').mockImplementation(function (this: SpatialHash, ...args) {
+      seeds.set(args[0], Array.from(args[4].subarray(0, args[10] ?? 0)));
+      const result = queryNearest.apply(this, args);
+      scanned += this.nearestCandidateChecks;
+      return result;
+    });
+    try {
+      s.solve(b, settings, 1 / 30);
+      // 5 的上一轮邻居 4 仍存活并换位，3 已换代，2 已失踪。
+      expect(seeds.get(4)).toEqual([2]);
+      expect(seeds.get(2)).toEqual([]);
+      expect(seeds.get(12)).toEqual([]);
+      expect(s.snapshot().candidateChecks).toBe(scanned);
+      for (const key of ['nextX', 'nextZ', 'outX', 'outZ', 'stuck'] as const) {
+        expect(new Uint8Array(b[key].buffer)).toEqual(new Uint8Array(reference[key].buffer));
+      }
+      s.solve(b, settings, 1 / 30);
+      expect(seeds.get(4)).toEqual([2, 3]);
+    } finally { spy.mockRestore(); }
+  });
+  it('中途失败或 reset 后下一次冷查，成功后可继续复用邻居提示', () => {
+    const { b, s } = setup(4);
+    const settings = { ...options, maxNeighbors: 2 };
+    b.x.set([0, 1, 2, 3]);
+    s.solve(b, settings, 1 / 30);
+    const spy = vi.spyOn(SpatialHash.prototype, 'queryNearest');
+    try {
+      expect(() => s.solve(b, settings, 1 / 30, { move() { throw Error('move failed'); } })).toThrow('move failed');
+      expect(spy.mock.calls[0]?.[10]).toBeGreaterThan(0);
+      spy.mockClear();
+      s.solve(b, settings, 1 / 30);
+      expect(spy.mock.calls.map(args => args[10])).toEqual([0, 0, 0, 0]);
+      spy.mockClear();
+      s.solve(b, settings, 1 / 30);
+      expect(spy.mock.calls.every(args => (args[10] ?? 0) > 0)).toBe(true);
+      s.reset();
+      spy.mockClear();
+      s.solve(b, settings, 1 / 30);
+      expect(spy.mock.calls.map(args => args[10])).toEqual([0, 0, 0, 0]);
+    } finally { spy.mockRestore(); }
+  });
   it('接触候选按行列和桶内下标返回，包含严格大于阈值的下标',()=>{
     const hash=new SpatialHash(0,0,4,3,1,8),out=new Int32Array(8);
     const x=Float32Array.of(.25,1.25,.25,3.25,.25,3.25,-5,2.25);
