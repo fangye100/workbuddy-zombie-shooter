@@ -6,12 +6,12 @@
     {
       "id": "play-frame-profiler",
       "path": "docs/render/frame-profiler.md",
-      "title": "Play 抓帧：CPU 调用栈与 WebGPU 绘制",
+      "title": "Play 抓帧与主画布提交间隔分析",
       "role": "validation",
       "authority": "guide",
       "status": "current",
       "topics": ["play", "performance", "profiling", "gpu"],
-      "read": "从正式 Play 一键或手动抓帧，查看 CPU 调用栈、WebGPU Pass 和真实绘制批次，实测目标绘制对照",
+      "read": "从正式 Play 抓帧，分解连续主画布提交间隔，对照同招快慢帧与技能结算、CPU 样点、异步 GPU Pass",
       "sourceRefs": ["project-rules", "play-frame-profiler-entry"]
     },
     {

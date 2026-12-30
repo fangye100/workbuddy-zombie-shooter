@@ -3,6 +3,20 @@ export function installFrameProfilerGpu() {
   const perf = window.__crowdPerf, e = window.__editor, core = e.renderer.core;
   const pipelines = new WeakMap(), restorers = perf.restores;
   let staticByGroup, staticByVertex, staticBatch = false, dynamic, longFrames = [], activeTarget = null, index = 0;
+  let settlementCursor = null;
+  const observeSettlements = (frame, phase) => {
+    const runtime = e.playCtl.session.runtime, casts = runtime?.arena?.casts;
+    if (!casts) return;
+    const last = casts.at(-1)?.sequence ?? 0;
+    if (settlementCursor) {
+      const after = settlementCursor.runId === runtime.runId ? settlementCursor.sequence : 0;
+      for (const cast of casts) if (cast.sequence > after) {
+        const { move, sequence, tick, hits, kills, damage } = cast;
+        frame.settlements.push({ phase, runId: runtime.runId, move, sequence, tick, hits, kills, damage });
+      }
+    }
+    settlementCursor = { runId: runtime.runId, sequence: last };
+  };
   const wrap = (owner, name, run) => {
     const original = owner[name];
     owner[name] = function (...args) { return run.call(this, original, args); };
@@ -33,8 +47,14 @@ export function installFrameProfilerGpu() {
     if (!perf.active) return original.apply(this, args);
     const input = args[0], author = e.renderer.state.objects, runtime = e.playCtl.session.runtime;
     const cast = runtime?.arena?.casts.at(-1);
+    const pending = runtime?.arena?.pending;
+    perf.current.renderRunId = runtime?.runId ?? null;
     perf.current.renderTick = runtime?.tick ?? null;
     perf.current.cast = cast ? { move: cast.move, sequence: cast.sequence, tick: cast.tick } : null;
+    perf.current.pendingCast = pending ? { move: pending.move, sequence: pending.sequence, startTick: pending.start,
+      impactTick: pending.impact, endTick: pending.end } : null;
+    perf.current.dynamicInstances = e.renderer.debugDynamicInstanceCount();
+    perf.current.raster = [core.width, core.height];
     staticByGroup = new WeakMap(); staticByVertex = new WeakMap();
     for (const [i, obj] of input.objects.entries()) {
       if (!obj.visible) continue;
@@ -127,14 +147,20 @@ export function installFrameProfilerGpu() {
     return pass;
   }
   perf.frameProfiler = {
-    configure(target) { activeTarget = target; index = 0; longFrames = []; observer.takeRecords(); rememberPipelines(); },
-    startFrame(frame) { frame.passes = []; frame.variant = activeTarget ? ['A', 'B', 'B', 'A'][index++ % 4] : 'baseline'; },
+    configure(target) { activeTarget = target; index = 0; longFrames = []; settlementCursor = null; observer.takeRecords(); rememberPipelines(); },
+    startFrame(frame) {
+      frame.passes = []; frame.settlements = [];
+      frame.variant = activeTarget ? ['A', 'B', 'B', 'A'][index++ % 4] : 'baseline';
+      observeSettlements(frame, 'betweenCallbacks');
+    },
+    canvasSubmitted(frame) { observeSettlements(frame, 'throughSubmit'); },
     endFrame(frame) {
+      observeSettlements(frame, frame.canvasGpuSubmissions ? 'afterSubmit' : 'withoutSubmit');
       const r = e.playCtl.session.runtime;
       frame.actualTick = r?.tick ?? null;
       frame.state = e.playCtl.state;
       frame.outcome = r?.outcome ?? null;
-      frame.raster = [core.width, core.height];
+      frame.raster ??= [core.width, core.height];
     },
     recordPass,
     longFrames(start, end) {

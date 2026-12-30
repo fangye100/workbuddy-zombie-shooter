@@ -1,3 +1,5 @@
+import { compareSubmitSpans, framePairMismatch, suggestFrameComparison } from './frame-profiler-model.mjs';
+
 /** Entire viewer is plain local HTML: no server, dependencies, uploads, or fetch. */
 function frameProfilerViewer() {
   const data = JSON.parse(document.querySelector('#capture-data').textContent);
@@ -9,13 +11,23 @@ function frameProfilerViewer() {
     return el;
   };
   const ms = n => Number.isFinite(n) ? n.toFixed(3) : '—';
+  const signed = n => Number.isFinite(n) ? (n > 0 ? '+' : '') + ms(n) : '—';
   const loc = f => f?.url ? f.url.replace(/^https?:\/\/[^/]+/, '') + ':' + (f.line ?? '?') + ':' + (f.column ?? '?') + (f.mapped ? '' : ' [生成位置]') : '无源码位置';
   const moves = { first: '潮刃', second: '回潮', finisher: '碎闸', ultimate: '雷暴过载' };
-  const move = frame => frame.cast ? (moves[frame.cast.move] ?? frame.cast.move) + ' #' + frame.cast.sequence + '（结算 tick ' + frame.cast.tick + '）' : '—';
+  const skillName = cast => (moves[cast.move] ?? cast.move) + ' #' + cast.sequence;
+  const move = frame => frame.cast ? skillName(frame.cast) + '（结算 tick ' + frame.cast.tick + '）' : '—';
+  const pendingSkill = frame => {
+    const cast = frame.pendingCast;
+    if (!cast) return '—';
+    if (frame.skill?.phase === 'recovery') return skillName(cast) + ' · 结算后 ' + frame.skill.offset + ' tick';
+    if (frame.skill?.phase === 'windup') return skillName(cast) + ' · 距计划结算 ' + -frame.skill.offset + ' tick';
+    return skillName(cast) + ' · 计划结算 tick ' + (cast.impactTick ?? '—');
+  };
   const signal = frame => [frame.canvasGpuSubmissions ? '画布已提交' : '未证实画布提交', frame.focused && frame.visible ? '前台' : '失焦／隐藏', frame.variant].join(' · ');
   const count = frame => frame.passes.reduce((n, p) => n + p.events.filter(e => e.count !== undefined).length, 0);
   const ns = 'http://www.w3.org/2000/svg', graph = id('timeline');
   let section = 0, selected = 0, comparison = null, gpuSelection = null, cpuSelection = null;
+  let autoComparison = false;
   const current = () => data.sections[section];
   const button = (text, fn) => { const el = make('button', text); el.addEventListener('click', fn); return el; };
   function table(headers, rows) {
@@ -41,8 +53,16 @@ function frameProfilerViewer() {
   if (!data.hardware?.timestampQuery) warnings.push('实际 GPU 没有开启 timestamp-query；GPU 时长不可用。');
   if (data.stop?.state !== 'stopped' || data.stop?.pending !== 0 || data.closeError) warnings.push('测试 Play 或窗口清理回执缺失。');
   id('runtime-warning').textContent = warnings.length ? warnings.join(' ') + ' 详见原始记录。' : '';
+  function selectSection(index) {
+    section = index; comparison = gpuSelection = cpuSelection = null; autoComparison = false;
+    const frames = current().frames;
+    selected = frames.reduce((best, frame, i) =>
+      (frame.submitSpan?.totalMs ?? -1) > (frames[best]?.submitSpan?.totalMs ?? -1) ? i : best, 0);
+    const suggestion = frames[selected] && suggestFrameComparison(frames, frames[selected]);
+    if (suggestion) { comparison = frames.findIndex(row => row.frameId === suggestion.frameId); autoComparison = true; }
+  }
   data.sections.forEach((s, index) => id('sections').append(button(index ? '目标 GPU 对照' : '正常场景', () => {
-    section = index; selected = 0; comparison = gpuSelection = cpuSelection = null;
+    selectSection(index);
     id('cast-filter').value = 'all'; render();
   })));
   id('ab').replaceChildren(make('p', data.ab ? '目标键：' + data.ab.target + '。命中 ' + data.ab.hitFrames + ' 帧、未命中 ' + data.ab.missedFrames + ' 帧、跳过 ' + data.ab.skippedDraws + ' 条绘制命令、有 ' + data.ab.incompatible + ' 项因缺时间戳、形状／焦点变化等不可比。' : '当前是正常录制。点某一条绘制记录可复制目标命令，运行后这里显示 ABBA 实测。'));
@@ -60,7 +80,7 @@ function frameProfilerViewer() {
     graph.replaceChildren();
     if (!frames.length) return;
     const size = width => Math.max(1, width), width = 1200, height = 164;
-    const max = Math.max(17, ...frames.map(f => Math.max(f.intervalMs ?? 0, f.cpuMs ?? 0, f.gpuMs ?? 0)));
+    const max = Math.max(17, ...frames.map(f => Math.max(f.submitSpan?.totalMs ?? 0, f.cpuMs ?? 0, f.gpuMs ?? 0)));
     const filter = id('cast-filter').value;
     const append = (name, attrs, title) => {
       const node = document.createElementNS(ns, name);
@@ -72,14 +92,15 @@ function frameProfilerViewer() {
     append('line', { x1: 0, x2: width, y1: yAt(16.667), y2: yAt(16.667), class: 'reference' });
     frames.forEach((frame, i) => {
       const x = xAt(i), w = size(xAt(i + 1) - x);
-      const dim = filter !== 'all' && (filter === 'no-cast' ? !!frame.cast : frame.cast?.move !== filter);
-      const title = '#' + frame.frameId + ' · 帧间隔 ' + ms(frame.intervalMs) + ' ms · CPU ' + ms(frame.cpuMs) + ' ms · GPU ' + ms(frame.gpuMs) + ' ms · ' + move(frame);
+      const hintedMoves = [frame.pendingCast?.move, ...(frame.submitSpan?.settlements ?? []).map(cast => cast.move)].filter(Boolean);
+      const dim = filter !== 'all' && (filter === 'no-cast' ? hintedMoves.length > 0 : !hintedMoves.includes(filter));
+      const title = '#' + frame.frameId + ' · 提交间隔 ' + ms(frame.submitSpan?.totalMs) + ' ms · CPU ' + ms(frame.cpuMs) + ' ms · GPU ' + ms(frame.gpuMs) + ' ms · 当前技能 ' + pendingSkill(frame);
       append('rect', { x, y: 0, width: w, height, class: 'hoverarea' }, title);
-      for (const [field, cls, offset] of [['intervalMs', 'interval', 0], ['cpuMs', 'cpu', .24], ['gpuMs', 'gpu', .54]]) {
-        const y = yAt(frame[field]);
+      for (const [value, cls, offset] of [[frame.submitSpan?.totalMs, 'interval', 0], [frame.cpuMs, 'cpu', .24], [frame.gpuMs, 'gpu', .54]]) {
+        const y = yAt(value);
         append('rect', { x: x + w * offset, y, width: size(w * .26), height: height - y, class: cls + (dim ? ' dim' : ''), 'pointer-events': 'none' });
       }
-      if (i && frame.cast?.sequence !== frames[i - 1].cast?.sequence && frame.cast && !dim) append('circle', { cx: x, cy: 8, r: 3, class: 'cast', 'pointer-events': 'none' });
+      if (frame.settlements?.length && !dim) append('circle', { cx: x, cy: 8, r: 3, class: 'cast', 'pointer-events': 'none' });
     });
     if (comparison !== null) append('line', { x1: xAt(comparison), x2: xAt(comparison), y1: 0, y2: height, class: 'compare', 'pointer-events': 'none' });
     append('line', { x1: xAt(selected), x2: xAt(selected), y1: 0, y2: height, class: 'cursor', 'pointer-events': 'none' });
@@ -156,6 +177,104 @@ function frameProfilerViewer() {
       detail.append(list); id('stacks').append(detail);
     }
   }
+  function stackEvidence(segment, baseline) {
+    const evidence = make('div');
+    const coverage = row => row.samples + ' 点，约 ' + ms(row.estimateMs) + ' ms，采样空洞 ' + ms(row.unsampledMs) +
+      ' ms，最长采样间距 ' + ms(row.longestSampleGapMs) + ' ms';
+    evidence.append(make('small', coverage(segment) + (baseline ? ' ／ 对照 ' + coverage(baseline) : '')));
+    if (!segment.samples || baseline && !baseline.samples) {
+      evidence.append(make('small', '样点不足，无法比较栈。'));
+      if (!segment.samples) return evidence;
+    }
+    const comparable = baseline?.samples && segment.samples;
+    const old = new Map(baseline?.stacks.map(row => [row.leaf, row.estimateMs]));
+    const stacks = segment.stacks.map(row => ({ ...row, value: comparable ? row.estimateMs - (old.get(row.leaf) ?? 0) : row.estimateMs }))
+      .filter(row => row.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
+    if (!stacks.length && comparable) evidence.append(make('small', '没有观察到增加的采样栈。'));
+    const { locations, stackLocations } = current();
+    for (const row of stacks) {
+      const leaf = locations[row.leaf];
+      const detail = make('details');
+      detail.append(make('summary', (comparable ? 'Δ ≈ ' + signed(row.value) : '所选 ≈ ' + ms(row.value)) + ' ms · ' +
+        (leaf?.name ?? '?') + ' · ' + loc(leaf)));
+      const list = make('ol');
+      for (const node of stackLocations[row.leaf] ?? []) {
+        const f = locations[node];
+        list.append(make('li', (f?.name ?? '?') + ' · ' + loc(f)));
+      }
+      detail.append(list); evidence.append(detail);
+    }
+    return evidence;
+  }
+  const phaseNames = { afterSubmit: '上一帧提交后尾段', betweenCallbacks: '回调间空档', throughSubmit: '本帧回调进入至提交返回' };
+  function settlementEvidence(frame) {
+    const events = frame.submitSpan?.settlements ?? [];
+    if (!events.length) return '区间内没有观察到新结算';
+    return events.map(cast => phaseNames[cast.phase] + ' · ' + skillName(cast) + ' · tick ' + cast.tick +
+      ' · 命中 ' + (cast.hits ?? '—') + ' · 击杀 ' + (cast.kills ?? '—')).join('；');
+  }
+  function submission(f, d) {
+    const result = id('submission'), span = f.submitSpan;
+    result.replaceChildren();
+    if (d) {
+      const mismatch = framePairMismatch(f, d);
+      const facts = frame => frame.dynamicInstances === undefined ? '负载未记录' :
+        frame.dynamicInstances + ' 动态实例 / ' + (frame.drawDispatchCount ?? '—') + ' 绘制或调度';
+      result.append(make('p', (mismatch.length ? '当前固定对照有差异。' + mismatch.join('、') + '。' :
+        '招式、阶段、相对结算 tick 和观测负载匹配。') + ' 所选 ' + facts(f) + '，固定 ' + facts(d) + '。'));
+    }
+    if (!span?.segments) {
+      result.append(make('p', '提交间隔不可分解。' + (span?.reason ?? '没有采集分段时间戳') + '。', 'warning'));
+      return;
+    }
+    const diff = d && compareSubmitSpans(f, d);
+    if (d && !diff) result.append(make('p', '固定帧没有完整提交区间。' + (d.submitSpan?.reason ?? '时间戳缺失') + '。', 'warning'));
+    if (diff) {
+      const gains = diff.segments.filter(row => row.deltaMs > .0005).sort((a, b) => b.deltaMs - a.deltaMs).slice(0, 3);
+      result.append(make('h3', '#' + f.frameId + ' 减 #' + d.frameId + ' · 提交间隔 ' + signed(diff.totalMs) + ' ms'),
+        make('p', gains.length ? '主要增加项　' + gains.map(row => row.segment.label + ' ' + signed(row.deltaMs) + ' ms').join(' · ') :
+          '各分段没有超过显示精度的增加。'));
+    }
+    result.append(make('p', '相邻原生 submit 返回 #' + span.previousFrameId + ' → #' + f.frameId + '，共 ' + ms(span.totalMs) + ' ms。六段依次相接，差值含增加和减少。'));
+    const rows = span.segments.map((segment, i) => {
+      const old = diff?.segments[i];
+      return [segment.label, ms(segment.ms), ...(diff ? [ms(old.baseline.ms), signed(old.deltaMs)] : []), stackEvidence(segment, old?.baseline)];
+    });
+    result.append(table(['分段', '所选 ms', ...(diff ? ['固定 ms', 'Δ ms'] : []), '主线程采样线索（估算）'], rows));
+    result.append(make('p', '所选区间技能结算　' + settlementEvidence(f)));
+    if (diff) result.append(make('p', '固定区间技能结算　' + settlementEvidence(d)));
+    result.append(make('p', '回调间空档包含浏览器调度等未知因素。每个栈最多估计样点前 1 ms，空洞表示未分配到样点的时间。GPU Pass 为异步证据，单独显示。', 'hint'));
+  }
+  function compareOtherSignals(f, d) {
+    const out = id('difference');
+    out.replaceChildren();
+    if (!d) return;
+    const delta = (x, y) => Number.isFinite(x) && Number.isFinite(y) ? signed(x - y) : '—';
+    const passMap = frame => {
+      const slots = new Map();
+      return new Map(frame.passes.map(p => {
+        const key = p.kind + ':' + p.label, ordinal = (slots.get(key) ?? 0) + 1; slots.set(key, ordinal);
+        return [key + ' #' + ordinal, p];
+      }));
+    };
+    const a = passMap(f), b = passMap(d);
+    const passDelta = key => Number.isFinite(a.get(key)?.ms) && Number.isFinite(b.get(key)?.ms) ?
+      a.get(key).ms - b.get(key).ms : -Number.MAX_VALUE;
+    const keys = [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => passDelta(y) - passDelta(x));
+    out.append(make('h3', '异步 GPU Pass 与回调观测'), make('p',
+      '所选和固定帧分别按 Pass 类型、名称、出现次序配对；缺 Pass 或时间戳保留为空。“GPU 已测合计”可能覆盖不同 Pass。以下数值独立于提交间隔分段。', 'hint'),
+      table(['所选帧 − 固定帧', '所选', '固定', '差值'], [
+        ['rAF 时间戳差 ms', ms(f.intervalMs), ms(d.intervalMs), delta(f.intervalMs, d.intervalMs)],
+        ['CPU 回调墙钟 ms', ms(f.cpuMs), ms(d.cpuMs), delta(f.cpuMs, d.cpuMs)],
+        ['CPU 回调样点', f.cpuSamples, d.cpuSamples, f.cpuSamples - d.cpuSamples],
+        ['GPU 已测合计 ms', ms(f.gpuMs), ms(d.gpuMs), '按下方可比 Pass 读差值'],
+        ['GPU 绘制／调度条数', count(f), count(d), count(f) - count(d)],
+        ...keys.map(key => {
+          const x = a.get(key), y = b.get(key);
+          return [key, x ? ms(x.ms) : '无此 Pass', y ? ms(y.ms) : '无此 Pass', delta(x?.ms, y?.ms)];
+        }),
+      ]));
+  }
   function render() {
     const { frames, droppedGpu } = current();
     id('frame-index').max = Math.max(0, frames.length - 1); id('frame-index').value = selected;
@@ -164,53 +283,46 @@ function frameProfilerViewer() {
     const f = frames[selected];
     if (!f) { id('frame-title').textContent = '本段没有录到帧'; return; }
     id('frame-title').textContent = '帧 #' + f.frameId + ' · ' + signal(f);
-    id('metrics').replaceChildren(metric('帧间隔 ms', ms(f.intervalMs), 'a'), metric('CPU 回调墙钟 ms', ms(f.cpuMs), 'b'),
+    id('metrics').replaceChildren(metric('主画布提交间隔 ms', ms(f.submitSpan?.totalMs), 'a'), metric('rAF 时间戳差 ms', ms(f.intervalMs)), metric('CPU 回调墙钟 ms', ms(f.cpuMs), 'b'),
       metric('GPU 主命令编码器已测 Pass 合计 ms', ms(f.gpuMs), 'c'), metric('主线程 CPU 样点', f.cpuSamples),
-      metric('渲染 tick → 回调结束 tick', (f.renderTick ?? '—') + ' → ' + (f.actualTick ?? '—')), metric('最近技能结算', move(f)),
-      metric('画布分辨率', f.raster.join(' × ')));
-    id('status').textContent = frames.length + ' 个回调 · ' + frames.filter(frame => frame.canvasGpuSubmissions).length + ' 个主画布提交帧 · ' + frames.filter(frame => Number.isFinite(frame.gpuMs)).length + ' 个有 GPU 时间的帧 · ' + droppedGpu + ' 帧没有空闲／可用查询槽。所在段 ' + (f.outcome ?? '—') + '。';
-    document.querySelector('#neighbours').replaceChildren(make('p', f.longFrames.length ? '交叠的浏览器长任务／长动画帧（不等于这个回调的 CPU 总耗时）' : '没有交叠的浏览器长任务／长动画帧记录。'));
-    if (f.longFrames.length) id('neighbours').append(make('pre', JSON.stringify(f.longFrames, null, 2)));
-    const marks = new Map();
-    for (const [i, frame] of frames.entries()) if (frame.cast && (!i || frame.cast.sequence !== frames[i - 1].cast?.sequence)) marks.set(i, frame);
-    const topFrames = (container, field) => {
-      const slow = [...frames.keys()].filter(i => Number.isFinite(frames[i][field])).sort((a, b) => frames[b][field] - frames[a][field]).slice(0, 8);
-      id(container).replaceChildren(...slow.map(i => button('#' + frames[i].frameId + ' · ' + ms(frames[i][field]) + ' ms', () => choose(i))));
+      metric('编码 tick → 回调结束 tick', (f.renderTick ?? '—') + ' → ' + (f.actualTick ?? '—')), metric('编码时正在施放', pendingSkill(f)),
+      metric('编码时最近一次结算', move(f)), metric('画布分辨率', f.raster?.join(' × ') ?? '—'));
+    id('status').textContent = frames.length + ' 个回调 · ' + frames.filter(frame => frame.canvasGpuSubmissions).length + ' 个主画布提交帧 · ' +
+      frames.filter(frame => frame.submitSpan?.segments).length + ' 个可分解的提交间隔 · ' + frames.filter(frame => Number.isFinite(frame.gpuMs)).length +
+      ' 个有 GPU 时间的帧 · ' + droppedGpu + ' 次缺少空闲／可用 GPU 查询槽。';
+    const long = f.submitSpan?.longFrames ?? f.longFrames;
+    id('neighbours').replaceChildren(make('p', long.length ? '交叠的浏览器长任务／长动画帧（浏览器观测）' : '没有交叠的浏览器长任务／长动画帧记录。'));
+    if (long.length) id('neighbours').append(make('pre', JSON.stringify(long, null, 2)));
+    const topFrames = (container, value) => {
+      const slow = [...frames.keys()].filter(i => Number.isFinite(value(frames[i]))).sort((a, b) => value(frames[b]) - value(frames[a])).slice(0, 8);
+      id(container).replaceChildren(...slow.map(i => button('#' + frames[i].frameId + ' · ' + ms(value(frames[i])) + ' ms', () => choose(i))));
     };
-    topFrames('slow-frames', 'intervalMs');
-    topFrames('cpu-peaks', 'cpuMs');
-    id('cast-frames').replaceChildren(...[...marks].map(([i, frame]) => button('#' + frame.frameId + ' · ' + move(frame), () => choose(i))));
+    topFrames('slow-frames', frame => frame.submitSpan?.totalMs);
+    topFrames('cpu-peaks', frame => frame.cpuMs);
+    id('cast-frames').replaceChildren(...frames.flatMap((frame, i) => (frame.settlements ?? []).map(event =>
+      button('#' + frame.frameId + ' · ' + skillName(event) + ' · tick ' + event.tick + (event.phase === 'afterSubmit' ? '（提交后）' : ''), () => choose(i)))));
     const d = comparison === null ? null : frames[comparison];
-    id('pinned').textContent = d ? '已固定比较帧 #' + d.frameId : '未固定比较帧';
-    id('difference').replaceChildren();
-    if (d) {
-      const delta = (x, y) => Number.isFinite(x) && Number.isFinite(y) ? ms(x - y) : '—';
-      const passMap = frame => {
-        const slots = new Map();
-        return new Map(frame.passes.map(p => {
-          const key = p.kind + ':' + p.label, ordinal = (slots.get(key) ?? 0) + 1; slots.set(key, ordinal);
-          return [key + ' #' + ordinal, p.ms];
-        }));
-      };
-      const a = passMap(f), b = passMap(d);
-      id('difference').append(table(['所选帧 − 固定帧', '所选', '固定', '差值'], [
-        ['帧间隔 ms', ms(f.intervalMs), ms(d.intervalMs), delta(f.intervalMs, d.intervalMs)],
-        ['CPU 墙钟 ms', ms(f.cpuMs), ms(d.cpuMs), delta(f.cpuMs, d.cpuMs)],
-        ['CPU 样点', f.cpuSamples, d.cpuSamples, f.cpuSamples - d.cpuSamples],
-        ['GPU 已测合计 ms', ms(f.gpuMs), ms(d.gpuMs), delta(f.gpuMs, d.gpuMs)],
-        ['GPU 绘制／调度条数', count(f), count(d), count(f) - count(d)],
-        ...[...new Set([...a.keys(), ...b.keys()])].map(k => [k, ms(a.get(k)), ms(b.get(k)), delta(a.get(k), b.get(k))]),
-      ]));
+    id('pinned').textContent = d ? (autoComparison ? '已选建议对照 #' : '已固定比较帧 #') + d.frameId : '未固定比较帧';
+    const suggestion = suggestFrameComparison(frames, f);
+    const suggested = id('suggested');
+    suggested.replaceChildren();
+    if (suggestion) {
+      const index = frames.findIndex(row => row.frameId === suggestion.frameId);
+      suggested.append(button('使用较快对照 #' + suggestion.frameId, () => { comparison = index; autoComparison = true; render(); }),
+        make('small', suggestion.candidates + ' 个同招、同阶段、同相对结算 tick 且负载接近的样本，采用其中位附近帧。'));
+    } else if (f.submitSpan?.segments) {
+      suggested.append(make('small', '没有更快且满足技能阶段、相对结算 tick 和负载条件的推荐帧，可手动固定比较帧。'));
     }
+    submission(f, d); compareOtherSignals(f, d);
     cpu(f); gpu(f);
   }
   id('previous').onclick = () => choose(selected - 1); id('next').onclick = () => choose(selected + 1);
-  id('pin').onclick = () => { comparison = comparison === selected ? null : selected; render(); };
+  id('pin').onclick = () => { comparison = comparison === selected ? null : selected; autoComparison = false; render(); };
   id('frame-index').oninput = event => choose(Number(event.target.value));
   id('cast-filter').onchange = () => timeline(current().frames);
   id('cpu-filter').oninput = () => { const frame = current().frames[selected]; if (frame) cpu(frame); };
   id('gpu-filter').oninput = () => { const frame = current().frames[selected]; if (frame) gpu(frame); };
-  render();
+  selectSection(0); render();
 }
 
 export function renderFrameProfiler(data, joined, ab) {
@@ -220,7 +332,8 @@ export function renderFrameProfiler(data, joined, ab) {
     sections: joined.map((section, i) => ({ ...section, droppedGpu: data.sections[i].page.droppedGpu })) }).replace(/</g, '\\u003c');
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Aether 帧分析器</title><style>' + styles + '</style><body>' + content + '<script type="application/json" id="capture-data">' + embedded +
-    '</script><script>(' + frameProfilerViewer.toString() + ')()</script></body></html>';
+    '</script><script>(() => {\n' + [framePairMismatch, suggestFrameComparison, compareSubmitSpans].map(fn => fn.toString()).join('\n') +
+    '\n(' + frameProfilerViewer.toString() + ')();\n})()</script></body></html>';
 }
 
 const styles = `
@@ -229,10 +342,10 @@ const styles = `
 
 const content = `
 <header><div class="eyebrow">AETHER / PLAY FRAME CAPTURE</div><h1>Aether 帧分析器</h1><p id="intro"></p><p id="runtime-warning" class="warning"></p><p><a href="./capture.json" download>原始录制 capture.json</a></p></header>
-<main><section><h2>抓帧与读数</h2><p>在项目目录执行 <code>pnpm run verify:frame-profiler</code>，打开输出的 <code>index.html</code>。自己操作游戏时加 <code>--manual</code>，在测试窗口用 F8 开始／结束；潮闸 Q 接三段连招，能量满按 F 放大招。使用“技能结算”按钮定位施放附近的帧，前后翻帧看特效延续。</p><p class="hint">正常段保留原画质和游戏负载。CDP 记录主线程 JS，Worker、GPU 并行执行及 compositor 不在 CPU 样点内；探针本身会带来开销。GPU 数值是同帧实际命令编码器 Pass 的时间戳差，合计可能只含部分 Pass，不等于显示器呈现时间。</p><div id="sections" class="toolbar"></div></section>
-<section><h2>时间线</h2><p><span class="a">■ 帧间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 最近技能发生变化</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">尚无结算</option></select></div><div><strong>最慢帧（按帧间隔）</strong><div class="chips" id="slow-frames"></div></div><div><strong>CPU 峰值帧（按回调墙钟耗时）</strong><div class="chips" id="cpu-peaks"></div></div><div><strong>技能结算附近</strong><div class="chips" id="cast-frames"></div></div><p id="status" class="hint"></p></section>
-<section><h2 id="frame-title">帧明细</h2><div id="metrics" class="metrics"></div><div id="difference" class="scroll"></div><div id="neighbours"></div></section>
-<section><h2>CPU · 主线程调用栈</h2><p class="hint">Self 是栈顶，Total 含子调用；同一函数递归在一个样点只计一次 Total。占比以本回调有效样点为分母。约 ms 是此样点前段与回调窗口的交集估计，不能替代逐调用测时；源码行是函数定义位置（有内联源映射时还原），并非逐样点执行语句。</p><label class="toolbar">筛函数或源码 <input id="cpu-filter" placeholder="例如 update / renderer.ts"></label><div class="details-grid"><div class="scroll" id="functions"></div><div class="scroll" id="stacks"></div></div></section>
+<main><section><h2>抓帧与读数</h2><p>在项目目录执行 <code>pnpm run verify:frame-profiler</code>，打开输出的 <code>index.html</code>。自己操作游戏时加 <code>--manual</code>，在测试窗口用 F8 开始／结束。点击最慢提交间隔，查看与较快帧相比增加的时间。</p><p class="hint">正常段保留原画质和游戏负载。探针本身有开销。主线程 CPU 样点仅覆盖 CDP 实际采集的栈，GPU Pass 时间来自异步时间戳读回。</p><div id="sections" class="toolbar"></div></section>
+<section><h2>时间线</h2><p><span class="a">■ 主画布提交间隔</span>　<span class="b">■ CPU 回调墙钟</span>　<span class="c">■ GPU Pass 合计</span>　<span class="cast">● 回调期间观察到新结算</span></p><svg id="timeline" viewBox="0 0 1200 164" preserveAspectRatio="none" aria-label="帧时间线"></svg><p id="scale" class="hint"></p><div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button><button id="pin">固定／取消比较帧</button><span id="pinned"></span></div><div id="suggested" class="toolbar"></div><div class="toolbar"><label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">无当前技能或区间新结算</option></select></div><div><strong>最慢主画布提交间隔</strong><div class="chips" id="slow-frames"></div></div><div><strong>CPU 峰值帧（按回调墙钟耗时）</strong><div class="chips" id="cpu-peaks"></div></div><div><strong>实际观察到的技能结算</strong><div class="chips" id="cast-frames"></div></div><p id="status" class="hint"></p></section>
+<section><h2 id="frame-title">帧明细</h2><div id="metrics" class="metrics"></div><div id="submission"></div><div id="difference" class="scroll"></div><div id="neighbours"></div></section>
+<section><h2>CPU · 主线程调用栈</h2><p class="hint">Self 是栈顶，Total 含子调用。一个函数在同个递归栈上只计一次 Total。占比以本回调有效样点为分母。约 ms 取样点前最多 1 ms 与回调窗口的交集，回调墙钟另列。源码行是函数定义位置，有内联源映射时会还原。</p><label class="toolbar">筛函数或源码 <input id="cpu-filter" placeholder="例如 update / renderer.ts"></label><div class="details-grid"><div class="scroll" id="functions"></div><div class="scroll" id="stacks"></div></div></section>
 <section><h2>GPU · Pass 与命令序列</h2><p class="hint">GPU 占比以所选帧已计时的 GPU Pass 耗时合计为分母；缺少时间戳或合计为零时显示 —。</p><p class="hint">选择 Pass，再点绘制对象或批次。直接绘制报告索引／顶点和实例数；间接和预载 bundle 使用 GPU 缓冲中的数量，界面以 — 表示未知。GPU 没有给每条 draw 的原生时钟，测目标请用下方生成的对照命令。</p><div id="passes" class="scroll"></div><label class="toolbar">筛当前 Pass 事件 <input id="gpu-filter" placeholder="例如 object: / mesh: / drawIndexed"></label><div class="scroll" id="events"></div><div id="target"></div></section>
 <section><h2>GPU · 目标绘制 A/B</h2><p class="hint">A 有目标、B 仅跳过目标 GPU 绘制，按 ABBA 交错。表格比较同一 Pass 和目标命令形状的相邻帧；P10/P90 是差值的观测分布，不是置信区间。移除绘制会改变深度、过绘和后续输入，帧间的角色、贴花、技能等仍可能变化；差值表示该场景下跳过绘制的影响，不能按实例均摊，也不等于独立对象或单次 draw 的固有耗时。</p><div id="ab"></div></section></main>
 `;

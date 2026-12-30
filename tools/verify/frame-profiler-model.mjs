@@ -1,4 +1,6 @@
 /** Offline join and statistics; all original browser values are kept in capture.json. */
+export const CPU_SAMPLE_INTERVAL_US = 1000;
+
 export function calibratedOrigin(clocks) {
   if (clocks.length < 2) throw Error('需要录制前后两次 CPU 时钟校准');
   for (const clock of clocks) {
@@ -73,6 +75,106 @@ export function locateProfileNodes(nodes, scripts) {
   return locations;
 }
 
+const submitSegments = [
+  ['previousTail', '上一帧提交后尾段'],
+  ['callbackGap', '回调间空档'],
+  ['beforeRender', '本帧渲染前'],
+  ['beforeEncode', '渲染内编码前'],
+  ['encodeToSubmit', '主编码至提交前'],
+  ['submit', '原生 submit 调用'],
+];
+
+function canvasTiming(frame) {
+  if (frame.canvasGpuSubmissions > 1 || frame.canvasSubmitWindows?.length > 1 || frame.renderWindows?.length > 1) {
+    return { reason: '有多次主画布提交或 render，边界不唯一' };
+  }
+  if (frame.canvasGpuSubmissions !== 1 || frame.canvasSubmitWindows?.length !== 1 || frame.renderWindows?.length !== 1) {
+    return { reason: '缺少主画布提交或 render 边界' };
+  }
+  if (!Number.isFinite(frame.focusEpoch) || !frame.focusContinuous || !frame.foreground || !frame.visible || !frame.focused) {
+    return { reason: '失焦、隐藏或缺少连续前台证据' };
+  }
+  const [submit] = frame.canvasSubmitWindows, [render] = frame.renderWindows;
+  const times = [frame.callbackStart, render.start, submit.encodeStart, submit.start, submit.end, render.end, frame.callbackEnd];
+  if (times.some((time, i) => !Number.isFinite(time) || i > 0 && time < times[i - 1])) return { reason: '时间戳缺失或顺序异常' };
+  return { submit, render };
+}
+
+function submitSpan(previous, frame, previousTiming, timing, longFrames) {
+  if (!previous) return { reason: '该段首个回调没有上一帧提交' };
+  if (previous.frameId + 1 !== frame.frameId) return { reason: '两次提交之间缺少回调' };
+  if (timing.reason) return { reason: '本帧' + timing.reason };
+  if (previousTiming.reason) return { reason: '上一帧' + previousTiming.reason };
+  if (previous.focusEpoch !== frame.focusEpoch) return { reason: '两次提交之间发生焦点或可见性变化' };
+  if (previous.callbackEnd > frame.callbackStart || previousTiming.submit.end >= timing.submit.end) {
+    return { reason: '相邻回调重叠或提交返回时间未前进' };
+  }
+  const { submit, render } = timing;
+  const bounds = [previousTiming.submit.end, previous.callbackEnd, frame.callbackStart, render.start, submit.encodeStart, submit.start, submit.end];
+  const settlements = [
+    ...(previous.settlements ?? []).filter(cast => cast.phase === 'afterSubmit'),
+    ...(frame.settlements ?? []).filter(cast => cast.phase === 'betweenCallbacks' || cast.phase === 'throughSubmit'),
+  ];
+  return { previousFrameId: previous.frameId, totalMs: bounds.at(-1) - bounds[0], settlements,
+    longFrames: longFrames.filter(row => row.startTime < bounds.at(-1) && row.startTime + row.duration > bounds[0]),
+    segments: submitSegments.map(([key, label], i) => ({ key, label, start: bounds[i], end: bounds[i + 1],
+      ms: bounds[i + 1] - bounds[i], samples: 0, estimateMs: 0, longestSampleGapMs: null, stacks: [] })) };
+}
+
+function skillContext(frame) {
+  const { pendingCast, renderTick, cast, renderRunId } = frame;
+  if (!Number.isFinite(renderTick) || !Number.isFinite(renderRunId)) return null;
+  if (pendingCast && cast?.sequence === pendingCast.sequence && Number.isFinite(cast.tick)) {
+    return { move: pendingCast.move, sequence: pendingCast.sequence, phase: 'recovery', offset: renderTick - cast.tick };
+  }
+  if (pendingCast && Number.isFinite(pendingCast.impactTick) && renderTick < pendingCast.impactTick) {
+    return { move: pendingCast.move, sequence: pendingCast.sequence, phase: 'windup', offset: renderTick - pendingCast.impactTick };
+  }
+  const settled = frame.submitSpan.settlements?.filter(row => row.runId === renderRunId);
+  if (!pendingCast && settled?.length === 1) {
+    const [event] = settled;
+    return { move: event.move, sequence: event.sequence, phase: 'settlement', offset: renderTick - event.tick };
+  }
+  return null;
+}
+
+export function framePairMismatch(frame, baseline) {
+  const reasons = [];
+  if (frame.frameId === baseline.frameId) reasons.push('同一帧');
+  if (!frame.submitSpan?.segments || !baseline.submitSpan?.segments) reasons.push('缺少完整提交区间');
+  const a = frame.skill, b = baseline.skill;
+  if (!a || !b) reasons.push('缺少可匹配的当前技能阶段');
+  else if (a.move !== b.move || a.phase !== b.phase || a.offset !== b.offset) reasons.push('招式、阶段或结算相对 tick 不同');
+  if (frame.state !== 'playing' || baseline.state !== 'playing' || frame.outcome !== baseline.outcome ||
+      frame.renderRunId !== baseline.renderRunId || frame.variant !== baseline.variant || String(frame.raster) !== String(baseline.raster)) {
+    reasons.push('运行代次、Play 状态、测量组或分辨率不同');
+  }
+  const signature = value => (value.submitSpan?.settlements ?? []).map(row => row.move + ':' + row.phase).join(',');
+  if (signature(frame) !== signature(baseline)) reasons.push('区间内实际技能结算记录不同');
+  const near = (x, y) => Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= Math.max(1, Math.max(x, y) * .05);
+  if (!near(frame.dynamicInstances, baseline.dynamicInstances) || !near(frame.drawDispatchCount, baseline.drawDispatchCount)) {
+    reasons.push('动态实例或绘制／调度条数差距超过门槛，或缺少计数');
+  }
+  return reasons;
+}
+
+export function suggestFrameComparison(frames, frame) {
+  if (!frame.skill || !frame.submitSpan?.segments) return null;
+  const matches = frames.filter(candidate => !framePairMismatch(frame, candidate).length)
+    .sort((a, b) => a.submitSpan.totalMs - b.submitSpan.totalMs);
+  if (!matches.length) return null;
+  const middle = matches[Math.floor((matches.length - 1) / 2)];
+  if (middle.submitSpan.totalMs >= frame.submitSpan.totalMs) return null;
+  return { frameId: middle.frameId, candidates: matches.length };
+}
+
+export function compareSubmitSpans(frame, baseline) {
+  const a = frame.submitSpan, b = baseline.submitSpan;
+  if (!a?.segments || !b?.segments) return null;
+  return { totalMs: a.totalMs - b.totalMs,
+    segments: a.segments.map((segment, i) => ({ segment, baseline: b.segments[i], deltaMs: segment.ms - b.segments[i].ms })) };
+}
+
 export function joinProfile(section) {
   const { profile, page, clocks } = section;
   const locations = section.locations ?? {};
@@ -92,22 +194,44 @@ export function joinProfile(section) {
     return { ...frame, passes: frame.passes.map(pass => ({ ...pass, ms: passMs.get(pass.passIndex) ?? null })),
       gpuMs: gpu?.totalMs ?? null, cpuSamples: 0, cpuEstimateMs: 0, functions: [], stacks: [], longFrames };
   });
+  const timing = frames.map(canvasTiming);
+  const segmentRows = [];
+  for (const [i, frame] of frames.entries()) {
+    frame.submitSpan = submitSpan(frames[i - 1], frame, timing[i - 1], timing[i], page.longFrames ?? []);
+    frame.skill = skillContext(frame);
+    frame.drawDispatchCount = frame.passes.reduce((n, pass) =>
+      n + (pass.events ?? []).reduce((count, event) => count + Number(event.count !== undefined && !event.skipped), 0), 0);
+    for (const segment of frame.submitSpan.segments ?? []) segmentRows.push({ segment, stacks: new Map() });
+  }
   const rows = frames.map(() => ({ functions: new Map(), stacks: new Map() }));
   const fnKey = id => {
     const f = locations[id] ?? nodes.get(id)?.callFrame;
     return String(f?.name ?? f?.functionName) + '\u0000' + String(f?.url) + ':' + (f?.line ?? f?.lineNumber) + ':' + (f?.column ?? f?.columnNumber);
   };
-  let cursor = 0, absoluteUs = profile.startTime;
+  let cursor = 0, segmentCursor = 0, absoluteUs = profile.startTime;
   const ids = profile.samples ?? [], deltas = profile.timeDeltas ?? [];
   if (ids.length !== deltas.length || !Number.isFinite(absoluteUs) || deltas.some(d => !Number.isFinite(d) || d < 0)) throw Error('CPU profile 样本时钟缺失或不完整');
   for (const [i, leaf] of ids.entries()) {
     const from = (absoluteUs - originUs) / 1000;
     absoluteUs += deltas[i];
     const time = (absoluteUs - originUs) / 1000;
+    const estimateStart = Math.max(from, time - CPU_SAMPLE_INTERVAL_US / 1000);
+    if (!nodes.has(leaf)) continue;
+    while (segmentCursor < segmentRows.length && time >= segmentRows[segmentCursor].segment.end) segmentCursor++;
+    const part = segmentRows[segmentCursor];
+    if (part && time >= part.segment.start) {
+      const { segment, stacks } = part;
+      const estimateMs = time - Math.max(estimateStart, segment.start);
+      const row = stacks.get(leaf) ?? { leaf, samples: 0, estimateMs: 0 };
+      row.samples++; row.estimateMs += estimateMs; stacks.set(leaf, row);
+      segment.samples++; segment.estimateMs += estimateMs;
+      segment.longestSampleGapMs = Math.max(segment.longestSampleGapMs ?? 0, time - from);
+      stackFor(leaf);
+    }
     while (cursor < frames.length && time >= frames[cursor].callbackEnd) cursor++;
     const frame = frames[cursor];
-    if (!frame || time < frame.callbackStart || !nodes.has(leaf)) continue;
-    const weight = Math.max(0, time - Math.max(from, frame.callbackStart));
+    if (!frame || time < frame.callbackStart) continue;
+    const weight = Math.max(0, time - Math.max(estimateStart, frame.callbackStart));
     frame.cpuSamples++; frame.cpuEstimateMs += weight;
     const { functions, stacks } = rows[cursor];
     const stack = stackFor(leaf), stackRow = stacks.get(leaf) ?? { leaf, samples: 0, estimateMs: 0 };
@@ -119,6 +243,10 @@ export function joinProfile(section) {
       if (id === leaf) { row.selfSamples++; row.selfMs += weight; }
       functions.set(key, row);
     }
+  }
+  for (const { segment, stacks } of segmentRows) {
+    segment.stacks = [...stacks.values()].sort((a, b) => b.estimateMs - a.estimateMs);
+    segment.unsampledMs = Math.max(0, segment.ms - segment.estimateMs);
   }
   for (const [i, frame] of frames.entries()) {
     const { functions, stacks } = rows[i];

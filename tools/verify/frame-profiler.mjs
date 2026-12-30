@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { waitFor, waitForEditorReady, isHardwareGpu, ensureServer, launchEditorSession, DEFAULT_HEADED_WINDOW_POSITION } from './editor-smoke-lib.mjs';
 import { crowdPerformanceBootstrap, installCrowdPerformance } from './crowd-performance-page.mjs';
 import { installFrameProfilerGpu } from './frame-profiler-page.mjs';
-import { calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget } from './frame-profiler-model.mjs';
+import { CPU_SAMPLE_INTERVAL_US, calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget } from './frame-profiler-model.mjs';
 import { renderFrameProfiler } from './frame-profiler-report.mjs';
 
 const stormgate = 'assets/scenes/act1/stormgate-horde.scene.json';
@@ -158,7 +158,7 @@ const main = async () => {
   await cdp.send('Performance.enable', { timeDomain: 'timeTicks' });
   await cdp.send('Debugger.enable');
   await cdp.send('Profiler.enable');
-  await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
+  await cdp.send('Profiler.setSamplingInterval', { interval: CPU_SAMPLE_INTERVAL_US });
   const section = async (kind, target) => {
     const name = kind === 'baseline' ? '正常场景' : '目标 GPU 对照';
     if (opt.manual) {
@@ -197,11 +197,11 @@ const main = async () => {
       console.log('报告：' + resolve(output, 'index.html'));
       console.log('原始记录：' + resolve(output, 'capture.json'));
       const frames = sections[0].frames;
-      if (!frames.some(f => f.canvasGpuSubmissions && f.state === 'playing' && f.visible && f.focused && f.cpuSamples) ||
+      if (!frames.some(f => f.submitSpan.segments && f.state === 'playing' && f.cpuSamples) ||
           !frames.some(f => Number.isFinite(f.gpuMs)) ||
           data.sections.some(s => s.page.errors.length) || opt.target && !ab?.pairs.length ||
           data.stop?.state !== 'stopped' || data.stop?.pending !== 0 || data.closeError) {
-        console.warn('报告已保留；Play 样本、GPU 查询、目标 A/B 配对或测试会话清理有缺项，详情见原始记录。');
+        console.warn('报告已保留，主画布提交区间、Play 样本、GPU 查询、目标 A/B 配对或测试会话清理有缺项，详情见原始记录。');
         process.exitCode = 2;
       }
     }

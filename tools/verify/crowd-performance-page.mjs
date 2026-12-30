@@ -4,7 +4,7 @@
  * not queue completion latency. CPU samples exclude profiling serialization.
  */
 export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, recordCanvasSubmissions = false, detailed = false) {
-  const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0, trace };
+  const perf = window.__crowdPerf = { active: false, frames: [], gpu: [], errors: [], pools: [], restores: [], inMainDraw: false, generation: 0, droppedGpu: 0, trace, detailed };
   // Available before any hooks are installed, including when editor boot fails.
   perf.dispose = async () => {
     perf.active = false;
@@ -18,7 +18,16 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
     if (errors.length) throw new AggregateError(errors, 'Crowd probe cleanup failed');
   };
   const raf = window.requestAnimationFrame, clocks = new WeakMap();
-  let nextFrameId = 0;
+  let nextFrameId = 0, focusEpoch = 0;
+  if (detailed) {
+    const interrupt = () => { focusEpoch++; };
+    window.addEventListener('blur', interrupt);
+    document.addEventListener('visibilitychange', interrupt);
+    perf.restores.push(() => {
+      window.removeEventListener('blur', interrupt);
+      document.removeEventListener('visibilitychange', interrupt);
+    });
+  }
   window.requestAnimationFrame = function (callback) {
     if (!callback.toString().includes('renderer.render(')) return raf.call(window, callback);
     return raf.call(window, now => {
@@ -26,14 +35,25 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
       const last = clocks.get(callback); clocks.set(callback, now);
       const start = performance.now(), frameId = ++nextFrameId;
       perf.current = { frameId };
-      if (detailed) perf.frameProfiler?.startFrame(perf.current);
+      if (detailed) {
+        const frame = perf.current;
+        const foreground = document.visibilityState === 'visible' && document.hasFocus(), epoch = focusEpoch;
+        let end;
+        try {
+          perf.frameProfiler?.startFrame(frame);
+          callback(now);
+          end = performance.now();
+          perf.frameProfiler?.endFrame(frame);
+        } finally { perf.current = null; }
+        if (perf.active) perf.frames.push({ ...frame, now, callbackStart: start, callbackEnd: end,
+          intervalMs: last === undefined ? null : now - last, cpuMs: end - start,
+          visible: document.visibilityState === 'visible', focused: document.hasFocus(), tick: window.__editor?.playCtl.tick,
+          foreground, focusEpoch: epoch, focusContinuous: epoch === focusEpoch });
+        return;
+      }
       callback(now);
       if (perf.active) {
         const end = performance.now(), cpuMs = end - start, intervalMs = last === undefined ? null : now - last;
-        if (detailed) {
-          Object.assign(perf.current, { callbackStart: start, callbackEnd: end });
-          perf.frameProfiler?.endFrame(perf.current);
-        }
         perf.frames.push({ now, intervalMs, cpuMs, ...perf.current,
           visible: document.visibilityState === 'visible', focused: document.hasFocus(), tick: window.__editor?.playCtl.tick });
         if (trace && intervalMs >= 49.95) performance.mark('crowd:frame:' + frameId, { startTime: start });
@@ -57,8 +77,11 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
       return result;
     };
     GPUDevice.prototype.createCommandEncoder = function (desc) {
-      const encoder = create.call(this, desc), core = activeCore();
-      if (core?.device !== this || desc?.label !== 'frame') return encoder;
+      const ordinaryEncoder = detailed ? null : create.call(this, desc);
+      const core = activeCore();
+      if (core?.device !== this || desc?.label !== 'frame') return ordinaryEncoder ?? create.call(this, desc);
+      const encodeStart = detailed ? performance.now() : null;
+      const encoder = ordinaryEncoder ?? create.call(this, desc);
       const frame = perf.current, begin = encoder.beginRenderPass.bind(encoder), finish = encoder.finish.bind(encoder);
       let scene = false, post = false;
       encoder.beginRenderPass = desc => {
@@ -74,7 +97,7 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
       };
       encoder.finish = desc => {
         const command = finish(desc);
-        if (post) commands.set(command, frame);
+        if (post) commands.set(command, detailed ? { frame, encodeStart } : frame);
         return command;
       };
       return encoder;
@@ -82,11 +105,23 @@ export function crowdPerformanceBootstrap(gpuTimestamps = true, trace = false, r
     GPUQueue.prototype.submit = function (buffers) {
       if (activeCore()?.device.queue !== this) return submit.call(this, buffers);
       const list = [...buffers];
-      const result = submit.call(this, list);
-      for (const command of list) if (commands.get(command) === perf.current) {
-        perf.current.canvasGpuSubmissions = (perf.current.canvasGpuSubmissions ?? 0) + 1;
-        perf.current.canvasSubmittedAt = performance.now();
+      if (!detailed) {
+        const result = submit.call(this, list);
+        for (const command of list) if (commands.get(command) === perf.current) {
+          perf.current.canvasGpuSubmissions = (perf.current.canvasGpuSubmissions ?? 0) + 1;
+          perf.current.canvasSubmittedAt = performance.now();
+        }
+        return result;
       }
+      const matches = list.map(command => commands.get(command)).filter(entry => entry?.frame === perf.current);
+      if (!matches.length) return submit.call(this, list);
+      const start = performance.now();
+      const result = submit.call(this, list);
+      const end = performance.now(), frame = perf.current;
+      frame.canvasGpuSubmissions = (frame.canvasGpuSubmissions ?? 0) + matches.length;
+      frame.canvasSubmittedAt = end;
+      (frame.canvasSubmitWindows ??= []).push({ start, end, encodeStart: matches[0].encodeStart });
+      perf.frameProfiler?.canvasSubmitted?.(frame);
       return result;
     };
     perf.restores.push(() => {
@@ -189,7 +224,15 @@ export function installCrowdPerformance() {
     owner[method] = function (...args) {
       const start = performance.now(); if (mainDraw) perf.inMainDraw = true;
       try { return original.apply(this, args); }
-      finally { if (mainDraw) perf.inMainDraw = false; if (perf.active) perf.current[name] = (perf.current[name] ?? 0) + performance.now() - start; }
+      finally {
+        if (mainDraw) perf.inMainDraw = false;
+        const frame = perf.current;
+        if (perf.active && frame) {
+          const end = performance.now();
+          frame[name] = (frame[name] ?? 0) + end - start;
+          if (perf.detailed && method === 'render') (frame.renderWindows ??= []).push({ start, end });
+        }
+      }
     };
     perf.restores.push(() => { owner[method] = original; });
   };

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Script } from 'node:vm';
-import { calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget } from './frame-profiler-model.mjs';
+import { Script, runInNewContext } from 'node:vm';
+import { calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget, compareSubmitSpans, framePairMismatch,
+  suggestFrameComparison } from './frame-profiler-model.mjs';
+import { crowdPerformanceBootstrap, installCrowdPerformance } from './crowd-performance-page.mjs';
 import { renderFrameProfiler } from './frame-profiler-report.mjs';
 
 const clock = { before: 8, after: 9, timeOriginBefore: 1770000000, timeOriginAfter: 1770000000, navigationStartUs: 1000000, timestampUs: 1008500 };
@@ -24,6 +26,122 @@ test('逐帧时间窗裁掉空档；递归 inclusive 只计一次；同名 Pass 
   assert.deepEqual(joined.frames[0].passes.map(p => p.ms), [null, 2]);
   assert.throws(() => calibratedOrigin([clock, { ...clock, timestampUs: 1050000 }]), /时钟/);
   assert.throws(() => calibratedOrigin([clock, { ...clock, timeOriginAfter: 9 }]), /时钟/);
+});
+
+function measuredFrame(frameId, callbackStart, callbackEnd, renderStart, renderEnd, encodeStart, start, end) {
+  return { frameId, callbackStart, callbackEnd, visible: true, focused: true, foreground: true, focusContinuous: true, focusEpoch: 0,
+    canvasGpuSubmissions: 1, canvasSubmitWindows: [{ encodeStart, start, end }], renderWindows: [{ start: renderStart, end: renderEnd }],
+    renderRunId: 100, state: 'playing', outcome: 'running', raster: [100, 100], dynamicInstances: 1000, variant: 'baseline',
+    renderTick: frameId * 100, pendingCast: { move: 'ultimate', sequence: frameId, impactTick: frameId * 100 + 4 },
+    cast: { move: 'first', sequence: frameId - 1, tick: frameId * 100 - 20 }, passes: [] };
+}
+
+const measuredFrames = () => [measuredFrame(1, 1, 14, 3, 12, 4, 8, 10), measuredFrame(2, 16, 35, 19, 30, 21, 25, 27),
+  measuredFrame(3, 50, 70, 55, 66, 58, 62, 65)];
+function joinMeasured(frames, timeDeltas = []) {
+  return joinProfile({ clocks: [clock, clock], page: { frames, gpu: [] },
+    profile: { nodes, startTime: 1000000, samples: timeDeltas.map(() => 3), timeDeltas } }).frames;
+}
+
+test('原生 submit 返回之间六段恰好相接；有符号差值回加；超长采样间距留空洞', () => {
+  const raw = measuredFrames();
+  raw[1].settlements = [{ phase: 'afterSubmit', move: 'first', sequence: 9, tick: 202, runId: 100 }];
+  raw[2].settlements = [{ phase: 'afterSubmit', move: 'second', sequence: 10, tick: 302, runId: 100 }];
+  const [first, baseline, slow] = joinMeasured(raw, [3000, 9000, 7500, 16000, 11000, 2500]);
+  assert.match(first.submitSpan.reason, /首个/);
+  assert.equal(baseline.submitSpan.totalMs, 17);
+  assert.equal(baseline.cpuEstimateMs, 1);
+  assert.deepEqual(baseline.submitSpan.segments.map(part => part.ms), [4, 2, 3, 2, 4, 2]);
+  assert.equal(slow.submitSpan.totalMs, 38);
+  assert.deepEqual(slow.submitSpan.segments.map(part => part.ms), [8, 15, 5, 3, 4, 3]);
+  assert.deepEqual(slow.submitSpan.settlements.map(row => row.move), ['first']);
+  assert.equal(baseline.submitSpan.settlements.length, 0);
+  const comparison = compareSubmitSpans(slow, baseline);
+  assert.deepEqual(comparison.segments.map(part => part.deltaMs), [4, 13, 2, 1, 0, 1]);
+  assert.equal(comparison.segments.reduce((sum, part) => sum + part.deltaMs, 0), comparison.totalMs);
+  assert.equal(compareSubmitSpans(baseline, slow).totalMs, -21);
+  const [tail, gap] = slow.submitSpan.segments;
+  assert.equal(tail.samples, 0);
+  assert.equal(tail.unsampledMs, 8);
+  assert.deepEqual([gap.samples, gap.estimateMs, gap.unsampledMs, gap.longestSampleGapMs], [3, 2.5, 12.5, 16]);
+});
+
+test('失焦、回调缺失、重复提交与无序时间不跨帧补值', () => {
+  for (const [override, reason] of [
+    [{ canvasGpuSubmissions: 0 }, /缺少/],
+    [{ canvasGpuSubmissions: 2 }, /多次/],
+    [{ canvasSubmitWindows: [{ encodeStart: 26, start: 25, end: 27 }] }, /时间戳/],
+    [{ visible: false }, /失焦/],
+  ]) {
+    const raw = measuredFrames();
+    Object.assign(raw[1], override);
+    const [, invalid, next] = joinMeasured(raw);
+    assert.match(invalid.submitSpan.reason, reason);
+    assert.match(next.submitSpan.reason, reason);
+    assert.equal(compareSubmitSpans(invalid, next), null);
+  }
+  const [first, second, third] = measuredFrames();
+  assert.match(joinMeasured([first, third])[1].submitSpan.reason, /缺少回调/);
+  assert.match(joinMeasured([first, { ...second, focusEpoch: 1 }])[1].submitSpan.reason, /焦点或可见性变化/);
+});
+
+test('较快对照按正在施放的大招及相对 tick、负载匹配，忽略历史结算标签', () => {
+  const frames = joinMeasured(measuredFrames());
+  const [, baseline, slow] = frames;
+  assert.deepEqual(slow.skill, { move: 'ultimate', sequence: 3, phase: 'windup', offset: -4 });
+  assert.deepEqual(suggestFrameComparison(frames, slow), { frameId: baseline.frameId, candidates: 1 });
+  assert.equal(suggestFrameComparison(frames, baseline), null);
+  assert.equal(suggestFrameComparison([slow, { ...baseline, skill: null }], slow), null);
+  assert.match(framePairMismatch(slow, { ...baseline, skill: { ...baseline.skill, offset: -3 } }).join(), /相对 tick/);
+  assert.match(framePairMismatch(slow, { ...baseline, dynamicInstances: 800 }).join(), /动态实例/);
+});
+
+test('详细采集只在真实画布命令 submit 的原生调用两侧打点，并记住回调间失焦', () => {
+  const frames = runInNewContext(`
+    let clock = 0, queued;
+    const performance = { now: () => clock };
+    const document = new EventTarget();
+    document.visibilityState = 'visible';
+    document.hasFocus = () => true;
+    const window = new EventTarget();
+    window.requestAnimationFrame = callback => { queued = callback; };
+    class GPUQueue { submit(list) { clock += list[0].cost; } }
+    class GPUDevice {
+      queue = new GPUQueue();
+      createCommandEncoder() {
+        clock += 2;
+        return { beginRenderPass: () => ({ draw() {}, end() {} }), finish: () => ({ cost: 3 }) };
+      }
+    }
+    class GPUTexture { createView() { return {}; } }
+    class GPUCanvasContext { getCurrentTexture() { return new GPUTexture(); } }
+    const device = new GPUDevice(), ctx = new GPUCanvasContext(), depth = {};
+    const core = { device, ctx, sceneDepth: { view: depth }, drawDynamicBatches() {}, drawFrame() {
+      device.queue.submit([{ cost: 4 }]);
+      const encoder = device.createCommandEncoder({ label: 'frame' });
+      encoder.beginRenderPass({ label: 'scene', depthStencilAttachment: { view: depth } }).end();
+      const pass = encoder.beginRenderPass({ label: 'post', colorAttachments: [{ view: ctx.getCurrentTexture().createView() }] });
+      pass.draw(3); pass.end();
+      device.queue.submit([encoder.finish()]);
+      clock += 2;
+    } };
+    const renderer = { core, render() { clock += 1; core.drawFrame(); clock += 1; } };
+    window.__editor = { renderer, bridge: { batches() {} }, playCtl: { update() {} } };
+    (${crowdPerformanceBootstrap})(false, false, true, true);
+    (${installCrowdPerformance})();
+    window.__crowdPerf.active = true;
+    function frame() { clock += 2; renderer.render(); clock += 4; }
+    window.requestAnimationFrame(frame); queued(clock);
+    window.dispatchEvent(new Event('blur'));
+    clock += 5;
+    window.requestAnimationFrame(frame); queued(clock);
+    JSON.stringify(window.__crowdPerf.frames);
+  `, { EventTarget, Event });
+  const [first, second] = JSON.parse(frames);
+  assert.deepEqual(first.renderWindows, [{ start: 2, end: 15 }]);
+  assert.deepEqual(first.canvasSubmitWindows, [{ encodeStart: 7, start: 9, end: 12 }]);
+  assert.deepEqual([first.callbackStart, first.callbackEnd, first.canvasGpuSubmissions], [0, 19, 1]);
+  assert.notEqual(first.focusEpoch, second.focusEpoch);
 });
 
 test('脚本内联映射还原定义地址；离线 HTML 对嵌入元数据转义', () => {
