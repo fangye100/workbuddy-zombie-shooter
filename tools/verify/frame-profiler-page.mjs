@@ -5,6 +5,15 @@ export function installFrameProfilerGpu() {
   const pipelines = new WeakMap(), restorers = perf.restores;
   let staticByGroup, staticByVertex, staticBatch = false, dynamic, longFrames = [], activeTarget = null, index = 0;
   let settlementCursor = null;
+  const templates = [], passSlots = [];
+  const sameArgs = (a, b) => {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+    return true;
+  };
+  const sameTarget = (a, b) => a === b ||
+    a.key === b.key && a.kind === b.kind && a.name === b.name && a.nodeId === b.nodeId &&
+    a.asset === b.asset && a.meshId === b.meshId && a.geometryKey === b.geometryKey;
   const observeSettlements = (frame, phase) => {
     const runtime = e.playCtl.session.runtime, casts = runtime?.arena?.casts;
     if (!casts) return;
@@ -105,6 +114,21 @@ export function installFrameProfilerGpu() {
     const frame = perf.current, record = { passIndex, kind, label, events: [] };
     if (deep) record.cpuSpan = deep.current();
     frame.passes.push(record);
+    // Compare a single hint. Earlier frames retain their original templates.
+    let slot = passSlots[passIndex];
+    if (!slot || slot.kind !== kind || slot.label !== label) passSlots[passIndex] = slot = { kind, label, hints: [] };
+    const hints = slot.hints;
+    let position = 0;
+    const recordEvent = (templateId, template) => {
+      if (template) {
+        templateId = templates.length;
+        templates.push(template);
+        hints[position] = templateId;
+      }
+      position++;
+      record.events.push(templateId);
+      if (deep) record.events.push(deep.current() ?? -1);
+    };
     let pipeline = null, vertex = null, indexBuffer = null, group = null;
     const on = (name, fn) => {
       if (typeof pass[name] !== 'function') return;
@@ -113,7 +137,9 @@ export function installFrameProfilerGpu() {
     };
     on('setPipeline', (call, args) => {
       pipeline = args[0].label || pipelines.get(args[0]) || '未命名管线';
-      record.events.push({ op: 'setPipeline', pipeline, ...(deep && { cpuSpan: deep.current() }) });
+      const templateId = hints[position], previous = templates[templateId];
+      if (previous?.op === 'setPipeline' && previous.pipeline === pipeline) recordEvent(templateId);
+      else recordEvent(undefined, { op: 'setPipeline', pipeline, ...(deep && { cpuSpan: null }) });
       return call(...args);
     });
     on('setVertexBuffer', (call, args) => { if (args[0] === 0) vertex = args[1]; return call(...args); });
@@ -131,15 +157,24 @@ export function installFrameProfilerGpu() {
       const indirect = op.endsWith('Indirect'), bundle = op === 'executeBundles', dispatch = op.startsWith('dispatch');
       const staticRow = !dynamic && op === 'drawIndexed' && (match(staticByGroup?.get(group), args) ?? match(staticByVertex?.get(vertex), args));
       const texture = vfxTextures.get(group);
-      const evidence = staticRow ? { subMesh: staticRow.sub } : {};
       const target = dynamic ?? (staticRow ? staticRow.target : texture ? { key: 'vfx-texture:' + texture, kind: 'vfx-texture', name: texture } :
         { key: pipeline && pipeline !== '未命名管线' && !dispatch ? 'pipeline:' + label + ':' + pipeline : null, kind: 'pipeline', name: pipeline ?? label });
-      const argsRecord = bundle ? { bundles: Array.from(args[0], b => b.label || null) } : indirect ? { indirectBuffer: args[0]?.label || null, offset: args[1] } : { args };
+      const payload = bundle ? Array.from(args[0], b => b.label || null) : indirect ? args[0]?.label || null : args;
       const skipped = frame.variant === 'B' && target.key === activeTarget && !dispatch;
-      const event = { op, pipeline: bundle ? null : pipeline, target, ...evidence, ...argsRecord, skipped,
-        ...(deep && { cpuSpan: deep.current() }),
-        count: indirect || bundle || dispatch ? null : args[0], instances: indirect || bundle || dispatch ? null : args[1] ?? 1 };
-      record.events.push(event);
+      const eventPipeline = bundle ? null : pipeline;
+      const templateId = hints[position], previous = templates[templateId];
+      if (previous?.op === op && previous.pipeline === eventPipeline && previous.skipped === skipped &&
+          previous.subMesh === staticRow?.sub && sameTarget(previous.target, target) &&
+          (bundle ? sameArgs(previous.bundles, payload) : indirect ?
+            previous.indirectBuffer === payload && Object.is(previous.offset, args[1]) : sameArgs(previous.args, args))) {
+        recordEvent(templateId);
+      } else {
+        const evidence = staticRow ? { subMesh: staticRow.sub } : {};
+        const argsRecord = bundle ? { bundles: payload } : indirect ? { indirectBuffer: payload, offset: args[1] } : { args };
+        recordEvent(undefined, { op, pipeline: eventPipeline, target, ...evidence, ...argsRecord, skipped,
+          ...(deep && { cpuSpan: null }),
+          count: indirect || bundle || dispatch ? null : args[0], instances: indirect || bundle || dispatch ? null : args[1] ?? 1 });
+      }
       if (bundle) {
         pipeline = vertex = indexBuffer = group = null;
         // Even empty executeBundles resets the pass binding state per WebGPU.
@@ -150,7 +185,25 @@ export function installFrameProfilerGpu() {
     return pass;
   }
   perf.frameProfiler = {
-    configure(target) { activeTarget = target; index = 0; longFrames = []; settlementCursor = null; observer.takeRecords(); rememberPipelines(); },
+    configure(target) {
+      activeTarget = target; index = 0; longFrames = []; settlementCursor = null;
+      templates.length = passSlots.length = 0;
+      observer.takeRecords(); rememberPipelines();
+    },
+    restoreEventRecords(frames) {
+      const stride = deep ? 2 : 1;
+      for (const frame of frames) for (const pass of frame.passes) {
+        const packed = pass.events;
+        if (typeof packed[0] !== 'number') continue;
+        const events = new Array(packed.length / stride);
+        for (let i = 0; i < packed.length; i += stride) {
+          const template = templates[packed[i]];
+          events[i / stride] = deep ? { ...template, cpuSpan: packed[i + 1] < 0 ? null : packed[i + 1] } : template;
+        }
+        pass.events = events;
+      }
+      templates.length = passSlots.length = 0;
+    },
     startFrame(frame) {
       if (perf.frameTrace) frame.traceClock = { start: perf.frameTrace.mark('frame', frame.frameId, 'start') };
       frame.passes = []; frame.settlements = [];

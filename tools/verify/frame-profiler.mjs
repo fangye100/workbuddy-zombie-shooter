@@ -254,6 +254,7 @@ const main = async () => {
     calibratedOrigin(clocks);
     const page = await cdp.eval(String.raw`(async () => {
       const p=__crowdPerf, e=__editor; await p.drainGpu();
+      p.frameProfiler.restoreEventRecords(p.frames);
       return {start:p.start, elapsedMs:p.elapsedMs, frames:p.frames, gpu:p.gpu, errors:p.errors, droppedGpu:p.droppedGpu, timing:p.deepTiming,
         crowdDiagnostics:p.crowdDiagnostics?.snapshot(), traceMarkFailures:p.traceMarkFailures,
         scene:e.renderer.getSceneSource()?.url, longFrames:p.frameProfiler.longFrames(p.start,p.start+p.elapsedMs)};

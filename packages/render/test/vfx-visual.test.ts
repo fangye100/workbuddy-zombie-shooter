@@ -1,6 +1,7 @@
 import {it,expect,vi} from 'vitest';
-import {RibbonHistory,type VfxInstance} from '@aether/runtime';
+import {RibbonHistory,type RibbonSample,type RibbonTrail,type VfxInstance} from '@aether/runtime';
 import {VfxPass} from '../src/vfx-pass';
+import {buildRibbonMesh} from '../src/vfx-ribbon-mesh';
 import {sampleVfxVisual} from '../src/vfx-visual';
 import * as visualSampling from '../src/vfx-visual';
 import {migrateVfxAsset,type VfxEffectDefinition} from '@aether/scene';
@@ -22,6 +23,51 @@ function vfxDevice() {
  } as unknown as GPUDevice;
  return {device,upload,copy,bind,destroyed,createBuffer,createPipeline};
 }
+
+it('相机、面贴、trail、流动和 Ribbon 保持改动前的 GPU 上传字节', async () => {
+ const {device,upload}=vfxDevice();
+ const pass=new VfxPass(device,8),draw=vi.fn(),setPipeline=vi.fn();
+ const encoder={beginRenderPass:()=>({setPipeline,setBindGroup:vi.fn(),draw,end:vi.fn()})} as unknown as GPUCommandEncoder;
+ const alpha:VfxEffectDefinition={kind:'sprite',frames:4,texture:{guid:'common',path:'assets/vfx/a.svg'},duration:2,size:[.73,2.1],
+  color:'#91caec',blend:'alpha',alphaCurve:[{t:0,value:1},{t:1,value:.2}],colorCurve:[{t:0,color:'#ccff55'},{t:1,color:'#4452ff'}]};
+ const sprite=(key:string,state:Partial<VfxInstance>,effect:Partial<VfxEffectDefinition>={}):VfxInstance=>({
+  key,position:[1,2,-1],age:.271,seed:7212,priority:1,...state,effect:{...alpha,...effect},
+ });
+ const eye=[3,5,10],view=new Float32Array([1,0,.1,0,0,1,.2,0,0,0,.8,0,0,0,-2,1]);
+ const surface={} as GPUTextureView;
+ const digest=async(data:Float32Array<ArrayBuffer>|Uint32Array<ArrayBuffer>)=>{
+  const raw=new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+  return Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',raw)),byte=>byte.toString(16).padStart(2,'0')).join('');
+ };
+ try {
+  pass.addTexture('common',{width:32,height:16} as ImageBitmap);
+  pass.instances=[
+   sprite('camera',{velocity:[.1,-.4,.3]}),
+   sprite('trail',{position:[0,1,0],end:[2,0,.2]},{kind:'trail',blend:'additive'}),
+   sprite('surface axis',{normal:[1,0,0],direction:[1,0,0]},{orientation:'surface'}),
+   sprite('surface slope',{normal:[.7,.6,.3],direction:[1,-1,.3]},{orientation:'surface',blend:'additive'}),
+   sprite('surface no direction',{normal:[0,1,0]},{orientation:'surface'}),
+   sprite('flow',{velocity:[2,0,-.7]},{flow:{strength:.23,speed:.8}}),
+   sprite('flow fallback',{velocity:[0,0,0]},{flow:{strength:.5,speed:1}}),
+  ];
+  pass.draw(encoder,surface,surface,surface,view,eye,view,view);
+  const [,,data,offset,size]=upload.mock.calls.find(([buffer])=>buffer.label==='vfx-instances')!;
+  // Reference outputs captured from the production draw path at 429d1bb.
+  expect(await digest((data as Float32Array<ArrayBuffer>).subarray(offset,offset+size)))
+   .toBe('aa97e90afbec33bfcb9ac695552cd5a9117698a61b5d9966c2b019f5693707cb');
+
+  const effect:VfxEffectDefinition={...alpha,kind:'ribbon',ribbon:{uvMetersPerTile:.5,maxPoints:128,minDistance:.01,breakDistance:3}};
+  const point=(distance:number,position:RibbonSample['position'],breakBefore=false):RibbonSample=>({distance,position,breakBefore,age:.193,tick:0});
+  const trail=(key:string,points:RibbonSample[]):RibbonTrail=>({key,points,effect,epoch:1,playing:true,lastTick:0,distance:0,gap:false});
+  const mesh=buildRibbonMesh([
+   trail('ribbon A',[point(0,[0,0,0]),point(1,[1,0,0]),point(2,[1,0,1]),point(2,[1,0,1]),point(3,[8,0,8],true),point(4,[8,0,9])]),
+   trail('ribbon B',[point(0,[1,2,1]),point(1,[1,3,1])]),
+  ],[1,2,1],view,8);
+  expect(await digest(mesh.vertices)).toBe('8c08a1870b8d7b1605522cb2b8c24f2319cafebe3c64b06447aebb48df438577');
+  expect(await digest(mesh.indices)).toBe('db01f10bc556da1aef2124c677f8db62c48d3b58ea5f5d0166295444b306778b');
+  expect([mesh.dropped,mesh.degenerate,mesh.segments.map(segment=>segment.key)]).toEqual([0,1,['ribbon A','ribbon A','ribbon A','ribbon B']]);
+ }finally{pass.destroy();vi.unstubAllGlobals();}
+});
 
 it('按绘制余量采样 arena，每帧各精灵只采样一次并保留等深透明顺序',()=>{
  const {device,upload}=vfxDevice();

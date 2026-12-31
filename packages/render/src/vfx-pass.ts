@@ -1,6 +1,7 @@
 import {createVfxSpritePipelines} from './vfx-sprite-shader';
 import {VfxSoftDepth} from './vfx-soft-depth';
 import {sampleVfxVisual} from './vfx-visual';
+import {crossVector,dotVector,normalizeVector,scaleVector,subtractVector,type VfxVector} from './vfx-vector';
 import type { VfxInstance } from '@aether/runtime';
 import type {VfxAnchor} from '@aether/runtime';
 import type {VfxEffectDefinition} from '@aether/scene';
@@ -22,19 +23,21 @@ const MAX_TEXTURES=16, MAX_TEXTURE_SIZE=4096;
 const SPRITE_FLOATS=24;
 const EMPTY_RIBBON_SEGMENTS = [] as const;
 const DEFAULT_FLOW_VELOCITY = [0, 1, 0] as const;
-const sub=(a:V3,b:V3)=>[a[0]!-b[0]!,a[1]!-b[1]!,a[2]!-b[2]!];
-const cross=(a:V3,b:V3)=>[a[1]!*b[2]!-a[2]!*b[1]!,a[2]!*b[0]!-a[0]!*b[2]!,a[0]!*b[1]!-a[1]!*b[0]!];
-const unit=(v:V3)=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[1,0,0];};
-const scale=(v:V3,n:number)=>v.map(x=>x*n);
+const AXIS_X = [1, 0, 0] as const, AXIS_Y = [0, 1, 0] as const, AXIS_Z = [0, 0, 1] as const;
 
-function surfaceTangent(normal:V3, direction?:V3):number[] {
-  if(direction){
-    const project=(v:V3)=>sub(v,scale(normal,v.reduce((sum,value,axis)=>sum+value*normal[axis]!,0)));
-    const tangent=project(direction);
-    if(Math.hypot(...tangent)>1e-8)return unit(tangent);
-    return unit(project(Math.abs(normal[0]!)>.95?[0,0,1]:[1,0,0]));
+function projectTangent(out: VfxVector, normal: V3, direction: V3): void {
+  const dot = dotVector(direction, normal);
+  for (let i = 0; i < 3; i++) out[i] = direction[i]! - normal[i]! * dot;
+}
+
+function surfaceTangent(out: VfxVector, normal: V3, direction?: V3): void {
+  if (direction) {
+    projectTangent(out, normal, direction);
+    if (!(Math.hypot(out[0], out[1], out[2]) > 1e-8)) projectTangent(out, normal, Math.abs(normal[0]!) > .95 ? AXIS_Z : AXIS_X);
+  } else {
+    crossVector(out, Math.abs(normal[1]!) > .95 ? AXIS_X : AXIS_Y, normal);
   }
-  return unit(cross(Math.abs(normal[1]!)>.95?[1,0,0]:[0,1,0],normal));
+  normalizeVector(out);
 }
 
 /** Fixed-capacity instancing. Covered pixels attenuate existing outline mask by (1-alpha). */
@@ -170,25 +173,48 @@ export class VfxPass {
     const spriteFloats=items.length*SPRITE_FLOATS;
     const data=spriteFloats?(this.spriteData??=new Float32Array(this.capacity*SPRITE_FLOATS)):null;
     if(data){
-      let flowProjection: [number, number, number] | undefined;
+      const facing: VfxVector = [0, 0, 0], right: VfxVector = [0, 0, 0], up: VfxVector = [0, 0, 0];
+      const positionScratch: VfxVector = [0, 0, 0], directionScratch: VfxVector = [0, 0, 0];
       for(let i=0;i<items.length;i++){
         const item=items[i]!,{instance:p,age,visual}=item,e=p.effect,o=i*SPRITE_FLOATS;let position:V3=visual.position;
         item.i=i;
-        const facing=unit(sub(eye,position));let right=unit(cross([0,1,0],facing)),up=unit(cross(facing,right));
-        if(e.kind==='trail' && p.end){position=p.position.map((n,k)=>(n+p.end![k]!)/2);right=sub(p.end,p.position);up=scale(unit(cross(right,sub(eye,position))),e.size[1]);}
+        subtractVector(facing, eye, position); normalizeVector(facing);
+        crossVector(right, AXIS_Y, facing); normalizeVector(right);
+        crossVector(up, facing, right); normalizeVector(up);
+        if (e.kind === 'trail' && p.end) {
+          for (let k = 0; k < 3; k++) positionScratch[k] = (p.position[k]! + p.end[k]!) / 2;
+          position = positionScratch;
+          subtractVector(right, p.end, p.position);
+          subtractVector(directionScratch, eye, position);
+          crossVector(up, right, directionScratch); normalizeVector(up); scaleVector(up, e.size[1]);
+        }
         else {
-          if(p.normal && e.orientation!=='camera'){const n=unit(p.normal);right=surfaceTangent(n,p.direction);up=unit(cross(n,right));position=position.map((v,k)=>v+n[k]!*.008);}
-
+          if (p.normal && e.orientation !== 'camera') {
+            const normal = directionScratch;
+            for (let k = 0; k < 3; k++) normal[k] = p.normal[k]!;
+            normalizeVector(normal);
+            surfaceTangent(right, normal, p.direction);
+            crossVector(up, normal, right); normalizeVector(up);
+            for (let k = 0; k < 3; k++) positionScratch[k] = position[k]! + normal[k]! * .008;
+            position = positionScratch;
+          }
           else if(e.flow){
             const velocity=p.velocity??DEFAULT_FLOW_VELOCITY, acceleration=e.emission?.acceleration;
-            const projected=flowProjection??=[0,0,0];
+            const projected=directionScratch;
             for(let k=0;k<3;k++)projected[k]=velocity[k]!+(acceleration?.[k]??0)*age;
-            const dot=projected.reduce((s,v,k)=>s+v*facing[k]!,0);
+            const dot=dotVector(projected,facing);
             for(let k=0;k<3;k++)projected[k]=projected[k]!-dot*facing[k]!;
-            if(Math.hypot(...projected)>.0001){up=unit(projected);right=unit(cross(up,facing));}
+            if(Math.hypot(...projected)>.0001){
+              normalizeVector(projected);
+              for(let k=0;k<3;k++)up[k]=projected[k]!;
+              crossVector(right,up,facing);normalizeVector(right);
+            }
           }
-          else {const angle=(p.seed%6283)/1000,c=Math.cos(angle),s=Math.sin(angle),r=right;right=r.map((v,k)=>v*c+up[k]!*s);up=up.map((v,k)=>v*c-r[k]!*s);}
-          right=scale(right,e.size[0]*visual.size);up=scale(up,e.size[1]*visual.size);
+          else {
+            const angle=(p.seed%6283)/1000,c=Math.cos(angle),s=Math.sin(angle);
+            for(let k=0;k<3;k++){const r=right[k]!,u=up[k]!;right[k]=r*c+u*s;up[k]=u*c-r*s;}
+          }
+          scaleVector(right,e.size[0]*visual.size);scaleVector(up,e.size[1]*visual.size);
         }
         const rgb=visual.color;
         const progress=e.loop?(age%e.duration)/e.duration:age/e.duration;
