@@ -123,6 +123,33 @@ test('回调外求解只在同线程的完整空档内归属', () => {
   assert.deepEqual(joined.frames[1].trace.gap.solves.map(row => [row.tick, row.span.threadUs]), [[903, 700]]);
 });
 
+test('Major GC 在后继帧空档保留原因、堆大小及未被标记步挤掉的开始证据', () => {
+  const task = event('ThreadControllerImpl::RunTask', 10, 12, { src_func: 'IncrementalMarkingJob::ScheduleTask', src_file: 'v8/mark.cc' });
+  const marking = event('V8.GCIncrementalMarkingStart', 6, 6.4, { value: {
+    reason: 'global allocation limit', gc_reason: 'task', global_allocation_limit: 1000, global_consumed_bytes: 1100,
+    old_gen_allocation_limit: 500, old_gen_consumed_bytes: 650, irrelevant: 'private',
+  } });
+  const pulses = Array.from({ length: 8 }, (_, i) => event('V8.GCIncrementalMarking', 8 + i / 8, 8 + (i + 1) / 8, { epoch: 77 }));
+  const major = { ...event('MajorGC', 10.1, 11.5, { type: 'finalize incremental marking via task',
+    usedHeapSizeBefore: 1000, usedHeapSizeAfter: 800 }), dur: 1400, tdur: 950 };
+  const minor = event('MinorGC', 15, 15.5, {});
+  const foreign = event('MajorGC', 12, 12.5, {}, 10, 22);
+  const raw = chromeReceipt([...makeEvents(), task, marking, ...pulses, major, minor, foreign]);
+  assert.ok(!JSON.stringify(raw).includes('private'));
+  const [first, second] = joinProfile(section(raw)).frames;
+  assert.equal(first.trace.gc.length, 0);
+  assert.deepEqual(second.trace.gc.map(row => [row.name, row.area, row.startMs, row.wallUs, row.threadUs]),
+    [['MajorGC', 'gap', 10.1, 1400, 950], ['MinorGC', 'callback', 15, 500, null]]);
+  const [gc, missing] = second.trace.gc;
+  assert.deepEqual([gc.reason, gc.heapBefore, gc.heapAfter], ['finalize incremental marking via task', 1000, 800]);
+  assert.equal(gc.task.source, 'IncrementalMarkingJob::ScheduleTask');
+  assert.deepEqual(gc.markingStart, { reason: 'global allocation limit', trigger: 'task', globalLimit: 1000, globalUsed: 1100,
+    oldLimit: 500, oldUsed: 650, beforeMs: 4.1, epoch: undefined });
+  assert.equal(gc.marking.length, 4);
+  assert.equal(missing.heapBefore, undefined);
+  assert.equal(missing.markingStart, null);
+});
+
 class TestSocket extends EventTarget {
   closed = false;
   close() { this.closed = true; }

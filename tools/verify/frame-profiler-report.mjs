@@ -6,6 +6,8 @@ import { attachFrameRankings, attachRankingSort, orderRankingRows, settlementPha
 import { attachSingleFrameRankings } from './frame-profiler-single-view.mjs';
 import { attachGpuDebugger } from './frame-profiler-gpu-view.mjs';
 import { attachFrameTraceView } from './frame-profiler-trace-view.mjs';
+import { attachAllocationView } from './frame-profiler-allocation-view.mjs';
+import { selectAllocationWindows } from './frame-profiler-allocation-model.mjs';
 
 /** Entire viewer is plain local HTML: no server, dependencies, uploads, or fetch. */
 function frameProfilerViewer() {
@@ -149,6 +151,7 @@ function frameProfilerViewer() {
   const single = attachSingleFrameRankings({ id, make, button, table, ms, signed, loc, showPass: debuggerView.showPass });
   const rankings = attachFrameRankings({ id, make, button, ms, loc, choose, skillName, pendingSkill, cpuRanking: single.cpuRanking });
   const traceView = attachFrameTraceView({ id, make, table, button, ms, choose });
+  const allocationView = attachAllocationView({ id, make, table, button, ms, loc, choose });
   function stackEvidence(segment, baseline) {
     const evidence = make('div');
     const coverage = row => row.samples + ' 点，约 ' + ms(row.estimateMs) + ' ms，采样空洞 ' + ms(row.unsampledMs) +
@@ -272,6 +275,7 @@ function frameProfilerViewer() {
     id('sections').querySelectorAll('button').forEach((el, i) => el.setAttribute('aria-pressed', i === section ? 'true' : 'false'));
     timeline(frames);
     const f = frames[selected];
+    allocationView.update(current(), f);
     const a = frames[comparison.a], b = frames[comparison.b];
     if (id('frame-picker').open) rankings.update(current(), selected, comparison);
     single.update(current(), f, a, b);
@@ -339,7 +343,7 @@ export function renderFrameProfiler(data, joined, ab, rawLink = './capture.json'
     '</script><script>(() => {\n' + [framePairMismatch, compareSubmitSpans, buildCallTree, frameFunctionRanking, frameGpuRanking, gpuPassDifferences,
       lowerBound, profileFunctionKey, profileWindow, rangeStats, rankingDifferences, sampleWindow, timingPath, timingWindow,
       attachFrameRankings, attachRankingSort, orderRankingRows, settlementPhaseLabel, attachSingleFrameRankings,
-      attachCpuAnalysis, attachGpuDebugger, attachFrameTraceView].map(fn => fn.toString()).join('\n') +
+      attachCpuAnalysis, attachGpuDebugger, attachFrameTraceView, attachAllocationView, selectAllocationWindows].map(fn => fn.toString()).join('\n') +
     '\n(' + frameProfilerViewer.toString() + ')();\n})()</script></body></html>';
 }
 
@@ -417,7 +421,7 @@ const content = `
   <div class="toolbar"><button id="previous">上一帧</button><input id="frame-index" type="range" min="0" aria-label="帧索引"><button id="next">下一帧</button>
     <form id="frame-jump-form" class="frame-jump"><label for="frame-jump">帧号</label><input id="frame-jump" type="number" step="1" required><button>跳转</button><span id="frame-jump-error" class="warning" role="status"></span></form>
     <label for="cast-filter">技能高亮</label><select id="cast-filter"><option value="all">全部</option><option value="first">潮刃</option><option value="second">回潮</option><option value="finisher">碎闸</option><option value="ultimate">雷暴过载</option><option value="no-cast">无当前技能或区间新结算</option></select>
-  </div><p id="scale" class="hint"></p><p id="status" class="hint"></p>
+  </div><div id="gc-frames" class="toolbar frame-skill"></div><p id="scale" class="hint"></p><p id="status" class="hint"></p>
 </section>
 <section aria-labelledby="single-frame-title">
   <h2 id="single-frame-title">当前帧 · 耗时排行</h2>
@@ -449,6 +453,14 @@ const content = `
       </table>
     </div>
   </div></div>
+</section>
+<section id="allocation-section" aria-labelledby="allocation-title">
+  <h2 id="allocation-title">GC 与对象分配</h2>
+  <p id="allocation-summary" class="hint"></p>
+  <label id="allocation-gc-control" hidden>本帧 GC <select id="allocation-gc-select"></select></label>
+  <div id="allocation-gc-detail"></div>
+  <p class="hint">分配样点只有顺序。窗口占比基于窗口内的分配估算，跨 GC 的窗口无法区分回收前后。GC 的堆变化无法对应到某个具体对象或函数。</p>
+  <div id="allocation-rank"></div>
 </section>
 <section id="frame-compare" aria-labelledby="frame-compare-title" hidden>
   <h2 id="frame-compare-title">帧对照</h2><p id="frame-compare-note" class="hint"></p>

@@ -1,6 +1,7 @@
 /** Offline join and statistics; all original browser values are kept in capture.json. */
 import { profileFunctionKey, sampleSeries, timingSeries, workerClock } from './frame-profiler-analysis.mjs';
 import { joinFrameTrace } from './frame-profiler-trace-model.mjs';
+import { joinAllocations } from './frame-profiler-allocation-model.mjs';
 
 export const CPU_SAMPLE_INTERVAL_US = 1000;
 
@@ -265,6 +266,7 @@ export function joinProfile(section) {
     .map(f => f.submitSpan.totalMs), .5);
   const trace = joinFrameTrace(section.trace, frames, originUs, page);
   return { frames, locations, stackLocations, originUs, profileSamples: ids.length, submitCadenceMs, tracks, trace,
+    allocations: joinAllocations(section.allocations, page),
     workerDiscoveryErrors: section.workers?.discoveryErrors, workerCapture: Boolean(section.workers), crowdDiagnostics: page.crowdDiagnostics };
 }
 

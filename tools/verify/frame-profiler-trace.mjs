@@ -12,6 +12,7 @@ const childNames = new Set([
 ]);
 const notable = name => /(?:^|[._])(?:GC|[A-Za-z]*GarbageCollect|Deopt|Compile|Optimiz)|^(?:MajorGC|MinorGC)/i.test(name);
 const cleanText = value => typeof value === 'string' ? value.slice(0, 240) : undefined;
+const byteCount = n => Number.isSafeInteger(n) && n >= 0 ? n : undefined;
 const threadKey = event => event.pid + ':' + event.tid;
 const validEvent = event => event && Number.isFinite(event.ts) && Number.isInteger(event.pid) && Number.isInteger(event.tid) && typeof event.name === 'string';
 const instant = event => event.ph === 'I' || event.ph === 'i' || event.ph === 'R';
@@ -37,10 +38,19 @@ export function filterFrameTrace(rawEvents, prefix) {
         (duration ? event.ts + duration <= extent[0] : event.ts < extent[0]))) continue;
     const args = event.args ?? {}, source = cleanText(args.src_func), file = cleanText(args.src_file);
     const reason = cleanText(args.deoptReason ?? args.reason ?? args.data?.deoptReason ?? args.data?.reason);
+    const gc = event.name === 'MajorGC' || event.name === 'MinorGC';
+    const marking = event.name === 'V8.GCIncrementalMarkingStart' ? args.value : undefined;
     saved.push({ kind: isMark ? 'mark' : task ? 'task' : 'event', name: event.name, cat: cleanText(event.cat), ph: event.ph,
       pid: event.pid, tid: event.tid, ts: event.ts, tts: Number.isFinite(event.tts) ? event.tts : undefined,
       dur: duration ?? undefined, tdur: Number.isFinite(event.tdur) ? event.tdur : undefined, source, file,
-      line: Number.isInteger(args.src_line) ? args.src_line : undefined, reason });
+      line: Number.isInteger(args.src_line) ? args.src_line : undefined, reason,
+      gcReason: gc ? cleanText(args.type ?? args.data?.type ?? reason) : undefined,
+      heapBefore: gc ? byteCount(args.usedHeapSizeBefore ?? args.data?.usedHeapSizeBefore) : undefined,
+      heapAfter: gc ? byteCount(args.usedHeapSizeAfter ?? args.data?.usedHeapSizeAfter) : undefined,
+      gcEpoch: /GCIncrementalMarking/.test(event.name) && Number.isSafeInteger(args.epoch) ? args.epoch : undefined,
+      markingStart: marking && { reason: cleanText(marking.reason), trigger: cleanText(marking.gc_reason), globalLimit: byteCount(marking.global_allocation_limit),
+        globalUsed: byteCount(marking.global_consumed_bytes), oldLimit: byteCount(marking.old_gen_allocation_limit),
+        oldUsed: byteCount(marking.old_gen_consumed_bytes) } });
   }
   return saved;
 }

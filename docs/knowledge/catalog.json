@@ -11,7 +11,7 @@
       "authority": "guide",
       "status": "current",
       "topics": ["play", "performance", "profiling", "gpu"],
-      "read": "正式 Play 与离线原始抓帧，单帧 CPU 函数和 GPU Pass 排行、手动两帧对照、Deep、Chrome Trace、连续帧统计与 GPU ABBA",
+      "read": "正式 Play 与离线原始抓帧，单帧 CPU 函数和 GPU Pass 排行、手动两帧对照、Deep、GC 与对象分配窗口、连续帧统计与 GPU ABBA",
       "sourceRefs": ["project-rules", "play-frame-profiler-entry"]
     },
     {

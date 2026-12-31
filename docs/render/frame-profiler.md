@@ -8,6 +8,7 @@
     pnpm run verify:frame-profiler -- --manual --seconds 12
     pnpm run verify:frame-profiler -- --deep --seconds 6
     pnpm run verify:frame-profiler -- --deep --trace --manual --seconds 8
+    pnpm run verify:frame-profiler -- --allocations --manual --seconds 8
     pnpm run verify:frame-profiler -- --input .workbuddy/tmp/stormgate-profile/capture.json --out .workbuddy/tmp/stormgate-analysis
 
 无端口参数时工具复用或临时启动本地 5100 编辑器，使用项目固定测试 Chrome profile，在 DISPLAY1 开一个隔离窗口，要求前台和真实 WebGPU。项目测试 profile 正在使用时，可指定已授权的有界面项目测试 Chrome 的 loopback CDP 端口，例如 --port 9473；不要指定个人浏览器。--url 可指定已经运行且证书有效的编辑器地址；选中的服务需来自当前检出。--scene 必须是已登记的场景路径。--seconds 为 1–30 秒；--out 省略时使用 .workbuddy/tmp 下带时间戳的目录。运行结束会在本工具的窗口调用 Stop、记录 Play 资源账本、关闭隔离上下文，退出本工具创建的 Chrome / Vite。复用的进程继续运行。
@@ -78,6 +79,14 @@ try {
 空档取上一回调末标记至当前回调首标记。对于同线程的 `RunTask` 和 `ThreadControllerImpl::RunTask`，先裁到空档，再统计墙钟并集。最长相交任务显示 Chrome 的函数、文件及可观察子事件，另外列出相交 GC、编译和去优化。任务覆盖是墙钟，未覆盖表示 trace 中没有已记录的任务证据。两者均不等于 CPU 占用率，事件相邻也不能单独证实因果。丢失事件时仍显示实际读到的范围和任务，无法确认的未覆盖时长留空。
 
 `capture.json` 的 `sections[].trace` 保存跟踪状态和筛选后的标记、任务及事件；`--input` 可重新归档时钟与区段。浏览器全局流只为筛选暂存在有上限的内存，保存的数据限定在由标记确定的 renderer 线程和录制窗口。Trace 失败、事件丢失或没有回调线程时钟时，CPU/GPU 原始录制照常输出，录制命令以状态码 `2` 提示缺项。Tracing 与标记会增加开销，适合短段定位。[Chrome DevTools Tracing 协议](https://chromedevtools.github.io/devtools-protocol/tot/Tracing/)
+
+### GC 与对象分配
+
+`--allocations` 在同一正常场景、同一主页面录制 CPU、GPU、Trace 与堆分配，自动开启 `--deep --trace`。目标绘制 ABBA 请另用 `--target` 录制。普通和仅 Deep 的录制无需启用堆采样。时间线下的“跳到 GC 帧”按墙钟定位较长的 Major 和 Minor GC。回调间发生的 GC 归到后继帧，跨线程或缺回调边界的证据留空。所选帧可查看 Chrome 记录的原因、堆前后大小、墙钟、线程 CPU、宿主任务，以及同线程邻近的增量标记。最近一次标记开始单列原始原因、全局堆与老生代的占用和阈值。Chrome 没有提供的字段显示 `—`。
+
+V8 分配采样平均间隔为 16 KiB，保留已被 Major 和 Minor GC 回收的样本。`capture.json` 的 `sections[].allocations` 保存原始采样树、每个样点的 `ordinal`、`nodeId`、估算 `size`、源码位置，以及采样状态和页面单调时钟标记。CDP 的序号只给分配次序，不能转换成逐对象时间戳。页内每约 750 ms 分配一次带唯一栈名称的 32,768 元素普通数组，另有开始和结束标记，每段最多 42 次，只保留最近一份数组。只要两侧标记被采到，就用它们的序号夹住窗口，并采用较宽的时钟前后界限。漏采会扩大窗口，错序与无界样点保留缺项。哨兵自身的样点不计排名。每段只在停录并取完 CPU/Trace 后读取一次堆采样。V8 的读取会请求 GC，因此工具不会在录制内轮询。标记和堆采样本身也有分配和耗时，适合短诊断段。 [HeapProfiler 协议](https://chromedevtools.github.io/devtools-protocol/tot/HeapProfiler/) [V8 Inspector 采样入口](https://github.com/v8/v8/blob/main/src/inspector/v8-heap-profiler-agent-impl.cc) [V8 采样和估算实现](https://github.com/v8/v8/blob/main/src/profiler/sampling-heap-profiler.cc)
+
+“GC 与对象分配”面板把确定早于 GC 的最近完整窗口与跨 GC 的窗口分开显示。无 GC 的普通帧显示与该帧和前置空档交叠的窗口。展开排行行可查看该分配函数的完整根调用链、源码位置、估算字节和窗口占比。估算只描述窗口内主页面采到的分配。取样、标记或线程边界缺失时保留可用的 CPU/GPU/Trace，状态码 `2` 表示缺项。旧 `capture.json` 仍可离线重建，有 Trace 时可定位旧 GC，未采集的分配证据无法补回。Worker 的 CPU 调用链可在原面板查看，分配采样只覆盖主页面。GC 释放的对象、各对象精确分配时点及一次停顿的唯一触发函数无法由这些样点证明。
 
 点绘制目标可复制命令（PowerShell），例如：
 

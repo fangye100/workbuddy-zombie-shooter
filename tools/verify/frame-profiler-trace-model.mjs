@@ -60,6 +60,34 @@ function focusEvents(items) {
   return { total: relevant.length, rows: ranked.slice(0, 6).map(detail) };
 }
 
+function frameCollections(trace, events, tasks, originUs) {
+  const { callback, gap } = trace;
+  if (callback.reason || !events?.collections) return [];
+  const start = gap?.reason ? callback.startUs : gap.startUs;
+  return intersect(events.collections, start, callback.endUs)
+    .map(row => row.event).filter(row => row.ts >= start)
+    .map(row => {
+      const end = row.ts + row.dur;
+      const enclosing = intersect(tasks, row.ts, end).map(hit => hit.event)
+        .filter(task => task.ts <= row.ts && task.ts + task.dur >= end && (task.source || task.file))
+        .sort((a, b) => a.dur - b.dur)[0];
+      const nearbyMarking = row.name === 'MajorGC' ? intersect(events.marking, row.ts - 1e6, row.ts + 1)
+        .map(hit => hit.event).filter(event => event.ts <= row.ts).slice(-4) : [];
+      const lastStart = events.starts.items[lowerBound(events.starts.times, row.ts + 1) - 1];
+      const lastMajor = events.major.items[lowerBound(events.major.times, row.ts) - 1];
+      const markingStart = row.name === 'MajorGC' && lastStart && (!lastMajor || lastStart.ts >= lastMajor.ts + lastMajor.dur) ?
+        { ...lastStart.markingStart, beforeMs: (row.ts - lastStart.ts) / 1000, epoch: lastStart.gcEpoch } : null;
+      return { name: row.name, area: row.ts < callback.startUs ? 'gap' : 'callback', pid: row.pid, tid: row.tid,
+        startMs: (row.ts - originUs) / 1000, endMs: (end - originUs) / 1000, wallUs: row.dur,
+        threadUs: Number.isFinite(row.tdur) && row.tdur >= 0 ? row.tdur : null,
+        reason: row.gcReason ?? row.reason, heapBefore: row.heapBefore, heapAfter: row.heapAfter,
+        task: enclosing && { source: enclosing.source, file: enclosing.file, line: enclosing.line },
+        markingStart,
+        marking: nearbyMarking.map(mark => ({ name: mark.name, epoch: mark.gcEpoch, beforeMs: (row.ts - mark.ts) / 1000 })),
+      };
+    });
+}
+
 function gapWork(tasks, events, start, end, complete) {
   const matches = intersect(tasks, start, end), seen = new Set();
   let coveredUs = 0, right = start, longest = null, taskCount = 0;
@@ -126,6 +154,16 @@ export function joinFrameTrace(raw, frames, originUs, page) {
     index.get(key).push(event);
   }
   const eventTime = new Map([...eventLists].map(([key, rows]) => [key, timeIndex(rows)]));
+  const startsOf = (rows, condition) => {
+    const items = rows.filter(condition).sort((a, b) => a.ts - b.ts);
+    return { items, times: items.map(row => row.ts) };
+  };
+  const gcTime = new Map([...eventLists].map(([key, rows]) => [key, {
+    collections: timeIndex(rows.filter(row => (row.name === 'MajorGC' || row.name === 'MinorGC') && row.dur > 0)),
+    marking: timeIndex(rows.filter(row => /GCIncrementalMarking/.test(row.name) && row.name !== 'V8.GCIncrementalMarkingStart')),
+    starts: startsOf(rows, row => row.name === 'V8.GCIncrementalMarkingStart'),
+    major: startsOf(rows, row => row.name === 'MajorGC' && row.dur > 0),
+  }]));
   const taskTime = new Map([...taskLists].map(([key, rows]) => [key, timeIndex(rows)]));
   const lastAgents = new Map();
   const missing = '缺少可对齐的当前回调标记';
@@ -156,6 +194,8 @@ export function joinFrameTrace(raw, frames, originUs, page) {
     const gap = callbackGap(previousFrame, frame);
     trace.gap = gap.reason ? gap : { ...gap,
       ...gapWork(taskTime.get(threadKey(gap)), eventTime.get(threadKey(gap)), gap.startUs, gap.endUs, complete) };
+    const thread = threadKey(trace.callback);
+    trace.gc = frameCollections(trace, gcTime.get(thread), taskTime.get(thread), originUs);
     const prior = submitSpan?.segments && previousFrame?.frameId === submitSpan.previousFrameId ? previousFrame : null;
     const previous = prior?.trace?.callback;
     trace.previousFrameId = prior?.frameId ?? null;

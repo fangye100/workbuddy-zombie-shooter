@@ -13,6 +13,7 @@ import { installDeepEditorFunctions, installDeepProfiler } from './frame-profile
 import { installDeepCrowdDiagnostics } from './frame-profiler-crowd.mjs';
 import { deepWorkers } from './frame-profiler-workers.mjs';
 import { startFrameTrace } from './frame-profiler-trace.mjs';
+import { startFrameAllocations } from './frame-profiler-allocations.mjs';
 import { CPU_SAMPLE_INTERVAL_US, calibratedOrigin, locateProfileNodes, joinProfile, compareGpuTarget } from './frame-profiler-model.mjs';
 import { renderFrameProfiler } from './frame-profiler-report.mjs';
 
@@ -23,11 +24,12 @@ const { values: opt } = parseArgs({ args: argv, options: {
   help: { type: 'boolean' }, scene: { type: 'string', default: stormgate }, seconds: { type: 'string', default: '6' },
   out: { type: 'string' }, port: { type: 'string' }, url: { type: 'string' }, chrome: { type: 'string' },
   target: { type: 'string' }, manual: { type: 'boolean' }, 'window-position': { type: 'string' },
-  deep: { type: 'boolean' }, trace: { type: 'boolean' }, input: { type: 'string' },
+  deep: { type: 'boolean' }, trace: { type: 'boolean' }, allocations: { type: 'boolean' }, input: { type: 'string' },
 } });
 if (opt.help) {
-  console.log('pnpm run verify:frame-profiler [--scene assets/scenes/...scene.json] [--seconds 6] [--out 目录] [--manual] [--deep [--trace]] [--target 目标键]\n' +
+  console.log('pnpm run verify:frame-profiler [--scene assets/scenes/...scene.json] [--seconds 6] [--out 目录] [--manual] [--deep [--trace] | --allocations] [--target 目标键]\n' +
     'pnpm run verify:frame-profiler -- --input capture.json [--out 目录]\n' +
+    '分配采样 --allocations 自动开启 --deep --trace，用于正常场景新录制，请与 --target 分开运行。\n' +
     '可选已授权的项目测试 Chrome：--port 9473；其他浏览器/地址可用 --chrome、--url。--manual 前台 F8 开始/结束。');
   process.exit(0);
 }
@@ -66,11 +68,16 @@ async function writeReport(data, directory, input, offline = false) {
 }
 
 if (opt.input !== undefined) {
+  if (opt.allocations) throw Error('--allocations 用于新录制，--input 只能重放已有的分配证据');
   if (!opt.input) throw Error('请指定原始 capture.json');
   const input = resolve(opt.input);
   const capture = JSON.parse(await readFile(input, 'utf8'));
   await writeReport(capture, resolve(opt.out ?? dirname(input)), input, true);
   process.exit(0);
+}
+if (opt.allocations) {
+  if (opt.target !== undefined) throw Error('--allocations 用于正常场景，请与 --target 分开录制');
+  opt.deep = opt.trace = true;
 }
 if (opt.trace && !opt.deep) throw Error('--trace 需要同时指定 --deep');
 const seconds = Number(opt.seconds), explicitPort = opt.port === undefined ? null : Number(opt.port);
@@ -85,14 +92,16 @@ const auto = JSON.parse(source).nodes.some(n => n.components.some(c => c.kind ==
 const intervalUs = opt.deep ? 250 : CPU_SAMPLE_INTERVAL_US;
 const data = { version: 2, recordedAt: new Date().toISOString(), revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   scene: opt.scene, sceneHash: createHash('sha256').update(source).digest('hex'), seconds, manual: !!opt.manual, target: opt.target ?? null,
-  options: { url: opt.url ?? null, port: explicitPort, chrome: opt.chrome ?? null, position, deep: !!opt.deep, trace: !!opt.trace }, sections: [] };
+  options: { url: opt.url ?? null, port: explicitPort, chrome: opt.chrome ?? null, position,
+    deep: !!opt.deep, trace: !!opt.trace, allocations: !!opt.allocations }, sections: [] };
 
 const ephemeralPort = () => new Promise((ok, fail) => {
   const server = createServer().once('error', fail).listen(0, '127.0.0.1', () => {
     const { port } = server.address(); server.close(err => err ? fail(err) : ok(port));
   });
 });
-const evalCall = (cdp, fn, ...args) => cdp.eval('(' + fn + ')(...' + JSON.stringify(args) + ')');
+const evalCall = (cdp, fn, ...args) => cdp.eval('(' + fn + ')(...' + JSON.stringify(args) + ')' +
+  '\n//# sourceURL=aether-profiler://' + fn.name + '.js');
 
 function checkProjectChromeProfile() {
   if (process.platform !== 'win32') return;
@@ -143,13 +152,16 @@ function installProfilerControl() {
         }
       },
     } : null;
+    perf.allocationClock?.begin();
     perf.begin();
     window.__frameDeep?.begin();
     perf.crowdDiagnostics?.begin();
     show(name + (manual ? '｜录制中 · F8 停止' : '｜录制中'));
     const finish = () => {
       end = null; clearTimeout(timer);
-      perf.end(); perf.deepTiming = window.__frameDeep?.end();
+      perf.end();
+      perf.allocationClock?.end();
+      perf.deepTiming = window.__frameDeep?.end();
       perf.traceMarkFailures = perf.frameTrace?.missingMarks;
       perf.frameTrace = null;
       show(name + '｜录制结束，整理数据…'); resolve(true);
@@ -208,7 +220,8 @@ const main = async () => {
   const workers = opt.deep ? deepWorkers(cdp, ws, intervalUs) : null;
   await workers?.discover();
   const probeSource = opt.deep ? '(' + installDeepProfiler + ')();\n' : '';
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: probeSource + '(' + crowdPerformanceBootstrap + ')(true,false,true,true)' });
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: probeSource + '(' + crowdPerformanceBootstrap +
+    ')(true,false,true,true)\n//# sourceURL=aether-profiler://frame-bootstrap.js' });
   await cdp.send('Page.bringToFront');
   await cdp.send('Page.navigate', { url: url.href });
   await waitForEditorReady(cdp, { expectedScene: opt.scene, timeout: 90000 });
@@ -220,7 +233,7 @@ const main = async () => {
   if (!isHardwareGpu(data.hardware) || !data.hardware.info.vendor) throw Error('无法确认实际编辑器使用真实 GPU');
   if (!auto) await cdp.eval("document.querySelector('#btn-play').click();true");
   await waitFor(() => cdp.eval("window.__editor.playCtl.state==='playing' && window.__editor.playCtl.tick>0"), { timeout: 30000, label: '正式 Play 运行' });
-  if (opt.deep) await cdp.eval('(' + installDeepEditorFunctions + ')();(' + installDeepCrowdDiagnostics + ')()');
+  if (opt.deep) for (const install of [installDeepEditorFunctions, installDeepCrowdDiagnostics]) await evalCall(cdp, install);
   for (const install of [installCrowdPerformance, installFrameProfilerGpu, installProfilerControl]) await evalCall(cdp, install);
   const scripts = Object.create(null);
   ws.addEventListener('message', ev => {
@@ -241,16 +254,20 @@ const main = async () => {
     } else console.log(name + '：录制 ' + seconds + ' 秒…');
     const [start] = await Promise.all([clock(cdp), workers?.begin()]);
     await cdp.send('Profiler.start');
-    let profile, workerProfiles, trace;
+    let profile, workerProfiles, trace, allocations, end;
     const captureTrace = opt.trace && kind === 'baseline' ? await startFrameTrace(ws.url) : null;
+    const allocationCapture = opt.allocations && kind === 'baseline' ? await startFrameAllocations(cdp, scripts) : null;
     try {
       const args = JSON.stringify([seconds, !!opt.manual, target, name, captureTrace?.prefix ?? null]);
       await cdp.eval('__crowdPerf.record(...' + args + ')');
     } finally {
-      [{ profile }, workerProfiles, trace] = await Promise.all([cdp.send('Profiler.stop'), workers?.end(), captureTrace?.finish()]);
+      try {
+        const cpu = cdp.send('Profiler.stop');
+        [{ profile }, workerProfiles, trace, end] = await Promise.all([cpu, workers?.end(), captureTrace?.finish(), cpu.then(() => clock(cdp))]);
+      } finally { allocations = await allocationCapture?.finish(); }
     }
     if (trace && trace.status !== 'captured') console.warn('正常录制已保留，Trace ' + (trace.error ?? '存在丢失，覆盖项显示缺失') + '。');
-    const clocks = [start, await clock(cdp)];
+    const clocks = [start, end];
     calibratedOrigin(clocks);
     const page = await cdp.eval(String.raw`(async () => {
       const p=__crowdPerf, e=__editor; await p.drainGpu();
@@ -260,7 +277,7 @@ const main = async () => {
         scene:e.renderer.getSceneSource()?.url, longFrames:p.frameProfiler.longFrames(p.start,p.start+p.elapsedMs)};
     })()`);
     const locations = locateProfileNodes(profile.nodes, scripts);
-    data.sections.push({ kind, clocks, page, profile, locations, intervalUs, workers: workerProfiles, trace });
+    data.sections.push({ kind, clocks, page, profile, locations, intervalUs, workers: workerProfiles, trace, allocations });
   };
   await mkdir(output, { recursive: true });
   try {
@@ -278,6 +295,10 @@ const main = async () => {
       const traceIncomplete = opt.trace && (sections[0].trace?.status !== 'captured' || !sections[0].trace.measuredCallbacks);
       if (traceIncomplete) {
         console.warn('报告已保留，Trace 跟踪或回调线程时钟有缺项，详情见 Trace 面板。');
+        process.exitCode = 2;
+      }
+      if (opt.allocations && (data.sections[0].allocations?.status !== 'captured' || !sections[0].allocations?.windows.length)) {
+        console.warn('报告已保留，分配采样或有界窗口有缺项，详情见分配面板。');
         process.exitCode = 2;
       }
       if (!frames.some(f => f.submitSpan.segments && f.state === 'playing' && f.cpuSamples) ||
