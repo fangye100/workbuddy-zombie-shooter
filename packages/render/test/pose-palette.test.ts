@@ -11,9 +11,24 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { bakePosePalette, poseIndexAt, bindPoseIndex, PALETTE_SAMPLE_FPS } from '../src/pose-palette';
+import { bakePosePalette, poseIndexAt, bindPoseIndex, PALETTE_SAMPLE_FPS, readPalettePose, samplePaletteFrames } from '../src/pose-palette';
 import { createSkinState, evalJointMatrices } from '../src/skin';
 import type { SkeletonData, AnimClip } from '@aether/scene';
+
+it('samples the matrices actually drawn without crossing clip or snapshot boundaries', () => {
+  const a = { poseIndex: 0, nextPoseIndex: 0, frameWeight: 0 };
+  const palette = { jointCount: 1, clips: [], clipBasePose: [], data: new Float32Array(64) };
+  palette.data[16 + 12] = 8;
+  palette.data[32 + 12] = 24;
+  palette.data[48 + 12] = 80;
+  samplePaletteFrames(1, 2, .75, true, a);
+  expect(a).toEqual({ poseIndex: 2, nextPoseIndex: 1, frameWeight: .5 });
+  const transition = new Float32Array(16); transition[12] = 4;
+  expect(readPalettePose(palette, a.poseIndex, transition, .5, a.nextPoseIndex, a.frameWeight)?.[12]).toBe(10);
+  samplePaletteFrames(1, 2, .99, false, a);
+  expect(a).toEqual({ poseIndex: 2, nextPoseIndex: 2, frameWeight: 0 });
+  expect(readPalettePose(palette, a.poseIndex, null, 1, a.nextPoseIndex, a.frameWeight)?.[12]).toBe(24);
+});
 
 // ---------------------------------------------------------------- 夹具
 

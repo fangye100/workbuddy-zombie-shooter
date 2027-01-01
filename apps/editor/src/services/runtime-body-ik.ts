@@ -8,6 +8,7 @@ import { weaponHandGoals } from '@aether/zombie-game/presentation/player-motion'
 import type { SceneObject } from '../renderer';
 import { observeIk } from './animation-debug/ik-observation';
 import { noIk, type DebugIk } from './animation-debug/contracts';
+import type { ActorTransform } from './actor-transforms';
 
 export type IkObject = Pick<SceneObject, 'pos' | 'quat' | 'scale' | 'skeleton' | 'skinState' | 'removed' | 'loadedAssetPath'>;
 interface Entry { handWeight?: number; lastTick?: number; runId?: number; player: boolean; nodeId: string; name: string; object: IkObject; state: BodyIkState; original: SkinState; clone: SkinState }
@@ -81,7 +82,7 @@ export class RuntimeBodyIk {
     this.entries.clear(); this.pending = 0;
     this.loadingNodes.clear();
   }
-  sync(runtime: RuntimeSession | null, preservePointer = false): void {
+  sync(runtime: RuntimeSession | null, preservePointer = false, presented?: Readonly<ActorTransform> | null): void {
     let enemies: ReturnType<RuntimeSession['view']> | undefined;
     for (const e of this.entries.values()) {
       const skin = e.object.skinState; if (!skin || e.object.removed) continue;
@@ -123,7 +124,8 @@ export class RuntimeBodyIk {
       if (player && skin.poseLayer && runtime?.weapons && player.sourceNodeId === e.nodeId && !e.state.attachment) {
         const pose = runtime.weapons.poseIntent;
         const mount = runtime.weaponMount;
-        const goals = weaponHandGoals(pose, mount.position, player.yaw);
+        const anchor: Vec3 = presented ? [presented.x, mount.position[1] + presented.y - (player.y ?? 0), presented.z] : mount.position;
+        const goals = weaponHandGoals(pose, anchor, presented?.yaw ?? player.yaw);
         const layer = skin.poseLayer, clip = layer && skin.clips[layer.clip];
         // Per-joint hand weight: the layer only owns the hands when its mask actually reaches them.
         const handLayerWeight = layer ? poseLayerHandWeight(layer, skin.skeleton) : 1;

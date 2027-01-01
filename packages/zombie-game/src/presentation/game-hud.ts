@@ -2,7 +2,7 @@ import { gameText as g, gameLanguage, setGameLanguage } from './game-language';
 import type { RuntimeSession } from '@aether/zombie-game';
 import { RunHud } from './run-hud';
 import { ExpeditionHud, expeditionHint } from './expedition-hud';
-import { CombatOverlay, type CombatViewport, type WorldProjection } from './combat-overlay';
+import { CombatOverlay, type CombatActorPresentation, type CombatViewport, type WorldProjection } from './combat-overlay';
 import { arenaCommand } from './game-controls';
 import { arenaMoveName } from './vfx-planner';
 import type { WeaponModelView } from './weapon-model';
@@ -353,7 +353,9 @@ export class GameHud {
     if (this.next.disabled !== disableNext) this.next.disabled = disableNext;
   }
   flushExpedition(runtime: RuntimeSession | null, credited: boolean): void { this.expedition.flush(runtime, credited); }
-  updateFeedback(runtime: RuntimeSession | null, viewport?: CombatViewport, arenaOffset = 0): void { this.feedback?.update(runtime, viewport, arenaOffset); }
+  updateFeedback(runtime: RuntimeSession | null, viewport?: CombatViewport, arenaOffset = 0, presented?: CombatActorPresentation): void {
+    this.feedback?.update(runtime, viewport, arenaOffset, presented);
+  }
   private drawRadar(runtime: RuntimeSession): void {
     const c=this.radar.getContext('2d'); if(!c)return;
     c.clearRect(0,0,180,180);c.fillStyle='#171327';c.beginPath();c.arc(90,90,85,0,Math.PI*2);c.fill();

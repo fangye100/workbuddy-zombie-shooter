@@ -43,8 +43,8 @@
       "role": "game",
       "authority": "guide",
       "status": "current",
-      "topics": ["stormgate", "roguelite", "crowd", "climate", "vfx", "play"],
-      "read": "自动 Play、巡卫衣甲与暖光、潮闸布景和气候、加色图集与分时连招、原网格像素及帧率证据边界",
+      "topics": ["stormgate", "roguelite", "crowd", "climate", "vfx", "play", "interpolation"],
+      "read": "自动 Play、分时连招与慢镜插值契约、跟随锚点、原网格像素及帧率证据边界",
       "sourceRefs": ["scene-schema", "zombie-game-entry", "render-frame-uniforms"]
     },
     {

@@ -18,6 +18,7 @@ import type { AuthorSnapshot, LabRenderer } from '../src/renderer';
 import { RuntimeBridge } from '../src/services/runtime-bridge';
 import type { ActorMesh } from '../src/services/runtime-actors';
 import type { RuntimeWeapons } from '../src/services/runtime-weapons';
+import { PlayerPresentation, type PlayerVisualObject } from '../src/services/player-presentation';
 import {
   resolveEntryCamera,
   type ViewCameraControl,
@@ -126,12 +127,16 @@ function fakeBridge() {
       this.attached = _s === null ? 0 : 1;
     },
     refresh() {},
+    present() {},
+    setPlayerPresentation() {},
   };
 }
 
 // 用真实关卡做夹具：手搓一份"看起来合法"的场景很容易在某个 loader 校验上栽跟头，
 // 而本文件要测的是 PlayController，不是装载器。
 const MODULES = import.meta.glob('../../../assets/scenes/act1/floor-1.scene.json', { eager: true });
+const STORMGATE = import.meta.glob('../../../assets/scenes/act1/stormgate-horde.scene.json', { eager: true, import: 'default' });
+const HARBOUR = import.meta.glob('../../../assets/scenes/act1/harbour-district.scene.json', { eager: true, import: 'default' });
 
 const scene = (): SceneDocument => {
   const key = Object.keys(MODULES)[0]!;
@@ -859,6 +864,91 @@ describe('PlayController —— Play 相机（ADR-018 P6）', () => {
 });
 
 describe('PlayController —— 状态机透传', () => {
+  it('港湾跨区穿越即使没有新 tick 也直接切到正式落点', () => {
+    const doc = structuredClone(Object.values(HARBOUR)[0]!) as SceneDocument;
+    doc.nodes = doc.nodes.filter(n => !n.id.startsWith('nd_harbour_survival'));
+    const ctl = new PlayController(fakeRenderer(doc) as unknown as LabRenderer, new RuntimeBridge());
+    expect(ctl.start()).toBe(true);
+    const rt = ctl.session.runtime!, step = ctl.session.fixedStep;
+    rt.startExpedition('free', 'presentation-transit');
+    const crossing = rt.expedition!.plan.crossings.find(c => c.position[0] === 110)!;
+    const id = rt.playerEntityId, table = rt.table;
+    [table.posX[id], table.posY[id], table.posZ[id]] = crossing.position;
+    ctl.update(step * 1.2);
+    const tick = rt.tick;
+    expect(ctl.session.interact()).toBe(true);
+    expect(ctl.update(0)).toBe(0);
+    expect(rt.tick).toBe(tick);
+    expect([ctl.presentedPlayer!.x, ctl.presentedPlayer!.y, ctl.presentedPlayer!.z]).toEqual(crossing.target.position);
+    ctl.stop();
+  });
+
+  it('潮闸在慢镜的同 tick 内同步场景主角、相机和角色实例，并保持模拟事实', () => {
+    const doc = structuredClone(Object.values(STORMGATE)[0]!) as SceneDocument;
+    const camera = resolveEntryCamera(doc)!;
+    expect(camera.cam.mode).toBe('fixed');
+    camera.cam.mode = 'orbit-follow'; // 同一夹具也覆盖需跟随的场景相机；不改正式潮闸固定机位。
+    camera.cam.followTarget = doc.playerStart!;
+    const mesh = doc.nodes.find(n => n.id === doc.playerStart)!.components.find(c => c.kind === 'MeshRenderer')!;
+    if (mesh.kind !== 'MeshRenderer' || mesh.source.type !== 'asset') throw Error('潮闸缺少正式主角网格');
+    const actor: PlayerVisualObject = { pos: [0,0,0], rot: [0,0,0], quat: [0,0,0,1], bob: 0,
+      visible: true, removed: false, pickable: true, loadedAssetPath: mesh.source.ref.path };
+    const view = fakeViewCamera(), bridge = new RuntimeBridge();
+    const ctl = new PlayController(fakeRenderer(doc) as unknown as LabRenderer, bridge, {
+      playerPresentation: new PlayerPresentation(() => actor), viewCamera: view.view,
+      worldPosOf: id => doc.nodes.find(n => n.id === id)?.transform.position ?? null,
+    });
+    expect(ctl.start()).toBe(true);
+    const rt = ctl.session.runtime!, arena = rt.arena!, step = ctl.session.fixedStep;
+    arena.takeControl();
+    const before = rt.player()!;
+    ctl.session.setInput(1, 0);
+    expect(arena.focus()).toBe(true);
+    const dt = step / arena.rules.slowScale;
+    ctl.update(dt * 1.01);
+    const tick = rt.tick, fact = rt.player()!;
+    expect(tick).toBe(1);
+    expect(fact.x).toBeGreaterThan(before.x);
+    const displayed = actor.pos[0];
+    expect(displayed).toBeLessThan(fact.x);
+    const firstRows = bridge.batches()!.map(b => ({ revision: b.instanceRevision, data: b.instances }));
+    ctl.update(dt * .38);
+    expect(rt.tick).toBe(tick);
+    expect(rt.player()).toEqual(fact);
+    expect(actor.pos[0]).toBeGreaterThan(displayed);
+    expect(actor.pos[0]).toBeCloseTo(before.x + .39 * (fact.x - before.x), 5);
+    expect(view.cur.target[0]).toBe(actor.pos[0]);
+    expect(ctl.presentedPlayer!.x).toBe(actor.pos[0]);
+    const updated = bridge.batches()!;
+    expect(updated.some((b, i) => b.instanceRevision! > firstRows[i]!.revision!)).toBe(true);
+    expect(updated.every((b, i) => b.instances === firstRows[i]!.data)).toBe(true);
+    const beforeRepack = updated.map(b => [...b.instances.subarray(0,b.count*20)]);
+    bridge.refresh();
+    expect(bridge.batches()!.map(b => [...b.instances.subarray(0,b.count*20)])).toEqual(beforeRepack);
+    ctl.pause();
+    const paused = actor.pos[0];
+    ctl.update(dt * 3);
+    expect(actor.pos[0]).toBe(paused);
+    expect(rt.tick).toBe(tick);
+    ctl.resume(); ctl.session.setInput(1, 0);
+    ctl.update(dt * .2);
+    expect(rt.tick).toBe(tick);
+    expect(actor.pos[0]).toBeGreaterThan(paused);
+    const beforeCatchup = fact.x;
+    ctl.update(dt * 2.16);
+    expect(rt.tick).toBe(3);
+    expect(actor.pos[0]).toBeGreaterThan(beforeCatchup + (fact.x - before.x) * .85);
+    expect(actor.pos[0]).toBeLessThan(rt.player()!.x);
+    ctl.pause(); ctl.step();
+    expect(actor.pos[0]).toBe(rt.player()!.x);
+    ctl.stop();
+    expect(ctl.presentedPlayer).toBeNull();
+    expect(bridge.batches()).toBeNull();
+    expect(ctl.start()).toBe(true);
+    expect(actor.pos[0]).toBe(ctl.session.runtime!.player()!.x);
+    ctl.stop();
+  });
+
   it('Pause仍同步同相位装配（迟到资产/草稿），不推进模拟与动作时钟；Stop不再调用',()=>{
     const r=fakeRenderer(scene()),b=fakeBridge(),weapons={start:vi.fn(),stop:vi.fn(),sync:vi.fn()};
     const ctl=new PlayController(r as unknown as LabRenderer,b as unknown as RuntimeBridge,{weapons:weapons as unknown as RuntimeWeapons});expect(ctl.start()).toBe(true);ctl.update(.1);ctl.pause();
@@ -874,8 +964,9 @@ describe('PlayController —— 状态机透传', () => {
     const { ctl } = make(doc, { viewCamera: vc.view,
       worldPosOf: id => doc.nodes.find(n => n.id === id)?.transform.position ?? null });
     expect(ctl.start()).toBe(true);
+    ctl.pause();
     for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-      ctl.session.setInput(x!, z!); ctl.update(1 / 30);
+      ctl.session.setInput(x!, z!); ctl.step();
       expect(Math.sin(vc.cur.yaw)).toBeCloseTo(x!, 5);
       expect(Math.cos(vc.cur.yaw)).toBeCloseTo(z!, 5);
     }

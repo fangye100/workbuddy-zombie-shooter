@@ -133,7 +133,7 @@ export class NpcPartPlayback extends NpcPartSurfaces {
 
   constructor(io: FractureAssetIO, present: (identity: NpcPartIdentity) => PresentedNpcPose | null,
     private readonly core: Pick<RendererCore, 'hasSnapshotMaterial' | 'preloadDynamicGeometry' | 'preloadSnapshotDraw' | 'releaseDynamicOwner'>,
-    private readonly runtime: RuntimeSession) { super(io, present); }
+    private readonly runtime: RuntimeSession, fixed?: typeof present) { super(io, present, fixed); }
 
   protected override async load(config: LiveFractureConfig): Promise<NpcPartAsset> {
     const asset = await super.load(config);

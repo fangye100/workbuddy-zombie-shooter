@@ -155,7 +155,7 @@ export class PlaySession {
     return this.session?.tick ?? 0;
   }
 
-  /** Same scaled simulation remainder, sampled only by the arena presentation. */
+  /** Scaled simulation remainder for presentation; never advances the world. */
   get presentationOffset(): number { return this.presentationRemainder; }
 
   get entities(): EntityView[] {
@@ -293,9 +293,10 @@ export class PlaySession {
    *
    * 单帧最多 `maxCatchUpSteps` 步；超出部分**丢弃**而不是攒着 —— 攒着会让
    * 下一次卡顿后的追赶更凶，最终变成"卡一下然后快进"。
-   * 宿主可通过 onFixedTick 读取每个真正完成的模拟步，包括同一渲染帧内的补步。
+   * 宿主可在每次尝试前读取步首，通过 onFixedTick 只提交真正完成的模拟步。
+   * 两个回调均覆盖同一渲染帧内的补步。
    */
-  advance(dt: number, onFixedTick?: (runtime: RuntimeSession) => void): number {
+  advance(dt: number, onFixedTick?: (runtime: RuntimeSession) => void, beforeFixedTick?: (runtime: RuntimeSession) => void): number {
     if (this._state !== 'playing' || this.session === null) return 0;
     if (!(dt > 0)) return 0; // NaN / 负数 / 0 一律不推进，别把坏 dt 喂给累加器
 
@@ -304,7 +305,8 @@ export class PlaySession {
     this.accumulator += this.session.advanceArenaClock(dt);
     let n = 0;
     while (this.accumulator >= step && n < this.maxCatchUpSteps) {
-      const before = onFixedTick ? this.session.tick : undefined;
+      const before = this.session.tick;
+      beforeFixedTick?.(this.session);
       this.session.step();
       this.accumulator -= step;
       n++;
@@ -312,15 +314,14 @@ export class PlaySession {
     }
     // 追赶上限用尽：剩下的时间直接丢掉，避免下帧补得更凶
     if (this.accumulator > step * this.maxCatchUpSteps) this.accumulator = 0;
-    if (this.session.arena) {
-      if (this.session.tick !== beforeTick) this.presentationFloor = this.presentationRemainder = 0;
-      if (this.session.outcome === 'running' && !this.session.progress?.choosing) {
-        // 恢复的第一拍从已显示的相位继续，直到下一个真实固定步归零余量。
-        const phase = Math.min(1, this.accumulator / step);
-        const remainder = this.presentationFloor + phase * (step - this.presentationFloor);
-        // 合成后的余量也可能舍入到整步，不能在事实提交前进入下一相位。
-        this.presentationRemainder = Math.min(remainder, step - Math.max(step * 1e-9, Number.MIN_VALUE));
-      }
+    if (this.session.tick !== beforeTick) this.presentationFloor = this.presentationRemainder = 0;
+    if (this.session.outcome === 'running' && !this.session.progress?.choosing
+      && (!this.session.expedition || this.session.expedition.mode)) {
+      // 恢复的第一拍从已显示的相位继续，直到下一个真实固定步归零余量。
+      const phase = Math.min(1, this.accumulator / step);
+      const remainder = this.presentationFloor + phase * (step - this.presentationFloor);
+      // 合成后的余量也可能舍入到整步，不能在事实提交前进入下一相位。
+      this.presentationRemainder = Math.min(remainder, step - Math.max(step * 1e-9, Number.MIN_VALUE));
     }
     return n;
   }

@@ -43,6 +43,6 @@ export class PalettePoseTransitions {
     state.pose = pose; state.time = time;
     const weight = poseTransitionWeight(time - state.start, state.duration);
     if (weight >= 1) state.from = null;
-    return { weight, from: state.from };
+    return { weight, from: state.from, start: state.start, duration: state.duration };
   }
 }

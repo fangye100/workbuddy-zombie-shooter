@@ -147,7 +147,7 @@ export class RuntimeWeapons implements PostPoseDrawPort {
     this.actorRef=null;this.profiles=undefined;this.configured.clear();this.holdFrame=null;
     this.projection={visible:false,weaponId:null,frameStamp:-1,muzzle:null,diagnostics:[]};this.measurements={};this.attachmentDraws=[];this.frame.matrices.clear();
   }
-  sync(runtime:RuntimeSession|null):void {
+  sync(runtime:RuntimeSession|null, presentedYaw?: number):void {
     this.projection={...this.projection,visible:false};this.measurements={};this.attachmentDraws=[];
     this.runtime=runtime;
     if(runtime)for(const a of this.assemblies.values()){
@@ -175,7 +175,7 @@ export class RuntimeWeapons implements PostPoseDrawPort {
     const holdNodes=slot?object.skeleton.jointNames.flatMap((n,i)=>n?.replace(/^mixamorig[:_]?/i,'')===slot.bone.replace(/^mixamorig[:_]?/i,'')?[object.skeleton!.joints[i]!]:[]):[];
     if(slot&&holdNodes.length!==1){this.error(`${a.definition.id}: WEAPON_HOLD_SLOT 骨 ${slot.bone} 缺失/歧义，保留 legacy`);return;}
     const reloadGrip=reload?.sockets.primaryGrip?composeSocket(composeSocket(composeSocket(a.sockets[reload.spec.parentSocket]!,reload.spec.offset),inverseSocket(reload.sockets[reload.spec.childSocket]!)),reload.sockets.primaryGrip):undefined;
-    const projection=weaponModelProjection(a.definition,pose,player.yaw,object.quat as Quat,a.sockets,{id:right.id,socket:bones.rightHand},{id:left.id,socket:bones.leftHand},reloadGrip,d=>this.error(`${a.definition.id}: ${d}`),holdNodes[0]);
+    const projection=weaponModelProjection(a.definition,pose,presentedYaw??player.yaw,object.quat as Quat,a.sockets,{id:right.id,socket:bones.rightHand},{id:left.id,socket:bones.leftHand},reloadGrip,d=>this.error(`${a.definition.id}: ${d}`),holdNodes[0]);
     if(!projection){this.error(`${a.definition.id}: WEAPON_SOCKET 缺少当前相位 socket`);return;}
     ik.attachment=projection.request;ik.controlWeights??={};ik.controlWeights[right.id]=1;ik.controlWeights[left.id]=1;
     this.active={assembly:a,object,right:rightNode,left:leftNode,removed:projection.magazineRemoved};

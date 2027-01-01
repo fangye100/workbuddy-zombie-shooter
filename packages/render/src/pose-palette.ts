@@ -50,16 +50,32 @@ export interface BakeOptions {
   clipNames?: string[];
 }
 
+export interface PalettePoseSample { poseIndex: number; nextPoseIndex: number; frameWeight: number }
+
+/** Sample two discrete rows within one clip; one-shots never cross into the next clip. */
+export function samplePaletteFrames(base: number, count: number, phase: number, loop: boolean, out: PalettePoseSample): void {
+  const p = loop ? phase - Math.floor(phase) : Math.max(0, Math.min(1, phase));
+  const frame = p * count;
+  const index = Math.min(count - 1, Math.floor(frame));
+  const next = index + 1 < count ? index + 1 : loop ? 0 : index;
+  out.poseIndex = base + index;
+  out.nextPoseIndex = base + next;
+  out.frameWeight = index === next ? 0 : Math.fround(frame - index);
+}
+
 /** Read the same model-space matrices as dynamic.wgsl's poseMatrix. */
 export function readPalettePose(palette: BakedPalette, poseIndex: number, from: Float32Array | null,
-  weight: number): Float32Array<ArrayBuffer> | null {
+  weight: number, nextPoseIndex = poseIndex, frameWeight = 0): Float32Array<ArrayBuffer> | null {
   const stride = palette.jointCount * 16, base = poseIndex * stride;
+  const next = nextPoseIndex * stride;
   if (!Number.isInteger(poseIndex) || base < 0 || stride <= 0 || base + stride > palette.data.length
-    || !Number.isFinite(weight) || (weight < 1 && from?.length !== stride)) return null;
+    || !Number.isFinite(weight) || (weight < 1 && from?.length !== stride)
+    || !Number.isFinite(frameWeight) || (frameWeight > 0 && (!Number.isInteger(nextPoseIndex) || next < 0 || next + stride > palette.data.length))) return null;
   const t = Math.max(0, Math.min(1, weight));
   const out = new Float32Array(stride);
   for (let i = 0; i < stride; i++) {
-    const target = palette.data[base + i]!;
+    const a = palette.data[base + i]!;
+    const target = frameWeight > 0 ? a * (1 - frameWeight) + palette.data[next + i]! * frameWeight : a;
     out[i] = t < 1 ? from![i]! * (1 - t) + target * t : target;
     if (!Number.isFinite(out[i])) return null;
   }

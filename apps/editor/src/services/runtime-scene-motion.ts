@@ -3,7 +3,7 @@ import { DEFAULT_MOTION_TRANSITION_SEC, type SceneDocument } from '@aether/scene
 import type { RuntimeSession } from '@aether/zombie-game';
 import { playerAction, playerMotionChoice, sceneMotionChoice, type PlayerMotionInput, type SceneMotionInput } from '@aether/zombie-game/presentation/player-motion';
 import { motionDirection } from '@aether/runtime';
-import { advancePoseTransition, createSkinState, selectClip, poseTransitionWeight, createPoseLayerState, selectPoseLayer, advancePoseLayerTransition } from '@aether/render';
+import { advancePoseTransition, createSkinState, selectClip, poseTransitionWeight, createPoseLayerState, selectPoseLayer, advancePoseLayerTransition, sampleAnimationPose } from '@aether/render';
 import type { SceneObject } from '../renderer';
 import { SharedMotionRuntime, type ResolvedMotion } from './shared-motion-runtime';
 import { bodyAimActive } from './runtime-body-ik';
@@ -20,6 +20,7 @@ interface Entry {
   elapsed: number; lastTick: number;
   composite?: ReturnType<typeof playerMotionChoice>;
   revision: number; fromState: string;
+  previousPose?: NonNullable<MotionObject['skinState']>['presentationPose'];
   choice?: { input: SceneMotionInput; result: ReturnType<typeof sceneMotionChoice> };
 }
 export class RuntimeSceneMotion {
@@ -144,6 +145,8 @@ export class RuntimeSceneMotion {
   }
   setState(nodeId: string, state: string): boolean {
     const entry = this.entries.get(nodeId); if (!entry || !entry.result.states[state]) return false;
+    delete entry.previousPose;
+    if (entry.object.skinState) delete entry.object.skinState.presentationPose;
     if (entry.object.skinState?.poseLayer) selectPoseLayer(entry.object.skinState, -1);
     delete entry.composite; delete entry.choice;
     this.select(entry, state, true); this.emitDebug(nodeId); return true;
@@ -198,6 +201,8 @@ export class RuntimeSceneMotion {
       this.playerDirection = null;
       for (const entry of this.entries.values()) {
         entry.lastTick = runtime.tick;
+        delete entry.previousPose;
+        if (entry.object.skinState) delete entry.object.skinState.presentationPose;
         delete entry.choice; delete entry.composite;
         if (entry.object.skinState?.poseLayer) { const layer = entry.object.skinState.poseLayer; layer.clip = -1; layer.time = 0; delete layer.transition; delete layer.fromClip; }
         this.select(entry, entry.defaultState, false, true);
@@ -211,6 +216,9 @@ export class RuntimeSceneMotion {
     const weapon = playerAction(runtime);
     for (const entry of this.entries.values()) {
       const skin = entry.object.skinState; if (!skin) continue;
+      if (entry.player && !entry.manual && this.tick > entry.lastTick) {
+        entry.previousPose = { from: sampleAnimationPose(skin), weight: 1 };
+      }
       if (entry.manual) {
         this.advance(entry, this.tick);
         if (!skin.loop && skin.time >= skin.clips[skin.clip]!.duration) {
@@ -246,6 +254,17 @@ export class RuntimeSceneMotion {
       }
       this.advance(entry, this.tick);
       this.emitDebug(entry.nodeId);
+    }
+  }
+
+  present(weight: number): void {
+    for (const entry of this.entries.values()) {
+      const skin = entry.object.skinState;
+      if (!entry.player || !skin) continue;
+      if (entry.previousPose && weight < 1) {
+        entry.previousPose.weight = weight;
+        skin.presentationPose = entry.previousPose;
+      } else if (skin.presentationPose) delete skin.presentationPose;
     }
   }
   summary() {

@@ -26,6 +26,8 @@ import { VERTEX_FLOATS, type MeshData } from '@aether/scene';
 export interface SkinState {
   /** Pre-IK local pose snapshot; transient, never serialized. */
   transition?: { from: NodeLocal[]; elapsed: number; duration: number };
+  /** Render-only interpolation between completed animation poses, applied before IK. */
+  presentationPose?: { from: NodeLocal[]; weight: number };
   bodyIk?: BodyIkState;
   poseLayer?: PoseLayerState;
   skeleton: SkeletonData;
@@ -328,6 +330,18 @@ export function evalJointMatrices(state: SkinState, out: Float32Array, frame?:Po
   const sk = state.skeleton;
   const n = sk.joints.length;
   const locals = sampleAnimationPose(state);
+  const presentation = state.presentationPose;
+  if (presentation && presentation.weight < 1) {
+    const weight = presentation.weight;
+    for (let i = 0; i < locals.length; i++) {
+      const a = presentation.from[i]!, b = locals[i]!;
+      b.r = slerp(a.r, b.r, weight, 0, 0);
+      for (let j = 0; j < 3; j++) {
+        b.t[j] = a.t[j]! + (b.t[j]! - a.t[j]!) * weight;
+        b.s[j] = a.s[j]! + (b.s[j]! - a.s[j]!) * weight;
+      }
+    }
+  }
   if (state.bodyIk) applyBodyIk(sk, locals, state.bodyIk);
 
   // 逐节点世界矩阵（父子链累乘，与 gltf.ts 解析 inverseBind 同空间）

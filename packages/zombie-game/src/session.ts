@@ -619,6 +619,10 @@ export class RuntimeSession {
     }
   }
 
+  private playerArrivalRevision = 0;
+  /** Changes only on discontinuous same-run relocation, including short portals. */
+  get playerTransformRevision(): number { return this.playerArrivalRevision; }
+
   private arrive([x, y, z]: Vec3): void {
     this.navigation.reset(x, z, y);
     const t = this.table, i = this.playerId;
@@ -626,6 +630,7 @@ export class RuntimeSession {
     t.posY[i] = y;
     t.posZ[i] = this.goalZ = z;
     t.velX[i] = t.velZ[i] = 0;
+    this.playerArrivalRevision++;
     this.expedition!.visit(this.expeditionPosition);
   }
 

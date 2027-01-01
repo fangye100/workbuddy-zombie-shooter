@@ -73,8 +73,7 @@ export function toPoseSpace(pose: PresentedNpcPose, point: WeaponPoint, vector =
   return [c * x - s * z, y, s * x + c * z];
 }
 
-/** Play scoped. A burst or catch-up step reads the latest packed presentation as a
- * unit, including its root. Gameplay can retire a part immediately within that burst. */
+/** Play scoped. Shot queries use the fixed result; loose pieces use the actual displayed pose. */
 export class NpcPartSurfaces implements NpcPartSurfacePort {
   protected readonly assets = new Map<NodeId, NpcPartAsset>();
   private readonly topology = new WeakMap<ActorMesh, Map<NpcPartAsset, NpcPartTopology | null>>();
@@ -83,7 +82,8 @@ export class NpcPartSurfaces implements NpcPartSurfacePort {
   protected closed = false;
 
   constructor(private readonly io: FractureAssetIO,
-    protected readonly present: (identity: NpcPartIdentity) => PresentedNpcPose | null) {}
+    protected readonly present: (identity: NpcPartIdentity) => PresentedNpcPose | null,
+    private readonly fixed = present) {}
 
   start(runtime: RuntimeSession): void {
     runtime.bindNpcPartSurfaces(this);
@@ -143,7 +143,7 @@ export class NpcPartSurfaces implements NpcPartSurfacePort {
     if (!cached) this.positions.set(pose, cached = new Map());
     let result = cached.get(surface);
     if (!result) {
-      const matrices = readPalettePose(pose.actor.palette, pose.poseIndex, pose.from, pose.weight);
+      const matrices = readPalettePose(pose.actor.palette, pose.poseIndex, pose.from, pose.weight, pose.nextPoseIndex, pose.frameWeight);
       if (!matrices) return undefined;
       const xyz = posedSkinPositions(surface.geometry.mesh, matrices);
       if (xyz.some(v => !Number.isFinite(v))) return undefined;
@@ -155,7 +155,7 @@ export class NpcPartSurfaces implements NpcPartSurfacePort {
 
   trace(identity: NpcPartIdentity, source: NodeId, from: WeaponPoint, direction: WeaponPoint,
     limit: number, capsuleHit: number | null, detached: boolean): { distance: number; part?: string } | null | undefined {
-    const asset = this.asset(source), pose = this.present(identity);
+    const asset = this.asset(source), pose = this.fixed(identity);
     if (!asset || !pose) return undefined;
     const surface = this.surface(pose.actor, asset);
     if (!surface) return undefined;

@@ -20,17 +20,20 @@ import { lookupCharacterStats } from '@aether/content';
 import type { RuntimeSession, EntityView, NpcPartIdentity } from '@aether/zombie-game';
 import { behaviorClipIndex, NpcMotionPresentation } from '@aether/zombie-game/presentation/npc-motion';
 import { palettePlayerMotionChoice } from '@aether/zombie-game/presentation/player-motion';
-import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, DYNAMIC_PART_MASK, DYNAMIC_PLAYER_PORTRAIT, PalettePoseTransitions, poseIndexAt, readPalettePose, reserveDynamicPoseRows, type CoreDynamicBatch } from '@aether/render';
+import { DYNAMIC_INSTANCE_FLOATS, DYNAMIC_PART_DETACHED, DYNAMIC_PART_MASK, DYNAMIC_PLAYER_PORTRAIT, DYNAMIC_POSE_INTERPOLATION, PalettePoseTransitions, poseIndexAt, poseTransitionWeight, readPalettePose, reserveDynamicPoseRows, samplePaletteFrames, type CoreDynamicBatch, type PalettePoseSample } from '@aether/render';
 import type { ActorMesh, ActorClipMeta } from './runtime-actors';
 import { characterYaw } from './character-facing';
 import { describePaletteChoice } from './animation-debug/selection';
 import { deliver, noIk, type AnimationIdentity, type AnimationSink, type AnimationSnapshot } from './animation-debug/contracts';
 import type { NpcPartPlayback } from './npc-part-playback';
+import type { ActorTransform, ActorTransforms } from './actor-transforms';
 
 export interface PresentedNpcPose {
   characterId: string;
   actor: ActorMesh;
   poseIndex: number;
+  nextPoseIndex?: number;
+  frameWeight?: number;
   from: Float32Array<ArrayBuffer> | null;
   weight: number;
   position: [number, number, number];
@@ -38,9 +41,13 @@ export interface PresentedNpcPose {
   tick: number;
 }
 
-interface PresentedNpcPoseRow extends PresentedNpcPose {
+interface PresentedNpcPoseRow extends Omit<PresentedNpcPose, 'nextPoseIndex' | 'frameWeight'>, PalettePoseSample {
   snapshot?: PresentedNpcPose | undefined;
   packed: number;
+  clip: number; loop: boolean; frameCount: number; basePose: number;
+  phase: number; phaseFrom: number; phaseTo: number;
+  elapsed: number; duration: number;
+  fixed?: PresentedNpcPose;
 }
 
 /**
@@ -131,6 +138,7 @@ interface BatchSlot {
   playerMotion?: ReturnType<typeof palettePlayerMotionChoice>;
   poseTransitions?: { data: Float32Array<ArrayBuffer>; revision: number; changedRanges: number[] };
   poseSources?: (Float32Array<ArrayBuffer> | null)[];
+  poseRows?: (PresentedNpcPoseRow | undefined)[];
   meshId: string;
   vertices: Float32Array<ArrayBuffer>;
   indices: Uint32Array<ArrayBuffer>;
@@ -141,6 +149,7 @@ interface BatchSlot {
   count: number;
   /** 该槽已装配的真模型（null = 胶囊槽）；实例打包要用 paletteBase / flags */
   actor: ActorMesh | null;
+  feetOffset: number;
   /** Actors have one character per slot; a proxy can group several characters. */
   anchored?: boolean;
   behaviorClips?: readonly number[];
@@ -156,11 +165,11 @@ export class RuntimeBridge {
   private previousRows: (EntityView | undefined)[] = [];
   private readonly presentedEntities: EntityView[] = [];
   private readonly poseKeys = new Set<string>();
-  private playerPoseKey: string | null = null;
   private packed = 0;
   private readonly burningGenerations: number[] = [];
   /** WU-07：每个 NPC 身份最近一次呈现的姿态行（杀死瞬间读取 = 最后可见姿态）。 */
   private readonly lastPoses = new Map<string, PresentedNpcPoseRow>();
+  private readonly partSources = new Set<string>();
   private partGeometry: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null = null;
 
   bindNpcPartGeometry(parts: Pick<NpcPartPlayback, 'body' | 'isPresenting'> | null): void { this.partGeometry = parts; }
@@ -172,6 +181,9 @@ export class RuntimeBridge {
   private debugSink: AnimationSink | null = null;
   private debugLast: AnimationSnapshot | null = null;
   private presentedTick = 0;
+  private transforms: ActorTransforms | null = null;
+  private presentationWeight = 1;
+  private readonly transform: ActorTransform = { x: 0, y: 0, z: 0, yaw: 0 };
   /** Independent of viewport selection/highlighting. No batch rebuild or animation control. */
   watchDebug(identity: Extract<AnimationIdentity, { kind: 'entity' }> | null, sink: AnimationSink | null): void {
     this.debugIdentity = identity ? { ...identity } : null; this.debugSink = sink; this.debugLast = null;
@@ -193,7 +205,7 @@ export class RuntimeBridge {
   private describePresented(slot: BatchSlot, row: number, tick: number): AnimationSnapshot {
     const e = slot.entities[row]!, actor = slot.actor, o = row * F;
     const tr = this.poseTransitions.describe(`${e.runId}:${e.id}:${e.generation}`);
-    const clipIndex = tr?.clip ?? -1, clip = actor?.clips[clipIndex], phase = slot.instances[o + 13]!;
+    const clipIndex = tr?.clip ?? -1, clip = actor?.clips[clipIndex], phase = slot.poseRows?.[row]?.phase ?? slot.instances[o + 13]!;
     const stats = lookupCharacterStats(e.characterId);
     const behavior = e.behavior === 1 && stats?.moveSpeed === 0 ? 0 : e.behavior;
     const decision = actor ? describePaletteChoice(actor.clips, behavior, clipIndex, e.kind === 'player' ? slot.playerMotion : undefined) : null;
@@ -274,16 +286,19 @@ export class RuntimeBridge {
    * 这里只认「给我一个世界，我把它翻译成批次」（docs/18 §1.5：每类状态只能有一个 owner）。
    * 传 null 即摘下：批次立刻变空，渲染侧自动跳过 pass 1b。
    */
-  attach(session: RuntimeSession | null, keepOriginalMeshes = false): void {
+  attach(session: RuntimeSession | null, keepOriginalMeshes = false, transforms: ActorTransforms | null = null): void {
     this.debugLast = null; deliver(this.debugSink, null);
     this.session = session;
+    this.transforms = transforms;
+    this.presentationWeight = 1;
     this.keepOriginalMeshes = keepOriginalMeshes;
     this.gait.clear();
     this.poseTransitions.clear();
     this.npcMotion.clear();
     this.lastPoses.clear();
+    this.partSources.clear();
+    if (session && transforms) for (const spawn of session.desc.spawns) if (spawn.liveFracture) this.partSources.add(spawn.nodeId);
     this.poseKeys.clear();
-    this.playerPoseKey = null;
     this.liveRows.length = 0;
     this.previousRows.length = 0;
     this.presentedEntities.length = 0;
@@ -308,8 +323,51 @@ export class RuntimeBridge {
    * 由 `PlayController` 在 `PlaySession.advance()` / `stepOnce()` 之后调用 ——
    * 不放在 `batches()` 里隐式做，是因为「读批次」不该有推进世界的副作用。
    */
-  refresh(): void {
+  refresh(weight = this.presentationWeight): void {
+    this.presentationWeight = weight;
     this.rebuildSlots();
+  }
+
+  /** Same completed tick: write only visible transforms, phase and transition weight. */
+  present(weight: number, force = false): void {
+    if (!this.transforms || !this.session || (!force && weight === this.presentationWeight)) return;
+    this.presentationWeight = weight;
+    for (const slot of this.slots.values()) {
+      let changed = false;
+      for (let i = 0; i < slot.count; i++) {
+        changed = this.writePresentedRow(slot, i, slot.poseRows?.[i]) || changed;
+        const e = slot.entities[i]!;
+        if (this.debugSink && this.debugIdentity?.id === e.id && this.debugIdentity.generation === e.generation && this.debugIdentity.runId === e.runId) {
+          this.debugLast = this.describePresented(slot, i, this.presentedTick);
+          deliver(this.debugSink, structuredClone(this.debugLast));
+        }
+      }
+      if (changed) slot.instanceRevision++;
+    }
+  }
+
+  private writePresentedRow(slot: BatchSlot, row: number, pose?: PresentedNpcPoseRow): boolean {
+    const e = slot.entities[row]!, inst = slot.instances, o = row * F, t = this.transform;
+    const moved = e.alive && this.transforms!.write(this.session!, e.id, e.generation, this.presentationWeight, t);
+    const x = Math.fround(moved ? t.x : e.x), z = Math.fround(moved ? t.z : e.z);
+    const y = Math.fround((moved ? t.y : e.y ?? 0) + (slot.actor?.feetOffset ?? slot.feetOffset!));
+    const yaw = Math.fround(characterYaw(moved ? t.yaw : e.yaw));
+    let changed = inst[o] !== x || inst[o + 1] !== y || inst[o + 2] !== z || inst[o + 3] !== yaw;
+    inst[o] = x; inst[o + 1] = y; inst[o + 2] = z; inst[o + 3] = yaw;
+    if (pose) {
+      const w = this.presentationWeight;
+      const phase = pose.phaseFrom + (pose.phaseTo - pose.phaseFrom) * w;
+      pose.phase = pose.loop ? phase - Math.floor(phase) : phase;
+      if (pose.frameCount) samplePaletteFrames(pose.basePose, pose.frameCount, phase, pose.loop, pose);
+      const blend = pose.from ? Math.fround(poseTransitionWeight(pose.elapsed + w * this.session!.fixedStep, pose.duration)) : 1;
+      changed = changed || inst[o + 11] !== pose.poseIndex || inst[o + 12] !== pose.nextPoseIndex
+        || inst[o + 13] !== pose.frameWeight || inst[o + 16] !== blend;
+      inst[o + 11] = pose.poseIndex; inst[o + 12] = pose.nextPoseIndex;
+      inst[o + 13] = pose.frameWeight; inst[o + 16] = pose.weight = blend;
+      pose.position[0] = x; pose.position[1] = y; pose.position[2] = z; pose.yaw = yaw;
+      pose.snapshot = undefined;
+    }
+    return changed;
   }
 
   /** 生成渲染批次。没有会话时返回 null（渲染器据此跳过整段 pass 1b） */
@@ -326,7 +384,8 @@ export class RuntimeBridge {
           const detached = rt?.runId === e.runId && (e.alive
             ? rt.npcDetachedPart(e.id, e.generation) || this.partGeometry?.isPresenting(e)
             : e.detachedPart);
-          s.instances[i * F + 14] = FLAG_SKINNED | DYNAMIC_PART_MASK | (detached ? DYNAMIC_PART_DETACHED : 0);
+          const lane = i * F + 14;
+          s.instances[lane] = (s.instances[lane]! & ~DYNAMIC_PART_DETACHED) | DYNAMIC_PART_MASK | (detached ? DYNAMIC_PART_DETACHED : 0);
         }
       } : undefined;
       syncPartFlags?.();
@@ -370,9 +429,14 @@ export class RuntimeBridge {
     // Loose parts retain this snapshot while the living body continues to move.
     if (!pose) return null;
     return pose.snapshot ??= {
-      characterId: pose.characterId, actor: pose.actor, poseIndex: pose.poseIndex, from: pose.from,
+      characterId: pose.characterId, actor: pose.actor, poseIndex: pose.poseIndex, nextPoseIndex: pose.nextPoseIndex, frameWeight: pose.frameWeight, from: pose.from,
       weight: pose.weight, position: [...pose.position], yaw: pose.yaw, tick: pose.tick,
     };
+  }
+
+  /** Only the original fixed-step pose is used by shot and part hit tests. */
+  fixedNpcPose({ runId, id, generation }: NpcPartIdentity): PresentedNpcPose | null {
+    return this.lastPoses.get(`${runId}:${id}:${generation}`)?.fixed ?? null;
   }
 
   deathPoseSnapshot(identity: NpcPartIdentity):
@@ -381,7 +445,7 @@ export class RuntimeBridge {
     if (!rec) return null;
     const p = rec.actor.palette;
     const count = p.jointCount;
-    const out = readPalettePose(p, rec.poseIndex, rec.from, rec.weight);
+    const out = readPalettePose(p, rec.poseIndex, rec.from, rec.weight, rec.nextPoseIndex, rec.frameWeight);
     if (!out) return null;
     return { characterId: rec.characterId, feetOffset: rec.actor.feetOffset, jointNames: [...rec.actor.jointNames], jointCount: count, matrices: out,
       normalization: rec.actor.normalization ? new Float32Array(rec.actor.normalization) : new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]),
@@ -479,7 +543,6 @@ export class RuntimeBridge {
     const fixedStep = this.session.fixedStep;
     this.npcMotion.framesInto(currentRows, this.session.combatEvents, tick, fixedStep, this.session.runId, this.presentedEntities);
     const packed = ++this.packed;
-    let playerPoseKey: string | null = null;
     let debugSeen = false;
 
     for (const e of this.presentedEntities) {
@@ -505,6 +568,7 @@ export class RuntimeBridge {
             instanceRevision: 0,
             count: 0,
             actor,
+            feetOffset: actor.feetOffset,
             anchored: lookupCharacterStats(e.characterId)?.moveSpeed === 0,
             behaviorClips: [0, 1, 2, 4].map(behavior => behaviorClipIndex(actor.clips, behavior)),
             entities: [],
@@ -525,6 +589,7 @@ export class RuntimeBridge {
             instanceRevision: 0,
             count: 0,
             actor: null,
+            feetOffset: height / 2,
             entities: [],
           };
         }
@@ -546,6 +611,9 @@ export class RuntimeBridge {
       const inst = slot.instances;
       const sel = this.selected;
       const actor = slot.actor;
+      const interpolated = this.transforms !== null;
+      const poseRows = interpolated && actor ? slot.poseRows ??= [] : undefined;
+      if (poseRows) poseRows.length = n;
       let poseChanged = false;
       for (let i = 0; i < n; i++) {
         const e = slot.entities[i]!;
@@ -555,7 +623,7 @@ export class RuntimeBridge {
         // 真模型网格贴脚底（feetOffset 把 mesh 最低点抬到 y=0）；胶囊中心在
         // 原点 → 抬到脚底之上半高。实体 (x, z) 才是它站的位置
         inst[o] = e.x;
-        inst[o + 1] = (e.y??0)+(actor !== null ? actor.feetOffset : (lookupCharacterStats(e.characterId)?.capsuleHeight ?? 1.8) / 2);
+        inst[o + 1] = (e.y??0)+slot.feetOffset;
         inst[o + 2] = e.z;
         inst[o + 3] = characterYaw(e.yaw);
         // 网格已按真尺寸生成（胶囊按体型、真模型按资产），缩放恒为 1
@@ -611,25 +679,56 @@ export class RuntimeBridge {
           }
           poseIdx = clip !== null ? poseIndexAt(actor.palette, clipIdx, phase01) : actor.restPose;
           frameCount = clip !== null ? clip.frameCount : 0;
+          const previous = this.lastPoses.get(poseKey);
           const transition = this.poseTransitions.sample(poseKey, actor.palette, clipIdx, poseIdx,
             time, actor.motion?.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC);
           // WU-07：记录该身份本帧呈现的姿态行（快照在 kill 消费时按需混合读取）。
-          if (e.kind === 'npc') {
-            const pose = this.lastPoses.get(poseKey);
-            if (pose) {
-              pose.characterId = e.characterId; pose.actor = actor; pose.poseIndex = poseIdx; pose.from = transition.from;
-              pose.weight = Math.fround(transition.weight); pose.position[0] = inst[o]!; pose.position[1] = inst[o+1]!;
-              pose.position[2] = inst[o+2]!; pose.yaw = inst[o+3]!; pose.tick = tick; pose.snapshot = undefined; pose.packed = packed;
-            } else {
-              this.poseKeys.add(poseKey);
-              this.lastPoses.set(poseKey, { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: Math.fround(transition.weight),
-                position: [inst[o]!,inst[o+1]!,inst[o+2]!], yaw: inst[o+3]!, tick, packed });
+          {
+            const pose = previous ?? {
+              characterId: e.characterId, actor, poseIndex: poseIdx, nextPoseIndex: poseIdx, frameWeight: 0, from: null, weight: 1,
+              position: [0, 0, 0] as [number, number, number], yaw: 0, tick, packed,
+              clip: -1, loop: false, frameCount: 0, basePose: 0, phase: 0, phaseFrom: 0, phaseTo: 0, elapsed: 0, duration: 0,
+            };
+            const loop = !cue && playerMotion?.phase == null && behavior !== 2 && !(behavior === 4 && clip?.name === 'recover')
+              && (clip && actor.motion?.states[clip.name]?.loop !== false);
+            let phaseFrom = phase01, phaseTo = phase01;
+            if (interpolated && previous?.actor === actor && previous.clip === clipIdx && previous.loop === !!loop) {
+              if (previous.tick === tick) {
+                // LOD, selection and asset notifications can repack the same tick.
+                phaseFrom = previous.phaseFrom; phaseTo = previous.phaseTo;
+              } else {
+                const oldTo = previous.loop ? previous.phaseTo - Math.floor(previous.phaseTo) : previous.phaseTo;
+                const delta = phase01 - oldTo;
+                const forward = loop && delta < 0 ? delta + 1 : delta;
+                phaseTo = oldTo + forward;
+                phaseFrom = phaseTo - forward / (tick - previous.tick);
+              }
             }
-          } else {
-            playerPoseKey = poseKey;
+            let from = transition.from;
+            if (interpolated && previous?.actor === actor && from) {
+              if (previous.clip === clipIdx) from = previous.from ?? from;
+              else from = readPalettePose(actor.palette, previous.poseIndex, previous.from, previous.weight, previous.nextPoseIndex, previous.frameWeight) ?? from;
+            }
+            if (e.sourceNodeId !== null && this.partSources.has(e.sourceNodeId)) {
+              // A ray query can hold the pose for a burst; keep its previous snapshot immutable.
+              pose.fixed = { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: Math.fround(transition.weight),
+                position: [inst[o]!, inst[o+1]!, inst[o+2]!], yaw: inst[o+3]!, tick };
+            }
+            pose.actor = actor; pose.poseIndex = pose.nextPoseIndex = poseIdx; pose.frameWeight = 0; pose.from = from;
+            pose.weight = Math.fround(transition.weight); pose.position[0] = inst[o]!; pose.position[1] = inst[o+1]!;
+            pose.position[2] = inst[o+2]!; pose.yaw = inst[o+3]!; pose.tick = tick; pose.snapshot = undefined; pose.packed = packed;
+            pose.clip = clipIdx; pose.loop = !!loop; pose.frameCount = frameCount; pose.basePose = clip?.basePose ?? 0;
+            pose.phase = phase01; pose.phaseFrom = phaseFrom; pose.phaseTo = phaseTo;
+            pose.elapsed = time - transition.start; pose.duration = transition.duration;
+            if (poseRows) poseRows[i] = pose;
+            if (!previous) {
+              this.poseKeys.add(poseKey);
+              this.lastPoses.set(poseKey, pose);
+            }
           }
           inst[o + 16] = transition.weight;
-          if (transition.from) {
+          const from = this.lastPoses.get(poseKey)!.from;
+          if (from) {
             const stride = actor.palette.jointCount * 16;
             if (!slot.poseTransitions || slot.poseTransitions.data.length < n * stride) {
               const reserved = reserveDynamicPoseRows(n);
@@ -637,15 +736,15 @@ export class RuntimeBridge {
               slot.poseTransitions = { data: new Float32Array(capacity * stride), revision: 0, changedRanges: [] };
               slot.poseSources = [];
             }
-            if (slot.poseSources?.[i] !== transition.from) {
+            if (slot.poseSources?.[i] !== from) {
               const pose = slot.poseTransitions, start = i * stride, end = start + stride;
-              pose.data.set(transition.from, start);
+              pose.data.set(from, start);
               if (!poseChanged) { pose.revision++; pose.changedRanges.length = 0; poseChanged = true; }
               const ranges = pose.changedRanges;
               if (ranges[ranges.length - 1] === start) ranges[ranges.length - 1] = end;
               else ranges.push(start, end);
             }
-            (slot.poseSources ??= [])[i] = transition.from;
+            (slot.poseSources ??= [])[i] = from;
             inst[o + 17] = i * actor.palette.jointCount;
           } else if (slot.poseSources) slot.poseSources[i] = null;
         }
@@ -653,9 +752,11 @@ export class RuntimeBridge {
         // [12..15] clipFrameCount / phase01 / flags / jointStride.
         inst[o + 12] = frameCount;
         inst[o + 13] = phase01;
-        inst[o + 14] = (actor !== null ? FLAG_SKINNED : 0) | (this.playerPortrait && e.kind === 'player' ? DYNAMIC_PLAYER_PORTRAIT : 0);
+        inst[o + 14] = (actor !== null ? FLAG_SKINNED : 0) | (poseRows ? DYNAMIC_POSE_INTERPOLATION : 0)
+          | (this.playerPortrait && e.kind === 'player' ? DYNAMIC_PLAYER_PORTRAIT : 0);
         // Each actor has its own palette stride; 22- and 27-joint rigs coexist.
         inst[o + 15] = actor?.palette.jointCount ?? 0;
+        if (interpolated) this.writePresentedRow(slot, i, poseRows?.[i]);
         if (observing) {
           this.debugLast = this.describePresented(slot, i, tick);
           deliver(this.debugSink, structuredClone(this.debugLast));
@@ -670,11 +771,6 @@ export class RuntimeBridge {
       this.lastPoses.delete(key);
       this.poseKeys.delete(key);
     });
-    if (this.playerPoseKey !== playerPoseKey) {
-      if (this.playerPoseKey !== null) this.poseKeys.delete(this.playerPoseKey);
-      if (playerPoseKey !== null) this.poseKeys.add(playerPoseKey);
-      this.playerPoseKey = playerPoseKey;
-    }
     this.poseTransitions.prune(this.poseKeys);
     if (this.debugSink && !debugSeen) { this.debugLast = null; deliver(this.debugSink, null); }
   }

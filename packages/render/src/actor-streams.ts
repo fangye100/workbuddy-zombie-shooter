@@ -1,5 +1,5 @@
 /** 两条流各自紧密排列，索引对应原 20 个 f32。映射同时供 CPU 写入与 WGSL 重建。 */
-export const ACTOR_STREAM_WORDS = [[0, 2, 3, 11, 13, 16, 17, 18], [1, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15, 19]] as const;
+export const ACTOR_STREAM_WORDS = [[0, 1, 2, 3, 11, 12, 13, 16], [4, 5, 6, 7, 8, 9, 10, 14, 15, 17, 18, 19]] as const;
 export const ACTOR_STREAM_LAYOUTS: GPUVertexBufferLayout[] = ACTOR_STREAM_WORDS.map((words, stream) => ({
   arrayStride: words.length * 4, stepMode: 'instance',
   attributes: Array.from({length: words.length / 4}, (_, i) => ({ shaderLocation: (stream ? 10 : 8) + i, offset: i * 16, format: 'float32x4' as const })),

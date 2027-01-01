@@ -4553,18 +4553,16 @@ async function boot(): Promise<void> {
 
     const far = surfaces.length && (!playCtl.isPlaying || playCtl.observing)
       ? Math.max(200, camera.distance + districtReach(surfaces, camera.target) + 10) : 200;
-    const playerSlot = playRuntime?.playerEntityId;
-    const playerTable = playRuntime?.table;
+    const player = playCtl.presentedPlayer;
     const arenaPresentationOffset = playCtl.session.presentationOffset;
     playCtl.vfx.sampleArena(arenaPresentationOffset);
     renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0, playRuntime ? {
       seconds: weatherTime, flash: playCtl.vfx.arena.light(playRuntime, arenaPresentationOffset),
-      player: playerTable && playerSlot !== undefined && playerTable.isAlive(playerSlot)
-        ? [playerTable.posX[playerSlot]!, playerTable.posY[playerSlot]!, playerTable.posZ[playerSlot]!] : null,
+      player: player ? [player.x, player.y, player.z] : null,
     } : undefined);
     const submittedFrames = renderer.core.submittedFrames;
     if (flowDebug && playCtl.session.runtime) flowDebug.render(playCtl.session.runtime, now, bridge.selectedIdentity);
-    gameHud.updateFeedback(playRuntime, combatViewport, arenaPresentationOffset);
+    gameHud.updateFeedback(playRuntime, combatViewport, arenaPresentationOffset, playCtl.readPresentedActor);
     if (workspaceUiAfterFeedback) updateWorkspaceUi(hudClimate);
     viewportFps.sample(now, submittedFrames);
     if (stepAfterDraw) {

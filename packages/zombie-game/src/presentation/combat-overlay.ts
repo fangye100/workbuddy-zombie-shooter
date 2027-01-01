@@ -8,6 +8,8 @@ import type { WeaponModelView } from './weapon-model';
 import type {WeaponEffect} from '@aether/runtime';
 export type CombatViewport = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>;
 export type WorldProjection = (p: readonly [number, number, number], viewport?: CombatViewport) => { x: number; y: number; behind: boolean };
+export interface CombatActorPose { x: number; y: number; z: number; yaw: number }
+export type CombatActorPresentation = (id: number, generation: number, out: CombatActorPose) => boolean;
 
 /** Screen-space feedback projected from simulation facts; never creates gameplay objects. */
 export class CombatOverlay {
@@ -20,12 +22,14 @@ export class CombatOverlay {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly effectOrigins=new Map<number,[number,number,number]>();
   private runId=-1;
+  private readonly playerPose: CombatActorPose = { x: 0, y: 0, z: 0, yaw: 0 };
+  private readonly npcPose: CombatActorPose = { x: 0, y: 0, z: 0, yaw: 0 };
   constructor(private readonly project: WorldProjection,private readonly model?:()=>WeaponModelView) {
     this.canvas.className = 'combat-feedback'; this.canvas.setAttribute('aria-hidden', 'true');
     this.ctx = this.canvas.getContext('2d')!;
     document.getElementById('center')!.append(this.canvas);
   }
-  update(runtime: RuntimeSession | null, viewport?: CombatViewport, arenaOffset = 0): void {
+  update(runtime: RuntimeSession | null, viewport?: CombatViewport, arenaOffset = 0, presented?: CombatActorPresentation): void {
     if (this.canvas.hidden !== !runtime) this.canvas.hidden = !runtime;
     if (!runtime) {this.effectOrigins.clear();this.runId=-1;return;}
     if(this.runId!==runtime.runId){this.effectOrigins.clear();this.runId=runtime.runId;}
@@ -39,7 +43,9 @@ export class CombatOverlay {
     const point = (p: readonly [number, number, number]) => { const q = this.project(p, rect); return { x: q.x - rect.left, y: q.y - rect.top, behind: q.behind }; };
     const arena = runtime.arena;
     const model=this.model?.();
-    if(!model?.visible)drawHeldWeapon(c,point,runtime,this.debugRanges);
+    const table = runtime.table, actor = runtime.playerEntityId;
+    const pose = presented?.(actor, table.generation[actor]!, this.playerPose) ? this.playerPose : undefined;
+    if(!model?.visible)drawHeldWeapon(c,point,runtime,this.debugRanges,pose);
     const effects=runtime.weaponCombat.effects,live=new Set(effects.map(e=>e.id));
     for(const id of this.effectOrigins.keys())if(!live.has(id))this.effectOrigins.delete(id);
     for(const effect of effects){
@@ -48,11 +54,9 @@ export class CombatOverlay {
       const from=this.effectOrigins.get(effect.id);
       drawWeaponEffect(c,point,from?{...effect,from}:effect,(runtime.tick-effect.tick)*runtime.fixedStep);
     }
-    for(const burn of runtime.weaponCombat.burning){const t=runtime.table;if(!t.isAlive(burn.id) || t.generation[burn.id]!==burn.generation)continue;const p=point([t.posX[burn.id]!,runtime.weaponMount.position[1],t.posZ[burn.id]!]);if(p.behind)continue;c.fillStyle='#ff7045';c.font='bold 14px system-ui';c.fillText('♨',p.x,p.y);}
-    // Windup geometry uses the same authoritative ranges, arcs and facing as combat.
-    const table = runtime.table;
-    const actor = runtime.playerEntityId;
-    const px=table.posX[actor]!, py=table.posY[actor]!+.05, pz=table.posZ[actor]!, yaw=table.yaw[actor]!;
+    for(const burn of runtime.weaponCombat.burning){const t=runtime.table;if(!t.isAlive(burn.id) || t.generation[burn.id]!==burn.generation)continue;const v=presented?.(burn.id,burn.generation,this.npcPose)?this.npcPose:null;const p=point([v?.x??t.posX[burn.id]!,runtime.weaponMount.position[1]+(v?v.y-t.posY[burn.id]!:0),v?.z??t.posZ[burn.id]!]);if(p.behind)continue;c.fillStyle='#ff7045';c.font='bold 14px system-ui';c.fillText('♨',p.x,p.y);}
+    // Keep ranges and target facts; the windup cue follows the displayed source.
+    const px=pose?.x??table.posX[actor]!, py=(pose?.y??table.posY[actor]!)+.05, pz=pose?.z??table.posZ[actor]!, yaw=pose?.yaw??table.yaw[actor]!;
     const player=arena ? point([px,py,pz]) : null, facing=player && !player.behind ? point([px+Math.cos(yaw),py,pz+Math.sin(yaw)]) : null;
     const look=player && facing ? Math.atan2(facing.y-player.y,facing.x-player.x) : 0;
     const focus = player && facing ? arenaPointerFocus(player.x,player.y,look) : undefined;
@@ -61,8 +65,9 @@ export class CombatOverlay {
       if (!table.isAlive(slot) || slot === runtime.playerEntityId || table.behavior[slot] !== 2) return;
       const attack = NPC_STATS.find(s => s.defId === table.defId[slot])?.attack;
       if (!attack) return;
-      const x = table.posX[slot]!, z = table.posZ[slot]!, yaw = table.yaw[slot]!;
-      const y=table.posY[slot]!,center=point([x,y+.07,z]);if(center.behind)return;
+      const v = presented?.(slot, table.generation[slot]!, this.npcPose) ? this.npcPose : null;
+      const x = v?.x??table.posX[slot]!, z = v?.z??table.posZ[slot]!, yaw = v?.yaw??table.yaw[slot]!;
+      const y=v?.y??table.posY[slot]!,center=point([x,y+.07,z]);if(center.behind)return;
       const target = runtime.enemyAttacks.target(slot,table.generation[slot]!);
       drawAttackCue(c,point,attack,x,z,yaw,table.windupRemain[slot]!,target,y,!!arena,focus);
       if (!this.debugRanges) return;

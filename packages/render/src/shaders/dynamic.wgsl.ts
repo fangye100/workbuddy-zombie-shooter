@@ -41,6 +41,8 @@ const instanceRow = streams ? ACTOR_STREAM_ROW : instanceAttributes ? 'DInst(row
 const directWeights = [...'xyzw'].map(lane => predicatedUnitSkin
   ? '    { let m = palette[base+joints.'+lane+']; a.position += select(vec3f(0.0), w.'+lane+'*(m*point).xyz, w.'+lane+' > 0.0); a.direction += select(vec3f(0.0), w.'+lane+'*(m*vector).xyz, w.'+lane+' > 0.0); }'
   : '    if (w.'+lane+' > 0.0) { let m = palette[base+joints.'+lane+']; a.position += w.'+lane+'*(m*point).xyz; a.direction += w.'+lane+'*(m*vector).xyz; }').join('\n');
+const interpolatedWeights = [...'xyzw'].map(lane =>
+  '    if (w.'+lane+' > 0.0) { let j = joints.'+lane+'; let m = mixPose(palette[base+j], palette[next+j], i.anim.y); a.position += w.'+lane+'*(m*point).xyz; a.direction += w.'+lane+'*(m*vector).xyz; }').join('\n');
 return /* wgsl */ `
 ${COMMON_WGSL}
 ${SURFACE_EFFECTS_WGSL}
@@ -74,7 +76,7 @@ struct DInst {
   posYaw : vec4f,   // posX, posY, posZ, yaw(弧度)
   scale : vec4f,    // scaleX, scaleY, scaleZ, paletteBase (matrix offset)
   color : vec4f,    // albedoR, albedoG, albedoB, poseIndex(相对 paletteBase)
-  anim : vec4f,     // clipFrameCount, phase01, flags(bit0=蒙皮), jointCount
+  anim : vec4f,     // clipFrameCount/nextPoseIndex, phase01/frameWeight, flags, jointCount
   blend : vec4f,    // target weight, snapshot matrix base, impact pulse, transient surface clock
 };
 
@@ -121,14 +123,20 @@ override skipInactiveImpact : bool = true;
 override omitTransientSurface : bool = false;
 override noActorParts : bool = false;
 
-fn poseMatrix(i : DInst, joint : u32) -> mat4x4f {
+fn mixPose(a : mat4x4f, b : mat4x4f, t : f32) -> mat4x4f {
+  return mat4x4f(mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t));
+}
+
+fn poseMatrix(i : DInst, joint : u32, betweenFrames : bool) -> mat4x4f {
   if (i.blend.x <= 0.0) { return snapshots[u32(i.blend.y) + joint]; }
-  let poseB = palette[u32(i.scale.w) + u32(i.color.w) * u32(i.anim.w) + joint];
+  let base = u32(i.scale.w) + joint;
+  let stride = u32(i.anim.w);
+  var poseB = palette[base + u32(i.color.w) * stride];
+  if (betweenFrames) { poseB = mixPose(poseB, palette[base + u32(i.anim.x) * stride], i.anim.y); }
   if (i.blend.x >= 1.0) { return poseB; }
   let poseA = snapshots[u32(i.blend.y) + joint];
   let t = clamp(i.blend.x, 0.0, 1.0);
-  return mat4x4f(mix(poseA[0], poseB[0], t), mix(poseA[1], poseB[1], t),
-    mix(poseA[2], poseB[2], t), mix(poseA[3], poseB[3], t));
+  return mixPose(poseA, poseB, t);
 }
 
 fn isRigid(i : DInst) -> bool {
@@ -173,6 +181,7 @@ struct DynamicWorldVertex { position : vec3f, normal : vec3f, alpha : f32 }
 
 fn skinFrame(i : DInst, p : vec3f, d : vec3f, joints : vec4u, w : vec4f) -> SkinFrame {
   if (!opaqueActor && (u32(i.anim.z) & 1u) == 0u) { return SkinFrame(p, d); }
+  let betweenFrames = (u32(i.anim.z) & 32u) != 0u && i.anim.y > 0.0;
   if (opaqueActor && directBakedSkin && i.blend.x == 1.0) {
     // Every influence uses the same baked pose. Resolve the row once and
     // preserve the original weight tests and accumulation order.
@@ -180,6 +189,11 @@ fn skinFrame(i : DInst, p : vec3f, d : vec3f, joints : vec4u, w : vec4f) -> Skin
     let point = vec4f(p, 1.0);
     let vector = vec4f(d, 0.0);
     var a = SkinFrame(vec3f(0.0), vec3f(0.0));
+    if (betweenFrames) {
+      let next = u32(i.scale.w) + u32(i.anim.x) * u32(i.anim.w);
+${interpolatedWeights}
+      return a;
+    }
 ${directWeights}
     return a;
   }
@@ -187,7 +201,7 @@ ${directWeights}
   for (var k = 0u; k < 4u; k = k + 1u) {
     let wi = w[k];
     if (wi <= 0.0) { continue; }
-    let m = poseMatrix(i, joints[k]);
+    let m = poseMatrix(i, joints[k], betweenFrames);
     acc.position = acc.position + wi * (m * vec4f(p, 1.0)).xyz;
     acc.direction = acc.direction + wi * (m * vec4f(d, 0.0)).xyz;
   }

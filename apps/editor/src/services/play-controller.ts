@@ -23,7 +23,7 @@ import {decalReceivers} from './vfx-decal-receivers';
  * 即旧的 A 方案行为，所以调试对比能力没有丢。
  */
 
-import { PlaySession, type PlayState } from '@aether/zombie-game';
+import { PlaySession, type PlayState, type RuntimeSession } from '@aether/zombie-game';
 import type { BehaviorExecutor } from '@aether/runtime';
 import { SceneGraph } from '@aether/scene';
 import {
@@ -49,6 +49,7 @@ import { PlayVfx } from './play-vfx';
 import { syncGatePresentation } from './gate-presentation';
 import type {RuntimeDecals} from './runtime-decals';
 import { NpcPartPlayback } from './npc-part-playback';
+import { ActorTransforms, type ActorTransform } from './actor-transforms';
 
 export interface PlayControllerOptions {
   /** 碎片资产 IO（默认走编辑器 /__fs/file；测试注入内存实现）。 */
@@ -120,6 +121,27 @@ export class PlayController {
   private readonly bodyIk: RuntimeBodyIk | null;
   private readonly optionsWeapons: RuntimeWeapons | null;
   private readonly decals:RuntimeDecals|null;
+  private readonly actorTransforms = new ActorTransforms();
+  private readonly playerTransform: ActorTransform = { x: 0, y: 0, z: 0, yaw: 0 };
+  private playerShown = false;
+  private playerRevision = -1;
+  private actorWeight = -1;
+  private readonly beforeActorTick = (runtime: RuntimeSession) => {
+    if (runtime.outcome === 'running' && !runtime.progress?.choosing && (!runtime.expedition || runtime.expedition.mode)) {
+      this.actorTransforms.beforeTick(runtime);
+    }
+  };
+  private readonly afterActorTick = (runtime: RuntimeSession) => {
+    this.actorTransforms.completedTick();
+    this.sharedMotions?.sync(runtime);
+  };
+
+  /** Feet and heading as sampled for the same frame's player node and camera. */
+  get presentedPlayer(): Readonly<ActorTransform> | null { return this.playerShown ? this.playerTransform : null; }
+  readPresentedActor = (id: number, generation: number, out: ActorTransform): boolean => {
+    const runtime = this.session.runtime;
+    return !!runtime && this.actorTransforms.write(runtime, id, generation, this.actorWeight, out);
+  };
 
   constructor(renderer: LabRenderer, bridge: RuntimeBridge, opts: PlayControllerOptions = {}) {
     this.renderer = renderer;
@@ -234,7 +256,8 @@ export class PlayController {
       }
     }
 
-    this.bridge.attach(this.session.runtime, doc.playNpcMeshes === 'original');
+    this.actorTransforms.clear();
+    this.bridge.attach(this.session.runtime, doc.playNpcMeshes === 'original', this.actorTransforms);
     const runtime = this.session.runtime;
     if (runtime) runtime.setReinforcementVisibility((x,y,z,radius,height) => {
       const {viewProj:m,width,height:rasterHeight} = this.renderer.core;
@@ -264,10 +287,10 @@ export class PlayController {
     this.bodyIk?.start(doc);
     this.optionsWeapons?.start(doc,this.session);
     this.bridge.setPlayerPresentation(this.playerPresentation ? playerNode : null, !!doc.environment.playerLight?.portrait);
-    this.playerPresentation?.sync(this.session.runtime?.player() ?? null, this.bodyIk?.locomotion(this.session.runtime?.player()?.sourceNodeId ?? '') ?? false);
     this.sharedMotions?.sync(this.session.runtime);
-    this.bodyIk?.sync(this.session.runtime);
-    this.optionsWeapons?.sync(this.session.runtime);
+    this.syncActorPresentation(1, false);
+    this.bodyIk?.sync(this.session.runtime, false, this.presentedPlayer);
+    this.optionsWeapons?.sync(this.session.runtime, this.presentedPlayer?.yaw);
     // Play 期分配的句柄必须进 PlaySession 的账目（AGENTS.md §2.4），
     // 否则"Stop 后无残留"只能靠人眼观察 —— 项目正是这么踩过泄漏坑的。
     this.session.registerResource('bridge-batches', () => this.bridge.attach(null));
@@ -347,7 +370,8 @@ export class PlayController {
     const rt = this.session.runtime;
     if (!rt?.desc.spawns.some(s => s.liveFracture) || !this.renderer.core.preloadDynamicGeometry) return;
     this.npcParts?.dispose(rt);
-    const parts = new NpcPartPlayback(this.fractureIO, identity => this.bridge.presentedNpcPose(identity), this.renderer.core, rt);
+    const parts = new NpcPartPlayback(this.fractureIO, identity => this.bridge.presentedNpcPose(identity), this.renderer.core, rt,
+      identity => this.bridge.fixedNpcPose(identity));
     this.npcParts = parts;
     this.bridge.bindNpcPartGeometry(parts);
     parts.start(rt);
@@ -779,7 +803,9 @@ export class PlayController {
   step(): void {
     if (this.preparingMobileDebris || this.preparingFractureVfx) return;
     this.npcParts?.checkDraws();
+    const tick = this.session.tick;
     this.session.stepOnce();
+    if (this.session.tick !== tick) this.actorTransforms.clear();
     this.consumeDestructibleEvents();
     this.consumeDeathFractures();
     // 只在暂停态实际推进时驱动碎片（非暂停下 stepOnce 为空操作，不重复 tick）。
@@ -790,12 +816,12 @@ export class PlayController {
     this.syncGates();
     this.decals?.sync(this.session.runtime);
     this.sharedMotions?.sync(this.session.runtime);
-    this.playerPresentation?.sync(this.session.runtime?.player() ?? null, this.bodyIk?.locomotion(this.session.runtime?.player()?.sourceNodeId ?? '') ?? false);
-    this.bodyIk?.sync(this.session.runtime, true);
+    const weight = this.interpolationWeight();
+    this.syncActorPresentation(weight);
+    this.bodyIk?.sync(this.session.runtime, true, this.presentedPlayer);
     this.syncFractureBatches();
-    this.optionsWeapons?.sync(this.session.runtime);
-    this.syncPlayCamera();
-    this.bridge.refresh();
+    this.optionsWeapons?.sync(this.session.runtime, this.presentedPlayer?.yaw);
+    this.bridge.refresh(weight);
     this.vfx.update(this.session);
     this.notify();
   }
@@ -807,16 +833,16 @@ export class PlayController {
     if (this.useMobileDebris) this.mobileDebris?.reset();
     else this.rebuildFractureBinding();
     this.session.reset();
+    this.actorTransforms.clear();
     this.startNpcParts();
     this.restoreBrokenNodes();
     this.decals?.start(this.session.runtime);
     this.syncGates();
     this.sharedMotions?.sync(this.session.runtime);
-    this.playerPresentation?.sync(this.session.runtime?.player() ?? null, this.bodyIk?.locomotion(this.session.runtime?.player()?.sourceNodeId ?? '') ?? false);
-    this.bodyIk?.sync(this.session.runtime);
-    this.optionsWeapons?.sync(this.session.runtime);
-    this.syncPlayCamera();
-    this.bridge.refresh();
+    this.syncActorPresentation(1);
+    this.bodyIk?.sync(this.session.runtime, false, this.presentedPlayer);
+    this.optionsWeapons?.sync(this.session.runtime, this.presentedPlayer?.yaw);
+    this.bridge.refresh(1);
     this.vfx.start(this.session,this.renderer.getDocument()??undefined);this.prepareFractureVfx();this.vfx.update(this.session);
     this.notify();
   }
@@ -853,6 +879,8 @@ export class PlayController {
     // 会闪一下"关卡回到编辑态但视角还在游戏里"的鬼影。
     this.playCamera?.detach();
     this.session.stop();
+    this.actorTransforms.clear();
+    this.playerShown = false;
     this.fractureBinding = null;
     this.fractureRegistered = false;
     this.fractureRenderer = null;
@@ -864,8 +892,9 @@ export class PlayController {
   update(dt: number): number {
     if (this.preparingMobileDebris || this.preparingFractureVfx) return 0;
     this.npcParts?.checkDraws();
-    const motions = this.sharedMotions;
-    const n = this.session.advance(dt, motions ? runtime => motions.sync(runtime) : undefined);
+    const tick = this.session.tick;
+    const outcome = this.session.outcome;
+    const n = this.session.advance(dt, this.afterActorTick, this.beforeActorTick);
     this.consumeDestructibleEvents();
     this.consumeDeathFractures();
     if (n > 0) {
@@ -880,36 +909,40 @@ export class PlayController {
       }
       this.syncGates();
       this.decals?.sync(this.session.runtime);
-      this.playerPresentation?.sync(this.session.runtime?.player() ?? null, this.bodyIk?.locomotion(this.session.runtime?.player()?.sourceNodeId ?? '') ?? false);
-      this.bridge.refresh();
-      this.syncPlayCamera();
-      this.syncFractureBatches();
     }
+    const weight = this.interpolationWeight();
+    const relocated = this.session.runtime?.playerTransformRevision !== this.playerRevision;
+    const stepped = tick !== this.session.tick;
+    if (stepped || outcome !== this.session.outcome) this.bridge.refresh(weight);
+    else this.bridge.present(weight, relocated);
+    if (this.session.runtime && (stepped || relocated || weight !== this.actorWeight)) this.syncActorPresentation(weight);
+    if (n > 0) this.syncFractureBatches();
     if (n === 0 && (this.useMobileDebris || this.deathTakeovers.size > 0)) this.syncFractureBatches();
-    if (this.session.state === 'playing') this.bodyIk?.sync(this.session.runtime);
+    if (this.session.state === 'playing') this.bodyIk?.sync(this.session.runtime, false, this.presentedPlayer);
     this.vfx.update(this.session);
     // 暂停只重建同一相位的装配请求；异步资产就绪与持握草稿预览不推进模拟/动画时钟。
-    if (this.session.state !== 'stopped') this.optionsWeapons?.sync(this.session.runtime);
+    if (this.session.state !== 'stopped') this.optionsWeapons?.sync(this.session.runtime, this.presentedPlayer?.yaw);
     return n;
   }
 
-  /**
-   * 让游戏相机跟随玩家（仅 orbit-follow 模式生效）。
-   *
-   * 玩家位置取自**运行时实体**而不是场景节点——场景里的节点是静态的，
-   * 只有玩家实体会在 Play 中移动。取不到玩家（还没生成/已死亡）就传 null，
-   * 相机保持上一次的位置，不抖动。
-   */
-  private syncPlayCamera(): void {
-    if (this.playCamera === null || !this.playCamera.active) return;
+  private interpolationWeight(): number {
+    const runtime = this.session.runtime;
+    return runtime && this.session.outcome === 'running' && this.actorTransforms.hasSegment(runtime)
+      ? this.session.presentationOffset / this.session.fixedStep : 1;
+  }
+
+  private syncActorPresentation(weight: number, follow = true): void {
     const rt = this.session.runtime;
-    if (rt === null) {
-      this.playCamera.update(null);
-      return;
+    const p = rt?.player() ?? null;
+    this.actorWeight = weight;
+    this.playerRevision = rt?.playerTransformRevision ?? -1;
+    this.playerShown = !!(rt && p && p.hp > 0 && this.actorTransforms.write(rt, p.id, p.generation, weight, this.playerTransform));
+    const pose = this.presentedPlayer;
+    this.playerPresentation?.sync(p, this.bodyIk?.locomotion(p?.sourceNodeId ?? '') ?? false, pose, rt?.tick, weight);
+    this.sharedMotions?.present(weight);
+    if (follow && pose && this.playCamera?.active) {
+      this.playCamera.update({ x: pose.x, y: pose.y, z: pose.z, yaw: characterYaw(pose.yaw) });
     }
-    // O(1) 取玩家（旧实现是 view().find() —— 每帧全表扫 + 建整个数组）
-    const p = rt.player();
-    this.playCamera.update(p === null ? null : { x: p.x,y:p.y??0,z:p.z,yaw:characterYaw(p.yaw) });
   }
 
   private notify(): void {
