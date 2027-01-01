@@ -6,7 +6,7 @@ import type { ArenaCast, ArenaMove } from '../arena-combat';
 import { arenaScore, arenaStageTick } from '../arena-score';
 
 export {weaponMarkerWorld} from '../weapon-marker';
-import {weaponMarkerWorld} from '../weapon-marker';
+import {weaponMarkerWorld,type WeaponMarkerRoot} from '../weapon-marker';
 
 const arenaColors: Record<ArenaMove, string> = { first: '#81e9df', second: '#b4b4ff', finisher: '#f2a45d', ultimate: '#fff1d7' };
 export const arenaMoveName: Record<ArenaMove, string> = { first: '潮刃', second: '回潮', finisher: '碎闸', ultimate: '雷暴过载' };
@@ -237,8 +237,18 @@ export class WeaponVfxPlanner {
   /** Only fully resolved weapon resources enter this map; missing keys keep Canvas fallback. */
   readonly ready=new Map<string,VfxAsset>();
   readonly fallbackWeapons=new Set<string>();private fallbackUntil=new Map<string,number>();
+  private readonly muzzlePosition: [number, number, number] = [0, 0, 0];
+  private muzzleActive = false;
+
+  /** Sample once after the frame's weapon pose; active flashes share this anchor. */
+  sampleMuzzle(runtime: RuntimeSession, display?: Readonly<WeaponMarkerRoot> | null, model?: VfxPoint | null): void {
+    if (!this.muzzleActive) return;
+    if (model) {
+      this.muzzlePosition[0] = model[0]; this.muzzlePosition[1] = model[1]; this.muzzlePosition[2] = model[2];
+    } else if (display !== null) weaponMarkerWorld(runtime, 'muzzle', true, display, this.muzzlePosition);
+  }
   update(runtime:RuntimeSession,canDraw:(p:VfxInstance)=>boolean=()=>true):void {
-    if(this.run!==runtime.runId){this.pool.clear();this.recentEvents.length=0;this.fallbackWeapons.clear();this.fallbackUntil.clear();this.combatCursor=0;this.combatKeys=new WeakMap();this.damageHandles.clear();this.impactAliases.clear();this.run=runtime.runId;this.tick=runtime.tick;}
+    if(this.run!==runtime.runId){this.pool.clear();this.muzzleActive=false;this.recentEvents.length=0;this.fallbackWeapons.clear();this.fallbackUntil.clear();this.combatCursor=0;this.combatKeys=new WeakMap();this.damageHandles.clear();this.impactAliases.clear();this.run=runtime.runId;this.tick=runtime.tick;}
     this.pool.advance(Math.max(0,runtime.tick-this.tick)*runtime.fixedStep);this.tick=runtime.tick;
     for(const [id,until] of this.fallbackUntil)if(runtime.tick>=until){this.fallbackUntil.delete(id);this.fallbackWeapons.delete(id);}
     this.frameEvents=runtime.weaponCombat.drainVfxEvents();
@@ -250,13 +260,19 @@ export class WeaponVfxPlanner {
       const play=(kind:'muzzle'|'trail'|'impact')=>{
         const effect=asset.effects[weapon.presentation.vfx[kind]];if(!effect || effect.kind!==kind)return;
         const age=Math.max(0,runtime.tick-event.tick)*runtime.fixedStep;if(age>=effect.duration)return;
-        const p=kind==='muzzle'?weaponMarkerWorld(runtime,'muzzle'):event.from as unknown as VfxPoint;
-        const position=kind==='impact'?event.to as unknown as VfxPoint:p;
+        const position=(kind==='impact'?event.to:event.from) as unknown as VfxPoint;
         const key=`${runtime.runId}:${event.sequence}:${kind}`;
         const request={key,effect,position,...(kind==='trail'?{end:event.to as unknown as VfxPoint}:{}),...(kind==='impact' && event.normal?{normal:event.normal as unknown as VfxPoint}:{}),seed:event.sequence,priority:kind==='muzzle'?3:kind==='impact'?2:1};
         if(!canDraw({...request,age}) || !this.pool.spawn(request)){this.fallbackWeapons.add(weapon.id);this.fallbackUntil.set(weapon.id,runtime.tick+Math.ceil(effect.duration/runtime.fixedStep));return;}
         {
           const instance=this.pool.active.find(p=>p.key===key);if(instance)instance.age=age;
+          if (instance && kind === 'muzzle') {
+            if (!this.muzzleActive) {
+              this.muzzlePosition[0] = position[0]; this.muzzlePosition[1] = position[1]; this.muzzlePosition[2] = position[2];
+              this.muzzleActive = true;
+            }
+            instance.position = this.muzzlePosition;
+          }
         }
       };
       if(event.kind==='fire'){if(weapon.behavior!=='melee')play('muzzle');}
@@ -266,8 +282,8 @@ export class WeaponVfxPlanner {
         this.impactAliases.set(event.sequence,{sequence:trace?.sequence??event.sequence,event});if(this.impactAliases.size>4096)this.impactAliases.delete(this.impactAliases.keys().next().value!);if(!trace)play('impact');
       }
     }
-    // Flash is attached to the same currently drawn marker while its TTL is alive.
-    for(const p of this.pool.active)if(p.effect.kind==='muzzle')p.position=weaponMarkerWorld(runtime,'muzzle');
+    // Keep the render-phase sample independent of pool size; this replaces the old per-instance mover.
+    if (this.muzzleActive) this.muzzleActive = this.pool.active.some(p => p.position === this.muzzlePosition);
     // All damage sources use the existing authoritative buffer. Per-weapon contacts above
     // retain their authored impact; burn ticks use the existing surface/smoke, not bursts.
     if(runtime.combatEvents.length<this.combatCursor)this.combatCursor=0;
@@ -292,5 +308,5 @@ export class WeaponVfxPlanner {
     if(event.weaponEvent!==undefined){const a=this.impactAliases.get(event.weaponEvent);return event.runId===this.run && !!a && a.event.tick===event.tick && a.event.weaponId===event.weaponId && a.event.actor?.id===event.slot && a.event.actor?.generation===event.generation && this.pool.active.some(p=>p.key===`${this.run}:${a.sequence}:impact` && canDraw(p));}
     return event.runId===this.run && this.recentEvents.some(e=>(e.kind==='trace' || e.kind==='impact') && e.contact==='entity' && e.tick===event.tick && e.actor?.id===event.slot && e.actor.generation===event.generation && this.pool.active.some(p=>p.key===`${this.run}:${e.sequence}:impact` && canDraw(p)));
   }
-  clear():void{this.pool.clear();this.ready.clear();this.recentEvents.length=0;this.frameEvents=[];this.fallbackWeapons.clear();this.fallbackUntil.clear();this.combatCursor=0;this.combatKeys=new WeakMap();this.damageHandles.clear();this.impactAliases.clear();this.damageEffect=null;this.damageStats.spawned=this.damageStats.coalesced=this.damageStats.fallback=0;this.run=-1;}
+  clear():void{this.pool.clear();this.ready.clear();this.recentEvents.length=0;this.frameEvents=[];this.fallbackWeapons.clear();this.fallbackUntil.clear();this.combatCursor=0;this.combatKeys=new WeakMap();this.damageHandles.clear();this.impactAliases.clear();this.damageEffect=null;this.damageStats.spawned=this.damageStats.coalesced=this.damageStats.fallback=0;this.muzzleActive=false;this.run=-1;}
 }

@@ -19,7 +19,7 @@ export interface RuntimeWeaponsPorts {
   read?(path:string,signal:AbortSignal):Promise<ArrayBuffer>;
   decode?(image:Blob):Promise<ImageBitmap>;
 }
-interface Active { assembly:Assembly; object:IkObject; right:number; left:number; removed:boolean }
+interface Active { assembly:Assembly; object:IkObject & {visible?:boolean}; right:number; left:number; removed:boolean }
 export interface HoldContext {
   actor:AssetRef; nodeId:string|null; generation:number; pending:number; activeWeaponId:string|null; profiles:ActorHoldProfiles|undefined;
   weapons:{id:string;name:string;model:AssetRef;slot:ActorHoldSlot}[];
@@ -73,6 +73,11 @@ export class RuntimeWeapons implements PostPoseDrawPort {
     const pose=this.runtime?.weapons.poseIntent;
     const diagnostics=[...this.errors].filter(e=>!e.includes(': WEAPON_LEGACY ')||e.startsWith(`${pose?.weaponId}:`));
     return {...this.projection,visible:this.projection.visible&&pose?.weaponId===this.projection.weaponId,diagnostics};
+  }
+  /** The real draw published this socket in afterPose; a skipped pose cannot reuse it. */
+  muzzleForFrame(frameStamp: number): readonly [number, number, number] | null {
+    const {visible, muzzle, frameStamp: sampled} = this.projection;
+    return visible && sampled === frameStamp && this.active?.assembly.draw.draw.visible ? muzzle?.position ?? null : null;
   }
   summary(){return {pending:this.pending,loaded:[...this.assemblies.keys()],generation:this.generation,simulationTick:this.runtime?.tick??null,pose:this.runtime?.weapons.poseIntent??null,...this.view(),visibleDrawCount:this.drawObjects().filter(d=>d.visible).length,warnings:[...this.errors],ikDiagnostics:this.active?.object.skinState?.bodyIk?.diagnostics??[],measurements:{...this.measurements},attachmentDraws:this.attachmentDraws.map(d=>({...d,worldMatrix:[...d.worldMatrix],worldCorners:d.worldCorners.map(p=>[...p])}))};}
   private error(message:string):void {this.errors.add(message);}
@@ -186,7 +191,7 @@ export class RuntimeWeapons implements PostPoseDrawPort {
     this.attachmentDraws=[];
     this.active.assembly.draw.draw.visible=false;this.active.assembly.children.forEach(c=>c.draw.draw.visible=false);
     const ik=this.active.object.skinState?.bodyIk;
-    if(!ik?.attachment||!ik.binding.enabled||ik.binding.weight<=0)return;
+    if(this.active.object.visible===false||!ik?.attachment||!ik.binding.enabled||ik.binding.weight<=0)return;
     this.frame.frameStamp=stamp;this.frame.nodes=[this.active.right,this.active.left];return this.frame;
   }
   afterPose(nodeId:string,actorMatrix:Float32Array<ArrayBuffer>,frame:PoseFrameOutput):void {

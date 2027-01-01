@@ -73,13 +73,16 @@ describe('真实武器 loader、同帧绘制与 Stop 边界',()=>{
   f.object.scale=scale;
   const actor=mat4();composeQuat(actor,0,0,0,f.object.quat,scale);f.service.afterPose(f.doc.playerStart!,actor,frame);
   expect(f.service.view()).toMatchObject({visible:true,frameStamp:5,weaponId:'pistol'});expect(f.draws.every(d=>d.draw.visible)).toBe(true);
+  expect(f.service.muzzleForFrame(5)).toEqual(f.service.view().muzzle!.position);
+  expect(f.service.muzzleForFrame(6)).toBeNull();
   const child=f.service.summary().attachmentDraws[0]!;expect(child.frameStamp).toBe(5);expect(child.removed).toBe(false);expect(child.worldMatrix).toHaveLength(16);
   expect(Math.hypot(...f.matrices[0]!.slice(0,3))).toBeCloseTo(scale);
   expect(Math.hypot(...child.worldMatrix.slice(0,3))).toBeCloseTo(scale);
   child.worldMatrix[12]=999;expect(f.service.summary().attachmentDraws[0]!.worldMatrix[12]).not.toBe(999);
   expect(child.worldCorners).toHaveLength(8);expect(child.worldCorners.flat().every(Number.isFinite)).toBe(true);
   child.worldCorners[0]![0]=999;expect(f.service.summary().attachmentDraws[0]!.worldCorners[0]![0]).not.toBe(999);
-  f.object.visible=false;f.service.sync(f.session.runtime);expect(f.service.view().visible).toBe(false);expect(f.service.frameFor(f.doc.playerStart!,6)).toBeUndefined();
+  f.object.visible=false;expect(f.service.frameFor(f.doc.playerStart!,6)).toBeUndefined();expect(f.service.muzzleForFrame(6)).toBeNull();
+  f.service.sync(f.session.runtime);expect(f.service.view().visible).toBe(false);
   expect(f.service.summary().attachmentDraws).toEqual([]);f.service.stop();f.session.stop();expect(f.session.ledger.pending).toBe(0);expect(f.service.summary().attachmentDraws).toEqual([]);expect(f.destroy).toHaveBeenCalledTimes(14);f.service.stop();expect(f.destroy).toHaveBeenCalledTimes(14);
  });
  it('decode迟到时关闭bitmap且不分配GPU，不污染下一Play身份',async()=>{

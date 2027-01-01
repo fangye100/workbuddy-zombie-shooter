@@ -138,6 +138,9 @@ export class PlayController {
 
   /** Feet and heading as sampled for the same frame's player node and camera. */
   get presentedPlayer(): Readonly<ActorTransform> | null { return this.playerShown ? this.playerTransform : null; }
+  readonly sampleWeaponMuzzle = (frameStamp: number): void => {
+    this.vfx.sampleWeaponMuzzle(this.session, this.presentedPlayer, this.optionsWeapons?.muzzleForFrame(frameStamp) ?? null);
+  };
   readPresentedActor = (id: number, generation: number, out: ActorTransform): boolean => {
     const runtime = this.session.runtime;
     return !!runtime && this.actorTransforms.write(runtime, id, generation, this.actorWeight, out);

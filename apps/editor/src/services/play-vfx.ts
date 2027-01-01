@@ -1,4 +1,4 @@
-import {RibbonHistory,type FractureAssetIO,type FractureCompanion,type FractureEvent,type VfxAnchor} from '@aether/runtime';
+import {RibbonHistory,type FractureAssetIO,type FractureCompanion,type FractureEvent,type VfxAnchor,type VfxPoint} from '@aether/runtime';
 import {RibbonVfxPlanner,RIBBON_VFX_SLOTS} from '@aether/zombie-game/presentation/ribbon-vfx-planner';
 import {AuthoredDecals} from './authored-decals';
 import type {VfxDecalReceiver} from '@aether/render';
@@ -16,6 +16,7 @@ import { readVfxAsset, readVfxTexture } from './vfx-assets';
 import { FractureCompanionVfx } from './fracture-companion-vfx';
 import { FractureCompositionVfx } from './fracture-composition-vfx';
 import type { SceneObject } from '../renderer';
+import type { ActorTransform } from './actor-transforms';
 
 /** Play owns every real VFX buffer/texture; generation protects asynchronous image completion. */
 export class PlayVfx {
@@ -129,6 +130,9 @@ export class PlayVfx {
   }
   update(session:PlaySession):void {if(!session.runtime || !this.pass)return;this.planner.update(session.runtime,p=>this.pass!.drawable(p));this.arena.update(session.runtime);this.enemy.update(session.runtime,p=>this.pass!.drawable(p));this.continuous.update(session.runtime,this.enemy.frameEvents,p=>this.pass!.drawable(p));this.ribbon.update(session.runtime,this.enemy.frameEvents,t=>this.pass!.ribbonDrawable(t));this.pass.ribbons=this.ribbonHistory.active;this.pass.instances=this.planner.pool.active;this.authored.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);this.pass.instances=this.planner.pool.active;this.fractureCompositions.recordFirstFrame(Math.max(0,session.runtime.tick-1),this.pass.instances,this.pass);this.pass.ribbons=this.ribbonHistory.active;this.decals.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);}
   sampleArena(offset: number): void { this.pass?.setPresentationAgeOffset(this.arena.instancePrefix, offset); }
+  sampleWeaponMuzzle(session: PlaySession, player: Readonly<ActorTransform> | null, model: VfxPoint | null): void {
+    if (this.pass && session.runtime) this.planner.sampleMuzzle(session.runtime, player, model);
+  }
 
   stop():void {
     this.generation++;this.fractureCompositions.clear();this.fractureVfxError=null;this.companion.clear();this.pass?.destroy();if(this.pass)this.lastReleased={...this.pass.stats};

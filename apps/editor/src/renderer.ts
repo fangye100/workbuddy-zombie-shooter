@@ -2385,7 +2385,7 @@ export class LabRenderer {
   }
 
   /**
-   * 帧绘制入口（公开 API 不变）。
+   * 帧绘制入口。
    *
    * 编辑器负责「CPU 端语义」：材质解析 / 变换装箱 / 蒙皮推进 / 高亮描边数据上传，
    * 并把一份已完全解析的帧（RenderFrameInput）交给 RendererCore 编码 4 个 pass
@@ -2397,7 +2397,7 @@ export class LabRenderer {
   private lastWash: import('@aether/render').LightPackParams['directionalWash'];
   render(p: LabParams, camera: CameraState, time: number, dpr: number, perspectiveFar = 200, fitNear = false,
     atmosphere?: { seconds: number; flash: { color: string; intensity: number; range: number; position: [number, number, number] } | null;
-      player: readonly [number, number, number] | null }): void {
+      player: readonly [number, number, number] | null }, afterPose?: (frameStamp: number) => void): void {
     this.state.params = p; // 引用恒定，材质 API 靠它回查共享材质
     this.state.frameCounter++; // canvas 矩形缓存按帧刷新
     // 动画推进用的 dt（首帧为 0，避免大跳变）；夹取到 [0,0.1] 防卡顿后暴冲
@@ -2646,6 +2646,7 @@ export class LabRenderer {
       stats: { drawCalls: 0 },
     };
 
+    afterPose?.(this.state.frameCounter);
     this.core.drawFrame(input);
     this.state.stats.drawCalls = input.stats.drawCalls;
   }

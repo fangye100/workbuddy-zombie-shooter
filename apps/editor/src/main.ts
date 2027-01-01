@@ -4559,7 +4559,7 @@ async function boot(): Promise<void> {
     renderer.render(panel.params, camera, elapsed, canvasPixelRatio, far, surfaces.length > 0, playRuntime ? {
       seconds: weatherTime, flash: playCtl.vfx.arena.light(playRuntime, arenaPresentationOffset),
       player: player ? [player.x, player.y, player.z] : null,
-    } : undefined);
+    } : undefined, playRuntime ? playCtl.sampleWeaponMuzzle : undefined);
     const submittedFrames = renderer.core.submittedFrames;
     if (flowDebug && playCtl.session.runtime) flowDebug.render(playCtl.session.runtime, now, bridge.selectedIdentity);
     gameHud.updateFeedback(playRuntime, combatViewport, arenaPresentationOffset, playCtl.readPresentedActor);
