@@ -14,7 +14,7 @@ export function authorSaveViolations(base: SceneDocument, saved: SceneDocument, 
   const nodesAuthorized = authorizedNodes !== undefined && JSON.stringify(saved.nodes) === JSON.stringify(authorizedNodes)
     && validateAuthorNodes(saved) === null;
   const allowed = new Set<string>();
-  if (validEnvironmentValues(saved.environment)) {
+  if (validEnvironmentValues(saved.environment, saved.nodes)) {
     for (const path of ENVIRONMENT_EDIT_PATHS) allowed.add(`environment.${path}`);
     for (const path of ATMOSPHERE_EDIT_PATHS) allowed.add(`environment.${path}`);
   }

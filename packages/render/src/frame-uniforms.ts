@@ -13,7 +13,7 @@
 
 import { hexToLinear, hexToRgb, sphericalToDir } from '@aether/core';
 import { STATIC_MATERIAL_SLOTS, STATIC_TRANSFORM_SLOTS } from '@aether/scene';
-import type { EnvironmentData, SurfaceWeathering } from '@aether/scene';
+import type { EnvironmentData, SurfaceWeathering, WorldEdgeFog } from '@aether/scene';
 import type { MaterialState } from './materials';
 
 // ===================== uniform 布局（原在 renderer-core.ts） =====================
@@ -24,10 +24,30 @@ export const SLOT_FLOATS = SLOT_BYTES / 4;
 export const MAX_MATERIAL_SLOTS = STATIC_MATERIAL_SLOTS;
 export const MAX_OBJECTS = STATIC_TRANSFORM_SLOTS;
 
-export const FRAME_FLOATS = 24; // 96 B
+export const FRAME_FLOATS = 40; // 160 B; the first 96 B retain the original camera layout
 export const LIGHTS_FLOATS = 72; // 288 B
 export const TOON_FLOATS = 28; // 112 B
 export const POST_FLOATS = 44; // 176 B
+
+/** Pack the static fog volume into the existing frame write; no additional buffer or bind group. */
+export function packWorldEdgeFog(dst: Float32Array, edge?: WorldEdgeFog): void {
+  dst.fill(0, 24);
+  if (!edge) return;
+  dst.set(edge.centerXZ, 24);
+  dst.set(edge.innerHalfSize, 26);
+  dst[28] = 1 / (edge.outerHalfSize[0] - edge.innerHalfSize[0]);
+  dst[29] = 1 / (edge.outerHalfSize[1] - edge.innerHalfSize[1]);
+  dst[30] = edge.baseY;
+  dst[31] = edge.heightM;
+  dst.set(hexToLinear(edge.color), 32);
+  dst[35] = edge.opacity;
+  dst.set(edge.driftMps, 36);
+}
+
+export function packWorldEdgeFogTime(dst: Float32Array, seconds: number, rain: number): void {
+  dst[38] = seconds;
+  dst[39] = rain;
+}
 
 // ===================== 参数契约（LabParams 的字段子集） =====================
 

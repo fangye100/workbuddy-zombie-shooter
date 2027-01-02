@@ -741,6 +741,18 @@ export interface ComicStyleData {
   vignette: number;
 }
 
+/** Low mist authored at the map boundary in world XZ; height is relative to baseY. */
+export interface WorldEdgeFog {
+  centerXZ: [number, number];
+  innerHalfSize: [number, number];
+  outerHalfSize: [number, number];
+  baseY: number;
+  heightM: number;
+  color: ColorHex;
+  opacity: number;
+  driftMps: [number, number];
+}
+
 export interface EnvironmentData {
   sky?: ComicSkyData | null;
   comic?: ComicStyleData | null;
@@ -773,6 +785,7 @@ export interface EnvironmentData {
     heightFalloff: number;
     /** 屏幕外围混入雾色的强度，缺省为 0。 */
     edgeStrength?: number;
+    worldEdge?: WorldEdgeFog;
   };
   rim: { color: ColorHex; intensity: number; power: number; topBias: number };
   /** 曝光。原属 LabParams（UI 可调的渲染调试参数），成为场景内容后每个场景可不同 */
@@ -984,6 +997,133 @@ function isVec3(v: unknown): v is Vec3 {
 
 function isQuat(v: unknown): v is Quat {
   return Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+}
+
+/** Validate authored environment against the owning scene nodes, without revalidating unrelated data. */
+export function validateSceneEnvironment(environment: unknown, nodes: readonly SceneNode[]): SceneDiagnostic[] {
+  const diagnostics: SceneDiagnostic[] = [];
+  const err = (path: string, code: string, message: string) => diagnostics.push({ severity: 'error', path, code, message });
+  const env = environment as EnvironmentData;
+  if (typeof env !== 'object' || env === null) {
+    err('/environment', 'E_ENV', 'environment 缺失或不是对象');
+  } else {
+    const group = (
+      key: 'ambient' | 'hemisphere' | 'fog' | 'rim',
+      fields: readonly string[],
+      numeric: readonly string[],
+    ): void => {
+      const bag = env as unknown as Record<string, unknown>;
+      const g = bag[key];
+      if (typeof g !== 'object' || g === null) {
+        err(`/environment/${key}`, 'E_ENV_GROUP', `${key} 缺失或不是对象`);
+        return;
+      }
+      const o = g as Record<string, unknown>;
+      for (const f of fields) {
+        if (!HEX_RE.test(String(o[f]))) {
+          err(`/environment/${key}/${f}`, 'E_COLOR', `${key}.${f} 颜色格式非法：${String(o[f])}`);
+        }
+      }
+      for (const f of numeric) {
+        if (typeof o[f] !== 'number' || !Number.isFinite(o[f])) {
+          err(`/environment/${key}/${f}`, 'E_ENV_NUM', `${key}.${f} 必须是有限数`);
+        }
+      }
+    };
+    group('ambient', ['color'], ['intensity']);
+    group('hemisphere', ['sky', 'ground'], ['skyIntensity', 'groundIntensity']);
+    group('fog', ['color'], ['density', 'heightFalloff']);
+    const edgeStrength = env.fog?.edgeStrength;
+    if (edgeStrength !== undefined && (!Number.isFinite(edgeStrength) || edgeStrength < 0 || edgeStrength > 1)) {
+      err('/environment/fog/edgeStrength', 'E_ENV_NUM', '边缘雾强度必须在 0–1 范围内');
+    }
+    const edge = env.fog?.worldEdge;
+    const xy = (v: unknown, min: number, max: number): v is [number, number] =>
+      Array.isArray(v) && v.length === 2 && within(v[0], min, max) && within(v[1], min, max);
+    if (edge !== undefined && (!edge || !xy(edge.centerXZ, -10000, 10000) || !xy(edge.innerHalfSize, .5, 2000)
+      || !xy(edge.outerHalfSize, 1, 4000) || edge.outerHalfSize[0] - edge.innerHalfSize[0] < .5
+      || edge.outerHalfSize[1] - edge.innerHalfSize[1] < .5 || !within(edge.baseY, -10000, 10000)
+      || !within(edge.heightM, .1, 40) || !within(edge.opacity, 0, .9) || !xy(edge.driftMps, -4, 4)
+      || typeof edge.color !== 'string' || !HEX_RE.test(edge.color)
+      || Object.keys(edge).some(key => !['centerXZ', 'innerHalfSize', 'outerHalfSize', 'baseY', 'heightM', 'color', 'opacity', 'driftMps'].includes(key)))) {
+      err('/environment/fog/worldEdge', 'E_WORLD_EDGE_FOG', '地图低雾需要有效的世界内外缘、高度和漂移；外缘必须大于内缘');
+    }
+    group('rim', ['color'], ['intensity', 'power', 'topBias']);
+    const climate = env.climate;
+    if (climate !== undefined && (!climate || !within(climate.dayLengthSec, 12, 86400)
+      || !within(climate.startHour, 0, 24) || !within(climate.weatherPeriodSec, 6, 86400)
+      || !Array.isArray(climate.rain) || climate.rain.length !== 2 || !climate.rain.every(n => within(n, 0, 1))
+      || climate.rain[1] < climate.rain[0] || !within(climate.pavingSizeM, .5, 20)
+      || !within(climate.reflection, 0, 1)
+      || (climate.rainContrast !== undefined && !within(climate.rainContrast, 0.05, 1))
+      || (climate.coating !== undefined && climate.coating !== 'texture')
+      || (climate.sunTint !== undefined && (typeof climate.sunTint !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(climate.sunTint)))
+      || (climate.nightFill !== undefined && (typeof climate.nightFill !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(climate.nightFill)))
+      || (climate.nightExposure !== undefined && !within(climate.nightExposure, .35, 1.5))
+      || !nodes.some(n => n?.id === climate.wetSurface
+        && Array.isArray(n.components) && n.components.some(c => c?.kind === 'MeshRenderer' && c.enabled)))) {
+      err('/environment/climate', 'E_CLIMATE', '日夜、雨势、湿地参数非法或湿地接收节点无启用网格');
+    }
+    const colorHex = (v: unknown) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+    const playerLight = env.playerLight;
+    if (playerLight !== undefined && (!playerLight || !Array.isArray(playerLight.offset) || playerLight.offset.length !== 3
+      || !playerLight.offset.every(n => within(n, -20, 20)) || !colorHex(playerLight.color)
+      || !within(playerLight.intensity, 0, 12) || !within(playerLight.range, .25, 30))) {
+      err('/environment/playerLight', 'E_PLAYER_LIGHT', '随玩家补光需要有效的世界偏移、颜色、强度和范围');
+    }
+    const portrait = playerLight?.portrait;
+    if (portrait !== undefined && (!portrait || !colorHex(portrait.lit) || !colorHex(portrait.shade)
+      || (portrait.coat !== undefined && !colorHex(portrait.coat))
+      || !within(portrait.strength, 0, 1) || !within(portrait.shoulderM, .25, 3))) {
+      err('/environment/playerLight/portrait', 'E_PLAYER_PORTRAIT', '玩家头肩受光需要有效的明暗色、强度和模型高度');
+    }
+    const wash = env.directionalWash;
+    if (wash !== undefined && (!wash || !within(wash.azimuth, 0, 360) || !within(wash.centerM, -10000, 10000)
+      || !within(wash.featherM, .5, 2000) || !colorHex(wash.shadeColor) || !colorHex(wash.lightColor)
+      || !within(wash.shadeStrength, 0, 1) || !within(wash.dayStrength, 0, 4) || !within(wash.nightStrength, 0, 4))) {
+      err('/environment/directionalWash', 'E_DIRECTIONAL_WASH', '侧向环境光需要有效的朝向、过渡宽度、颜色和强度');
+    }
+    const artRef = (ref: unknown, at: string) => {
+      if (ref === undefined || ref === null) return;
+      const r = ref as AssetRef;
+      if (typeof ref !== 'object' || typeof r.path !== 'string' || !r.path.startsWith('assets/')
+        || r.path.split('/').includes('..') || !/^as_[0-9a-z]{4,16}$/.test(r.guid ?? '')) {
+        err(at, 'E_ART_REF', '美术贴图必须引用项目 assets 路径和稳定 guid');
+      }
+    };
+    for (const key of ['sky', 'comic'] as const) {
+      const value = env[key];
+      if (value === undefined || value === null) continue;
+      if (typeof value !== 'object' || Array.isArray(value)) {
+        err(`/environment/${key}`, 'E_ENV_GROUP', `${key} 必须是对象或 null`); continue;
+      }
+      const colors = key === 'sky' ? ['zenith', 'horizon', 'ground', 'cloud', 'sunColor'] : ['inkColor', 'shadowTint'];
+      for (const field of colors) {
+        if (!HEX_RE.test(String((value as unknown as Record<string, unknown>)[field]))) err(`/environment/${key}/${field}`, 'E_COLOR', `${field} 颜色格式非法`);
+      }
+      const ranges: Record<string, [number, number]> = key === 'sky'
+        ? { cloudCoverage: [0, 1], cloudScale: [0.1, 20], cloudSpeed: [0, 0.1], sunSize: [0.005, 0.5] }
+        : { tonemapMode: [0, 3], contactShadowOpacity: [0, 0.8], outlineWidth: [0, 8], shadowMult: [0, 1.5], shadowMix: [0, 1], litSat: [0, 2], halftoneStrength: [0, 0.25], halftoneSize: [2, 12], vignette: [0, 1] };
+      for (const [field, [min, max]] of Object.entries(ranges)) {
+        const n = (value as unknown as Record<string, unknown>)[field];
+        if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) err(`/environment/${key}/${field}`, 'E_ENV_NUM', `${field} 必须在 ${min}–${max} 范围内`);
+      }
+      if (key === 'sky') {
+        artRef(env.sky!.texture, '/environment/sky/texture');
+        for (const [field, max] of [['textureMix', 1], ['textureYaw', 360]] as const) {
+          const v = env.sky![field];
+          if (v !== undefined && (!Number.isFinite(v) || v < 0 || v > max)) err(`/environment/sky/${field}`, 'E_ENV_NUM', `${field} 必须在 0–${max} 范围内`);
+        }
+        const dir = env.sky!.sunDirection;
+        if (!isVec3(dir) || Math.hypot(...dir) < 0.001) err('/environment/sky/sunDirection', 'E_ENV_SKY', '太阳方向必须是非零的有限三维向量');
+      }
+      if (key === 'comic' && !Number.isInteger(env.comic!.tonemapMode)) err('/environment/comic/tonemapMode', 'E_ENV_NUM', '色调映射必须是整数枚举');
+    }
+    if (typeof env.exposure !== 'number' || !Number.isFinite(env.exposure)) {
+      err('/environment/exposure', 'E_ENV_NUM', 'exposure 必须是有限数');
+    }
+  }
+  return diagnostics;
 }
 
 /**
@@ -1277,119 +1417,7 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
     }
   }
 
-  // ---- environment（全局单例环境，不是组件）----
-  // ⚠️ 这段是 2026-09-04 补的：此前校验器完全不验 environment / editorCamera /
-  // MeshRenderer 内部，导致「手写的场景文件用了旧 LabParams 扁平格式、schema 是嵌套对象」
-  // 这种全量不一致**门禁一片绿**。教训复现见 docs/09 §8.1 ③。
-  const env = d.environment;
-  if (typeof env !== 'object' || env === null) {
-    err('/environment', 'E_ENV', 'environment 缺失或不是对象');
-  } else {
-    const group = (
-      key: 'ambient' | 'hemisphere' | 'fog' | 'rim',
-      fields: readonly string[],
-      numeric: readonly string[],
-    ): void => {
-      const bag = env as unknown as Record<string, unknown>;
-      const g = bag[key];
-      if (typeof g !== 'object' || g === null) {
-        err(`/environment/${key}`, 'E_ENV_GROUP', `${key} 缺失或不是对象`);
-        return;
-      }
-      const o = g as Record<string, unknown>;
-      for (const f of fields) {
-        if (!HEX_RE.test(String(o[f]))) {
-          err(`/environment/${key}/${f}`, 'E_COLOR', `${key}.${f} 颜色格式非法：${String(o[f])}`);
-        }
-      }
-      for (const f of numeric) {
-        if (typeof o[f] !== 'number' || !Number.isFinite(o[f])) {
-          err(`/environment/${key}/${f}`, 'E_ENV_NUM', `${key}.${f} 必须是有限数`);
-        }
-      }
-    };
-    group('ambient', ['color'], ['intensity']);
-    group('hemisphere', ['sky', 'ground'], ['skyIntensity', 'groundIntensity']);
-    group('fog', ['color'], ['density', 'heightFalloff']);
-    const edgeStrength = env.fog?.edgeStrength;
-    if (edgeStrength !== undefined && (!Number.isFinite(edgeStrength) || edgeStrength < 0 || edgeStrength > 1)) {
-      err('/environment/fog/edgeStrength', 'E_ENV_NUM', '边缘雾强度必须在 0–1 范围内');
-    }
-    group('rim', ['color'], ['intensity', 'power', 'topBias']);
-    const climate = env.climate;
-    if (climate !== undefined && (!climate || !within(climate.dayLengthSec, 12, 86400)
-      || !within(climate.startHour, 0, 24) || !within(climate.weatherPeriodSec, 6, 86400)
-      || !Array.isArray(climate.rain) || climate.rain.length !== 2 || !climate.rain.every(n => within(n, 0, 1))
-      || climate.rain[1] < climate.rain[0] || !within(climate.pavingSizeM, .5, 20)
-      || !within(climate.reflection, 0, 1)
-      || (climate.rainContrast !== undefined && !within(climate.rainContrast, 0.05, 1))
-      || (climate.coating !== undefined && climate.coating !== 'texture')
-      || (climate.sunTint !== undefined && (typeof climate.sunTint !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(climate.sunTint)))
-      || (climate.nightFill !== undefined && (typeof climate.nightFill !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(climate.nightFill)))
-      || (climate.nightExposure !== undefined && !within(climate.nightExposure, .35, 1.5))
-      || !d.nodes?.some(n => n?.id === climate.wetSurface
-        && n.components?.some(c => c.kind === 'MeshRenderer' && c.enabled)))) {
-      err('/environment/climate', 'E_CLIMATE', '日夜、雨势、湿地参数非法或湿地接收节点无启用网格');
-    }
-    const colorHex = (v: unknown) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
-    const playerLight = env.playerLight;
-    if (playerLight !== undefined && (!playerLight || !Array.isArray(playerLight.offset) || playerLight.offset.length !== 3
-      || !playerLight.offset.every(n => within(n, -20, 20)) || !colorHex(playerLight.color)
-      || !within(playerLight.intensity, 0, 12) || !within(playerLight.range, .25, 30))) {
-      err('/environment/playerLight', 'E_PLAYER_LIGHT', '随玩家补光需要有效的世界偏移、颜色、强度和范围');
-    }
-    const portrait = playerLight?.portrait;
-    if (portrait !== undefined && (!portrait || !colorHex(portrait.lit) || !colorHex(portrait.shade)
-      || (portrait.coat !== undefined && !colorHex(portrait.coat))
-      || !within(portrait.strength, 0, 1) || !within(portrait.shoulderM, .25, 3))) {
-      err('/environment/playerLight/portrait', 'E_PLAYER_PORTRAIT', '玩家头肩受光需要有效的明暗色、强度和模型高度');
-    }
-    const wash = env.directionalWash;
-    if (wash !== undefined && (!wash || !within(wash.azimuth, 0, 360) || !within(wash.centerM, -10000, 10000)
-      || !within(wash.featherM, .5, 2000) || !colorHex(wash.shadeColor) || !colorHex(wash.lightColor)
-      || !within(wash.shadeStrength, 0, 1) || !within(wash.dayStrength, 0, 4) || !within(wash.nightStrength, 0, 4))) {
-      err('/environment/directionalWash', 'E_DIRECTIONAL_WASH', '侧向环境光需要有效的朝向、过渡宽度、颜色和强度');
-    }
-    const artRef = (ref: unknown, at: string) => {
-      if (ref === undefined || ref === null) return;
-      const r = ref as AssetRef;
-      if (typeof ref !== 'object' || typeof r.path !== 'string' || !r.path.startsWith('assets/')
-        || r.path.split('/').includes('..') || !/^as_[0-9a-z]{4,16}$/.test(r.guid ?? '')) {
-        err(at, 'E_ART_REF', '美术贴图必须引用项目 assets 路径和稳定 guid');
-      }
-    };
-    for (const key of ['sky', 'comic'] as const) {
-      const value = env[key];
-      if (value === undefined || value === null) continue;
-      if (typeof value !== 'object' || Array.isArray(value)) {
-        err(`/environment/${key}`, 'E_ENV_GROUP', `${key} 必须是对象或 null`); continue;
-      }
-      const colors = key === 'sky' ? ['zenith', 'horizon', 'ground', 'cloud', 'sunColor'] : ['inkColor', 'shadowTint'];
-      for (const field of colors) {
-        if (!HEX_RE.test(String((value as unknown as Record<string, unknown>)[field]))) err(`/environment/${key}/${field}`, 'E_COLOR', `${field} 颜色格式非法`);
-      }
-      const ranges: Record<string, [number, number]> = key === 'sky'
-        ? { cloudCoverage: [0, 1], cloudScale: [0.1, 20], cloudSpeed: [0, 0.1], sunSize: [0.005, 0.5] }
-        : { tonemapMode: [0, 3], contactShadowOpacity: [0, 0.8], outlineWidth: [0, 8], shadowMult: [0, 1.5], shadowMix: [0, 1], litSat: [0, 2], halftoneStrength: [0, 0.25], halftoneSize: [2, 12], vignette: [0, 1] };
-      for (const [field, [min, max]] of Object.entries(ranges)) {
-        const n = (value as unknown as Record<string, unknown>)[field];
-        if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) err(`/environment/${key}/${field}`, 'E_ENV_NUM', `${field} 必须在 ${min}–${max} 范围内`);
-      }
-      if (key === 'sky') {
-        artRef(env.sky!.texture, '/environment/sky/texture');
-        for (const [field, max] of [['textureMix', 1], ['textureYaw', 360]] as const) {
-          const v = env.sky![field];
-          if (v !== undefined && (!Number.isFinite(v) || v < 0 || v > max)) err(`/environment/sky/${field}`, 'E_ENV_NUM', `${field} 必须在 0–${max} 范围内`);
-        }
-        const dir = env.sky!.sunDirection;
-        if (!isVec3(dir) || Math.hypot(...dir) < 0.001) err('/environment/sky/sunDirection', 'E_ENV_SKY', '太阳方向必须是非零的有限三维向量');
-      }
-      if (key === 'comic' && !Number.isInteger(env.comic!.tonemapMode)) err('/environment/comic/tonemapMode', 'E_ENV_NUM', '色调映射必须是整数枚举');
-    }
-    if (typeof env.exposure !== 'number' || !Number.isFinite(env.exposure)) {
-      err('/environment/exposure', 'E_ENV_NUM', 'exposure 必须是有限数');
-    }
-  }
+  out.push(...validateSceneEnvironment(d.environment, d.nodes));
 
   // ---- editorCamera ----
   const cam = d.editorCamera;

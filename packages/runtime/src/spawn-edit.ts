@@ -409,7 +409,7 @@ export function applyAuthorEdit(doc: SceneDocument, edit: AuthorEdit): EditResul
   }
   if (edit.kind === 'asset-node') return applyAssetNodeEdit(doc, edit);
   if (edit.kind === 'environment') {
-    if (!validEnvironmentValues(edit.to)) return { ok: false, error: '环境参数无效', edit: null };
+    if (!validEnvironmentValues(edit.to, doc.nodes)) return { ok: false, error: '环境参数无效', edit: null };
     doc.environment = structuredClone(edit.to);
     return { ok: true, error: null, edit };
   }
@@ -660,7 +660,6 @@ export class SpawnEditStore {
 
   /** 撤销一步，返回被撤销的命令（栈空则 null） */
   setEnvironment(to: EnvironmentData): EditResult {
-    if (!validEnvironmentValues(to)) return { ok: false, error: '环境参数无效', edit: null };
     if (JSON.stringify(to) === JSON.stringify(this.working.environment)) return { ok: false, error: '值没有变化', edit: null };
     const edit: EnvironmentEdit = { kind: 'environment', id: this.nextEditId++, from: structuredClone(this.working.environment), to: structuredClone(to) };
     const result = applyAuthorEdit(this.working, edit);

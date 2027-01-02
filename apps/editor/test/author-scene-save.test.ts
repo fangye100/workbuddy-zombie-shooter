@@ -4,6 +4,8 @@ import { createEmptySceneDocument, migrateToLatest, SCHEMA_VERSION, type SceneDo
 import { AuthorSceneSaver, authorSaveViolations, type AuthorSceneSavePort } from '../src/services/author-scene-save';
 
 const MODULES = import.meta.glob('../../../assets/scenes/act1/floor-1.scene.json', { eager: true });
+const STORMGATE = Object.values(import.meta.glob('../../../assets/scenes/act1/stormgate-horde.scene.json',
+  { eager: true, import: 'default' }))[0] as SceneDocument;
 const COVER = 'nd_f1r0_cv0';
 function fixture(): SceneDocument {
   return cloneDocument((Object.values(MODULES)[0] as { default: SceneDocument }).default);
@@ -113,6 +115,24 @@ describe('author scene save authority and snapshot contract', () => {
     expect((await s.saver.save(s.store, 'fixture.scene.json')).status).toBe('saved');
     s.store.document.environment.sky!.cloudCoverage = 1.2;
     expect((await s.saver.save(s.store, 'fixture.scene.json')).status).toBe('rejected');
+  });
+
+  it('saves and reloads map mist edits, including removal, without losing the tidegate receiver', async () => {
+    const state = setup(STORMGATE);
+    const path = 'stormgate-horde.scene.json';
+    state.baseline(path);
+    const environment = structuredClone(state.store.document.environment);
+    environment.fog.worldEdge!.opacity = .28;
+    environment.fog.worldEdge!.outerHalfSize[1] += 2;
+    expect(state.store.setEnvironment(environment).ok).toBe(true);
+    expect((await state.saver.save(state.store, path)).status).toBe('saved');
+    expect(migrateToLatest(state.disk()).doc.environment).toEqual(environment);
+    const next = structuredClone(environment);
+    delete next.fog.worldEdge;
+    expect(state.store.setEnvironment(next).ok).toBe(true);
+    expect((await state.saver.save(state.store, path)).status).toBe('saved');
+    expect(migrateToLatest(state.disk()).doc.environment).toEqual(next);
+    expect(state.reads()).toBe(0);
   });
   it('saves mixed position/rotation/scale/spawn edits, reopens identically, and preserves unknown fields', async () => {
     const s = setup();

@@ -30,6 +30,8 @@ import {
   sampleClimate,
   type ClimateFrame,
   packMaterial,
+  packWorldEdgeFog,
+  packWorldEdgeFogTime,
   matchBindings,
   sharedIndex,
   type MatchReportEntry,
@@ -80,7 +82,7 @@ import {
   type MaterialSource,
 } from './materials';
 import type { EditorCameraData, EnvironmentData, GltfNodeTree, SubMeshRange, SkeletonData, AnimClip, SceneDocument, NodeId,
-  SurfaceWeathering } from '@aether/scene';
+  SurfaceWeathering, WorldEdgeFog } from '@aether/scene';
 import {
   createSkinState,
   evalJointMatrices,
@@ -2408,6 +2410,7 @@ export class LabRenderer {
   playerLightFrame: import('@aether/render').LightPackParams['playerLight'];
   private hadAtmosphere = false;
   private lastWash: import('@aether/render').LightPackParams['directionalWash'];
+  private lastEdgeFog: WorldEdgeFog | undefined;
   render(p: LabParams, camera: CameraState, time: number, dpr: number, perspectiveFar = 200, fitNear = false,
     atmosphere?: { seconds: number; flash: { color: string; intensity: number; range: number; position: [number, number, number] } | null;
       player: readonly [number, number, number] | null }, afterPose?: (frameStamp: number) => void): void {
@@ -2422,6 +2425,12 @@ export class LabRenderer {
     const env = this.document?.environment;
     const paving = env?.climate;
     const climate = this.climateFrame = env && atmosphere ? sampleClimate(env, atmosphere.seconds) : null;
+    const edgeFog = env?.fog.worldEdge;
+    if (edgeFog !== this.lastEdgeFog) {
+      packWorldEdgeFog(this.frameData, edgeFog);
+      this.lastEdgeFog = edgeFog;
+    }
+    if (edgeFog) packWorldEdgeFogTime(this.frameData, atmosphere?.seconds ?? 0, climate?.rain ?? 0);
     const authoredChanged = this.uniformSources.frameChanged(p, this.core.width, this.core.height);
     const flash = atmosphere?.flash;
     const authoredFocus = env?.playerLight, player = atmosphere?.player;

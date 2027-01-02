@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { RendererCore, type RenderFrameInput } from '../src/renderer-core';
+import { FRAME_FLOATS } from '../src/frame-uniforms';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,7 +47,7 @@ it('shares HDR and aux views across passes and frames until resize', () => {
     camera: { target: [0, 0, 0], distance: 5, yaw: 0 },
     time: 0, dpr: 1,
     uniforms: {
-      frame: new Float32Array(24), lights: unused, toon: unused, post: unused, material: unused,
+      frame: new Float32Array(FRAME_FLOATS), lights: unused, toon: unused, post: unused, material: unused,
       transform: unused, primaryToon: unused, primaryMat: unused, secondaryToon: unused, secondaryMat: unused,
     },
     objects: [], highlight: { primary: null, secondary: null },

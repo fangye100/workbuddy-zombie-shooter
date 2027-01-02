@@ -21,6 +21,10 @@ struct Frame {
   viewProj : mat4x4f,
   cameraPos : vec4f,
   screen : vec4f,
+  fogBounds : vec4f, // centre XZ, inner half sizes XZ
+  fogHeight : vec4f, // inverse edge widths XZ, base Y, height
+  fogInk : vec4f, // linear RGB, maximum opacity
+  fogMotion : vec4f, // drift XZ, weather seconds, rain
 };
 
 ${LIGHTS_WGSL}
@@ -258,7 +262,23 @@ fn vs_outline_instances(v: SceneVertex, m: InstanceTransform) -> VSOut {
 fn applyFog(color : vec3f, worldPos : vec3f) -> vec3f {
   let d = length(frame.cameraPos.xyz - worldPos) * lights.fog.a;
   let f = 1.0 - exp(-d * d);
-  return mix(color, lights.fog.rgb, clamp(f, 0.0, 1.0));
+  let aerial = mix(color, lights.fog.rgb, clamp(f, 0.0, 1.0));
+  if (frame.fogInk.a <= .001) { return aerial; }
+  let h = max(0.0, worldPos.y - frame.fogHeight.z);
+  if (h >= frame.fogHeight.w) { return aerial; }
+  let widths = (abs(worldPos.xz - frame.fogBounds.xy) - frame.fogBounds.zw) * frame.fogHeight.xy;
+  let edge = max(widths.x, widths.y);
+  if (edge <= 0.0) { return aerial; }
+  let layer = 1.0 - smoothstep(0.0, frame.fogHeight.w, h);
+  // Sample a position inside the low layer along the existing scene ray, rather than the screen edge.
+  let ray = frame.cameraPos.xyz - worldPos;
+  let lifted = worldPos.xz + ray.xz * (layer * frame.fogHeight.w * .28 / max(4.0, abs(ray.y)));
+  let p = (lifted - frame.fogMotion.xy * frame.fogMotion.z) * vec2f(.21,.36);
+  let banks = surfaceNoise(p).x;
+  let drift = .30 + banks*.62;
+  let contour = smoothstep(0.0, 1.0, edge * (1.0+banks*.38));
+  let climate = .85 + frame.fogMotion.w*.15;
+  return mix(aerial, frame.fogInk.rgb, frame.fogInk.a * contour * layer * drift * climate);
 }
 
 @fragment

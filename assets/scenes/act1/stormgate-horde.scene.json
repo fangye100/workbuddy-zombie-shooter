@@ -18,7 +18,16 @@
       "color": "#374c55",
       "density": 0.0031,
       "heightFalloff": 0.1,
-      "edgeStrength": 0.07
+      "worldEdge": {
+        "centerXZ": [0, 0],
+        "innerHalfSize": [27, 13],
+        "outerHalfSize": [43, 27],
+        "baseY": 0,
+        "heightM": 2.7,
+        "color": "#809da6",
+        "opacity": 0.59,
+        "driftMps": [0.58, -0.16]
+      }
     },
     "rim": {
       "color": "#a1d4ce",
