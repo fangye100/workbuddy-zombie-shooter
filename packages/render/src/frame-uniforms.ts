@@ -13,7 +13,7 @@
 
 import { hexToLinear, hexToRgb, sphericalToDir } from '@aether/core';
 import { STATIC_MATERIAL_SLOTS, STATIC_TRANSFORM_SLOTS } from '@aether/scene';
-import type { EnvironmentData } from '@aether/scene';
+import type { EnvironmentData, SurfaceWeathering } from '@aether/scene';
 import type { MaterialState } from './materials';
 
 // ===================== uniform 布局（原在 renderer-core.ts） =====================
@@ -363,12 +363,12 @@ export function packPost(
  * dst[base + 18] 是「有贴图」标志位，由调用方在装箱后单独置位 ——
  * 它取决于物体是否挂了纹理（编辑器语义），不属于材质本体。
  */
-export function packMaterial(dst: Float32Array, base: number, m: MaterialState): void {
+export function packMaterial(dst: Float32Array, base: number, m: MaterialState, weathering?: SurfaceWeathering): void {
   const a = hexToRgb(m.albedo);
   dst[base] = a[0];
   dst[base + 1] = a[1];
   dst[base + 2] = a[2];
-  dst[base + 3] = 1;
+  dst[base + 3] = weathering?.scaleM ?? 1; // unused albedo alpha → procedural field scale
 
   dst[base + 4] = m.roughness;
   dst[base + 5] = m.metallic;
@@ -379,7 +379,7 @@ export function packMaterial(dst: Float32Array, base: number, m: MaterialState):
   dst[base + 8] = e[0];
   dst[base + 9] = e[1];
   dst[base + 10] = e[2];
-  dst[base + 11] = 0;
+  dst[base + 11] = weathering ? (weathering.profile === 'paving' ? 1 : -1) * weathering.strength : 0;
 
   dst[base + 12] = m.shadowEnd;
   dst[base + 13] = m.specMix;
@@ -389,7 +389,7 @@ export function packMaterial(dst: Float32Array, base: number, m: MaterialState):
   dst[base + 16] = m.unlit ? 1 : 0;
   dst[base + 17] = m.outlineScale;
   dst[base + 18] = 0; // 「有贴图」标志位，调用方按物体单独置位
-  dst[base + 19] = 0; // 保留
+  dst[base + 19] = 0; // wet paving projection; assigned by the scene adapter
 }
 
 /** 三个 block 一次装完（编辑器每帧的正规入口） */

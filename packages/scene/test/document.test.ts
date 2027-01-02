@@ -67,6 +67,24 @@ describe('identityTransform', () => {
 });
 
 describe('validateSceneDocument · 根节点', () => {
+  it('经场景载入保留静态网格的风化设定，拒绝越界参数和玩家接收节点', () => {
+    const doc = createEmptySceneDocument('风化面');
+    doc.nodes.push({ id: 'nd_weather', name: '墙脚', parent: null, transform: identityTransform(),
+      visible: true, pickable: true, prefab: null, components: [{ kind: 'MeshRenderer', enabled: true,
+        source: { type: 'builtin', shape: 'plane', params: [12, 1] }, materials: [], visible: true, layer: 0,
+        importScale: 1, surfaceWeathering: { profile: 'structure', scaleM: 2.6, strength: .8 } }] });
+    const reloaded = JSON.parse(JSON.stringify(doc)) as SceneDocument;
+    const mesh = reloaded.nodes.at(-1)!.components[0]!;
+    expect(mesh).toMatchObject({ surfaceWeathering: { profile: 'structure', scaleM: 2.6, strength: .8 } });
+    expect(codes(validateSceneDocument(reloaded))).toEqual([]);
+    if (mesh.kind !== 'MeshRenderer') throw new Error('missing weather receiver');
+    mesh.surfaceWeathering!.scaleM = 0;
+    expect(codes(validateSceneDocument(reloaded))).toContain('E_SURFACE_WEATHERING');
+    mesh.surfaceWeathering!.scaleM = 2.6;
+    reloaded.playerStart = 'nd_weather';
+    expect(codes(validateSceneDocument(reloaded))).toContain('E_SURFACE_WEATHERING');
+  });
+
   it('可选的边缘雾接受零到一，越界或非有限数返回环境诊断', () => {
     const doc = createEmptySceneDocument('港湾');
     for (const edgeStrength of [undefined, 0, 0.45, 1, -0.1, 1.1, NaN]) {

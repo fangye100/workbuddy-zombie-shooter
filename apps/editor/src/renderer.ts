@@ -79,7 +79,8 @@ import {
   type MaterialSlot,
   type MaterialSource,
 } from './materials';
-import type { EditorCameraData, EnvironmentData, GltfNodeTree, SubMeshRange, SkeletonData, AnimClip, SceneDocument, NodeId } from '@aether/scene';
+import type { EditorCameraData, EnvironmentData, GltfNodeTree, SubMeshRange, SkeletonData, AnimClip, SceneDocument, NodeId,
+  SurfaceWeathering } from '@aether/scene';
 import {
   createSkinState,
   evalJointMatrices,
@@ -1033,6 +1034,7 @@ export class LabRenderer {
     this.rebuildAllBindGroups();
     this.loadedScene = { url, objects: specs.length, at: new Date().toISOString() };
     this.document = doc;
+    this.indexSurfaceWeathering(doc);
     this.sceneContacts.clear();
     this.skyTextures.sync(this.document.environment.sky?.texture);
     this.applyDocumentMaterials(warnings);
@@ -1233,7 +1235,18 @@ export class LabRenderer {
    */
   public setDocument(doc: SceneDocument): void {
     this.document = doc;
+    this.indexSurfaceWeathering(doc);
     this.skyTextures.sync(doc.environment.sky?.texture);
+  }
+
+  private readonly surfaceWeathering = new Map<NodeId, SurfaceWeathering>();
+  private indexSurfaceWeathering(doc: SceneDocument): void {
+    this.surfaceWeathering.clear();
+    for (const node of doc.nodes) for (const component of node.components) {
+      if (component.kind === 'MeshRenderer' && component.enabled && component.surfaceWeathering) {
+        this.surfaceWeathering.set(node.id, component.surfaceWeathering);
+      }
+    }
   }
 
   /**
@@ -2449,6 +2462,8 @@ export class LabRenderer {
       // 材质按「子网格」装箱：每条子网格一个槽，各自解析 override > instance > shared。
       // 解析结果存进 resolvedBySlot，绘制阶段直接读 —— 同一子网格每帧只解析一次。
       const materialCount = o.prototypeIndex === undefined || o.prototypeIndex === i ? o.subMeshes.length : 0;
+      const weathering = o.nodeId && o.prototypeIndex === undefined && o.skinState === null
+        ? this.surfaceWeathering.get(o.nodeId) : undefined;
       for (let s = 0; s < materialCount; s++) {
         const slot = o.slotBase + s;
         if (slot >= MAX_MATERIAL_SLOTS) break; // 槽位预算见 applySubMeshes，这里是最后防线
@@ -2456,9 +2471,9 @@ export class LabRenderer {
         this.resolvedBySlot[slot] = m;
         const pavingSize = paving && paving.wetSurface === o.nodeId ? paving.pavingSizeM * (paving.coating === 'texture' ? -1 : 1) : 0;
         const focus = focusNode !== undefined && focusNode === o.nodeId;
-        if (this.uniformSources.materialChanged(slot, m, o.useTex, pavingSize, focus)) {
+        if (this.uniformSources.materialChanged(slot, m, o.useTex, pavingSize, focus, weathering)) {
           const base = slot * SLOT_FLOATS;
-          packMaterial(this.materialData, base, m);
+          packMaterial(this.materialData, base, m, weathering);
           this.materialData[base + 7] = focus ? 1 : 0;
           // flags.z：有贴图的角色槽位切到纹理采样（见 scene.wgsl fs_main）
           if (o.useTex) this.materialData[base + 18] = 1;

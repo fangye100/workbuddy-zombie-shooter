@@ -356,6 +356,7 @@ function stormgateStage(){
 }
 function stormgate(){
   const scene='assets/scenes/act1/stormgate-horde.scene.json',doc=read(scene),nodes=[];
+  const prior=new Map(doc.nodes.map(node=>[node.id,node]));
   for(const [key,label,placements] of groups){
     const g=mesh(),group='nd_storm_roadside_'+key;
     for(const [i,[x,z,deg,id]] of placements.entries()){
@@ -370,8 +371,10 @@ function stormgate(){
     // 导入器以 X/Z 包围盒中心和 Y 底面为原点，把烘焙空间平移回场景作者坐标。
     const ranges=meshRanges(g.p);
     const position=ranges.map(([lo,hi],i)=>i===1?lo:(lo+hi)/2),ref=asset('stormgate-'+key,label,g,stormgateAtlas);
+    const surfaceWeathering=prior.get(group)?.components.find(c=>c.kind==='MeshRenderer')?.surfaceWeathering;
     nodes.push({id:group,name:label,parent:null,transform:{position,rotation:[0,0,0,1],scale:[1,1,1]},visible:true,pickable:true,prefab:null,
-      components:[{kind:'MeshRenderer',enabled:true,source:{type:'asset',ref},materials:[],visible:true,layer:0,importScale:1}]});
+      components:[{kind:'MeshRenderer',enabled:true,source:{type:'asset',ref},materials:[],visible:true,layer:0,importScale:1,
+        ...(surfaceWeathering&&{surfaceWeathering})}]});
     if(!doc.dependencies.includes(ref.path))doc.dependencies.push(ref.path);
   }
   const raw=fs.readFileSync(path.join(root,scene),'utf8');

@@ -189,6 +189,13 @@ export interface ComponentBase {
   enabled: boolean;
 }
 
+/** Runtime world-space surface layers. The owning MeshRenderer's node is the receiver. */
+export interface SurfaceWeathering {
+  profile: 'paving' | 'structure';
+  scaleM: number;
+  strength: number;
+}
+
 /**
  * 网格渲染。
  *
@@ -230,6 +237,8 @@ export interface MeshRendererComponent extends ComponentBase {
   aoMax?: number;
   /** 背景物体标记（天空穹顶 / 网格底）：不进层级 / 不拾取 / 不可选 */
   background?: boolean;
+  /** Opt-in static surface material; no new texture or collision data. */
+  surfaceWeathering?: SurfaceWeathering;
 }
 
 export type BuiltinShape = 'box' | 'sphere' | 'cylinder' | 'capsule' | 'plane';
@@ -1404,6 +1413,14 @@ export function validateSceneDocument(doc: unknown): SceneDiagnostic[] {
       if (c?.kind !== ComponentKind.MeshRenderer) return;
       const at = `/nodes/${i}/components/${ci}`;
       const m = c as Partial<MeshRendererComponent>;
+      const weathering = m.surfaceWeathering;
+      if (weathering !== undefined && (!weathering ||
+        (weathering.profile !== 'paving' && weathering.profile !== 'structure') ||
+        !Number.isFinite(weathering.scaleM) || weathering.scaleM < .35 || weathering.scaleM > 20 ||
+        !Number.isFinite(weathering.strength) || weathering.strength <= 0 || weathering.strength > 1 ||
+        m.playBinding || m.sharedMotion || m.bodyIk || n.id === d.playerStart)) {
+        err(`${at}/surfaceWeathering`, 'E_SURFACE_WEATHERING', '程序化风化需要静态接收面、有效类型、0.35–20 米尺度及 0–1 强度（不含 0）');
+      }
       if(m.boneSockets!==undefined&&m.boneSockets!==null){
         if(!validBoneSockets(m.boneSockets))err(`${at}/boneSockets`,'E_BONE_SOCKETS','骨 socket 变换无效');
         if(m.source?.type!=='asset')err(`${at}/boneSockets`,'E_BONE_SOCKETS_SOURCE','骨 socket 需要资产网格');

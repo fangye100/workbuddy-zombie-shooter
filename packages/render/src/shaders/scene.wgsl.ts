@@ -1,5 +1,6 @@
 import { COMMON_WGSL } from './common.wgsl';
 import { LIGHTS_WGSL } from './stage-light.wgsl';
+import { SURFACE_WEATHERING_WGSL } from './surface-weathering.wgsl';
 
 /**
  * 场景着色：toon 三层光 + inverted hull 描边，MRT 输出。
@@ -65,8 +66,10 @@ fn pavingHash(p: vec2f) -> f32 {
   return fract((q.x + q.y) * q.z);
 }
 
+${SURFACE_WEATHERING_WGSL}
+
 // Texture coating consumes a wetness channel from the already-sampled opaque albedo.
-fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f, wetness: f32) -> vec3f {
+fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f, wetness: f32, roughness: f32) -> vec3f {
   // Alpha 1 is the default for RGB textures and surfaces without a baked wetness channel.
   var puddle = select(smoothstep(.34, .90, wetness), .36, wetness >= .997);
   var pavement = 1.0;
@@ -101,7 +104,8 @@ fn wetPaving(position: vec3f, view: vec3f, road: vec3f, color: vec3f, wetness: f
   let reflected = reflect(-view, n);
   let sky = mix(lights.fillGround.rgb, lights.fillSky.rgb, clamp(reflected.y, 0.0, 1.0));
   let fresnel = .16 + .6 * pow(1.0 - max(0.0, dot(n, view)), 3.0);
-  let sun = pow(max(0.0, dot(reflected, normalize(lights.keyDir.xyz))), 21.0) * lights.keyDir.w;
+  let response = select(21.0, mix(43.0, 9.0, roughness), mat.emissive.w > 0.0);
+  let sun = pow(max(0.0, dot(reflected, normalize(lights.keyDir.xyz))), response) * lights.keyDir.w;
   let sunGloss = select(sun * 1.3, sun * .36, mat.flags.w < 0.0);
   var gloss = (sky * fresnel + lights.keyColor.rgb * sunGloss) * glossScale;
   if (lights.washShade.a > .001 || lights.washLight.a > .001) {
@@ -138,6 +142,7 @@ struct VSOut {
   @location(4) skin : vec4f,
   @location(5) skinIdx : vec4f,
   @location(6) restPosition : vec3f,
+  @location(7) heightAboveBase : f32,
 };
 
 struct FragOut {
@@ -194,6 +199,7 @@ fn project_main(v: SceneVertex, model: mat4x4f) -> VSOut {
   out.skin = v.weights;
   out.skinIdx = vec4f(f32(v.joints.x), f32(v.joints.y), f32(v.joints.z), f32(v.joints.w));
   out.restPosition = v.position;
+  out.heightAboveBase = worldPos.y - model[3].y;
   out.clip = frame.viewProj * vec4f(worldPos, 1.0);
   return out;
 }
@@ -234,6 +240,7 @@ fn project_outline(v: SceneVertex, model: mat4x4f) -> VSOut {
   out.skin = v.weights;
   out.skinIdx = vec4f(f32(v.joints.x), f32(v.joints.y), f32(v.joints.z), f32(v.joints.w));
   out.restPosition = v.position;
+  out.heightAboveBase = worldPos.y - model[3].y;
   out.clip = frame.viewProj * vec4f(expanded, 1.0);
   return out;
 }
@@ -257,7 +264,7 @@ fn applyFog(color : vec3f, worldPos : vec3f) -> vec3f {
 @fragment
 fn fs_main(in : VSOut) -> FragOut {
   var out : FragOut;
-  let N = normalize(in.normal);
+  var N = normalize(in.normal);
   let V = normalize(frame.cameraPos.xyz - in.worldPos);
   let L = normalize(lights.keyDir.xyz);
 
@@ -266,7 +273,15 @@ fn fs_main(in : VSOut) -> FragOut {
     albedoSample = textureSample(albedoTex, albedoSampler, in.uv);
   }
   let albedoSrgb = albedoSample.rgb;
-  let albedo = srgbToLinear(albedoSrgb);
+  var albedo = srgbToLinear(albedoSrgb);
+  var roughness = mat.surface.x;
+  if (abs(mat.emissive.w) > 0.0) {
+    let weathered = surfaceWeathering(in.worldPos, in.heightAboveBase, N, albedoSample, albedo,
+      roughness, mat.albedo.w, mat.emissive.w, lights.rimParams.z);
+    N = weathered.normal;
+    albedo = weathered.albedo;
+    roughness = weathered.roughness;
+  }
   let emissive = srgbToLinear(mat.emissive.rgb) * mat.surface.z;
   let debugMode = toon.flags.x;
   let unlit = mat.flags.x > 0.5;
@@ -335,7 +350,12 @@ fn fs_main(in : VSOut) -> FragOut {
   if (lights.portraitLit.a > .001 && mat.surface.w > .5) {
     color = portraitPlanes(lights, in.worldPos, N, V, in.restPosition, mat.surface.w > 1.5, albedo, color);
   }
-  if (abs(mat.flags.w) > 0.0) { color = wetPaving(in.worldPos, V, albedo, color, albedoSample.a); }
+  if (abs(mat.flags.w) > 0.0) { color = wetPaving(in.worldPos, V, albedo, color, albedoSample.a, roughness); }
+  if (abs(mat.emissive.w) > 0.0 && !unlit) {
+    let wetSheen = (.028 + lights.rimParams.z*.11) * abs(mat.emissive.w) * (1.0-roughness);
+    let highlight = pow(max(0.0, dot(reflect(-L,N),V)), mix(48.0, 10.0, roughness)) * ndotl;
+    color += lights.keyColor.rgb * lights.keyDir.w * highlight * wetSheen;
+  }
   color = applyFog(color, in.worldPos);
 
   if (debugMode < 0.5) {
