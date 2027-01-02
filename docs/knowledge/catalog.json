@@ -48,6 +48,17 @@
       "sourceRefs": ["scene-schema", "zombie-game-entry", "render-frame-uniforms"]
     },
     {
+      "id": "stormgate-procedural-art",
+      "path": "docs/architecture/stormgate-procedural-art.md",
+      "title": "零号潮闸程序化美术开发计划",
+      "role": "game",
+      "authority": "guide",
+      "status": "current",
+      "topics": ["stormgate", "render", "climate", "vfx", "crowd", "performance"],
+      "read": "地坪多层材质、建筑风化、世界边界低雾、真实挥斩尾迹和千人同屏实拍验收",
+      "sourceRefs": ["project-rules", "scene-schema", "render-frame-uniforms"]
+    },
+    {
       "id": "animation-regression-20261209",
       "path": "docs/evidence/animation-regression-20261209/README.md",
       "title": "绑骨、重定向、动作切换及桌面千人回归",
