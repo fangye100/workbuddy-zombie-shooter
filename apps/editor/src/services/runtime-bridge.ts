@@ -599,169 +599,15 @@ export class RuntimeBridge {
     }
 
     const burning = this.session.weaponCombat?.burning;
-    if (burning?.length) {
+    const hasBurning = !!burning?.length;
+    if (hasBurning) {
       this.burningGenerations.fill(-1);
       for (const status of burning) this.burningGenerations[status.id] = status.generation;
     }
     const time = tick * fixedStep;
     for (const slot of this.slots.values()) {
       const n = slot.count;
-      slot.entities.length = n;
-      if (slot.instances.length < n * F) slot.instances = new Float32Array(n * F);
-      const inst = slot.instances;
-      const sel = this.selected;
-      const actor = slot.actor;
-      const interpolated = this.transforms !== null;
-      const poseRows = interpolated && actor ? slot.poseRows ??= [] : undefined;
-      if (poseRows) poseRows.length = n;
-      let poseChanged = false;
-      for (let i = 0; i < n; i++) {
-        const e = slot.entities[i]!;
-        const observing = !!this.debugSink && this.debugIdentity?.id === e.id && this.debugIdentity.generation === e.generation && this.debugIdentity.runId === e.runId;
-        if (observing) debugSeen = true;
-        const o = i * F;
-        // 真模型网格贴脚底（feetOffset 把 mesh 最低点抬到 y=0）；胶囊中心在
-        // 原点 → 抬到脚底之上半高。实体 (x, z) 才是它站的位置
-        inst[o] = e.x;
-        inst[o + 1] = (e.y??0)+slot.feetOffset;
-        inst[o + 2] = e.z;
-        inst[o + 3] = characterYaw(e.yaw);
-        // 网格已按真尺寸生成（胶囊按体型、真模型按资产），缩放恒为 1
-        inst[o + 4] = 1;
-        inst[o + 5] = 1;
-        inst[o + 6] = 1;
-        // [7] paletteBase: global matrix offset; [11] is a local pose, [15] its joint stride.
-        inst[o + 7] = actor !== null ? actor.paletteBase : 0;
-        const base = actor?.albedo ? TEXTURED_COLOR : (PROXY_COLORS[e.characterId] ?? FALLBACK_COLOR);
-        // 选中 = 提亮。没有第二套高亮管线，成本最低且不会误伤静态关卡的高亮层。
-        // 🔴 必须三代同检：reset() 后 runId 变了，但槽位 id 与 generation 会被复用，
-        // 只比后两者的话「旧引用已失效」的实体仍会被画成选中态（视口与 Inspector 打架）。
-        // 与 selectedEntity 的判定保持一致，见 PR #3 review。
-        const k = sel !== null && sel.runId === e.runId
-          && sel.id === e.id && sel.generation === e.generation ? 1.9 : 1;
-        const pulse=this.npcMotion.impact(e,tick,fixedStep);
-        const flash = e.kind==='npc' && pulse<=0 ? 0 : Math.min(1, Math.max(0, e.hitFlash / 0.15));
-        inst[o + 8] = base[0] * k * (1 - flash) + flash;
-        inst[o + 9] = base[1] * k * (1 - flash) + flash * 0.82;
-        inst[o + 10] = base[2] * k * (1 - flash) + flash * 0.55;
-        // [11] poseIndex（相对 paletteBase，局部量）：M3 按行为选片 + tick 推相位查表
-        //（poseIndexAt 返回本角色 palette 内的下标；shader 端 matrix = base + pose * stride，
-        //  与 restPose 同语义）。选不到片（资产改名 / 退化空片）回 bind pose。
-        let poseIdx = 0;
-        let frameCount = 0;
-        let phase01 = 0;
-        inst[o + 16] = 1; inst[o + 17] = 0; inst[o + 18] = e.kind==='npc'?pulse:flash;
-        inst[o + 19] = burning?.length && e.alive && this.burningGenerations[e.id] === e.generation ? time+1 : 0;
-        if (actor !== null) {
-          // Anchored actors can acquire a chase target while their authored speed
-          // remains zero. Their idle motion uses time, not a frozen walking gait.
-          const behavior = e.behavior === 1 && slot.anchored ? 0 : e.behavior;
-          const behaviorIndex = slot.behaviorClips![behavior === 1 ? 1 : behavior === 2 ? 2 : behavior === 4 ? 3 : 0]!;
-          const playerMotion = e.kind === 'player' ? palettePlayerMotionChoice(actor.clips, this.session.weapons.animation, e.runId, behaviorIndex) : undefined;
-          if (playerMotion) slot.playerMotion = playerMotion;
-          const cue = this.npcMotion.cue(e, tick, fixedStep);
-          let cueIndex = cue ? actor.clips.findIndex(c => c.name === cue.state) : -1;
-          if (cueIndex < 0 && cue?.state === 'hit_b') cueIndex = actor.clips.findIndex(c => c.name === 'hit');
-          const clipIdx = cueIndex >= 0 ? cueIndex : playerMotion?.index ?? behaviorIndex;
-          const clip = clipIdx >= 0 ? actor.clips[clipIdx]! : null;
-          phase01 = clip !== null ? animPhase(tick, fixedStep, e.id, clip.durationSec) : 0;
-          if (behavior===2 || behavior===4 && clip?.name==='recover') phase01=Math.min(.999,Math.max(0,e.behaviorPhase??0));
-          if (playerMotion?.phase != null) phase01 = Math.min(.999, playerMotion.phase);
-          if(cueIndex >= 0)phase01=cue!.phase;
-          const nominal = clip ? actor.motion?.states[clip.name]?.nominalSpeedMps : undefined;
-          const poseKey = this.npcMotion.key(e);
-          if (clip && nominal && clip.durationSec > 0 && playerMotion?.phase == null) {
-            const previous = this.gait.get(poseKey);
-            const cycles = previous?.clip === clip.name ? previous.cycles + Math.hypot(e.x - previous.x, e.z - previous.z) / (nominal * clip.durationSec) : phase01;
-            if (previous) { previous.x = e.x; previous.z = e.z; previous.clip = clip.name; previous.cycles = cycles; previous.packed = packed; }
-            else this.gait.set(poseKey, { x: e.x, z: e.z, clip: clip.name, cycles, packed });
-            phase01 = cycles % 1;
-          }
-          poseIdx = clip !== null ? poseIndexAt(actor.palette, clipIdx, phase01) : actor.restPose;
-          frameCount = clip !== null ? clip.frameCount : 0;
-          const previous = this.lastPoses.get(poseKey);
-          const transition = this.poseTransitions.sample(poseKey, actor.palette, clipIdx, poseIdx,
-            time, actor.motion?.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC);
-          // WU-07：记录该身份本帧呈现的姿态行（快照在 kill 消费时按需混合读取）。
-          {
-            const pose = previous ?? {
-              characterId: e.characterId, actor, poseIndex: poseIdx, nextPoseIndex: poseIdx, frameWeight: 0, from: null, weight: 1,
-              position: [0, 0, 0] as [number, number, number], yaw: 0, tick, packed,
-              clip: -1, loop: false, frameCount: 0, basePose: 0, phase: 0, phaseFrom: 0, phaseTo: 0, elapsed: 0, duration: 0,
-            };
-            const loop = !cue && playerMotion?.phase == null && behavior !== 2 && !(behavior === 4 && clip?.name === 'recover')
-              && (clip && actor.motion?.states[clip.name]?.loop !== false);
-            let phaseFrom = phase01, phaseTo = phase01;
-            if (interpolated && previous?.actor === actor && previous.clip === clipIdx && previous.loop === !!loop) {
-              if (previous.tick === tick) {
-                // LOD, selection and asset notifications can repack the same tick.
-                phaseFrom = previous.phaseFrom; phaseTo = previous.phaseTo;
-              } else {
-                const oldTo = previous.loop ? previous.phaseTo - Math.floor(previous.phaseTo) : previous.phaseTo;
-                const delta = phase01 - oldTo;
-                const forward = loop && delta < 0 ? delta + 1 : delta;
-                phaseTo = oldTo + forward;
-                phaseFrom = phaseTo - forward / (tick - previous.tick);
-              }
-            }
-            let from = transition.from;
-            if (interpolated && previous?.actor === actor && from) {
-              if (previous.clip === clipIdx) from = previous.from ?? from;
-              else from = readPalettePose(actor.palette, previous.poseIndex, previous.from, previous.weight, previous.nextPoseIndex, previous.frameWeight) ?? from;
-            }
-            if (e.sourceNodeId !== null && this.partSources.has(e.sourceNodeId)) {
-              // A ray query can hold the pose for a burst; keep its previous snapshot immutable.
-              pose.fixed = { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: Math.fround(transition.weight),
-                position: [inst[o]!, inst[o+1]!, inst[o+2]!], yaw: inst[o+3]!, tick };
-            }
-            pose.actor = actor; pose.poseIndex = pose.nextPoseIndex = poseIdx; pose.frameWeight = 0; pose.from = from;
-            pose.weight = Math.fround(transition.weight); pose.position[0] = inst[o]!; pose.position[1] = inst[o+1]!;
-            pose.position[2] = inst[o+2]!; pose.yaw = inst[o+3]!; pose.tick = tick; pose.snapshot = undefined; pose.packed = packed;
-            pose.clip = clipIdx; pose.loop = !!loop; pose.frameCount = frameCount; pose.basePose = clip?.basePose ?? 0;
-            pose.phase = phase01; pose.phaseFrom = phaseFrom; pose.phaseTo = phaseTo;
-            pose.elapsed = time - transition.start; pose.duration = transition.duration;
-            if (poseRows) poseRows[i] = pose;
-            if (!previous) {
-              this.poseKeys.add(poseKey);
-              this.lastPoses.set(poseKey, pose);
-            }
-          }
-          inst[o + 16] = transition.weight;
-          const from = this.lastPoses.get(poseKey)!.from;
-          if (from) {
-            const stride = actor.palette.jointCount * 16;
-            if (!slot.poseTransitions || slot.poseTransitions.data.length < n * stride) {
-              const reserved = reserveDynamicPoseRows(n);
-              const capacity = reserved * stride * Float32Array.BYTES_PER_ELEMENT <= DEFAULT_POSE_STORAGE_BYTES ? reserved : n;
-              slot.poseTransitions = { data: new Float32Array(capacity * stride), revision: 0, changedRanges: [] };
-              slot.poseSources = [];
-            }
-            if (slot.poseSources?.[i] !== from) {
-              const pose = slot.poseTransitions, start = i * stride, end = start + stride;
-              pose.data.set(from, start);
-              if (!poseChanged) { pose.revision++; pose.changedRanges.length = 0; poseChanged = true; }
-              const ranges = pose.changedRanges;
-              if (ranges[ranges.length - 1] === start) ranges[ranges.length - 1] = end;
-              else ranges.push(start, end);
-            }
-            (slot.poseSources ??= [])[i] = from;
-            inst[o + 17] = i * actor.palette.jointCount;
-          } else if (slot.poseSources) slot.poseSources[i] = null;
-        }
-        inst[o + 11] = poseIdx;
-        // [12..15] clipFrameCount / phase01 / flags / jointStride.
-        inst[o + 12] = frameCount;
-        inst[o + 13] = phase01;
-        inst[o + 14] = (actor !== null ? FLAG_SKINNED : 0) | (poseRows ? DYNAMIC_POSE_INTERPOLATION : 0)
-          | (this.playerPortrait && e.kind === 'player' ? DYNAMIC_PLAYER_PORTRAIT : 0);
-        // Each actor has its own palette stride; 22- and 27-joint rigs coexist.
-        inst[o + 15] = actor?.palette.jointCount ?? 0;
-        if (interpolated) this.writePresentedRow(slot, i, poseRows?.[i]);
-        if (observing) {
-          this.debugLast = this.describePresented(slot, i, tick);
-          deliver(this.debugSink, structuredClone(this.debugLast));
-        }
-      }
+      debugSeen = this.packSlot(slot, n, tick, fixedStep, time, packed, hasBurning) || debugSeen;
       if (n > 0) slot.instanceRevision++;
     }
     this.presentedTick = tick;
@@ -773,5 +619,164 @@ export class RuntimeBridge {
     });
     this.poseTransitions.prune(this.poseKeys);
     if (this.debugSink && !debugSeen) { this.debugLast = null; deliver(this.debugSink, null); }
+  }
+
+  private packSlot(slot: BatchSlot, n: number, tick: number, fixedStep: number, time: number, packed: number, hasBurning: boolean): boolean {
+    let debugSeen = false;
+    slot.entities.length = n;
+    if (slot.instances.length < n * F) slot.instances = new Float32Array(n * F);
+    const inst = slot.instances;
+    const sel = this.selected;
+    const actor = slot.actor;
+    const interpolated = this.transforms !== null;
+    const poseRows = interpolated && actor ? slot.poseRows ??= [] : undefined;
+    if (poseRows) poseRows.length = n;
+    let poseChanged = false;
+    for (let i = 0; i < n; i++) {
+      const e = slot.entities[i]!;
+      const observing = !!this.debugSink && this.debugIdentity?.id === e.id && this.debugIdentity.generation === e.generation && this.debugIdentity.runId === e.runId;
+      if (observing) debugSeen = true;
+      const o = i * F;
+      // 真模型网格贴脚底（feetOffset 把 mesh 最低点抬到 y=0）；胶囊中心在
+      // 原点 → 抬到脚底之上半高。实体 (x, z) 才是它站的位置
+      inst[o] = e.x;
+      inst[o + 1] = (e.y??0)+slot.feetOffset;
+      inst[o + 2] = e.z;
+      inst[o + 3] = characterYaw(e.yaw);
+      // 网格已按真尺寸生成（胶囊按体型、真模型按资产），缩放恒为 1
+      inst[o + 4] = 1;
+      inst[o + 5] = 1;
+      inst[o + 6] = 1;
+      // [7] paletteBase: global matrix offset; [11] is a local pose, [15] its joint stride.
+      inst[o + 7] = actor !== null ? actor.paletteBase : 0;
+      const base = actor?.albedo ? TEXTURED_COLOR : (PROXY_COLORS[e.characterId] ?? FALLBACK_COLOR);
+      // 选中 = 提亮。没有第二套高亮管线，成本最低且不会误伤静态关卡的高亮层。
+      // 🔴 必须三代同检：reset() 后 runId 变了，但槽位 id 与 generation 会被复用，
+      // 只比后两者的话「旧引用已失效」的实体仍会被画成选中态（视口与 Inspector 打架）。
+      // 与 selectedEntity 的判定保持一致，见 PR #3 review。
+      const k = sel !== null && sel.runId === e.runId
+        && sel.id === e.id && sel.generation === e.generation ? 1.9 : 1;
+      const key = actor !== null ? this.npcMotion.key(e) : undefined;
+      const pulse = this.npcMotion.impact(e, tick, fixedStep, key);
+      const flash = e.kind==='npc' && pulse<=0 ? 0 : Math.min(1, Math.max(0, e.hitFlash / 0.15));
+      inst[o + 8] = base[0] * k * (1 - flash) + flash;
+      inst[o + 9] = base[1] * k * (1 - flash) + flash * 0.82;
+      inst[o + 10] = base[2] * k * (1 - flash) + flash * 0.55;
+      // [11] poseIndex（相对 paletteBase，局部量）：M3 按行为选片 + tick 推相位查表
+      //（poseIndexAt 返回本角色 palette 内的下标；shader 端 matrix = base + pose * stride，
+      //  与 restPose 同语义）。选不到片（资产改名 / 退化空片）回 bind pose。
+      let poseIdx = 0;
+      let frameCount = 0;
+      let phase01 = 0;
+      inst[o + 16] = 1; inst[o + 17] = 0; inst[o + 18] = e.kind==='npc'?pulse:flash;
+      inst[o + 19] = hasBurning && e.alive && this.burningGenerations[e.id] === e.generation ? time+1 : 0;
+      if (actor !== null) {
+        const poseKey = key!;
+        // Anchored actors can acquire a chase target while their authored speed
+        // remains zero. Their idle motion uses time, not a frozen walking gait.
+        const behavior = e.behavior === 1 && slot.anchored ? 0 : e.behavior;
+        const behaviorIndex = slot.behaviorClips![behavior === 1 ? 1 : behavior === 2 ? 2 : behavior === 4 ? 3 : 0]!;
+        const playerMotion = e.kind === 'player' ? palettePlayerMotionChoice(actor.clips, this.session!.weapons.animation, e.runId, behaviorIndex) : undefined;
+        if (playerMotion) slot.playerMotion = playerMotion;
+        const cue = this.npcMotion.cue(e, tick, fixedStep, poseKey);
+        let cueIndex = cue ? actor.clips.findIndex(c => c.name === cue.state) : -1;
+        if (cueIndex < 0 && cue?.state === 'hit_b') cueIndex = actor.clips.findIndex(c => c.name === 'hit');
+        const clipIdx = cueIndex >= 0 ? cueIndex : playerMotion?.index ?? behaviorIndex;
+        const clip = clipIdx >= 0 ? actor.clips[clipIdx]! : null;
+        phase01 = clip !== null ? animPhase(tick, fixedStep, e.id, clip.durationSec) : 0;
+        if (behavior===2 || behavior===4 && clip?.name==='recover') phase01=Math.min(.999,Math.max(0,e.behaviorPhase??0));
+        if (playerMotion?.phase != null) phase01 = Math.min(.999, playerMotion.phase);
+        if(cueIndex >= 0)phase01=cue!.phase;
+        const nominal = clip ? actor.motion?.states[clip.name]?.nominalSpeedMps : undefined;
+        if (clip && nominal && clip.durationSec > 0 && playerMotion?.phase == null) {
+          const previous = this.gait.get(poseKey);
+          const cycles = previous?.clip === clip.name ? previous.cycles + Math.hypot(e.x - previous.x, e.z - previous.z) / (nominal * clip.durationSec) : phase01;
+          if (previous) { previous.x = e.x; previous.z = e.z; previous.clip = clip.name; previous.cycles = cycles; previous.packed = packed; }
+          else this.gait.set(poseKey, { x: e.x, z: e.z, clip: clip.name, cycles, packed });
+          phase01 = cycles % 1;
+        }
+        poseIdx = clip !== null ? poseIndexAt(actor.palette, clipIdx, phase01) : actor.restPose;
+        frameCount = clip !== null ? clip.frameCount : 0;
+        const previous = this.lastPoses.get(poseKey);
+        const transition = this.poseTransitions.sample(poseKey, actor.palette, clipIdx, poseIdx,
+          time, actor.motion?.transitionSec ?? DEFAULT_MOTION_TRANSITION_SEC);
+        // WU-07：记录该身份本帧呈现的姿态行（快照在 kill 消费时按需混合读取）。
+        const pose = previous ?? {
+          characterId: e.characterId, actor, poseIndex: poseIdx, nextPoseIndex: poseIdx, frameWeight: 0, from: null, weight: 1,
+          position: [0, 0, 0] as [number, number, number], yaw: 0, tick, packed,
+          clip: -1, loop: false, frameCount: 0, basePose: 0, phase: 0, phaseFrom: 0, phaseTo: 0, elapsed: 0, duration: 0,
+        };
+        const loop = !cue && playerMotion?.phase == null && behavior !== 2 && !(behavior === 4 && clip?.name === 'recover')
+          && (clip && actor.motion?.states[clip.name]?.loop !== false);
+        let phaseFrom = phase01, phaseTo = phase01;
+        if (interpolated && previous?.actor === actor && previous.clip === clipIdx && previous.loop === !!loop) {
+          if (previous.tick === tick) {
+            // LOD, selection and asset notifications can repack the same tick.
+            phaseFrom = previous.phaseFrom; phaseTo = previous.phaseTo;
+          } else {
+            const oldTo = previous.loop ? previous.phaseTo - Math.floor(previous.phaseTo) : previous.phaseTo;
+            const delta = phase01 - oldTo;
+            const forward = loop && delta < 0 ? delta + 1 : delta;
+            phaseTo = oldTo + forward;
+            phaseFrom = phaseTo - forward / (tick - previous.tick);
+          }
+        }
+        let from = transition.from;
+        if (interpolated && previous?.actor === actor && from) {
+          if (previous.clip === clipIdx) from = previous.from ?? from;
+          else from = readPalettePose(actor.palette, previous.poseIndex, previous.from, previous.weight, previous.nextPoseIndex, previous.frameWeight) ?? from;
+        }
+        if (e.sourceNodeId !== null && this.partSources.has(e.sourceNodeId)) {
+          // A ray query can hold the pose for a burst; keep its previous snapshot immutable.
+          pose.fixed = { characterId: e.characterId, actor, poseIndex: poseIdx, from: transition.from, weight: Math.fround(transition.weight),
+            position: [inst[o]!, inst[o+1]!, inst[o+2]!], yaw: inst[o+3]!, tick };
+        }
+        pose.actor = actor; pose.poseIndex = pose.nextPoseIndex = poseIdx; pose.frameWeight = 0; pose.from = from;
+        pose.weight = Math.fround(transition.weight); pose.position[0] = inst[o]!; pose.position[1] = inst[o+1]!;
+        pose.position[2] = inst[o+2]!; pose.yaw = inst[o+3]!; pose.tick = tick; pose.snapshot = undefined; pose.packed = packed;
+        pose.clip = clipIdx; pose.loop = !!loop; pose.frameCount = frameCount; pose.basePose = clip?.basePose ?? 0;
+        pose.phase = phase01; pose.phaseFrom = phaseFrom; pose.phaseTo = phaseTo;
+        pose.elapsed = time - transition.start; pose.duration = transition.duration;
+        if (poseRows) poseRows[i] = pose;
+        if (!previous) {
+          this.poseKeys.add(poseKey);
+          this.lastPoses.set(poseKey, pose);
+        }
+        inst[o + 16] = transition.weight;
+        if (pose.from) {
+          const stride = actor.palette.jointCount * 16;
+          if (!slot.poseTransitions || slot.poseTransitions.data.length < n * stride) {
+            const reserved = reserveDynamicPoseRows(n);
+            const capacity = reserved * stride * Float32Array.BYTES_PER_ELEMENT <= DEFAULT_POSE_STORAGE_BYTES ? reserved : n;
+            slot.poseTransitions = { data: new Float32Array(capacity * stride), revision: 0, changedRanges: [] };
+            slot.poseSources = [];
+          }
+          if (slot.poseSources?.[i] !== pose.from) {
+            const storage = slot.poseTransitions, start = i * stride, end = start + stride;
+            storage.data.set(pose.from, start);
+            if (!poseChanged) { storage.revision++; storage.changedRanges.length = 0; poseChanged = true; }
+            const ranges = storage.changedRanges;
+            if (ranges[ranges.length - 1] === start) ranges[ranges.length - 1] = end;
+            else ranges.push(start, end);
+          }
+          (slot.poseSources ??= [])[i] = pose.from;
+          inst[o + 17] = i * actor.palette.jointCount;
+        } else if (slot.poseSources) slot.poseSources[i] = null;
+      }
+      inst[o + 11] = poseIdx;
+      // [12..15] clipFrameCount / phase01 / flags / jointStride.
+      inst[o + 12] = frameCount;
+      inst[o + 13] = phase01;
+      inst[o + 14] = (actor !== null ? FLAG_SKINNED : 0) | (poseRows ? DYNAMIC_POSE_INTERPOLATION : 0)
+        | (this.playerPortrait && e.kind === 'player' ? DYNAMIC_PLAYER_PORTRAIT : 0);
+      // Each actor has its own palette stride; 22- and 27-joint rigs coexist.
+      inst[o + 15] = actor?.palette.jointCount ?? 0;
+      if (interpolated) this.writePresentedRow(slot, i, poseRows?.[i]);
+      if (observing) {
+        this.debugLast = this.describePresented(slot, i, tick);
+        deliver(this.debugSink, structuredClone(this.debugLast));
+      }
+    }
+    return debugSeen;
   }
 }

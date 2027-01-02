@@ -67,21 +67,21 @@ export class NpcMotionPresentation {
   private isCurrent(entity: EntityView | undefined, hit: RecentHit): boolean {
     return !!entity?.alive && entity.kind === 'npc' && entity.generation === hit.generation && entity.runId === this.run;
   }
-  cue(entity: EntityView, tick: number, step: number): NpcMotionCue | null {
+  cue(entity: EntityView, tick: number, step: number, key?: string): NpcMotionCue | null {
     if (entity.kind !== 'npc') return null;
-    const key = this.deaths.size || this.hits.size ? this.key(entity) : '';
-    const dead = this.deaths.get(key);
+    const identityKey = this.deaths.size || this.hits.size ? key ?? this.key(entity) : '';
+    const dead = this.deaths.get(identityKey);
     if (dead) return { state: 'death', phase: Math.min(.999, Math.max(0, (tick - dead.tick) * step / 3.3)) };
     if (entity.motionCue) return { ...entity.motionCue, phase: Math.min(.999,Math.max(0,entity.motionCue.phase)) };
     // 攻击计时始终优先，受击姿态不把前摇/收势重置，不额外施加硬直。
     if (entity.behavior === 2 || entity.behavior === 4) return null;
-    const hit = this.hits.get(key);
+    const hit = this.hits.get(identityKey);
     return hit ? { state: hit.variant, phase: Math.min(.999, Math.max(0, (tick - hit.tick) * step / .3)) } : null;
   }
   /** Mesh flash includes the first corpse frame without interrupting its death clip. */
-  impact(entity:EntityView,tick:number,step:number):number {
+  impact(entity: EntityView, tick: number, step: number, key?: string): number {
     if (this.impacts.size === 0) return 0;
-    const hit=this.impacts.get(this.key(entity));
+    const hit = this.impacts.get(key ?? this.key(entity));
     if (!hit) return 0;
     const strength = 1-(tick-hit.tick)*step/impactSeconds(hit);
     if (strength <= 0) return 0;
