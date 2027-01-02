@@ -279,6 +279,18 @@ effects['airborne-rubble']={
   ...effects['hot-fragments'],duration:.67,size:[1.15,1.43],blend:'alpha',color:'#aeb8c4',
   alphaCurve:[{t:0,value:.96},{t:.63,value:.87},{t:1,value:0}],
 };
+// Analytic core/skirts use the ribbon's across-strip coordinate. The existing texture identity
+// shares the original resource load; the luminous fragment never samples the atlas.
+for(const [key,color,width,duration,glow] of [
+  ['tide-ribbon','#52eeed',1.46,.36,4.6],
+  ['backwash-ribbon','#9c87ff',1.63,.40,4.9],
+  ['sluice-ribbon','#ffb05c',1.83,.44,5.1],
+]){
+  effects[key]={kind:'ribbon',texture,frames:1,duration,size:[width,1],color,blend:'additive',
+    ribbon:{maxPoints:12,minDistance:.035,breakDistance:3.4,uvMetersPerTile:1,glow},
+    sizeCurve:[{t:0,value:1},{t:.45,value:.81},{t:1,value:.26}],
+    alphaCurve:[{t:0,value:1},{t:.50,value:.79},{t:1,value:0}]};
+}
 const atlas=pngRgba(cell*columns,cell,(x,y)=>{
   const u=(x%cell+.5)*2/cell-1, v=(y+.5)*2/cell-1;
   const [r,g,b,a]=paint[Math.floor(x/cell)](u,v);

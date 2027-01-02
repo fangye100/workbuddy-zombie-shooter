@@ -1747,6 +1747,18 @@
               },
               "effectKey": "pressure-wave"
             },
+            "arena.ribbon.first": {
+              "resource": { "path": "assets/vfx/stormgate-combat.vfx.json", "guid": "as_vfx_stormgate_combat" },
+              "effectKey": "tide-ribbon"
+            },
+            "arena.ribbon.second": {
+              "resource": { "path": "assets/vfx/stormgate-combat.vfx.json", "guid": "as_vfx_stormgate_combat" },
+              "effectKey": "backwash-ribbon"
+            },
+            "arena.ribbon.finisher": {
+              "resource": { "path": "assets/vfx/stormgate-combat.vfx.json", "guid": "as_vfx_stormgate_combat" },
+              "effectKey": "sluice-ribbon"
+            },
             "arena.pillar": {
               "resource": {
                 "path": "assets/vfx/stormgate-combat.vfx.json",

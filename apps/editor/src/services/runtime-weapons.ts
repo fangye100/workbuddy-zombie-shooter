@@ -167,7 +167,8 @@ export class RuntimeWeapons implements PostPoseDrawPort {
     const previous=this.active;this.active=null;
     if(previous?.object.skinState?.bodyIk)delete previous.object.skinState.bodyIk.attachment;
     const player=runtime?.player(),pose=runtime?.weapons.poseIntent;
-    if(!runtime||!player||!pose||!this.nodeId||player.sourceNodeId!==this.nodeId)return;
+    // Arena uses an authored full-body clip. Do not restore the gun IK that the action disabled.
+    if(!runtime||runtime.arena?.casting||!player||!pose||!this.nodeId||player.sourceNodeId!==this.nodeId)return;
     const object=this.ports.objectForNode(this.nodeId),a=this.assemblies.get(pose.weaponId),bones=this.bones,ik=object?.skinState?.bodyIk;
     if(!object||object.removed||object.visible===false||!object.skeleton||!ik||!a||!bones?.rightHand||!bones.leftHand)return;
     const right=ik.binding.controls.find(c=>c.part==='rightHand'),left=ik.binding.controls.find(c=>c.part==='leftHand');

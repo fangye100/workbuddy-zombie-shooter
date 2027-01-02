@@ -527,6 +527,156 @@
         "strength": 0,
         "speed": 1
       }
+    },
+    "tide-ribbon": {
+      "kind": "ribbon",
+      "texture": {
+        "path": "assets/art/textures/stormgate-combat.png",
+        "guid": "as_vfx_stormgate_combat_strip"
+      },
+      "frames": 1,
+      "duration": 0.36,
+      "size": [
+        1.46,
+        1
+      ],
+      "color": "#52eeed",
+      "blend": "additive",
+      "ribbon": {
+        "maxPoints": 12,
+        "minDistance": 0.035,
+        "breakDistance": 3.4,
+        "uvMetersPerTile": 1,
+        "glow": 4.6
+      },
+      "sizeCurve": [
+        {
+          "t": 0,
+          "value": 1
+        },
+        {
+          "t": 0.45,
+          "value": 0.81
+        },
+        {
+          "t": 1,
+          "value": 0.26
+        }
+      ],
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 1
+        },
+        {
+          "t": 0.5,
+          "value": 0.79
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    },
+    "backwash-ribbon": {
+      "kind": "ribbon",
+      "texture": {
+        "path": "assets/art/textures/stormgate-combat.png",
+        "guid": "as_vfx_stormgate_combat_strip"
+      },
+      "frames": 1,
+      "duration": 0.4,
+      "size": [
+        1.63,
+        1
+      ],
+      "color": "#9c87ff",
+      "blend": "additive",
+      "ribbon": {
+        "maxPoints": 12,
+        "minDistance": 0.035,
+        "breakDistance": 3.4,
+        "uvMetersPerTile": 1,
+        "glow": 4.9
+      },
+      "sizeCurve": [
+        {
+          "t": 0,
+          "value": 1
+        },
+        {
+          "t": 0.45,
+          "value": 0.81
+        },
+        {
+          "t": 1,
+          "value": 0.26
+        }
+      ],
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 1
+        },
+        {
+          "t": 0.5,
+          "value": 0.79
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
+    },
+    "sluice-ribbon": {
+      "kind": "ribbon",
+      "texture": {
+        "path": "assets/art/textures/stormgate-combat.png",
+        "guid": "as_vfx_stormgate_combat_strip"
+      },
+      "frames": 1,
+      "duration": 0.44,
+      "size": [
+        1.83,
+        1
+      ],
+      "color": "#ffb05c",
+      "blend": "additive",
+      "ribbon": {
+        "maxPoints": 12,
+        "minDistance": 0.035,
+        "breakDistance": 3.4,
+        "uvMetersPerTile": 1,
+        "glow": 5.1
+      },
+      "sizeCurve": [
+        {
+          "t": 0,
+          "value": 1
+        },
+        {
+          "t": 0.45,
+          "value": 0.81
+        },
+        {
+          "t": 1,
+          "value": 0.26
+        }
+      ],
+      "alphaCurve": [
+        {
+          "t": 0,
+          "value": 1
+        },
+        {
+          "t": 0.5,
+          "value": 0.79
+        },
+        {
+          "t": 1,
+          "value": 0
+        }
+      ]
     }
   }
 }

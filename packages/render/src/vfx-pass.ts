@@ -238,7 +238,7 @@ export class VfxPass {
       : items;
     for(let i=0;i<order.length;){const first=order[i]!;let end=i+1;
       if(first.kind==='sprite'){while(end<order.length){const n=order[end]!,prev=order[end-1]!;if(n.kind!=='sprite' || prev.kind!=='sprite' || n.key!==first.key || n.blend!==first.blend || n.i!==prev.i+1 || n.soft!==first.soft)break;end++;}pass.setPipeline(first.soft?(first.blend==='additive'?this.softAdditive!:this.softAlpha!):(first.blend==='additive'?this.additive:this.alpha));if(first.soft)pass.setBindGroup(1,softGroup!);pass.setBindGroup(0,this.textures.get(first.key)!.group);pass.draw(6,end-i,0,first.i);}
-      else if(first.kind==='ribbon'){let count=first.segment.indexCount;while(end<order.length){const n=order[end]!;if(n.kind!=='ribbon' || n.key!==first.key || n.blend!==first.blend || n.segment.firstIndex!==first.segment.firstIndex+count)break;count+=n.segment.indexCount;end++;}this.ribbon!.draw(pass,first.segment,count);}
+      else if(first.kind==='ribbon'){let count=first.segment.indexCount;while(end<order.length){const n=order[end]!;if(n.kind!=='ribbon' || n.key!==first.key || n.blend!==first.blend || n.segment.luminous!==first.segment.luminous || n.segment.firstIndex!==first.segment.firstIndex+count)break;count+=n.segment.indexCount;end++;}this.ribbon!.draw(pass,first.segment,count);}
       else{let count=first.triangle.indexCount;while(end<order.length){const n=order[end]!;if(n.kind!=='decal' || n.key!==first.key || n.blend!==first.blend || n.triangle.firstIndex!==first.triangle.firstIndex+count)break;count+=n.triangle.indexCount;end++;}this.decal!.draw(pass,first.triangle,count);}
       this.stats.draws++;i=end;
     }

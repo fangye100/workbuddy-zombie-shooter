@@ -46,6 +46,7 @@ import type { RuntimeBodyIk } from './runtime-body-ik';
 import type { RuntimeWeapons } from './runtime-weapons';
 import { characterYaw } from './character-facing';
 import { PlayVfx } from './play-vfx';
+import { ArenaTrailPose } from './arena-trail-pose';
 import { syncGatePresentation } from './gate-presentation';
 import type {RuntimeDecals} from './runtime-decals';
 import { NpcPartPlayback } from './npc-part-playback';
@@ -149,6 +150,8 @@ export class PlayController {
   constructor(renderer: LabRenderer, bridge: RuntimeBridge, opts: PlayControllerOptions = {}) {
     this.renderer = renderer;
     this.vfx=new PlayVfx(renderer.core,doc=>decalReceivers(renderer,doc));
+    renderer.effectPoseObserver = new ArenaTrailPose(() => this.vfx.ribbon.arena.sampleNodeId,
+      arms => this.vfx.sampleArenaTrail(arms));
     this.decals=opts.decals??null;
     this.playerPresentation = opts.playerPresentation ?? null;
     this.sharedMotions = opts.sharedMotions ?? null;

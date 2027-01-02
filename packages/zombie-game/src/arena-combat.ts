@@ -101,9 +101,10 @@ export class ArenaCombat {
     if (outcome.kills && (cast.move === 'finisher' || cast.move === 'ultimate')) this.focus();
   }
 
-  animation(tick: number): { move: ArenaMove; motion: string; startTick: number; phase: number } | null {
+  animation(tick: number) {
     const cast = this.pending;
     if (!cast) return null;
-    return { move: cast.move, motion: cast.skill.motion, startTick: cast.start, phase: Math.min(1, (tick - cast.start) / (cast.end - cast.start)) };
+    return { move: cast.move, motion: cast.skill.motion, startTick: cast.start, impactTick: cast.impact,
+      endTick: cast.end, sequence: cast.sequence, phase: Math.min(1, (tick - cast.start) / (cast.end - cast.start)) };
   }
 }

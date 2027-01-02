@@ -4,6 +4,7 @@ import { findSceneBinding, resolveSceneMaterial } from './services/scene-materia
 import { lightAngles } from './services/scene-light';
 import { SceneContacts } from './services/scene-contacts';
 import { SceneUniformSources } from './services/scene-uniform-sources';
+import type { PoseObserver } from './services/arena-trail-pose';
 import {
   type GizmoMode,
   type GizmoSpace,
@@ -666,6 +667,7 @@ export class LabRenderer {
   /** 引擎帧绘制核心（services 通过它读 gizmo/相机矩阵与高亮 buffer） */
   public readonly core: RendererCore;
   public poseDrawPort: PostPoseDrawPort | null = null;
+  public effectPoseObserver: PoseObserver | null = null;
   private readonly skyTextures: SkyTextureLoader;
   get skyTextureDiagnostic(): string { return this.skyTextures.diagnostic; }
   onSkyTextureStatusChange: (() => void) | null = null;
@@ -2507,10 +2509,18 @@ export class LabRenderer {
       // 每帧重算，姿势随片段变化；未播或 bind pose 时 jointMatrix 退化为 I，顶点原样。
       if (o.skinState !== null && o.skinBuffer !== null) {
         skinAdvance(o.skinState, dt);
-        const frame = o.nodeId ? this.poseDrawPort?.frameFor(o.nodeId,this.state.frameCounter) : undefined;
+        const mounted = o.nodeId ? this.poseDrawPort?.frameFor(o.nodeId,this.state.frameCounter) : undefined;
+        const effect = o.nodeId && o.visible ? this.effectPoseObserver?.frameFor(o.nodeId,o.skinState.skeleton,this.state.frameCounter) : undefined;
+        const frame = mounted ?? effect;
+        const mountNodes = mounted?.nodes;
+        if (mounted && effect) mounted.nodes = [...new Set([...mounted.nodes,...effect.nodes])];
         evalJointMatrices(o.skinState, o.skinScratch,frame);
         this.device.queue.writeBuffer(o.skinBuffer, 0, o.skinScratch);
-        if(frame&&o.nodeId)this.poseDrawPort?.afterPose(o.nodeId,o.modelMatrix,frame);
+        if (mounted && o.nodeId) {
+          mounted.nodes = mountNodes!;
+          this.poseDrawPort?.afterPose(o.nodeId,o.modelMatrix,mounted);
+        }
+        if (frame && effect) this.effectPoseObserver?.afterPose(o.modelMatrix,frame);
       }
     }
 

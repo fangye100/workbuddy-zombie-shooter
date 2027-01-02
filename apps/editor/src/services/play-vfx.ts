@@ -1,5 +1,5 @@
 import {RibbonHistory,type FractureAssetIO,type FractureCompanion,type FractureEvent,type VfxAnchor,type VfxPoint} from '@aether/runtime';
-import {RibbonVfxPlanner,RIBBON_VFX_SLOTS} from '@aether/zombie-game/presentation/ribbon-vfx-planner';
+import {RibbonVfxPlanner,RIBBON_VFX_SLOTS,type ArenaTrailArms} from '@aether/zombie-game/presentation/ribbon-vfx-planner';
 import {AuthoredDecals} from './authored-decals';
 import type {VfxDecalReceiver} from '@aether/render';
 import {AuthoredVfx} from './authored-vfx';
@@ -116,20 +116,25 @@ export class PlayVfx {
       if(generation!==this.generation)return;
       // 与图集同一装载边界准备深度采样管线，绑定发布后本帧即可绘制。
       if(effect.softParticle)pass.prepareSoftParticles();
+      if(RIBBON_VFX_SLOTS.some(([key])=>key===tag)){
+        if(effect.kind==='ribbon'){
+          pass.prepareRibbon();
+          if(effect.ribbon?.glow!==undefined)pass.ribbon?.prepareLuminous();
+          this.ribbon.bindings.set(tag,effect);
+        }else this.diagnostics.push(tag+': 需要Ribbon效果');
+        return;
+      }
+      if(effect.kind==='ribbon'){this.diagnostics.push(tag+': Ribbon不支持此游戏绑定标签，保留原表现');return;}
       if(tag.startsWith('arena.')){this.arena.bindings.set(tag,effect);return;}
       if(tag==='combat.damage')this.planner.damageEffect=effect;
-      if(effect.kind==='ribbon'){
-        if(RIBBON_VFX_SLOTS.some(([key])=>key===tag)){
-          pass.prepareRibbon();
-          this.ribbon.bindings.set(tag,effect);
-        }
-        else this.diagnostics.push(tag+': Ribbon不支持此游戏绑定标签，保留原表现');
-      }else if(RIBBON_VFX_SLOTS.some(([key])=>key===tag))this.diagnostics.push(tag+': 需要Ribbon效果');
-      else{this.enemy.bindings.set(tag,effect);this.continuous.bindings.set(tag,effect);}
+      this.enemy.bindings.set(tag,effect);this.continuous.bindings.set(tag,effect);
     }catch(error){if(generation===this.generation)this.diagnostics.push(String(error));}
   }
   update(session:PlaySession):void {if(!session.runtime || !this.pass)return;this.planner.update(session.runtime,p=>this.pass!.drawable(p));this.arena.update(session.runtime);this.enemy.update(session.runtime,p=>this.pass!.drawable(p));this.continuous.update(session.runtime,this.enemy.frameEvents,p=>this.pass!.drawable(p));this.ribbon.update(session.runtime,this.enemy.frameEvents,t=>this.pass!.ribbonDrawable(t));this.pass.ribbons=this.ribbonHistory.active;this.pass.instances=this.planner.pool.active;this.authored.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);this.pass.instances=this.planner.pool.active;this.fractureCompositions.recordFirstFrame(Math.max(0,session.runtime.tick-1),this.pass.instances,this.pass);this.pass.ribbons=this.ribbonHistory.active;this.decals.update(Math.max(0,session.runtime.tick-1),session.runtime.fixedStep,session.runtime.runId);}
   sampleArena(offset: number): void { this.pass?.setPresentationAgeOffset(this.arena.instancePrefix, offset); }
+  sampleArenaTrail(arms: ArenaTrailArms): void {
+    if (this.pass && this.ribbon.arena.sample(arms)) this.pass.ribbons = this.ribbonHistory.active;
+  }
   sampleWeaponMuzzle(session: PlaySession, player: Readonly<ActorTransform> | null, model: VfxPoint | null): void {
     if (this.pass && session.runtime) this.planner.sampleMuzzle(session.runtime, player, model);
   }

@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { migrateVfxAsset, resolveVfxBindings, type SceneDocument } from '@aether/scene';
-import { DiscCollisionWorld, VfxPool } from '@aether/runtime';
+import { DiscCollisionWorld, RibbonHistory, VfxPool } from '@aether/runtime';
 import { PlaySession, type ArenaCast, type ArenaMove } from '../src';
 import { lookAt, mat4, multiply, orbitEye, perspective } from '@aether/core';
 import { visibleImpacts } from '../src/presentation/combat-ink';
 import { ArenaVfxPlanner, arenaFlash } from '../src/presentation/vfx-planner';
+import { RibbonVfxPlanner, type ArenaTrailArms } from '../src/presentation/ribbon-vfx-planner';
 import { arenaScore, arenaStageTick } from '../src/arena-score';
 import stormgate from '../../../assets/scenes/act1/stormgate-horde.scene.json';
 import stormgateVfx from '../../../assets/vfx/stormgate-combat.vfx.json';
@@ -26,6 +27,46 @@ function stageFrustum(doc: SceneDocument) {
     return sides!==0;
   } };
 }
+
+test('潮刃尾迹消费真实出手时钟，不在暂停、漏采样和重开时连接假轨迹', () => {
+  const doc = stormgate as SceneDocument, play = new PlaySession({ seed: 7 });
+  expect(play.play(doc).ok).toBe(true);
+  const world = play.runtime!, arena = world.arena!, history = new RibbonHistory();
+  const planner = new RibbonVfxPlanner(history);
+  const binding = resolveVfxBindings(doc).bindings['arena.ribbon.first']!;
+  planner.bindings.set('arena.ribbon.first', migrateVfxAsset(stormgateVfx).effects[binding.effectKey]!);
+  arena.takeControl();
+  expect(arena.request('combo')).toBe(true);
+  const arms = (tick: number): ArenaTrailArms => ({left:[[0,1,0],[-.5,1,0]], right:[[tick*.08,1,tick*.06],[tick*.08-.5,1,tick*.06]]});
+  const update = (draw = true) => {
+    planner.update(world,[],()=>true);
+    if (draw && planner.arena.nodeId) planner.arena.sample(arms(world.tick));
+  };
+  for (let i=0; i<6; i++) { play.advance(play.fixedStep); update(); }
+  expect(planner.arena.nodeId).toBe(doc.playerStart);
+  expect(planner.arena.sampleNodeId).toBeUndefined();
+  const trail = history.active.find(t=>t.key.includes(':arena-ribbon:'))!;
+  expect(trail.effect.ribbon?.glow).toBeGreaterThan(1);
+  expect(trail.points.filter(p=>!p.breakBefore).length).toBeGreaterThan(1);
+  expect(trail.points.at(-1)!.position[0]).toBeGreaterThan(trail.points[0]!.position[0]);
+  play.pause(); const held = history.snapshot();
+  play.advance(2); update(); expect(history.snapshot()).toEqual(held);
+  play.stepOnce(); update(false);
+  play.stepOnce(); update();
+  play.stepOnce(); update();
+  expect(planner.arena.stats.discontinuities).toBe(1);
+  expect(trail.points.at(-1)!.breakBefore).toBe(true);
+  play.stepOnce(); update();
+  expect(trail.points.at(-1)!.breakBefore).toBe(false);
+  for (let i=0; i<30; i++) { play.stepOnce(); update(); }
+  expect(history.active).toEqual([]);
+  expect(planner.arena.nodeId).toBeUndefined();
+  play.reset();
+  planner.update(play.runtime!,[],()=>true);
+  expect(history.snapshot().points).toBe(0);
+  planner.clear(); play.stop();
+  expect(history.snapshot()).toMatchObject({points:0,handles:0});
+});
 
 test.each([2, 7, 31])('潮闸布景具有正式实体碰撞，种子 %i 首波完整且离开料堆与棚架', seed => {
   const play = new PlaySession({ seed });

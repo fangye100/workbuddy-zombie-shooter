@@ -11,7 +11,9 @@ export function validVfxDecal(value:unknown):value is VfxDecalComponent {
  if(!value || typeof value!=='object')return false;const c=value as VfxDecalComponent;
  return c.kind==='VfxDecal' && typeof c.enabled==='boolean' && typeof c.playing==='boolean' && validVfxRef(c.resource) && c.resource.path.endsWith('.vfx.json') && typeof c.effectKey==='string' && /^[a-z][a-z0-9-]{0,63}$/.test(c.effectKey) && Array.isArray(c.receivers) && c.receivers.length>=1 && c.receivers.length<=16 && c.receivers.every(id=>typeof id==='string' && !!id) && new Set(c.receivers).size===c.receivers.length && Number.isInteger(c.layerMask) && c.layerMask>=1 && c.layerMask<=4294967295 && Number.isInteger(c.priority) && c.priority>=0 && c.priority<=3;
 }
-export interface VfxRibbonDefinition {maxPoints:number;minDistance:number;breakDistance:number;uvMetersPerTile:number}
+export interface VfxRibbonDefinition {maxPoints:number;minDistance:number;breakDistance:number;uvMetersPerTile:number;
+  /** Linear HDR gain for an analytic luminous core and soft skirts on additive ribbons. */
+  glow?:number}
 export interface VfxMotion {points:[number,number,number][];seconds:number;loop:boolean}
 /** Eye-space metres. Omitted means the original hard intersection, never an implicit default fade. */
 export interface VfxSoftParticleDefinition {fadeDistance:number;bias:number}
@@ -94,6 +96,7 @@ function validateVfxEffectTable(value: unknown): string[] {
       || e.kind==='decal' && (a.version<7 || e.backend==='gpu' || e.orientation!=='surface' || e.frames!==1 || e.emission!==undefined || e.softParticle!==undefined || !e.decal || !finite(e.decal.depth,.01,20) || !finite(e.decal.maxAngle,1,89.9) || !finite(e.decal.normalOffset,.0001,.03))
       || e.decal!==undefined && (a.version<7 || e.kind!=='decal')
       || e.ribbon!==undefined && (a.version<5 || e.kind!=='ribbon')
+      || e.ribbon?.glow!==undefined && (e.blend!=='additive' || !finite(e.ribbon.glow,.5,6))
       || e.softParticle!==undefined && (a.version<6 || !e.softParticle || !finite(e.softParticle.fadeDistance,.01,5) || !finite(e.softParticle.bias,0,1))
       || e.flow!==undefined && (a.version<9 || e.kind!=='sprite' || !e.flow || !finite(e.flow.strength,0,.6) || !finite(e.flow.speed,.1,8))
       || e.emission!==undefined && (!e.emission || !finite(e.emission.rate,.1,e.backend==='gpu'?2400:120) || !Number.isInteger(e.emission.maxParticles) || !finite(e.emission.maxParticles,1,e.backend==='gpu'?1024:128) || !finite(e.emission.speed,0,30) || !finite(e.emission.spreadDeg,0,180) || e.emission.acceleration!==undefined && (a.version<4 || !Array.isArray(e.emission.acceleration) || e.emission.acceleration.length!==3 || !e.emission.acceleration.every(n=>finite(n,-30,30))))
