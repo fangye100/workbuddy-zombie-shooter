@@ -27,7 +27,7 @@ ID 不依赖文档编号：项目有两份 `39-*` 和两份 `40-*` 文档。引�
 | 场景编辑与持久化 | [开发流程](43-GameplayDevelopmentWorkflow.md)、[场景设计](14-Scene系统与场景数据持久化架构设计.md) | `packages/scene/src/document.ts`、`project.ts`、`asset-meta.ts`；`@aether/runtime` 编辑状态 |
 | 玩法、NPC、奖励和音频事件 | [玩法设计](13-玩法与关卡设计GDD.md)、[开发流程](43-GameplayDevelopmentWorkflow.md) | `packages/zombie-game/src`、`assets/scenes`、`packages/content` |
 | 零号潮闸 · 千人肉鸽 Play | [场景操作与验证](architecture/stormgate-horde.md) | 正式场景数据、原网格尸潮、三段连招、过载、湿地日夜及硬件探针 |
-| 零号潮闸 · 程序化美术 | [开发计划与验收](architecture/stormgate-procedural-art.md) | 实时地坪与风化、世界边界低雾、连招随动尾迹、实机前后对照 |
+| 零号潮闸 · 程序化美术 | [开发计划与实拍记录](architecture/stormgate-procedural-art.md) | 实时地坪与风化、世界边界低雾、连招随动尾迹、同帧开关和严格性能门槛 |
 | 通用武器、射线碰撞与计时 | [武器报告](39-Unified-weapons-and-animation-hooks.md)、[分层契约](architecture/layers.md) | `packages/runtime/src/weapon-system.ts`、`weapon-combat.ts`、`solid-ray.ts` |
 | 手枪 VFX 资源、GPU 与编辑 | [M1 实现与验证](architecture/vfx-m1-20261019.md) | `scene/vfx` 契约、`runtime/vfx` 池、游戏表现 planner、独立 VfxPass 与编辑器资源/绑定保存 |
 | 七武器 / NPC受击 / 流动燃烧当前契约 | [当前实现与验证边界](architecture/vfx-impact-fire-20261020.md) | v9 flow、真实伤害身份、原作者/图编译、蒙皮表面与预算生命周期 |

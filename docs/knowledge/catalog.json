@@ -50,12 +50,12 @@
     {
       "id": "stormgate-procedural-art",
       "path": "docs/architecture/stormgate-procedural-art.md",
-      "title": "零号潮闸程序化美术开发计划",
+      "title": "零号潮闸程序化美术开发计划与实拍记录",
       "role": "game",
       "authority": "guide",
       "status": "current",
       "topics": ["stormgate", "render", "climate", "vfx", "crowd", "performance"],
-      "read": "地坪多层材质、建筑风化、世界边界低雾、真实挥斩尾迹和千人同屏实拍验收",
+      "read": "正式配置、稳态预算、真实挥斩连续帧、同候选单层开关、千人同屏实测与严格帧率未过边界",
       "sourceRefs": ["project-rules", "scene-schema", "render-frame-uniforms"]
     },
     {
